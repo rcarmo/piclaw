@@ -14,19 +14,24 @@ Use Playwright for browser automation and web scraping.
    bun init -y
    ```
 
-2. Install Playwright locally (per-project):
+2. If the project already has dependencies, install them:
+   ```bash
+   bun install
+   ```
+
+3. Install Playwright locally (per-project):
    ```bash
    bun add -d playwright
    ```
 
-3. Install the browsers and OS deps (recommended in this container):
+4. Install the browsers and OS deps (recommended in this container):
    ```bash
    bunx playwright install --with-deps
    # or just chromium if you want lighter installs
    bunx playwright install chromium --with-deps
    ```
 
-4. Create a script (example):
+5. Create a script (example):
    ```ts
    import { chromium } from "playwright";
 
@@ -38,7 +43,7 @@ Use Playwright for browser automation and web scraping.
    await browser.close();
    ```
 
-5. Run the script with Bun:
+6. Run the script with Bun:
    ```bash
    bun run scripts/playwright/example.ts
    ```

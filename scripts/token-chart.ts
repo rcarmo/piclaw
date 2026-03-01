@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
-import { readdirSync, statSync, readFileSync, mkdirSync, writeFileSync } from "fs";
+import { readdirSync, statSync, readFileSync, mkdirSync, writeFileSync, existsSync } from "fs";
 import { join } from "path";
+import Database from "bun:sqlite";
 
 const args = process.argv.slice(2);
 const daysArgIndex = args.indexOf("--days");
@@ -13,6 +14,11 @@ const sessionsDir = sessionsCandidate && !sessionsCandidate.startsWith("--")
   ? sessionsCandidate
   : "/workspace/.piclaw/data/sessions";
 
+const sourceArgIndex = args.indexOf("--source");
+const sourceCandidate = sourceArgIndex >= 0 ? args[sourceArgIndex + 1] : undefined;
+const source = sourceCandidate && !sourceCandidate.startsWith("--") ? sourceCandidate : "db";
+const useSessions = source === "sessions" || sessionsArgIndex >= 0;
+
 const ipcEnabled = args.includes("--ipc");
 const nudgeEnabled = args.includes("--nudge");
 const chatJidIndex = args.indexOf("--chat-jid");
@@ -20,6 +26,8 @@ const chatJidCandidate = chatJidIndex >= 0 ? args[chatJidIndex + 1] : undefined;
 const chatJid = chatJidCandidate && !chatJidCandidate.startsWith("--") ? chatJidCandidate : "web:default";
 const dataDir = process.env.PICLAW_DATA || "/workspace/.piclaw/data";
 const messagesDir = join(dataDir, "ipc", "messages");
+const storeDir = process.env.PICLAW_STORE || "/workspace/.piclaw/store";
+const dbPath = join(storeDir, "messages.db");
 
 const now = new Date();
 const start = new Date(now);
@@ -69,6 +77,27 @@ for (let i = 0; i < targetDays; i += 1) {
 
 const inRange = (d: Date) => d >= start && d <= now;
 
+function addTokens(
+  ts: Date,
+  input: number,
+  output: number,
+  cacheRead: number,
+  cacheWrite: number,
+  totalTokens: number,
+  costTotal: number
+) {
+  if (!ts || Number.isNaN(ts.getTime()) || !inRange(ts)) return;
+  const key = formatKey(ts);
+  if (!totals.has(key)) return;
+
+  totals.set(key, (totals.get(key) || 0) + totalTokens);
+  inputs.set(key, (inputs.get(key) || 0) + input);
+  outputs.set(key, (outputs.get(key) || 0) + output);
+  cacheReads.set(key, (cacheReads.get(key) || 0) + cacheRead);
+  cacheWrites.set(key, (cacheWrites.get(key) || 0) + cacheWrite);
+  costs.set(key, (costs.get(key) || 0) + costTotal);
+}
+
 function addUsage(record: any) {
   if (!record || record.type !== "message") return;
   const msg = record.message;
@@ -83,10 +112,7 @@ function addUsage(record: any) {
       ts = new Date(msg.timestamp);
     }
   }
-  if (!ts || Number.isNaN(ts.getTime()) || !inRange(ts)) return;
-
-  const key = formatKey(ts);
-  if (!totals.has(key)) return;
+  if (!ts || Number.isNaN(ts.getTime())) return;
 
   const usage = msg.usage || {};
   const input = typeof usage.input === "number" ? usage.input : 0;
@@ -106,12 +132,7 @@ function addUsage(record: any) {
       (typeof costObj.cacheRead === "number" ? costObj.cacheRead : 0) +
       (typeof costObj.cacheWrite === "number" ? costObj.cacheWrite : 0);
 
-  totals.set(key, (totals.get(key) || 0) + totalTokens);
-  inputs.set(key, (inputs.get(key) || 0) + input);
-  outputs.set(key, (outputs.get(key) || 0) + output);
-  cacheReads.set(key, (cacheReads.get(key) || 0) + cacheRead);
-  cacheWrites.set(key, (cacheWrites.get(key) || 0) + cacheWrite);
-  costs.set(key, (costs.get(key) || 0) + costTotal);
+  addTokens(ts, input, output, cacheRead, cacheWrite, totalTokens, costTotal);
 }
 
 function scanFile(filePath: string) {
@@ -152,12 +173,63 @@ function walk(dir: string) {
   }
 }
 
-walk(sessionsDir);
+function loadFromDb(): boolean {
+  if (!existsSync(dbPath)) return false;
+  let db: Database | null = null;
+  try {
+    db = new Database(dbPath);
+    db.exec("PRAGMA busy_timeout = 5000;");
+    const startIso = start.toISOString();
+    const endIso = now.toISOString();
+    const rows = db
+      .query(
+        `SELECT run_at, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, total_tokens,
+                cost_input, cost_output, cost_cache_read, cost_cache_write, cost_total
+         FROM token_usage
+         WHERE run_at >= ? AND run_at <= ?`
+      )
+      .all(startIso, endIso) as Array<Record<string, any>>;
+
+    for (const row of rows) {
+      const ts = row.run_at ? new Date(row.run_at) : null;
+      if (!ts || Number.isNaN(ts.getTime())) continue;
+
+      const input = typeof row.input_tokens === "number" ? row.input_tokens : 0;
+      const output = typeof row.output_tokens === "number" ? row.output_tokens : 0;
+      const cacheRead = typeof row.cache_read_tokens === "number" ? row.cache_read_tokens : 0;
+      const cacheWrite = typeof row.cache_write_tokens === "number" ? row.cache_write_tokens : 0;
+      const totalTokens = typeof row.total_tokens === "number" ? row.total_tokens : input + output + cacheRead + cacheWrite;
+      const costTotal =
+        (typeof row.cost_total === "number" && row.cost_total) ||
+        (typeof row.cost_input === "number" ? row.cost_input : 0) +
+          (typeof row.cost_output === "number" ? row.cost_output : 0) +
+          (typeof row.cost_cache_read === "number" ? row.cost_cache_read : 0) +
+          (typeof row.cost_cache_write === "number" ? row.cost_cache_write : 0);
+
+      addTokens(ts, input, output, cacheRead, cacheWrite, totalTokens, costTotal);
+    }
+    return true;
+  } catch (err) {
+    console.warn("[token-chart] Failed to read token_usage; falling back to sessions.", err);
+    return false;
+  } finally {
+    try {
+      db?.close();
+    } catch {
+      // ignore
+    }
+  }
+}
+
+const loadedFromDb = !useSessions ? loadFromDb() : false;
+if (useSessions || !loadedFromDb) {
+  walk(sessionsDir);
+}
 
 const values = dayKeys.map((key) => totals.get(key) || 0);
 const cachedValues = dayKeys.map((key) => (cacheReads.get(key) || 0) + (cacheWrites.get(key) || 0));
 const uncachedValues = values.map((total, idx) => Math.max(total - cachedValues[idx], 0));
-const maxValue = Math.max(1, ...values);
+const rawMaxValue = Math.max(0, ...values);
 const sumValue = values.reduce((a, b) => a + b, 0);
 const sumInput = dayKeys.reduce((acc, key) => acc + (inputs.get(key) || 0), 0);
 const sumOutput = dayKeys.reduce((acc, key) => acc + (outputs.get(key) || 0), 0);
@@ -167,6 +239,37 @@ const sumCost = dayKeys.reduce((acc, key) => acc + (costs.get(key) || 0), 0);
 const cachedTotal = sumCacheRead + sumCacheWrite;
 const cachedPct = sumValue > 0 ? Math.round((cachedTotal / sumValue) * 1000) / 10 : 0;
 
+const niceNumber = (value: number, round: boolean): number => {
+  if (value === 0) return 0;
+  const exponent = Math.floor(Math.log10(Math.abs(value)));
+  const fraction = Math.abs(value) / Math.pow(10, exponent);
+  let niceFraction = 1;
+  if (round) {
+    if (fraction < 1.5) niceFraction = 1;
+    else if (fraction < 3) niceFraction = 2;
+    else if (fraction < 7) niceFraction = 5;
+    else niceFraction = 10;
+  } else {
+    if (fraction <= 1) niceFraction = 1;
+    else if (fraction <= 2) niceFraction = 2;
+    else if (fraction <= 5) niceFraction = 5;
+    else niceFraction = 10;
+  }
+  return niceFraction * Math.pow(10, exponent);
+};
+
+const buildTicks = (min: number, max: number, tickCount: number) => {
+  const range = niceNumber(max - min || 1, false);
+  const step = niceNumber(range / Math.max(1, tickCount - 1), true) || 1;
+  const graphMin = Math.floor(min / step) * step;
+  const graphMax = Math.ceil(max / step) * step;
+  const ticks: number[] = [];
+  for (let v = graphMin; v <= graphMax + step / 2; v += step) {
+    ticks.push(Number(v.toFixed(6)));
+  }
+  return { min: graphMin, max: graphMax, ticks, step };
+};
+
 const width = 680;
 const height = 240;
 const padding = { left: 48, right: 16, top: 28, bottom: 42 };
@@ -175,6 +278,8 @@ const chartHeight = height - padding.top - padding.bottom;
 const step = chartWidth / targetDays;
 const gap = Math.min(12, step * 0.2);
 const barWidth = step - gap;
+const { max: maxAxis, ticks: yTicks } = buildTicks(0, Math.max(1, rawMaxValue), 5);
+const scaleY = (value: number) => padding.top + (chartHeight - (value / maxAxis) * chartHeight);
 
 const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const label = (key: string) => key.slice(5);
@@ -184,8 +289,8 @@ const bars = values.map((value, i) => {
   const x = padding.left + i * step + gap / 2;
   const cached = cachedValues[i] || 0;
   const uncached = uncachedValues[i] || 0;
-  const cachedHeight = Math.round((cached / maxValue) * chartHeight);
-  const uncachedHeight = Math.round((uncached / maxValue) * chartHeight);
+  const cachedHeight = Math.round((cached / maxAxis) * chartHeight);
+  const uncachedHeight = Math.round((uncached / maxAxis) * chartHeight);
   const cachedY = padding.top + (chartHeight - cachedHeight);
   const uncachedY = padding.top + (chartHeight - cachedHeight - uncachedHeight);
   const rects = [] as string[];
@@ -204,24 +309,47 @@ const labels = dayKeys.map((key, i) => {
   return `<text class="label" x="${x.toFixed(1)}" y="${y}" text-anchor="middle">${label(key)}</text>`;
 });
 
-const yTop = padding.top + 4;
 const yBottom = padding.top + chartHeight;
-const axis = `<line class="axis" x1="${padding.left}" y1="${yBottom}" x2="${width - padding.right}" y2="${yBottom}" />`;
-const maxLabel = `<text class="label" x="${padding.left}" y="${yTop}" text-anchor="start">${formatCompact(maxValue)}</text>`;
-const zeroLabel = `<text class="label" x="${padding.left}" y="${yBottom + 14}" text-anchor="start">0</text>`;
+const axisX = `<line class="axis" x1="${padding.left}" y1="${yBottom}" x2="${width - padding.right}" y2="${yBottom}" />`;
+const axisY = `<line class="axis" x1="${padding.left}" y1="${padding.top}" x2="${padding.left}" y2="${yBottom}" />`;
+const yGrid = yTicks
+  .filter((value) => value > 0)
+  .map((value) => {
+    const y = scaleY(value);
+    return `<line class="grid" x1="${padding.left}" y1="${y.toFixed(1)}" x2="${width - padding.right}" y2="${y.toFixed(1)}" />`;
+  })
+  .join("\n  ");
+const yTickMarks = yTicks
+  .map((value) => {
+    const y = scaleY(value);
+    return `<line class="tick" x1="${(padding.left - 4).toFixed(1)}" y1="${y.toFixed(1)}" x2="${padding.left.toFixed(1)}" y2="${y.toFixed(1)}" />`;
+  })
+  .join("\n  ");
+const xTickMarks = dayKeys.map((_, i) => {
+  const x = padding.left + i * step + step / 2;
+  return `<line class="tick" x1="${x.toFixed(1)}" y1="${yBottom.toFixed(1)}" x2="${x.toFixed(1)}" y2="${(yBottom + 4).toFixed(1)}" />`;
+});
+const yLabels = yTicks
+  .map((value) => {
+    const y = scaleY(value);
+    return `<text class="label" x="${padding.left - 6}" y="${(y + 4).toFixed(1)}" text-anchor="end">${formatCompact(value)}</text>`;
+  })
+  .join("\n  ");
 
 const title = `Tokens last ${targetDays} days • total ${formatCompact(sumValue)}`;
 
 const svg = `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="${title}">
   <style>
-    svg { --text: #0f1419; --grid: #e8ebed; --bar-uncached: #1d9bf0; --bar-cached: #2ecc71; --muted: #536471; }
+    svg { --text: #0f1419; --grid: #e8ebed; --tick: #cbd5e1; --bar-uncached: #1d9bf0; --bar-cached: #2ecc71; --muted: #536471; }
     @media (prefers-color-scheme: dark) {
-      svg { --text: #e7e9ea; --grid: #2f3336; --bar-uncached: #1d9bf0; --bar-cached: #27ae60; --muted: #71767b; }
+      svg { --text: #e7e9ea; --grid: #2f3336; --tick: #4b5563; --bar-uncached: #1d9bf0; --bar-cached: #27ae60; --muted: #71767b; }
     }
     .title { font: 600 14px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; fill: var(--text); }
     .label { font: 11px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; fill: var(--muted); }
-    .axis { stroke: var(--grid); stroke-width: 1; }
+    .axis { stroke: var(--grid); stroke-width: 1.2; }
+    .grid { stroke: var(--grid); stroke-width: 1; stroke-dasharray: 4 4; opacity: 0.8; vector-effect: non-scaling-stroke; }
+    .tick { stroke: var(--tick); stroke-width: 1.2; vector-effect: non-scaling-stroke; }
     .bar-uncached { fill: var(--bar-uncached); }
     .bar-cached { fill: var(--bar-cached); }
   </style>
@@ -230,10 +358,13 @@ const svg = `<?xml version="1.0" encoding="UTF-8"?>
   <text class="label" x="${width - padding.right - 124}" y="15">uncached</text>
   <rect x="${width - padding.right - 70}" y="6" width="10" height="10" fill="var(--bar-cached)" rx="2" />
   <text class="label" x="${width - padding.right - 54}" y="15">cached</text>
-  ${axis}
-  ${maxLabel}
-  ${zeroLabel}
   ${bars.join("\n  ")}
+  ${yGrid}
+  ${axisX}
+  ${axisY}
+  ${yTickMarks}
+  ${xTickMarks.join("\n  ")}
+  ${yLabels}
   ${labels.join("\n  ")}
 </svg>`;
 

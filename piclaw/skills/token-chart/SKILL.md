@@ -11,17 +11,17 @@ Generate a 7-day token usage chart (all chats) and post it to the web UI timelin
 
 1. Run the chart script:
    ```bash
-   bun /workspace/piclaw/scripts/token-chart.ts
+   bun /workspace/piclaw/piclaw/skills/token-chart/token-chart.ts
    ```
 
 2. Post safely to the web chat (JSON-encoded, no Pushover nudge):
    ```bash
-   bun /workspace/piclaw/scripts/token-chart.ts --ipc
+   bun /workspace/piclaw/piclaw/skills/token-chart/token-chart.ts --ipc
    ```
 
 3. If you explicitly want a Pushover nudge as well:
    ```bash
-   bun /workspace/piclaw/scripts/token-chart.ts --ipc --nudge
+   bun /workspace/piclaw/piclaw/skills/token-chart/token-chart.ts --ipc --nudge
    ```
 
 ## Notes
@@ -29,4 +29,5 @@ Generate a 7-day token usage chart (all chats) and post it to the web UI timelin
 - The chart is rendered as an embedded SVG via markdown image syntax.
 - Styling is handled by the web UI CSS (token-chart image selector).
 - Numbers are formatted using K/M in labels and summaries.
+- Uses the `token_usage` table by default; pass `--source sessions` (or `--sessions-dir`) to read session JSONL files.
 - Use this on demand (not scheduled yet).
