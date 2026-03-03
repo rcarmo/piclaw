@@ -1,5 +1,6 @@
 #!/bin/bash
-# Restart piclaw: kill old process, exec into new one.
+# Restart piclaw: restart the Supervisor-managed service when available.
+# Falls back to killing/starting piclaw directly when supervisorctl is absent.
 #
 # Usage: restart-piclaw.sh [--sync|--async] [OLD_PID] [-- CMD...]
 #   --sync       Run in the foreground (no self-detach)
@@ -17,6 +18,9 @@ export BUN_INSTALL="/home/agent/.bun"
 LOG_PATH="${PICLAW_RELOAD_LOG:-/tmp/restart-piclaw-force.log}"
 DETACH_DEFAULT="${PICLAW_RELOAD_ASYNC:-1}"
 DETACH_MODE="$DETACH_DEFAULT"
+SUPERVISOR_SERVICE="${PICLAW_SUPERVISOR_SERVICE:-piclaw}"
+SUPERVISORCTL_BIN="${PICLAW_SUPERVISORCTL_BIN:-supervisorctl}"
+SUPERVISORCTL_CONFIG="${PICLAW_SUPERVISORCTL_CONFIG:-/etc/supervisor/supervisord.conf}"
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -56,6 +60,7 @@ if [ "$DETACH_MODE" = "1" ]; then
 fi
 
 PIDFILE=/tmp/piclaw.pid
+SUPERVISOR_PIDFILE=/tmp/piclaw-supervisor.pid
 LOCKFILE=/tmp/piclaw-restart.lock
 LOCK_HELD=0
 
@@ -105,11 +110,6 @@ NOTIFY_SENT_FILE="/tmp/piclaw-reload-notified"
 INTERNAL_SECRET="${PICLAW_INTERNAL_SECRET:-${PICLAW_WEB_INTERNAL_SECRET:-}}"
 
 COMMAND="$1"
-if ! command -v "$COMMAND" >/dev/null 2>&1; then
-  echo "[reload] Command not found: $COMMAND"
-  tidy_lock
-  exit 1
-fi
 
 echo ""
 echo "[reload] === $(date -Iseconds) ==="
@@ -202,26 +202,6 @@ kill_pid() {
   fi
 }
 
-wait_for_agent_idle
-
-# Kill old piclaw
-kill_pid "$OLD_PID" "old piclaw"
-
-# Ensure port is free (kill stray piclaw if needed)
-PORT_PID=$(find_port_pid)
-if [ -n "$PORT_PID" ]; then
-  CMDLINE=$(ps -p "$PORT_PID" -o cmd= 2>/dev/null || true)
-  if echo "$CMDLINE" | grep -qi "piclaw"; then
-    kill_pid "$PORT_PID" "piclaw on port $PORT"
-  else
-    echo "[reload] Port $PORT is in use by PID $PORT_PID ($CMDLINE). Aborting."
-    exit 1
-  fi
-fi
-
-SUPERVISOR_PIDFILE=/tmp/piclaw-supervisor.pid
-CHILD_PID=""
-
 tidy_lock() {
   if [ "$LOCK_HELD" -eq 1 ]; then
     flock -u 9 || true
@@ -240,24 +220,30 @@ handle_signal() {
 }
 trap handle_signal SIGTERM SIGINT
 
-# Kill old supervisor if present
-if [ -f "$SUPERVISOR_PIDFILE" ]; then
-  OLD_SUPERVISOR=$(cat "$SUPERVISOR_PIDFILE" 2>/dev/null || true)
-  if [ -n "$OLD_SUPERVISOR" ] && [ "$OLD_SUPERVISOR" != "$$" ]; then
-    kill_pid "$OLD_SUPERVISOR" "old supervisor"
+restart_via_supervisor() {
+  if ! command -v "$SUPERVISORCTL_BIN" >/dev/null 2>&1; then
+    return 1
   fi
-fi
-
-echo $$ > "$SUPERVISOR_PIDFILE"
-
-tidy_lock
+  local ctl_args=()
+  if [ -n "$SUPERVISORCTL_CONFIG" ] && [ -f "$SUPERVISORCTL_CONFIG" ]; then
+    ctl_args+=(-c "$SUPERVISORCTL_CONFIG")
+  fi
+  echo "[reload] Restarting $SUPERVISOR_SERVICE via $SUPERVISORCTL_BIN"
+  if "$SUPERVISORCTL_BIN" "${ctl_args[@]}" restart "$SUPERVISOR_SERVICE" >/dev/null 2>&1; then
+    echo "[reload] Supervisor restart triggered"
+    return 0
+  fi
+  echo "[reload] Supervisor restart failed"
+  return 2
+}
 
 notify_ready() {
+  local ready_port="${1:-$PORT}"
   if [ -f "$NOTIFY_SENT_FILE" ]; then
     return 0
   fi
   for _ in $(seq 1 40); do
-    if bash -c "</dev/tcp/127.0.0.1/$PORT" >/dev/null 2>&1; then
+    if bash -c "</dev/tcp/127.0.0.1/$ready_port" >/dev/null 2>&1; then
       mkdir -p "$IPC_MESSAGES_DIR"
       cat > "$IPC_MESSAGES_DIR/reload_$(date +%s%N).json" <<EOF
 {"type":"message","chatJid":"web:default","text":"Piclaw reload complete."}
@@ -285,11 +271,63 @@ EOF
   echo "[reload] Queued resume_pending IPC."
 }
 
+wait_for_agent_idle
 queue_resume_pending
+rm -f "$NOTIFY_SENT_FILE"
+restart_via_supervisor
+SUPERVISOR_STATUS=$?
+if [ $SUPERVISOR_STATUS -eq 0 ]; then
+  notify_ready &
+  rm -f "$PIDFILE" "$SUPERVISOR_PIDFILE"
+  tidy_lock
+  exit 0
+fi
+if [ $SUPERVISOR_STATUS -eq 2 ]; then
+  echo "[reload] Supervisor restart failed; aborting to avoid conflicts."
+  tidy_lock
+  exit 1
+fi
+
+echo "[reload] Falling back to manual piclaw restart"
+
+if ! command -v "$COMMAND" >/dev/null 2>&1; then
+  echo "[reload] Command not found: $COMMAND"
+  tidy_lock
+  exit 1
+fi
+
+# Kill old piclaw
+kill_pid "$OLD_PID" "old piclaw"
+
+# Ensure port is free (kill stray piclaw if needed)
+PORT_PID=$(find_port_pid)
+if [ -n "$PORT_PID" ]; then
+  CMDLINE=$(ps -p "$PORT_PID" -o cmd= 2>/dev/null || true)
+  if echo "$CMDLINE" | grep -qi "piclaw"; then
+    kill_pid "$PORT_PID" "piclaw on port $PORT"
+  else
+    echo "[reload] Port $PORT is in use by PID $PORT_PID ($CMDLINE). Aborting."
+    tidy_lock
+    exit 1
+  fi
+fi
+
+CHILD_PID=""
+
+# Kill old supervisor if present
+if [ -f "$SUPERVISOR_PIDFILE" ]; then
+  OLD_SUPERVISOR=$(cat "$SUPERVISOR_PIDFILE" 2>/dev/null || true)
+  if [ -n "$OLD_SUPERVISOR" ] && [ "$OLD_SUPERVISOR" != "$$" ]; then
+    kill_pid "$OLD_SUPERVISOR" "old supervisor"
+  fi
+fi
+
+echo $$ > "$SUPERVISOR_PIDFILE"
+
+tidy_lock
 
 echo "[reload] Starting: $* (supervisor PID $$)"
 ATTEMPT=0
-rm -f "$NOTIFY_SENT_FILE"
 while true; do
   ATTEMPT=$((ATTEMPT + 1))
   "$@" &
