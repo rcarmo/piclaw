@@ -1,10 +1,4 @@
-export interface TimelinePost {
-  id: number;
-  timestamp: string;
-  data: Record<string, any>;
-}
-
-export interface TimelineResponse {
-  posts: TimelinePost[];
-  has_more: boolean;
-}
+// @ts-nocheck
+// Deprecated placeholder for legacy imports. Keep this file JS-only
+// to avoid module parse errors if cached bundles still import it.
+export const TYPES_PLACEHOLDER = true;
