@@ -25,7 +25,7 @@ This is the authoritative reload/install workflow for this project in the contai
 It already does the right thing for this environment:
 
 1. `make build-piclaw` — builds vendor assets, web bundles, and TypeScript
-2. `bun pm pack` — creates a tarball from `/workspace/piclaw/piclaw`
+2. `bun pm pack` — creates a tarball from `/workspace/piclaw/runtime`
 3. installs the package into the active global Bun runtime under `/usr/local/lib/bun`
 4. restarts piclaw using the detected local service manager
 
