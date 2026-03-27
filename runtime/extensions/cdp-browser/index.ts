@@ -249,17 +249,52 @@ async function getTargets(port: number) {
 
 async function connectToTab(port: number, match?: string): Promise<{ ws: WebSocket; target: any }> {
 	const pages = await getTargets(port);
-	let target = match
+	const target = match
 		? pages.find(t => t.url?.includes(match) || t.title?.toLowerCase().includes(match.toLowerCase()))
 		: pages[0];
 	if (!target) throw new Error(`No tab matching "${match}". Available: ${pages.map(t => t.title).join(", ")}`);
 	const ws = await new Promise<WebSocket>((resolve, reject) => {
-		const ws = new WebSocket(target.webSocketDebuggerUrl);
-		ws.addEventListener("open", () => resolve(ws));
-		ws.addEventListener("error", () => reject(new Error("WS connect error")));
-		setTimeout(() => reject(new Error("WS timeout")), 5000);
+		const socket = new WebSocket(target.webSocketDebuggerUrl);
+		const timeout = setTimeout(() => reject(new Error("WS timeout")), 5000);
+		socket.addEventListener("open", () => {
+			clearTimeout(timeout);
+			resolve(socket);
+		});
+		socket.addEventListener("error", () => {
+			clearTimeout(timeout);
+			reject(new Error("WS connect error"));
+		});
 	});
 	return { ws, target };
+}
+
+function closeWebSocketQuietly(ws: WebSocket | null | undefined): void {
+	if (!ws) return;
+	try {
+		ws.close();
+	} catch {
+		// Ignore close errors from already-closed/stale CDP sockets.
+	}
+}
+
+async function withConnectedTab<T>(port: number, match: string | undefined, run: (ws: WebSocket, target: any) => Promise<T>): Promise<T> {
+	const { ws, target } = await connectToTab(port, match);
+	try {
+		return await run(ws, target);
+	} finally {
+		closeWebSocketQuietly(ws);
+	}
+}
+
+function buildClickExpression(selector: string): string {
+	const selectorLiteral = JSON.stringify(selector);
+	return `(() => {
+		const selector = ${selectorLiteral};
+		const el = document.querySelector(selector);
+		if (!el) return 'not found: ' + selector;
+		el.click();
+		return 'clicked: ' + ((el.textContent || el.tagName || '').substring(0, 60));
+	})()`;
 }
 
 function cdpSend(ws: WebSocket, method: string, params?: any): Promise<any> {
@@ -327,21 +362,21 @@ export default function (pi: ExtensionAPI) {
 
 				case "eval": {
 					if (!params.expr) throw new Error("expr is required for eval action");
-					const { ws } = await connectToTab(port, params.match);
-					const result = await cdpSend(ws, "Runtime.evaluate", { expression: params.expr, returnByValue: true, awaitPromise: true });
-					ws.close();
-					const val = result?.result?.value;
-					const text = val !== undefined ? (typeof val === "string" ? val : JSON.stringify(val, null, 2)) : JSON.stringify(result, null, 2);
-					return { content: [{ type: "text", text: truncate(text) }], details: {} };
+					return await withConnectedTab(port, params.match, async (ws) => {
+						const result = await cdpSend(ws, "Runtime.evaluate", { expression: params.expr, returnByValue: true, awaitPromise: true });
+						const val = result?.result?.value;
+						const text = val !== undefined ? (typeof val === "string" ? val : JSON.stringify(val, null, 2)) : JSON.stringify(result, null, 2);
+						return { content: [{ type: "text", text: truncate(text) }], details: {} };
+					});
 				}
 
 				case "navigate": {
 					if (!params.url) throw new Error("url is required for navigate action");
-					const { ws } = await connectToTab(port, params.match);
-					await cdpSend(ws, "Page.enable");
-					await cdpSend(ws, "Page.navigate", { url: params.url });
-					ws.close();
-					return { content: [{ type: "text", text: `Navigated to: ${params.url}` }], details: {} };
+					return await withConnectedTab(port, params.match, async (ws) => {
+						await cdpSend(ws, "Page.enable");
+						await cdpSend(ws, "Page.navigate", { url: params.url });
+						return { content: [{ type: "text", text: `Navigated to: ${params.url}` }], details: {} };
+					});
 				}
 
 				case "open": {
@@ -368,28 +403,28 @@ export default function (pi: ExtensionAPI) {
 
 				case "click": {
 					if (!params.selector) throw new Error("selector is required for click action");
-					const { ws } = await connectToTab(port, params.match);
-					const result = await cdpSend(ws, "Runtime.evaluate", {
-						expression: `(function(){ const el = document.querySelector('${params.selector.replace(/'/g, "\\'")}'); if (!el) return 'not found: ${params.selector}'; el.click(); return 'clicked: ' + (el.textContent || el.tagName).substring(0, 60); })()`,
-						returnByValue: true
+					return await withConnectedTab(port, params.match, async (ws) => {
+						const result = await cdpSend(ws, "Runtime.evaluate", {
+							expression: buildClickExpression(params.selector),
+							returnByValue: true,
+						});
+						return { content: [{ type: "text", text: result?.result?.value ?? "no result" }], details: {} };
 					});
-					ws.close();
-					return { content: [{ type: "text", text: result?.result?.value ?? "no result" }], details: {} };
 				}
 
 				case "screenshot": {
-					const { ws } = await connectToTab(port, params.match);
-					await cdpSend(ws, "Page.enable");
-					const result = await cdpSend(ws, "Page.captureScreenshot", { format: "png" });
-					ws.close();
-					if (result?.data) {
-						const defaultDir = ctx?.cwd ? path.join(ctx.cwd, "tmp") : tmpdir();
-						fs.mkdirSync(defaultDir, { recursive: true });
-						const file = params.outPath || path.join(defaultDir, "cdp-screenshot.png");
-						fs.writeFileSync(file, Buffer.from(result.data, "base64"));
-						return { content: [{ type: "text", text: `Screenshot saved: ${file}` }], details: { file } };
-					}
-					return { content: [{ type: "text", text: "Failed to capture screenshot" }], details: {} };
+					return await withConnectedTab(port, params.match, async (ws) => {
+						await cdpSend(ws, "Page.enable");
+						const result = await cdpSend(ws, "Page.captureScreenshot", { format: "png" });
+						if (result?.data) {
+							const defaultDir = ctx?.cwd ? path.join(ctx.cwd, "tmp") : tmpdir();
+							fs.mkdirSync(defaultDir, { recursive: true });
+							const file = params.outPath || path.join(defaultDir, "cdp-screenshot.png");
+							fs.writeFileSync(file, Buffer.from(result.data, "base64"));
+							return { content: [{ type: "text", text: `Screenshot saved: ${file}` }], details: { file } };
+						}
+						return { content: [{ type: "text", text: "Failed to capture screenshot" }], details: {} };
+					});
 				}
 
 				case "sleep": {
