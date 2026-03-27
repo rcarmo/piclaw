@@ -1,4 +1,3 @@
-/// <reference path="./pi-coding-agent.d.ts" />
 /**
  * Windows UI Automation Extension — pure bun:ffi, zero external helpers
  * ═══════════════════════════════════════════════════════════════════════
@@ -143,7 +142,7 @@ import { writeFileSync } from "fs";
 // bun:ffi is require()'d at runtime to avoid import errors on Linux/macOS.
 
 let _init = false;
-let user32: any, gdi32: any, ole32: any, oleacc: any, oleaut32: any;
+let user32: any, gdi32: any, ole32: any, oleacc: any, oleaut32: any, kernel32: any;
 let _FFIType: any, _CFunction: any, _JSCallback: any, _ptr: any, _toArrayBuffer: any;
 
 // Constants (defined after init but used by helpers)
@@ -188,6 +187,13 @@ function ensureInit() {
     GetSystemMetrics: { args: [F.i32], returns: F.i32 },
     SetForegroundWindow: { args: [F.ptr], returns: F.i32 },
     SendInput: { args: [F.u32, F.ptr, F.i32], returns: F.u32 },
+    PostMessageW: { args: [F.ptr, F.u32, F.ptr, F.ptr], returns: F.i32 },
+    GetWindowThreadProcessId: { args: [F.ptr, F.ptr], returns: F.u32 },
+  });
+  kernel32 = ffi.dlopen("kernel32.dll", {
+    OpenProcess: { args: [F.u32, F.i32, F.u32], returns: F.ptr },
+    TerminateProcess: { args: [F.ptr, F.u32], returns: F.i32 },
+    CloseHandle: { args: [F.ptr], returns: F.i32 },
   });
   gdi32 = ffi.dlopen("gdi32.dll", {
     CreateCompatibleDC: { args: [F.ptr], returns: F.ptr },
@@ -314,7 +320,11 @@ function accDoDefaultAction(p: number): boolean {
 
 /** Release a COM interface (IUnknown::Release, vtable 2) */
 function accRelease(p: number) {
-  try { new _CFunction({ ptr: vte(p, 2), args: [_FFIType.ptr], returns: _FFIType.i32 })(p); } catch {}
+  try {
+    new _CFunction({ ptr: vte(p, 2), args: [_FFIType.ptr], returns: _FFIType.i32 })(p);
+  } catch {
+    return;
+  }
 }
 
 interface AccElement {
@@ -453,7 +463,59 @@ function captureWindow(hwnd: number, outPath: string): { ok: boolean; width: num
   bmp.writeUInt32LE(pixelDataSize, 34);
   pixelData.copy(bmp, 54);
   writeFileSync(outPath, bmp);
+  
+  // Auto-convert to PNG if outPath ends with .png
+  if (outPath.toLowerCase().endsWith(".png")) {
+    const { deflateSync } = require("node:zlib");
+    // BMP is 24-bit BGR top-down, convert to PNG RGB scanlines
+    const pngRowSize = 1 + w * 3;
+    const rawPng = Buffer.alloc(pngRowSize * h);
+    for (let y = 0; y < h; y++) {
+      const srcOff = 54 + y * rowSize;
+      const dstOff = y * pngRowSize;
+      rawPng[dstOff] = 0; // filter: None
+      for (let x = 0; x < w; x++) {
+        rawPng[dstOff + 1 + x * 3] = bmp[srcOff + x * 3 + 2];     // R
+        rawPng[dstOff + 1 + x * 3 + 1] = bmp[srcOff + x * 3 + 1]; // G
+        rawPng[dstOff + 1 + x * 3 + 2] = bmp[srcOff + x * 3];     // B
+      }
+    }
+    const compressed = deflateSync(rawPng);
+    const crc32 = (buf: Buffer) => { let c = 0xffffffff; for (let i = 0; i < buf.length; i++) { c ^= buf[i]; for (let j = 0; j < 8; j++) c = (c >>> 1) ^ (c & 1 ? 0xedb88320 : 0); } return (c ^ 0xffffffff) >>> 0; };
+    const chunk = (type: string, data: Buffer) => { const l = Buffer.alloc(4); l.writeUInt32BE(data.length); const td = Buffer.concat([Buffer.from(type), data]); const c = Buffer.alloc(4); c.writeUInt32BE(crc32(td)); return Buffer.concat([l, td, c]); };
+    const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2;
+    const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ihdr), chunk("IDAT", compressed), chunk("IEND", Buffer.alloc(0))]);
+    writeFileSync(outPath, png);
+  }
+  
   return { ok: true, width: w, height: h };
+}
+
+// ── Kill window / process ───────────────────────────────────────────────
+// WM_CLOSE = 0x0010 — asks window to close gracefully
+// If force=true, gets the owning PID via GetWindowThreadProcessId,
+// then OpenProcess + TerminateProcess to kill it immediately.
+
+const WM_CLOSE = 0x0010;
+const PROCESS_TERMINATE = 0x0001;
+
+function killWindow(hwnd: number, force: boolean): { closed: boolean; pid?: number; terminated?: boolean } {
+  // Try graceful WM_CLOSE first
+  user32.symbols.PostMessageW(hwnd as any, WM_CLOSE, null, null);
+  if (!force) return { closed: true };
+
+  // Get process ID from window handle
+  const pidBuf = Buffer.alloc(4);
+  user32.symbols.GetWindowThreadProcessId(hwnd as any, _ptr(pidBuf));
+  const pid = pidBuf.readUInt32LE(0);
+  if (!pid) return { closed: true, pid: 0, terminated: false };
+
+  // Forcefully terminate the process
+  const hProc = kernel32.symbols.OpenProcess(PROCESS_TERMINATE, 0, pid);
+  if (!hProc || Number(hProc) === 0) return { closed: true, pid, terminated: false };
+  const ok = kernel32.symbols.TerminateProcess(hProc, 1);
+  kernel32.symbols.CloseHandle(hProc);
+  return { closed: true, pid, terminated: !!ok };
 }
 
 // ── Extension registration ──────────────────────────────────────────────
@@ -479,10 +541,10 @@ export default function register(pi: ExtensionAPI) {
   pi.registerTool({
     name: "win_screenshot",
     label: "Window Screenshot",
-    description: "Capture a window to a BMP file by title substring. Works through the lock screen via PrintWindow.",
+    description: "Capture a window to a BMP file by title substring. Works through the lock screen via PrintWindow. Use .png extension for automatic PNG conversion.",
     parameters: Type.Object({
       titleMatch: Type.String({ description: "Window title substring to match" }),
-      outPath: Type.String({ description: "Output file path (.bmp)" }),
+      outPath: Type.String({ description: "Output file path (.bmp or .png)" }),
     }),
     async execute(_id, params) {
       const wins = listWindows();
@@ -659,6 +721,30 @@ export default function register(pi: ExtensionAPI) {
 
       walk(pAcc, 0);
       return { content: [{ type: "text", text: lines.join("\n") }], details: { elements: lines.length, window: win.title } };
+    },
+  });
+
+  // ── win_kill ──────────────────────────────────────────────────────────
+  pi.registerTool({
+    name: "win_kill",
+    label: "Kill Window/Process",
+    description: "Close a window by title (WM_CLOSE). With force=true, terminates the owning process. Use to clean up stale Edge instances, dialogs, etc.",
+    parameters: Type.Object({
+      titleMatch: Type.String({ description: "Window title substring to match" }),
+      force: Type.Optional(Type.Boolean({ description: "Force-kill the owning process (default: false, sends WM_CLOSE)" })),
+    }),
+    async execute(_id, params) {
+      const wins = listWindows();
+      const matches = wins.filter(w => w.title.toLowerCase().includes(params.titleMatch.toLowerCase()));
+      if (matches.length === 0) return { content: [{ type: "text", text: `No window matching "${params.titleMatch}".` }] };
+
+      const results: any[] = [];
+      for (const win of matches) {
+        const r = killWindow(win.handle, params.force ?? false);
+        results.push({ title: win.title, handle: win.handle, ...r });
+      }
+      const summary = results.map(r => `${r.force ? "Terminated" : "Closed"} "${r.title}" (handle=${r.handle}${r.pid ? `, pid=${r.pid}` : ""}${r.terminated ? ", killed" : ""})`).join("\n");
+      return { content: [{ type: "text", text: summary }], details: results };
     },
   });
 }
