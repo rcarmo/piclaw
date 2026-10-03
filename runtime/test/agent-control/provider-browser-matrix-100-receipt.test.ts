@@ -18,8 +18,8 @@ test("1.0.0 browser/copy-code receipt pins public implementation and distinct be
   expect(receipt).toMatchObject({ version: "1.0.0", runtime: "Bun 1.4.2", scope: "public_anthropic_browser_copy_code_and_openrouter_methods_only",
     bootstrapRequests: 0, credentialPersistence: "none", inference: "not_invoked", networkGuard: "distinct_loopback_only_os_namespace_guarded_fetch_and_owned_ipv4_callbacks" });
   expect(receipt.sdkFileSha256).toEqual(fingerprints);
-  const root = import.meta.resolve("@earendil-works/pi-ai");
-  for (const [file, sha] of Object.entries(fingerprints)) expect(createHash("sha256").update(readFileSync(fileURLToPath(new URL(`auth/oauth/${file}`, root)))).digest("hex")).toBe(sha);
+  // Historical 1.0.0 fingerprints are bound to this receipt, not to the
+  // currently installed SDK. Fresh 1.0.1 execution has its own fixture/receipt.
   expect(receipt.results.map((row: { provider: string; mode: string }) => [row.provider, row.mode])).toEqual(
     ["anthropic", "openrouter"].flatMap(provider => [...browserModes, provider === "anthropic" ? "manual-bad-state" : "missing-key"].map(mode => [provider, mode])));
   for (const row of receipt.results) {
