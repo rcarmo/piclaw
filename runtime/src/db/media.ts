@@ -234,15 +234,21 @@ function appendMediaTextToFts(
 ): void {
   const placeholders = mediaIds.map(() => "?").join(",");
   const rows = db
-    .prepare(`SELECT content_type, data, metadata FROM media WHERE id IN (${placeholders})`)
-    .all(...mediaIds) as Array<{ content_type: string; data: Uint8Array; metadata: string | null }>;
+    // Only typed, indexable rows need their BLOB. Keep all rows in the same query
+    // so the existing JavaScript MIME check still handles malformed values.
+    .prepare(`SELECT content_type, metadata,
+       CASE WHEN substr(content_type,1,5) COLLATE BINARY='text/'
+              OR content_type COLLATE BINARY IN (${[...FTS_INDEXABLE_TYPES].map(type => "'" + type + "'").join(',')})
+            THEN data END AS data
+       FROM media WHERE id IN (${placeholders})`)
+    .all(...mediaIds) as Array<{ content_type: string; data: Uint8Array | null; metadata: string | null }>;
 
   const textParts: string[] = [];
   for (const row of rows) {
     if (!isTextIndexable(row.content_type)) continue;
-    // Decompress if stored compressed
+    // The SQL projection preserves the NOT NULL BLOB for these MIME types.
     const rawMeta = parseMediaMetadata(row.metadata);
-    const decompressed = maybeDecompress(row.data, rawMeta);
+    const decompressed = maybeDecompress(row.data!, rawMeta);
     const raw = new TextDecoder().decode(decompressed);
     const text =
       row.content_type.includes("svg") ||

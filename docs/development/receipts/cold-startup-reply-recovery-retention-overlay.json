@@ -1,16 +1,16 @@
 {
   "version": 1,
-  "sourceParent": "243a6a6db1d38d24259bbe55eba727114845998b",
+  "sourceParent": "faaa62e6d097b7a3d720b1506c2333aa84bf2645",
   "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
   "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
-  "previousOverlay": "docs/development/receipts/core-generation-context-retention-overlay.json",
-  "previousOverlaySha256": "3f18376729bd3ac5bbb2b06e0396944cd6d529eff8d5eb27f7c380b923d3f851",
+  "previousOverlay": "docs/development/receipts/startup-document-iteration-retention-overlay.json",
+  "previousOverlaySha256": "f114ae7c78447e05c17f5cc6f964e8f1b65a20779cfccf22b523d41cc07411cc",
   "scope": "Cold startup skips exactly published native replies while preserving unresolved recovery, early live delivery and historical retention. Original paths, deletions and retirement accounting are unchanged.",
   "rows": [
     {
       "path": "runtime/durable-engine/src/default-application-runtime.ts",
-      "beforeSha256": "48158f541586b4273f2300d2483e3e35a14907487abaa1bcff87ae10ce0216d0",
-      "afterSha256": "e14ef2eb35d6540a648cb4afd307e43a343926887565abe453a97c1996c5fc73",
+      "beforeSha256": "3f81aa9025e6379f54c0d0ac41c7f03738e95dc31dcfa7c78ef110996fde860d",
+      "afterSha256": "0ad3965593625c4ff725e38a8916123bc0f547e66c1393784ae95f74e5f25029",
       "purpose": "Skip redispatch of proved cold historical replies without losing pre-attachment or in-process reattachment notifications."
     }
   ]

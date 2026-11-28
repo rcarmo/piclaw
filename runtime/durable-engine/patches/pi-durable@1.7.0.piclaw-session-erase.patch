@@ -1,0 +1,309 @@
+diff --git a/dist/session/cached-storage.js b/dist/session/cached-storage.js
+--- a/dist/session/cached-storage.js
++++ b/dist/session/cached-storage.js
+@@ -118,6 +118,42 @@
+     scanDocuments(query, limit, cursor, context) {
+         return this.#storage.scanDocuments(query, limit, cursor, context);
+     }
++    /** A task may still use the outcomes of a wait after leaving the persisted waiting state. */
++    assertPiclawEraseTasks(taskIds) {
++        const erased = new Set(taskIds);
++        for (const id of erased) {
++            if (this.#liveTasks.has(id))
++                throw new Error("Selected session has a live SDK task");
++        }
++        for (const [id, wait] of this.#waits) {
++            if (!erased.has(id) && wait.on.some(dependency => erased.has(dependency)))
++                throw new Error("A running task still needs a result from this session");
++        }
++    }
++    /** Piclaw overlay: invalidate only records deleted by one already-committed host transaction. */
++    erased(ids) {
++        for (const id of ids.conversationIds) {
++            this.#wrote(id);
++            this.#conversations.delete(id);
++        }
++        // Release a deleted waiter's cache bookkeeping before removing its awaited records. Other task records stay.
++        for (const id of ids.taskIds) {
++            const wait = this.#waits.get(id);
++            if (wait !== undefined)
++                this.#release(wait.on);
++            this.#waits.delete(id);
++        }
++        for (const id of ids.taskIds) {
++            this.#wrote(id);
++            this.#liveTasks.delete(id);
++            this.#tasks.delete(id);
++            this.#awaited.delete(id);
++        }
++        for (const id of ids.submissionIds) {
++            this.#wrote(id);
++            this.#submissions.delete(id);
++        }
++    }
+     close(context) {
+         return this.#storage.close(context);
+     }
+diff --git a/dist/session/conversation-tails.js b/dist/session/conversation-tails.js
+--- a/dist/session/conversation-tails.js
++++ b/dist/session/conversation-tails.js
+@@ -66,6 +66,13 @@
+             }
+         }
+     }
++    /** Piclaw overlay: forget tails only for conversations erased by the host transaction. */
++    erased(conversationIds) {
++        for (const id of conversationIds) {
++            this.#latest.delete(id);
++            this.#markers.delete(id);
++        }
++    }
+     /** How many conversations have their newest entry kept, for tests that bound memory. */
+     get size() {
+         return this.#latest.size;
+diff --git a/dist/session/session.js b/dist/session/session.js
+--- a/dist/session/session.js
++++ b/dist/session/session.js
+@@ -13,6 +13,34 @@
+ const NO_HOLDS = [];
+ const NO_OPERATIONS = [];
+ const NO_KEYS = [];
++function eraseOverlayIds(value, label) {
++    if (value === null || typeof value !== "object")
++        throw new TypeError(`Piclaw erasure ${label} must be an object`);
++    const result = {};
++    for (const key of ["conversationIds", "taskIds", "submissionIds", "documentIds"]) {
++        const ids = value[key];
++        if (!Array.isArray(ids))
++            throw new TypeError(`Piclaw erasure ${label}.${key} must be an array`);
++        const seen = new Set();
++        for (const id of ids) {
++            if (!Number.isSafeInteger(id) || id <= 0)
++                throw new TypeError(`Piclaw erasure ${label}.${key} must contain positive safe integer IDs`);
++            if (seen.has(id))
++                throw new TypeError(`Piclaw erasure ${label}.${key} contains duplicate ID ${id}`);
++            seen.add(id);
++        }
++        result[key] = ids.slice();
++    }
++    return result;
++}
++function assertSameEraseIds(expected, committed) {
++    for (const key of ["conversationIds", "taskIds", "submissionIds", "documentIds"]) {
++        const wanted = new Set(expected[key]);
++        const actual = new Set(committed[key]);
++        if (wanted.size !== actual.size || [...wanted].some((id) => !actual.has(id)))
++            throw new Error(`Piclaw erasure committed ${key} do not match preflight targets`);
++    }
++}
+ /**
+  * Jobs admitted to the line whose outcome is not delivered yet, beyond which the line waits. A count, not bytes: what
+  * waits is bounded by what one commit can hold (tool output by its output limits), times the count.
+@@ -101,6 +129,7 @@
+     #idleDocuments = new Map();
+     /** Observers attached per document incarnation (record ID); a cached incarnation with any is never evicted. */
+     #attachedDocuments = new Map();
++    #eraseDocumentObservers = new Map();
+     #clock;
+     #documentRetentionMs;
+     #persistWithinMs;
+@@ -230,6 +259,58 @@
+             latestHeadMarker: (conversationId, context) => this.latestHeadMarker(conversationId, undefined, context),
+         };
+     }
++    /**
++     * Piclaw-local erasure overlay (pinned SDK 1.7.0; https://github.com/earendil-works/pi/issues/12641).
++     * `erase` is a trusted host callback that must commit a guarded SQLite writer transaction and return exactly the
++     * records its transaction deleted. The symbol keeps this escape hatch out of the SDK's public Session interface.
++     */
++    [Symbol.for("piclaw.durable.session.erase.v1")](preflight, erase, publish) {
++        this.assertUsable();
++        if (this.#readOnly)
++            throw new ReadOnlySession("a Piclaw erasure");
++        return this.#maintain(async () => {
++            await this.#drained();
++            this.assertUsable();
++            const expected = eraseOverlayIds(typeof preflight === "function" ? preflight() : preflight, "preflight");
++            const docIds = new Set(expected.documentIds);
++            if ([...docIds].some(id => this.#holds.has(id))) {
++                await this.#storeHolds(() => [...this.#holds.values()].filter(hold => docIds.has(hold.loaded.record.id)), BACKGROUND_CONTEXT);
++                this.assertUsable();
++            }
++            this.#cached?.assertPiclawEraseTasks(expected.taskIds);
++            // Production supplies a synchronous guarded transaction. Do not yield between its commit and eviction.
++            const result = erase();
++            const committed = eraseOverlayIds(result instanceof Promise ? await result : result, "erase result");
++            assertSameEraseIds(expected, committed);
++            this.#cached?.erased(committed);
++            this.#tails?.erased(committed.conversationIds);
++            const documents = new Set(committed.documentIds);
++            for (const [address, loaded] of this.#documents) {
++                if (documents.has(loaded.record.id))
++                    this.#dropDocument(address);
++            }
++            const tasks = new Set(committed.taskIds);
++            for (const id of tasks)
++                this.#taskDocuments.delete(id);
++            if (documents.size > 0) {
++                for (const indexed of this.#taskDocuments.values()) {
++                    for (const id of documents)
++                        indexed.delete(id);
++                }
++            }
++            publish?.();
++            this.piclawErased(committed.conversationIds);
++            for (const key of [
++                ...committed.conversationIds.map(id => `conversation:${id}`),
++                ...committed.taskIds.map(id => `task:${id}`),
++            ]) {
++                for (const end of [...(this.#eraseDocumentObservers.get(key) ?? [])])
++                    end();
++            }
++            return committed;
++        });
++    }
++    piclawErased(_conversationIds) { }
+     /** The Storage behind the failure guard; every component reads and writes through it. */
+     get storage() {
+         return this.#storage;
+@@ -1173,6 +1254,7 @@
+         let unpin = this.#pinDocument(addressId, incarnation);
+         let unsubscribeCommit = () => { };
+         let unsubscribeClose = () => { };
++        let unsubscribeErase = () => { };
+         let attached = true;
+         const detach = () => {
+             if (!attached)
+@@ -1180,6 +1262,7 @@
+             attached = false;
+             unsubscribeCommit();
+             unsubscribeClose();
++            unsubscribeErase();
+             unpin();
+         };
+         const observer = create(loaded.tracker.value, detach, (error) => this.report(error));
+@@ -1246,6 +1329,19 @@
+             detach();
+             observer.end(closeEndOf(observer, closeEnds(this.#failure)));
+         });
++        if (address.scope.kind !== "session") {
++            const scope = address.scope;
++            const key = scope.kind === "conversation" ? `conversation:${scope.conversationId}` : `task:${scope.taskId}`;
++            const observers = this.#eraseDocumentObservers.get(key) ?? new Set();
++            const end = () => observer.end(ENDED);
++            observers.add(end);
++            this.#eraseDocumentObservers.set(key, observers);
++            unsubscribeErase = () => {
++                observers.delete(end);
++                if (observers.size === 0)
++                    this.#eraseDocumentObservers.delete(key);
++            };
++        }
+         return observer;
+     }
+     async #loadDocument(definition, addressId, address, context) {
+diff --git a/dist/harness/harness.js b/dist/harness/harness.js
+--- a/dist/harness/harness.js
++++ b/dist/harness/harness.js
+@@ -161,6 +161,10 @@
+             create: (target, createOptions, context) => this.#create(target, createOptions, context),
+         };
+     }
++    piclawErased(conversationIds) {
++        this.#tasks.piclawErased(conversationIds);
++        this.#host.views.piclawErased(conversationIds);
++    }
+     /** Resolve a conversation's committed `pi.agent` against `snapshot`, or the current one, and the current settings. */
+     async resolveAgent(id, snapshot, context) {
+         const registry = snapshot ?? this.#options.registry.snapshot();
+diff --git a/dist/harness/scheduler.js b/dist/harness/scheduler.js
+--- a/dist/harness/scheduler.js
++++ b/dist/harness/scheduler.js
+@@ -826,6 +826,10 @@
+             this.#idleOrder.set(id, since);
+         this.#idleNewest = sorted.at(-1)[1];
+     }
++    piclawErased(conversationIds) {
++        for (const id of conversationIds)
++            this.#dropContext(id);
++    }
+     /** Forget a kept context, idle or not, and its place in the expiry order. */
+     #dropContext(conversationId) {
+         this.#contexts.delete(conversationId);
+diff --git a/dist/harness/view.js b/dist/harness/view.js
+--- a/dist/harness/view.js
++++ b/dist/harness/view.js
+@@ -69,6 +69,17 @@
+             this.#mounts.clear();
+         });
+     }
++    piclawErased(conversationIds) {
++        const ends = closeEnds(undefined);
++        for (const id of conversationIds) {
++            const mount = this.#mounts.get(id);
++            if (mount === undefined)
++                continue;
++            this.#mounts.delete(id);
++            for (const windowed of [...mount.observers])
++                contained(() => windowed.observer.end(closeEndOf(windowed.observer, ends)), (error) => this.report(error));
++        }
++    }
+     /** Report an observer's listener error through the Harness. */
+     report(error) {
+         this.#session.report(error);
+diff --git a/dist/storage/sqlite/storage.js b/dist/storage/sqlite/storage.js
+--- a/dist/storage/sqlite/storage.js
++++ b/dist/storage/sqlite/storage.js
+@@ -175,7 +175,7 @@
+     }
+     async conversation(id, _context) {
+         this.assertOpen();
+-        const row = await this.db.get(`SELECT record FROM ${this.schema.tables.conversations} WHERE id = ?`, id);
++        const row = await this.db.get(`SELECT record FROM ${this.schema.tables.conversations} WHERE id = ? AND json_extract(record, '$.piclawErasureCarrier') IS NOT 1`, id);
+         return row === undefined ? undefined : parseJson(row.record);
+     }
+     async scanConversations(query, limit, cursor, _context) {
+@@ -184,6 +184,7 @@
+         const scan = scanSql(start);
+         const clauses = [scan.clause];
+         const params = [scan.param];
++        clauses.push("json_extract(record, '$.piclawErasureCarrier') IS NOT 1");
+         if (query.ownerConversationId !== undefined) {
+             clauses.push("owner_conversation_id = ?");
+             params.push(query.ownerConversationId);
+@@ -217,7 +218,7 @@
+         if (context !== undefined) {
+             const conversationId = idFromNumber(idOrConversationId);
+             conversation = await this.readConversation(conversationId);
+-            if (conversation === undefined)
++            if (conversation === undefined || conversation.piclawErasureCarrier === true)
+                 throw new StorageRequestError(`Unknown conversation: ${conversationId}`);
+         }
+         const row = await this.db.get(`SELECT record, commit_seq FROM ${this.schema.tables.entries} WHERE id = ?`, id);
+@@ -239,7 +240,7 @@
+     }
+     async readLatestHeadMarker(conversationId, atOrBeforeEntryId) {
+         let conversation = await this.readConversation(conversationId);
+-        if (conversation === undefined)
++        if (conversation === undefined || conversation.piclawErasureCarrier === true)
+             throw new StorageRequestError(`Unknown conversation: ${conversationId}`);
+         let upper = atOrBeforeEntryId;
+         while (true) {
+@@ -259,7 +260,7 @@
+         if (order === "ascending")
+             return this.readEntriesAscending(query, limit, after);
+         let conversation = await this.readConversation(query.conversationId);
+-        if (conversation === undefined)
++        if (conversation === undefined || conversation.piclawErasureCarrier === true)
+             throw new StorageRequestError(`Unknown conversation: ${query.conversationId}`);
+         let upper = query.maxEntryId;
+         if (after !== undefined)
+@@ -292,7 +293,7 @@
+     async readEntriesAscending(query, limit, after) {
+         const segments = [];
+         let conversation = await this.readConversation(query.conversationId);
+-        if (conversation === undefined)
++        if (conversation === undefined || conversation.piclawErasureCarrier === true)
+             throw new StorageRequestError(`Unknown conversation: ${query.conversationId}`);
+         let upper = query.maxEntryId;
+         while (true) {
