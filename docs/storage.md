@@ -326,6 +326,16 @@ erDiagram
 - Partial active-handle indexes for the legacy namespace and `(handle_owner_id, lower(agent_name))`
 - Expiry indexes on TOTP enrolments, invitations and passkey registrations
 
+## Permanently deleting an archived session
+
+In Classic, archive the session, then use its **Delete permanently** action in the session picker. The server rechecks the selected branch, archive status, request authority and outstanding work before committing. The default and any assigned home session are protected. Other sessions do not have to stop.
+
+Deletion removes the session's route, timeline, search entries and private Durable history. A surviving fork keeps the entries and historical document revisions it inherits, under their original IDs. Shared attachments are kept. Once the last dependent fork is deleted, the otherwise unused inherited history also goes. The operation does not delete workspace files, independent add-on stores, exports or backups.
+
+The local overlay is pinned to Durable 1.7.0. It uses the SDK mutation queue, commits the route and row changes together, and invalidates the affected caches and observers before acknowledging success. Recheck the overlay on SDK upgrades ([upstream issue #12641](https://github.com/earendil-works/pi/issues/12641)). If private answer file cleanup is interrupted, the result reports it as pending; Piclaw retries the committed cleanup on startup. It does not retry the deletion.
+
+Deletion and storage reclamation are separate. A delete does not run `VACUUM` or force a WAL checkpoint. The online incremental reclamation endpoint described above reclaims available pages separately.
+
 ## Imported history and archives
 
 See [import and archive boundaries](development/legacy-import-and-archive-boundaries.md) for persisted native provenance documents and explicit JSONL archive tooling. Harness owns execution storage; the archive importer/benchmark do not supply a live AgentPool backend.
