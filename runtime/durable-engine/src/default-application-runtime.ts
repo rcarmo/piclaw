@@ -30,6 +30,7 @@ import { nativeBackgroundIdentity,assertNativeBackgroundModel,createNativeBackgr
 import { join, extname } from "node:path";
 import { BACKGROUND_CONTEXT as context, withAbortSignal } from "@earendil-works/chord/context";
 import { apply } from "@earendil-works/chord/delta";
+import { drainErasedAnswerFiles } from "./session-erasure-payloads.js";
 import { Harness, AgentDoc, LiveDoc, configure, createRegistry, defineDoc, defineExtension, defineTool, type ToolExecutionApi, type ToolHooks, type ConversationId } from "@earendil-works/pi-durable";
 import { SqliteStorage } from "@earendil-works/pi-durable/storage/sqlite";
 import { CodemodeSandbox } from "@earendil-works/pi-codemode";
@@ -147,7 +148,7 @@ function withGuardedCommit(api: ToolExecutionApi, assertCurrent: () => void): To
  * reader checks raw versions; configuration writes use public configure only. */
 function storedDocument(root: ReturnType<typeof getDb>, id: number, maxVersion = 1): any {
   let value: unknown, baseVersion: number | undefined;
-  const revisions = root.query("SELECT kind, version, content FROM document_revisions WHERE document_id=? ORDER BY seq").all(id) as { kind: string; version: number; content: string }[];
+  const revisions = root.query("SELECT kind, version, content FROM document_revisions WHERE document_id=? ORDER BY seq").iterate(id) as Iterable<{ kind: string; version: number; content: string }>;
   for (const revision of revisions) {
     if (!Number.isSafeInteger(revision.version) || revision.version < 1 || revision.version > maxVersion) throw Error("Invalid persisted document version");
     if (revision.kind === "base") { value = JSON.parse(revision.content); baseVersion = revision.version; }
@@ -1385,7 +1386,12 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
   installTerminalSettlementCompositionSchema(root);
   const payloadDir = join(DATA_DIR, "durable-answers");
   const payloadPath = (ref: string) => join(payloadDir, createHash("sha256").update(ref).digest("hex"));
-  const answers = { put(ref: string, text: string) {
+  const cleanupErased = () => drainErasedAnswerFiles(root, payloadDir, assert);
+  if (!offlineMaintenance) {
+    try { cleanupErased(); }
+    catch (error) { log.warn("Private answer file cleanup still pending", { operation: "application.session_erasure.cleanup_pending", err: error }); }
+  }
+  const answers = { cleanupErased, put(ref: string, text: string) {
     assert(); mkdirSync(payloadDir, { recursive: true });
     const file = payloadPath(ref);
     if (existsSync(file)) { if (readFileSync(file, "utf8") !== text) throw Error("Immutable answer collision"); return; }
