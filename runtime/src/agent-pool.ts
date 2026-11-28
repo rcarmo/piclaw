@@ -27,7 +27,8 @@ import { readAccessConfig } from "./core/config-access.js";
 import { getExecutionIdentity } from "./core/execution-context.js";
 import { getChatChannel, getChatJid } from "./core/chat-context.js";
 import { registerChannelDetector } from "./router.js";
-import { type ActiveChatAgent, type BranchMutationContext } from "./agent-pool/branch-manager.js";
+import type { ActiveChatAgent } from "./agent-pool/branch-manager.js";
+import type { BranchMutationContext, SessionErasureReceipt } from "./agent-pool/contracts.js";
 import {
   type AgentOutput,
   type AgentPoolOptions,
@@ -249,6 +250,7 @@ export class AgentPool {
   private readonly scheduledDispatch: AgentPoolOptions["dispatchScheduledAgent"];
   private readonly durableApplication: boolean;
   private readonly durableSessionLookup?: AgentPoolOptions["getDurableSession"];
+  private readonly durableSessionPurge?: AgentPoolOptions["purgeArchivedSession"];
   private readonly hostCommandDispatch?: AgentPoolOptions["dispatchHostCommand"];
   dispatchScheduledAgent(lease: import("./service-effects/contracts/scheduled-run-store.js").ScheduledRunLease, options?: { signal?: AbortSignal }): Promise<AgentOutput> {
     if (!this.scheduledDispatch) throw new Error("Durable scheduled dispatcher unavailable");
@@ -270,6 +272,7 @@ export class AgentPool {
     if (options.getDurableSession === undefined) throw Error("Native host requires a durable session lookup; use getDurableSession with an existing native lookup");
     this.durableApplication = true;
     this.durableSessionLookup = options.getDurableSession?.bind(options);
+    this.durableSessionPurge = options.purgeArchivedSession?.bind(options);
     if (!options.credentialStore || !options.modelRuntime) {
       throw new Error("AgentPool requires shared credentialStore and modelRuntime services");
     }
@@ -516,11 +519,15 @@ export class AgentPool {
   async permanentPurgeChatBranch(
     chatJid: string,
     context: BranchMutationContext = {},
-  ): Promise<{ branch: ChatBranchRecord; removedSessionArtifacts: string[] }> {
-    if (this.durableApplication) {
-      requireLegacyRoutingMutation(getDb(), "legacy purge");
-    }
-    throw new Error("Durable branch purge unavailable");
+  ): Promise<SessionErasureReceipt> {
+    if (!this.durableSessionPurge) throw Error("Native session deletion unavailable");
+    if (readAccessConfig().mode !== "single-user") throw Error("Native session deletion requires single-user policy");
+    const assertBinding = captureHostDatabaseBinding(getDb());
+    return this.durableSessionPurge(chatJid, { signal: context.signal, authorise() {
+      assertBinding();
+      if (readAccessConfig().mode !== "single-user") throw Error("Native session deletion authority changed");
+      context.authorise?.();
+    } });
   }
 
   async createForkedChatBranch(
