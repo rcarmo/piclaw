@@ -45,6 +45,9 @@ import { backgroundPolicyProvenance,type NativeBackgroundContext } from "./host-
 import { admitWebMessage } from "../../src/channels/web/messaging/message-store.js";
 import { createApplicationHostInput } from "./host-application-input.js";
 import { registerNativeBranchControlGuard } from "../../src/db/native-routing-policy.js";
+import { archivedEraseTarget, eraseHostRows, hostErasureIds, planHostErasure } from "./online-session-erase-host.js";
+import { eraseSessionOverlay, type EraseIds } from "./online-session-erase-sdk.js";
+import { stageErasedAnswerFiles } from "./session-erasure-payloads.js";
 
 /** Format a timeout in a compact human-readable form. */
 function formatTimeoutDuration(timeoutMs: number): string {
@@ -130,7 +133,7 @@ export interface ApplicationBootstrapOptions {
   createConversation?: (tx: import("@earendil-works/pi-durable").Tx, chatJid: string, branchId: string) => Promise<Manifest[number] & { sessionId: string }>;
   runtime: Pick<HostControllerOptions["runtime"], "incarnation" | "sessionId" | "harnessOptions" | "now" | "codemodeExecute" | "onStorageFailure">;
   /** Existing application payload store, with immutable answer references. */
-  answers: { resolver: EffectPayloadResolver; put(ref: string, text: string): void | Promise<void> };
+  answers: { resolver: EffectPayloadResolver; put(ref: string, text: string): void | Promise<void>; cleanupErased?(): string[] };
   /** Optional acknowledgement boundary; the supplied operation still performs the real wait. */
   wrapWait?: (wait: NonNullable<import("../../src/agent-pool/durable-runtime-adapter.js").DurableConversationRuntimePort["wait"]>) => NonNullable<import("../../src/agent-pool/durable-runtime-adapter.js").DurableConversationRuntimePort["wait"]>;
 }
@@ -333,7 +336,7 @@ export async function createApplicationBootstrapBundle(config: ApplicationBootst
         return runtime.reconcileMaintenance(binding);
       } });
     const hostControls = new Map<Promise<unknown>, {chatJid:string;sourceId?:string}>();
-    const messageObservers = new Set<Promise<void>>(), observedMessages = new Set<number>();
+    const messageObservers = new Map<Promise<void>, string>(), observedMessages = new Set<number>();
     const observeMessage = (input: AcceptedInput, submissionId: import("@earendil-works/pi-durable").SubmissionId) => {
       if (observedMessages.has(submissionId)) return;
       observedMessages.add(submissionId);
@@ -344,7 +347,7 @@ export async function createApplicationBootstrapBundle(config: ApplicationBootst
         observedMessages.delete(submissionId);
         if (!shutdown.signal.aborted) observerLog.warn("Native result projection is unavailable; SDK result retained", {operation:"application.message_projection_pending",chatJid:input.chatJid,err:error});
       }).finally(()=>{messageObservers.delete(observer);observedMessages.delete(submissionId);});
-      messageObservers.add(observer);
+      messageObservers.set(observer, input.chatJid);
     };
     function nativeMessageInput(chat: string, scope: { branchId: string; conversationId: number },
       source: { sourceId: string; sourceSeq: number; payloadRef: string }, rowId: number, publicContent: string) {
@@ -660,6 +663,71 @@ export async function createApplicationBootstrapBundle(config: ApplicationBootst
       if ([...hostControls.values()].some(control => chats.includes(control.chatJid))) throw Error("Native branch has active native controls");
       return undefined;
     });
+    const purgeArchivedSession: NonNullable<RuntimeBackend["sessionOptions"]["purgeArchivedSession"]> = async (chat, request) => {
+      const target = archivedEraseTarget(root, chat), route = routeIndex.get(chat);
+      if (route && route.branchId !== target.branch_id) throw Error("Archived session selection changed");
+      const check = () => {
+        assertLive(); config.assertAdmission?.(); candidateDatabase.assertApplicationRoot(root);
+        request.signal?.throwIfAborted(); request.authorise?.();
+        if (readAccessConfig().mode !== "single-user" || routeIndex.get(chat) !== route) throw Error("Session deletion authority changed");
+        if (preparing.has(chat) || [...hostControls.values()].some(control => control.chatJid === chat) ||
+            [...messageObservers.values()].includes(chat) || activeController.recoveredMaintenanceChat === chat) {
+          throw Error("Selected session has unfinished control or reply publication work");
+        }
+        runtime.assertBranchControlsIdle([chat]);
+      };
+      const harness = runtime.coreExtensionHarness() as unknown as {
+        [eraseSessionOverlay]?: (preflight: () => EraseIds, commit: () => EraseIds, publish: () => void) => Promise<EraseIds>;
+      };
+      const erase = harness[eraseSessionOverlay];
+      if (!erase) throw Error("Native session erasure overlay unavailable");
+      let planned: EraseIds | undefined;
+      const plan = () => {
+        check();
+        const result = planHostErasure(root, target, r.incarnation, route);
+        if (result.sdk && [...privateIndex.values()].some(binding => result.sdk!.ids.conversationIds.includes(binding.conversationId))) {
+          throw Error("Erasure scope also owns a private background context");
+        }
+        return result;
+      };
+      await erase.call(harness, () => {
+        if (root.inTransaction) throw Error("Session deletion requires the outer writer transaction");
+        return planned = hostErasureIds(plan());
+      }, () => {
+        if (root.inTransaction) throw Error("Session deletion requires the outer writer transaction");
+        root.exec("BEGIN IMMEDIATE");
+        let attempted = false;
+        let ids: EraseIds;
+        try {
+          const actual = plan();
+          ids = hostErasureIds(actual);
+          if (JSON.stringify(planned) !== JSON.stringify(ids)) throw Error("Session deletion scope changed; no data was removed");
+          if (config.answers.cleanupErased) stageErasedAnswerFiles(root, chat, r.incarnation, ids.submissionIds);
+          eraseHostRows(root, target, actual);
+          check();
+          attempted = true;
+          root.exec("COMMIT");
+        } catch (error) {
+          if (root.inTransaction) {
+            try { root.exec("ROLLBACK"); }
+            catch (cleanup) { throw new AggregateError([error, cleanup], "Session deletion rollback could not be verified"); }
+          } else if (attempted) {
+            // Lost acknowledgement: reconcile the exact branch on this same file.
+            // Its removal was the last host mutation, part of the one transaction.
+            candidateDatabase.assertApplicationRoot(root);
+            if (!root.query("SELECT 1 FROM chat_branches WHERE branch_id=? OR chat_jid=?").get(target.branch_id, chat)) return planned!;
+          }
+          throw error;
+        }
+        return ids;
+      }, () => { routeIndex.delete(chat); });
+      try {
+        return { branch: target, removedSessionArtifacts: config.answers.cleanupErased?.() ?? [] };
+      } catch (error) {
+        observerLog.warn("Session removed; private answer file cleanup pending", { operation: "application.session_erasure.cleanup_pending", err: error });
+        return { branch: target, removedSessionArtifacts: [], artifactCleanupPending: true };
+      }
+    };
     async function allocateSidePromptConversation(raw: AcceptedInput): Promise<AcceptedInput> {
       const input = Object.freeze({ ...raw });
       const scope = routeIndex.get(input.chatJid);
@@ -983,7 +1051,7 @@ export async function createApplicationBootstrapBundle(config: ApplicationBootst
         }).immediate();
       },
       dispatchDreamPayload,dreamSourceFor,
-      sessionOptions: Object.freeze({ getDurableSession, dispatchScheduledAgent, dispatchSidePrompt,
+      sessionOptions: Object.freeze({ getDurableSession, purgeArchivedSession, dispatchScheduledAgent, dispatchSidePrompt,
         prepareInterruptedScheduledHarness: config.prepareInterruptedScheduledHarness ? async identity => { assertLive(); const fence = await config.prepareInterruptedScheduledHarness!(identity); assertLive(); return fence ? () => { assertLive(); fence(); } : undefined; } : undefined,
         dispatchHostCommand: config.dispatchHostCommand ? (chat: string, text: string) => { assertLive(); if (!routeIndex.has(chat)) throw Error("Unbound command chat"); return config.dispatchHostCommand!(chat, text); } : undefined }),
       allocateScheduledConversation, allocateSidePromptConversation, dispatchSidePrompt, reconcileSidePrompt,
@@ -1005,7 +1073,7 @@ export async function createApplicationBootstrapBundle(config: ApplicationBootst
       stop() { inputProjection = undefined; shutdown.abort(); },
       close() { inputProjection = undefined; return closing ??= (async () => {
         shutdown.abort();
-        await Promise.allSettled([...hostControls.keys(), ...messageObservers]);
+        await Promise.allSettled([...hostControls.keys(), ...messageObservers.keys()]);
         await activeController.close();
         await Promise.allSettled([...dreamInvocations]);
         releaseBranchControlGuard?.();
