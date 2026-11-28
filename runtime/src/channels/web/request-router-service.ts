@@ -128,10 +128,11 @@ export class RequestRouterService {
 
     if (pathname === "/auth/options") return loginOptionsResponse(req, this.accessMode, this.channel.authGateway);
 
-    // Instance-wide indexing policy is available only to the single-user owner.
+    // Instance-wide storage and indexing settings are available only to the single-user owner.
     // Deny unsupported access modes before dispatch.
-    if (pathname.startsWith("/agent/settings/workspace/indexing") && this.accessMode !== "single-user") {
-      return this.channel.json({ error: "Workspace indexing settings are owner-only." }, 403);
+    if ((pathname.startsWith("/agent/settings/workspace/indexing") || pathname === "/agent/settings/storage/reclaim")
+      && this.accessMode !== "single-user") {
+      return this.channel.json({ error: "Instance settings are owner-only." }, 403);
     }
 
     // Terminal gate precedes every legacy/add-on dispatcher, including early routes.

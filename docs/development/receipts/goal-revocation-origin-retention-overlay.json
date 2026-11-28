@@ -1,16 +1,16 @@
 {
   "version": 1,
-  "sourceParent": "39329d3c6eddd89867815ac5139bbdc4a5b13a61",
+  "sourceParent": "91f7f2d1d4bf3fe22d9a3f9357505bf92e78e65d",
   "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
   "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
-  "previousOverlay": "docs/development/receipts/plan-request-only-retention-overlay.json",
-  "previousOverlaySha256": "42fd9d2b860735ece08831d1d9316ad986e02c9f5b7bd96115e3c40e9f2806ef",
+  "previousOverlay": "docs/development/receipts/cold-startup-reply-recovery-retention-overlay.json",
+  "previousOverlaySha256": "b9eacb2473a660cabc037b2d105a479cce856d4a82285784806ed61af444a3ea",
   "scope": "Preserve the local Goal revocation reason. Original retirement rows and accounting are unchanged.",
   "rows": [
     {
       "path": "runtime/durable-engine/src/default-application-runtime.ts",
-      "beforeSha256": "48158f541586b4273f2300d2483e3e35a14907487abaa1bcff87ae10ce0216d0",
-      "afterSha256": "992776b9bf19aa08668d56992975c9589ab037d330453b2b8d2cd7b83487f8da",
+      "beforeSha256": "0ad3965593625c4ff725e38a8916123bc0f547e66c1393784ae95f74e5f25029",
+      "afterSha256": "5ead299722b99b20cba6794fd2485c6e56e5a0d625ace0001e60b4bbbe2eac61",
       "purpose": "Translate the pinned Goal input lifecycle assertion into an invocation-owned local denial."
     },
     {
