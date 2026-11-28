@@ -94,6 +94,14 @@ Checkpoint I/O runs off the HTTP thread. Commit fsyncs and uncached reads can st
 
 Existing log operations `sqlite_checkpoint.ready`, `sqlite_checkpoint.fallback` and `sqlite_checkpoint.progress` report startup, fallback, log/checkpointed/pending frames and registered connection participation, with bounded repeated observations. Background checkpointing is not a backup; use the verified backup/recovery contracts below.
 
+## Online space reclamation (operator API)
+
+Classic currently has no dedicated storage-maintenance control. Authenticated operators can run the existing one-slice maintenance action with an owner-authenticated, CSRF-valid `POST /agent/settings/storage/reclaim` request. The request must contain no body and no query parameters, and accepts no database path or batch-size input. Use the running instance's normal Settings authentication; the endpoint does not define separate credentials. It is available only to the single-user owner with instance configuration authority.
+
+Each call makes one bounded, synchronous incremental-vacuum attempt (the fixed default is 32 pages, with the primitive's hard ceiling at 128) on the existing, identity-bound host SQLite singleton. It never migrates `auto_vacuum`, deletes application records, runs a full `VACUUM`, or closes the live database. Writer acquisition uses `busy_timeout=0`: if another writer is active, the response contains a `writer-blocked` receipt with zero reclaimed pages, and the server does not retry or wait. A successful response similarly contains the committed `completed` receipt and measured logical page reduction; callers should treat file sizes only as observations, not as a promise of physical shrinkage.
+
+In WAL mode the incremental vacuum changes logical page allocation inside a transaction written to the WAL. The HTTP operation can briefly wait on its synchronous owner/auth/database-identity checks and SQLite transaction work; it does not force a checkpoint. Applying WAL frames to the main file and truncating the WAL are separate checkpoint work with different latency and may happen later through the normal checkpoint worker or shutdown policy. Main-file and WAL byte snapshots before/after this endpoint therefore cannot establish that the endpoint itself shrank either file. They must not be used as checkpoint completion evidence, and normal readers can continue during the separate checkpoint process.
+
 ## Access-state invariants
 
 Schema initialisation preserves the existing default account, ownership records and native execution state. Family-specific schema initialisers are removed. Historical account, factor, migration and family tables remain untouched in deployed stores; they are not active application APIs.
@@ -317,6 +325,16 @@ erDiagram
 - `session_roots(owner_user_id)` for owned-root lookup
 - Partial active-handle indexes for the legacy namespace and `(handle_owner_id, lower(agent_name))`
 - Expiry indexes on TOTP enrolments, invitations and passkey registrations
+
+## Permanently deleting an archived session
+
+In Classic, archive the session, then use its **Delete permanently** action in the session picker. The server rechecks the selected branch, archive status, request authority and outstanding work before committing. The default and any assigned home session are protected. Other sessions do not have to stop.
+
+Deletion removes the session's route, timeline, search entries and private Durable history. A surviving fork keeps the entries and historical document revisions it inherits, under their original IDs. Shared attachments are kept. Once the last dependent fork is deleted, the otherwise unused inherited history also goes. The operation does not delete workspace files, independent add-on stores, exports or backups.
+
+The local overlay is pinned to Durable 1.7.0. It uses the SDK mutation queue, commits the route and row changes together, and invalidates the affected caches and observers before acknowledging success. Recheck the overlay on SDK upgrades ([upstream issue #12641](https://github.com/earendil-works/pi/issues/12641)). If private answer file cleanup is interrupted, the result reports it as pending; Piclaw retries the committed cleanup on startup. It does not retry the deletion.
+
+Deletion and storage reclamation are separate. A delete does not run `VACUUM` or force a WAL checkpoint. The online incremental reclamation endpoint described above reclaims available pages separately.
 
 ## Imported history and archives
 

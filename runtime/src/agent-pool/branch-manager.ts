@@ -31,7 +31,7 @@ import { requireOwnedSessionExecution } from "./owned-session-access.js";
 import { renameOwnedSessionHandle } from "../db/session-handles.js";
 import { ChatAccessDenied } from "../db/session-ownership.js";
 import type { AuthenticatedPrincipal } from "../core/access-types.js";
-import type { PoolEntry } from "./contracts.js";
+import type { BranchMutationContext, PoolEntry } from "./contracts.js";
 
 /** Active/known chat metadata surfaced by AgentPool. */
 export interface ActiveChatAgent {
@@ -57,12 +57,6 @@ export interface ActiveChatAgent {
   activity_status: "idle" | "streaming" | "compacting" | "retrying" | "bash_running";
   activity_label: string;
   has_side_session: boolean;
-}
-
-/** Captured server request authority. Checks must be synchronous, read-only and repeatable. */
-export interface BranchMutationContext {
-  readonly signal?: AbortSignal;
-  readonly authorise?: () => void;
 }
 
 /** Dependencies required for branch/session coordination. */
