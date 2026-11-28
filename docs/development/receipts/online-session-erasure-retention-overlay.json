@@ -22,7 +22,7 @@
     {
       "path": "runtime/src/agent-pool.ts",
       "beforeSha256": "6e5b49f68db67c5cd0f0740e2c40944eae014bf1c224e6a0366c6ed72e950580",
-      "afterSha256": "d9c510d9a4e4e80dc1a2a69cf2d25c9627510a7031c7825cf1ddcce2f67f4ed0",
+      "afterSha256": "bfeed9b640e055319c547acc56da11fa910ac2ae26f89408e82cc8635a9a91d3",
       "purpose": "Forward the existing purge action to the native owner with checked request and database authority."
     },
     {
