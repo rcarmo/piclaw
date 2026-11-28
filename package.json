@@ -28,6 +28,7 @@
     "runtime/durable-engine/src",
     "runtime/durable-engine/package.json",
     "runtime/durable-engine/bun.lock",
+    "runtime/durable-engine/patches/pi-durable@1.7.0.piclaw-session-erase.patch",
     "runtime/extensions",
     "runtime/skills",
     "runtime/web/static",

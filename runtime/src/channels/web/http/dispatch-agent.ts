@@ -45,6 +45,7 @@ import { getQuickActionsSettingsData, saveQuickActionsSettings } from "../handle
 import { handleScheduledTasksManagementAction, handleScheduledTasksManagementList } from "../handlers/scheduled-tasks-management.js";
 import { getWorkspaceSettingsData, saveWorkspaceSettings } from "../handlers/workspace-settings.js";
 import { handleWorkspaceIndexingSettings } from "../handlers/workspace-indexing.js";
+import { handleStorageReclaimSettings } from "../handlers/storage-reclaim.js";
 import { getServerUiState, admitServerUiState, type ServerUiStatePatch } from "../ui-state.js";
 import {
   getEnvironmentSettingsData,
@@ -90,6 +91,7 @@ const EXACT_AGENT_ROUTES: ExactAgentRoute[] = [
   { method: "POST", path: "/agent/plan", handle: handlePlan },
   { method: "POST", path: "/agent/models/refresh", handle: handleModelCatalogRefresh },
   { method: "GET", path: "/agent/settings/workspace/indexing", handle: (channel, req, url) => handleWorkspaceIndexingSettings(channel, req, url) as Promise<Response> },
+  { method: "POST", path: "/agent/settings/storage/reclaim", handle: handleStorageReclaimSettings },
   ...["preview", "save", "refresh"].map(action => ({
     method: "POST", path: `/agent/settings/workspace/indexing/${action}`,
     handle: (channel: WebChannelLike, req: Request, url: URL) => handleWorkspaceIndexingSettings(channel, req, url) as Promise<Response>,
