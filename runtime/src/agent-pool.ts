@@ -520,7 +520,7 @@ export class AgentPool {
     chatJid: string,
     context: BranchMutationContext = {},
   ): Promise<SessionErasureReceipt> {
-    if (!this.durableSessionPurge) throw Error("Native session deletion unavailable");
+    if (!this.durableSessionPurge) throw Error("Durable branch purge unavailable");
     if (readAccessConfig().mode !== "single-user") throw Error("Native session deletion requires single-user policy");
     const assertBinding = captureHostDatabaseBinding(getDb());
     return this.durableSessionPurge(chatJid, { signal: context.signal, authorise() {
