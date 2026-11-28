@@ -10,6 +10,8 @@
 
 export { initDatabase, openMaintenanceDatabase, getDb, backupDatabase, closeDatabase, shrinkDatabaseMemory, reclaimFreelistPages } from "./db/connection.js";
 export { createVerifiedSqliteBackup, verifySqliteBackup } from "./db/backup.js";
+export { MAX_ONLINE_INCREMENTAL_VACUUM_PAGES, reclaimOnlineDatabasePages, runBoundOnlineIncrementalVacuum } from "./db/sqlite-incremental-vacuum.js";
+export type { BoundOnlineIncrementalVacuumOptions, SqliteIncrementalVacuumReceipt, SqlitePageSnapshot } from "./db/sqlite-incremental-vacuum.js";
 export type { SqliteBackupManifest } from "./db/backup.js";
 export { applyOwnedMigrations, ensureOwnedMigrationLedger, listAppliedOwnedMigrations } from "./db/migrations.js";
 export type { OwnedSchemaMigration, AppliedOwnedSchemaMigration } from "./db/migrations.js";
