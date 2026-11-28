@@ -57,6 +57,7 @@ const generationContext=JSON.parse(generationContextBytes.toString('utf8'));
 const planRequestPath='docs/development/receipts/plan-request-only-retention-overlay.json';
 const planRequestBytes=readFileSync(resolve(root,planRequestPath));
 const planRequest=JSON.parse(planRequestBytes.toString('utf8'));
+const goalRevocation=JSON.parse(readFileSync(resolve(root,'docs/development/receipts/goal-revocation-origin-retention-overlay.json'),'utf8'));
 const sha=(bytes:Uint8Array)=>createHash('sha256').update(bytes).digest('hex');
 type Change={path:string;beforeSha256:string;afterSha256:string;purpose:string};
 test('removal/retention witness binds every original Core path through explicit later source transformations',()=>{
@@ -222,6 +223,31 @@ test('removal/retention witness binds every original Core path through explicit 
   },
  ]);
  expect(manifest.rows.some((prior:any)=>prior.repo==='core'&&prior.path==='runtime/durable-engine/src/host-plan-prompt.ts')).toBe(false);
+ expect(goalRevocation.sourceParent).toBe('39329d3c6eddd89867815ac5139bbdc4a5b13a61');
+ expect(goalRevocation.baseManifest).toBe(manifestPath);
+ expect(goalRevocation.baseManifestSha256).toBe(sha(manifestBytes));
+ expect(goalRevocation.previousOverlay).toBe(planRequestPath);
+ expect(goalRevocation.previousOverlaySha256).toBe(sha(planRequestBytes));
+ expect(goalRevocation.rows).toEqual([
+  {
+    "path": "runtime/durable-engine/src/default-application-runtime.ts",
+    "beforeSha256": "48158f541586b4273f2300d2483e3e35a14907487abaa1bcff87ae10ce0216d0",
+    "afterSha256": "992776b9bf19aa08668d56992975c9589ab037d330453b2b8d2cd7b83487f8da",
+    "purpose": "Translate the pinned Goal input lifecycle assertion into an invocation-owned local denial."
+  },
+  {
+    "path": "runtime/durable-engine/src/host-model-failure.ts",
+    "beforeSha256": "625b85e236f0d2827d30521d9b9ec0e5494f8c9603862a72fc989eff567fd09f",
+    "afterSha256": "26979288eea6ce9b94a1641afe4ed5482423601ba242dfc268ff0b20bfea0cbe",
+    "purpose": "Explain expected local Goal revocation without blaming an upstream model provider."
+  },
+  {
+    "path": "runtime/durable-engine/src/host-models.ts",
+    "beforeSha256": "411217628e8cdac9c3239d7385a32aae8fb4ef3abf8ad9467118b0c3207cf745",
+    "afterSha256": "bdea4551fe6ad7d2d78c5e723ab5991e63b9cc6a1193b92dbec57c6ccb3b91fb",
+    "purpose": "Carry host-proven Goal denial through provider callback error flattening while preserving usage and private diagnostics."
+  }
+]);
  const indexRows=<Row extends Change>(layer:{version:number;rows:Row[]})=>{
   expect(layer.version).toBe(1);
   const rows=new Map(layer.rows.map(row=>[row.path,row] as const));
@@ -238,6 +264,7 @@ test('removal/retention witness binds every original Core path through explicit 
  const ownedRows=indexRows<Change>(owned);
  const generationContextRows=indexRows<Change>(generationContext);
  const planRequestRows=indexRows<Change>(planRequest);
+ const goalRevocationRows=indexRows<Change>(goalRevocation);
  const advance=(path:string,expected:string,layers:ReadonlyMap<string,Change>[])=>{
   for(const layer of layers){
    const change=layer.get(path);
@@ -252,7 +279,7 @@ test('removal/retention witness binds every original Core path through explicit 
  expect(new Set(manifest.rows.map((r:{repo:string;path:string})=>r.repo+':'+r.path)).size).toBe(105);
  for(const row of manifest.rows){if(row.repo!=='core')continue;const path=resolve(root,row.path);
   if(row.state==='deleted'){
-   expect([...commonLayers,...rssLayers,...a2uiLayers,...delegateLayers,mergeRows,delegateMergeRows,ownedRows,generationContextRows,planRequestRows].some(layer=>layer.has(row.path))).toBe(false);
+   expect([...commonLayers,...rssLayers,...a2uiLayers,...delegateLayers,mergeRows,delegateMergeRows,ownedRows,generationContextRows,planRequestRows,goalRevocationRows].some(layer=>layer.has(row.path))).toBe(false);
    expect(existsSync(path),row.path).toBe(false);
   }else{
    // Both merge parents start at their stated common tip, not at each other's tip.
@@ -286,7 +313,7 @@ test('removal/retention witness binds every original Core path through explicit 
      expect(delegateResolution.afterSha256,row.path).not.toBe(incomingTip);
     }
    }
-   mergedTip=advance(row.path,mergedTip,[delegateMergeRows,ownedRows,generationContextRows,planRequestRows]);
+   mergedTip=advance(row.path,mergedTip,[delegateMergeRows,ownedRows,generationContextRows,planRequestRows,goalRevocationRows]);
    expect(sha(readFileSync(path)),row.path).toBe(mergedTip);
    expect(row.currentPurpose.length).toBeGreaterThan(20);
   }
