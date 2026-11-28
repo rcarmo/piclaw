@@ -113,7 +113,7 @@ export function parseModelFailure(detail: unknown): ModelFailure | undefined {
 
 export function modelFailureNotice(detail: unknown, submissionId: number): string {
   const failure = parseModelFailure(detail);
-  if (failure?.category === "goal_lifecycle") return `**Goal continuation skipped**\n\nThe queued Goal input is no longer valid because its lifecycle changed (for example, it completed, stopped or was replaced). This is a local Goal-lifecycle rejection, not a provider outage.\n\nEarlier tool actions are not undone. This input will not be replayed automatically.\n\nReference: native submission ${submissionId}.${failure.evidenceId ? `\n\nFailure details retained: ${failure.evidenceId}.` : ""}`;
+  if (failure?.category === "goal_lifecycle") return `**Goal continuation skipped**\n\nThis Goal continuation could not finish because the Goal changed, for example because it was cleared, paused or replaced. Piclaw stopped the continuation locally.\n\nEarlier tool actions are not undone. This input will not be replayed automatically.\n\nReference: native submission ${submissionId}.${failure.evidenceId ? `\n\nFailure details retained: ${failure.evidenceId}.` : ""}`;
   const reasons: Record<ModelFailure["category"], string> = {
     aborted: "The model request was interrupted.", timeout: "The model request timed out.",
     authentication: "Model authentication or access was rejected.", rate_limit: "The model provider rate-limited the request.",
