@@ -21,6 +21,9 @@
       },
     },
   },
+  "patchedDependencies": {
+    "@earendil-works/pi-durable@1.7.0": "patches/pi-durable@1.7.0.piclaw-session-erase.patch",
+  },
   "overrides": {
     "@earendil-works/chord": "1.7.0",
     "@earendil-works/pi-ai": "1.7.0",
