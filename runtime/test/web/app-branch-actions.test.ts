@@ -235,7 +235,8 @@ test('purgeArchivedBranch supports archived root sessions and uses irreversible 
 
   expect(deleted).toBe(true);
   expect(confirmations[1]).toContain('Permanently delete @feature?');
-  expect(confirmations[1]).toContain('It cannot be undone.');
+  expect(confirmations[1]).toContain('History inherited by other sessions and shared attachments are kept.');
+  expect(confirmations[1]).toContain('This cannot be undone.');
   expect(toasts[0]).toEqual(['Archived branch deleted', '@feature was permanently deleted.', 'info', 4000]);
 
   toasts.length = 0;
@@ -256,8 +257,21 @@ test('purgeArchivedBranch supports archived root sessions and uses irreversible 
   });
 
   expect(deletedRoot).toBe(true);
-  expect(confirmations[0]).toContain('for this session');
+  expect(confirmations[0]).toContain('this session and its private history');
   expect(toasts[0]).toEqual(['Archived session deleted', '@session-root was permanently deleted.', 'info', 4000]);
+
+  toasts.length = 0;
+  const pending = await purgeArchivedBranch({
+    targetChatJid: 'web:archived-root',
+    purgeChatBranch: async () => ({ artifactCleanupPending: true }),
+    currentChatBranches: [{ chat_jid: 'web:archived-root', agent_name: 'session-root' }],
+    showIntentToast: (title: string, message: string, kind: string, timeout: number) => {
+      toasts.push([title, message, kind, timeout]);
+    },
+    confirm: () => true,
+  });
+  expect(pending).toBe(true);
+  expect(toasts[0]).toEqual(['Archived session deleted', '@session-root was deleted. Private answer file cleanup is pending.', 'warning', 4000]);
 });
 
 test('restoreBranch shows collision-aware messaging and navigates to restored branch', async () => {
