@@ -273,7 +273,7 @@ export async function pruneCurrentBranch(options: PruneCurrentBranchOptions): Pr
 
 export interface PurgeArchivedBranchOptions {
   targetChatJid?: string | null;
-  purgeChatBranch?: (chatJid: string) => Promise<{ branch?: BranchRecord | null }>;
+  purgeChatBranch?: (chatJid: string) => Promise<{ branch?: BranchRecord | null; artifactCleanupPending?: boolean }>;
   currentChatBranches?: BranchRecord[];
   refreshActiveChatAgents?: () => Promise<unknown> | unknown;
   refreshCurrentChatBranches?: () => Promise<unknown> | unknown;
@@ -305,17 +305,19 @@ export async function purgeArchivedBranch(options: PurgeArchivedBranchOptions): 
   const label = `@${branch?.agent_name || normalized}`;
   const targetLabel = isRootSession ? 'session' : 'branch';
   const confirmed = confirm(
-    `Permanently delete ${label}?\n\nThis removes all chat history, token usage, cursor state, scheduled tasks, and session files for this ${targetLabel}. It cannot be undone.`
+    `Permanently delete ${label}?\n\nThis removes this ${targetLabel} and its private history. History inherited by other sessions and shared attachments are kept. This cannot be undone.`
   );
   if (!confirmed) return false;
 
   try {
-    await purgeChatBranch(normalized);
+    const response = await purgeChatBranch(normalized);
     await Promise.allSettled([
       refreshActiveChatAgents?.(),
       refreshCurrentChatBranches?.(),
     ]);
-    showIntentToast?.(isRootSession ? 'Archived session deleted' : 'Archived branch deleted', `${label} was permanently deleted.`, 'info', 4000);
+    showIntentToast?.(isRootSession ? 'Archived session deleted' : 'Archived branch deleted',
+      response?.artifactCleanupPending ? `${label} was deleted. Private answer file cleanup is pending.` : `${label} was permanently deleted.`,
+      response?.artifactCleanupPending ? 'warning' : 'info', 4000);
     return true;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error || `Could not permanently delete archived ${isRootSession ? 'session' : 'branch'}.`);

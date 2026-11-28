@@ -63,9 +63,11 @@ describe("Q1 public candidate MemoryStorage only", () => {
     expect(AI.ModelsError).toBe(actualAI.ModelsError);
     expect(Context.BACKGROUND_CONTEXT).toBe(actualContext.BACKGROUND_CONTEXT);
   });
-  test("registry-extracted candidate bytes match installed closure offline", async () => {
+  test("installed closure matches registry evidence and the exact local patch offline", async () => {
     const evidence = await verifyProvenance();
     expect(evidence.packages).toHaveLength(6);
+    expect(evidence.localOverlay.package).toBe("@earendil-works/pi-durable@1.7.0");
+    expect(Object.keys(evidence.localOverlay.files)).toHaveLength(7);
   });
   test("test guard blocks global fetch and WebSocket without making requests", () => {
     expect(() => fetch("https://invalid.invalid")).toThrow("forbids network");

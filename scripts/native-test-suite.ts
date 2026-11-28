@@ -138,7 +138,8 @@ export async function nativePreflight(contract: NativeContract, env: Record<stri
   if (listed.exitCode !== 0) throw Error(`Isolated inventory discovery failed: ${listed.stderr.toString()}`);
   const inventory = listed.stdout.toString().split('\n').filter(line => line.startsWith('[isolated] file ')).map(line => line.slice(16));
   assertNativeInventory(contract.tests, inventory);
-  return { sdkVersion: contract.sdkVersion, fixtures, catalogDependencies: realpathSync(catalog!), packages: packages.packages.map(pkg => ({ name: pkg.name, version: pkg.version, integrity: pkg.integrity })), inventory, fileTimeoutMs: contract.fileTimeoutMs };
+  return { sdkVersion: contract.sdkVersion, fixtures, catalogDependencies: realpathSync(catalog!), packages: packages.packages.map(pkg => ({ name: pkg.name, version: pkg.version, integrity: pkg.integrity })),
+    localOverlay: packages.localOverlay, inventory, fileTimeoutMs: contract.fileTimeoutMs };
 }
 
 export async function runRequiredStages(stages: Stage[], run: (stage: Stage) => Promise<number>): Promise<void> {

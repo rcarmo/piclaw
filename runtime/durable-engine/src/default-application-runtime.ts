@@ -30,6 +30,7 @@ import { nativeBackgroundIdentity,assertNativeBackgroundModel,createNativeBackgr
 import { join, extname } from "node:path";
 import { BACKGROUND_CONTEXT as context, withAbortSignal } from "@earendil-works/chord/context";
 import { apply } from "@earendil-works/chord/delta";
+import { drainErasedAnswerFiles } from "./session-erasure-payloads.js";
 import { Harness, AgentDoc, LiveDoc, configure, createRegistry, defineDoc, defineExtension, defineTool, type ToolExecutionApi, type ToolHooks, type ConversationId } from "@earendil-works/pi-durable";
 import { SqliteStorage } from "@earendil-works/pi-durable/storage/sqlite";
 import { CodemodeSandbox } from "@earendil-works/pi-codemode";
@@ -1363,7 +1364,12 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
   installTerminalSettlementCompositionSchema(root);
   const payloadDir = join(DATA_DIR, "durable-answers");
   const payloadPath = (ref: string) => join(payloadDir, createHash("sha256").update(ref).digest("hex"));
-  const answers = { put(ref: string, text: string) {
+  const cleanupErased = () => drainErasedAnswerFiles(root, payloadDir, assert);
+  if (!offlineMaintenance) {
+    try { cleanupErased(); }
+    catch (error) { log.warn("Private answer file cleanup still pending", { operation: "application.session_erasure.cleanup_pending", err: error }); }
+  }
+  const answers = { cleanupErased, put(ref: string, text: string) {
     assert(); mkdirSync(payloadDir, { recursive: true });
     const file = payloadPath(ref);
     if (existsSync(file)) { if (readFileSync(file, "utf8") !== text) throw Error("Immutable answer collision"); return; }
