@@ -7,6 +7,7 @@ export const REQUIRED_PACK_ENTRIES = [
   "runtime/src/runtime/durable-engine-dependencies.ts",
   "runtime/durable-engine/package.json",
   "runtime/durable-engine/bun.lock",
+  "runtime/durable-engine/patches/pi-durable@1.7.0.piclaw-session-erase.patch",
   "runtime/durable-engine/src/default-application-runtime.ts",
   "runtime/durable-engine/src/legacy-import-schema.ts",
   "runtime/scripts/pi-cli.ts",

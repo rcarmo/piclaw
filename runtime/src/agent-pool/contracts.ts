@@ -141,6 +141,18 @@ export interface NativeDreamRequest {
   signal?:AbortSignal;
 }
 
+/** Captured server request authority. Checks must be synchronous, read-only and repeatable. */
+export interface BranchMutationContext {
+  readonly signal?: AbortSignal;
+  readonly authorise?: () => void;
+}
+
+export interface SessionErasureReceipt {
+  branch: import("../db/types.js").ChatBranchRecord;
+  removedSessionArtifacts: string[];
+  artifactCleanupPending?: boolean;
+}
+
 /** Construction options for creating an AgentPool. */
 export interface AgentPoolOptions {
   prepareInterruptedScheduledHarness?: import("./durable-runtime-adapter.js").PrepareInterruptedScheduledHarness;
@@ -152,6 +164,7 @@ export interface AgentPoolOptions {
   dispatchScheduledAgent?: (lease: import("../service-effects/contracts/scheduled-run-store.js").ScheduledRunLease, options?: { signal?: AbortSignal }) => Promise<AgentOutput>;
   dispatchSidePrompt?: (chatJid: string, prompt: string, options: SidePromptOptions) => Promise<SidePromptResult>;
   getDurableSession?: (chatJid: string) => import("./durable-runtime-adapter.js").DurableSessionPositionPort | undefined;
+  purgeArchivedSession?: (chatJid: string, context: BranchMutationContext) => Promise<SessionErasureReceipt>;
   createSession?: (chatJid: string, sessionDir: string) => Promise<AgentSessionRuntime>;
   credentialStore?: PiclawCredentialStore;
   modelRuntime?: ModelRuntime;

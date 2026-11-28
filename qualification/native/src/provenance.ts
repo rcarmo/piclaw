@@ -5,21 +5,30 @@ import { tmpdir } from "node:os";
 
 const base = resolve(import.meta.dir, "..");
 const manifestPath = join(base, "provenance-1.7.0.json");
+const overlayPath = join(base, "provenance-piclaw-erasure-1.7.0.json");
+const overlayPackage = "@earendil-works/pi-durable@1.7.0";
+const overlayPatch = "patches/pi-durable@1.7.0.piclaw-session-erase.patch";
 const engine = resolve(base, "../../runtime/durable-engine");
 const names = ["chord", "pi-ai", "pi-codemode", "pi-durable", "pi-mcp", "pi-telemetry"];
 type PackageEvidence = { name: string; version: string; tarball: string; sha1: string; integrity: string; files: Record<string, string> };
 type Evidence = { registry: string; recordedAt: string; packages: PackageEvidence[] };
 const digest = (bytes: Uint8Array, algorithm = "sha256", encoding: "hex" | "base64" = "hex") => createHash(algorithm).update(bytes).digest(encoding);
-async function filesAt(dir: string): Promise<Record<string, string>> {
+async function filesAt(dir: string, allowBunPatchMarker = false): Promise<Record<string, string>> {
   const files: Record<string, string> = {};
+  let markerSeen = false;
   async function walk(relative: string) {
     for (const entry of await readdir(join(dir, relative), { withFileTypes: true })) {
       // Nested dependency installations are not published package payload.
       if (entry.name === "node_modules") continue;
       const path = join(relative, entry.name);
       if (entry.isDirectory()) await walk(path);
-      else if (entry.isFile()) files[path] = digest(await readFile(join(dir, path)));
-      else throw new Error(`Unexpected non-file package entry: ${path}`);
+      else if (entry.isFile()) {
+        const bytes = await readFile(join(dir, path));
+        // Bun uses an install-specific empty cache marker for patched packages.
+        // Admit no other sidecar or changed payload, and only at package root.
+        if (allowBunPatchMarker && !relative && /^\.bun-tag-[a-f0-9]{16}$/.test(entry.name) && bytes.length === 0 && !markerSeen) markerSeen = true;
+        else files[path] = digest(bytes);
+      } else throw new Error(`Unexpected non-file package entry: ${path}`);
     }
   }
   await walk("");
@@ -29,15 +38,43 @@ function equal(actual: unknown, expected: unknown, label: string) {
   if (JSON.stringify(actual) !== JSON.stringify(expected)) throw new Error(`Provenance mismatch: ${label}`);
 }
 export async function verifyProvenance() {
-  const evidence: Evidence = await Bun.file(manifestPath).json();
-  const lock = Bun.JSON5.parse(await Bun.file(join(engine, "bun.lock")).text()) as { packages: Record<string, unknown[]> };
+  const upstream = await readFile(manifestPath);
+  const evidence: Evidence = JSON.parse(upstream.toString("utf8"));
+  const overlay = await Bun.file(overlayPath).json() as {
+    version: number; package: string; upstreamManifestSha256: string;
+    patch: string; patchSha256: string; files: Record<string, string>;
+  };
+  const lock = Bun.JSON5.parse(await Bun.file(join(engine, "bun.lock")).text()) as {
+    packages: Record<string, unknown[]>; patchedDependencies?: Record<string, string>;
+  };
+  const localManifest = await Bun.file(join(engine, "package.json")).json();
+  equal(overlay.version, 1, "local overlay receipt version");
+  equal(overlay.package, overlayPackage, "local overlay package");
+  equal(overlay.patch, overlayPatch, "local overlay path");
+  equal(overlay.upstreamManifestSha256, digest(upstream), "local overlay upstream manifest");
+  equal(lock.patchedDependencies, { [overlayPackage]: overlayPatch }, "local overlay lock selection");
+  equal(localManifest.patchedDependencies, lock.patchedDependencies, "local overlay manifest selection");
+  const patch = await readFile(join(engine, overlayPatch));
+  equal(digest(patch), overlay.patchSha256, "local overlay patch bytes");
+  const changedPaths = [...patch.toString("utf8").matchAll(/^diff --git a\/(\S+) b\/\1$/gm)].map(match => match[1]).sort();
+  equal(changedPaths, Object.keys(overlay.files).sort(), "local overlay file set");
   equal(evidence.packages.map(p => p.name), names.map(n => `@earendil-works/${n}`), "package closure");
   for (const pkg of evidence.packages) {
     equal(pkg.version, "1.7.0", pkg.name);
     equal(lock.packages[pkg.name]?.at(-1), pkg.integrity, `${pkg.name} lock integrity`);
-    equal(await filesAt(join(engine, "node_modules", pkg.name)), pkg.files, `${pkg.name} installed bytes`);
+    const expected = { ...pkg.files };
+    const patched = `${pkg.name}@${pkg.version}` === overlayPackage;
+    if (patched) {
+      for (const [path, hash] of Object.entries(overlay.files)) {
+        if (!Object.hasOwn(expected, path) || !/^[a-f0-9]{64}$/.test(hash) || expected[path] === hash) {
+          throw Error(`Invalid local overlay file receipt: ${path}`);
+        }
+        expected[path] = hash;
+      }
+    }
+    equal(await filesAt(join(engine, "node_modules", pkg.name), patched), expected, `${pkg.name} installed bytes`);
   }
-  return evidence;
+  return { ...evidence, localOverlay: overlay };
 }
 
 // Explicit acquisition only; never called by normal tests. No subprocess inherits credentials.

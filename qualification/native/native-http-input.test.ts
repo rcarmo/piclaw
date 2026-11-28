@@ -169,6 +169,7 @@ applicationTest("real HTTP submit/queue/steer bypass stale host activity and per
     expect(new Set(scans.map(read => read.max))).toEqual(new Set(answers));
     expect(scans.every(read => read.min === read.max && read.limit === 1)).toBe(true);
     expect(followupModelInput).toBe(JSON.stringify('follow-up instruction'));
+    expect(database.query("SELECT count(*) n FROM entries WHERE json_extract(record,'$.kind')='host.plan-context'").get()).toEqual({n:0});
     const acceptedRecords = database.query('SELECT record FROM submissions WHERE id=?').get(followup.submission_id);
     const acceptedEntries = database.query("SELECT record FROM entries WHERE json_extract(record,'$.kind')='host.accepted'").all();
     expect(JSON.stringify([acceptedRecords,acceptedEntries])).not.toContain('A2UI renderer metadata');
