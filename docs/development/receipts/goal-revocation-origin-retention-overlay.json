@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "sourceParent": "39329d3c6eddd89867815ac5139bbdc4a5b13a61",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/plan-request-only-retention-overlay.json",
+  "previousOverlaySha256": "42fd9d2b860735ece08831d1d9316ad986e02c9f5b7bd96115e3c40e9f2806ef",
+  "scope": "Preserve the local Goal revocation reason. Original retirement rows and accounting are unchanged.",
+  "rows": [
+    {
+      "path": "runtime/durable-engine/src/default-application-runtime.ts",
+      "beforeSha256": "48158f541586b4273f2300d2483e3e35a14907487abaa1bcff87ae10ce0216d0",
+      "afterSha256": "992776b9bf19aa08668d56992975c9589ab037d330453b2b8d2cd7b83487f8da",
+      "purpose": "Translate the pinned Goal input lifecycle assertion into an invocation-owned local denial."
+    },
+    {
+      "path": "runtime/durable-engine/src/host-model-failure.ts",
+      "beforeSha256": "625b85e236f0d2827d30521d9b9ec0e5494f8c9603862a72fc989eff567fd09f",
+      "afterSha256": "26979288eea6ce9b94a1641afe4ed5482423601ba242dfc268ff0b20bfea0cbe",
+      "purpose": "Explain expected local Goal revocation without blaming an upstream model provider."
+    },
+    {
+      "path": "runtime/durable-engine/src/host-models.ts",
+      "beforeSha256": "411217628e8cdac9c3239d7385a32aae8fb4ef3abf8ad9467118b0c3207cf745",
+      "afterSha256": "bdea4551fe6ad7d2d78c5e723ab5991e63b9cc6a1193b92dbec57c6ccb3b91fb",
+      "purpose": "Carry host-proven Goal denial through provider callback error flattening while preserving usage and private diagnostics."
+    }
+  ]
+}
