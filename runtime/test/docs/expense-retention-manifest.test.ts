@@ -57,6 +57,11 @@ const generationContext=JSON.parse(generationContextBytes.toString('utf8'));
 const planRequestPath='docs/development/receipts/plan-request-only-retention-overlay.json';
 const planRequestBytes=readFileSync(resolve(root,planRequestPath));
 const planRequest=JSON.parse(planRequestBytes.toString('utf8'));
+const erasurePath='docs/development/receipts/online-session-erasure-retention-overlay.json';
+const erasure=JSON.parse(readFileSync(resolve(root,erasurePath),'utf8'));
+const terminalProjection=JSON.parse(readFileSync(resolve(root,'docs/development/receipts/terminal-publication-projection-retention-overlay.json'),'utf8'));
+const startupDocument=JSON.parse(readFileSync(resolve(root,'docs/development/receipts/startup-document-iteration-retention-overlay.json'),'utf8'));
+const coldStartup=JSON.parse(readFileSync(resolve(root,'docs/development/receipts/cold-startup-reply-recovery-retention-overlay.json'),'utf8'));
 const goalRevocation=JSON.parse(readFileSync(resolve(root,'docs/development/receipts/goal-revocation-origin-retention-overlay.json'),'utf8'));
 const sha=(bytes:Uint8Array)=>createHash('sha256').update(bytes).digest('hex');
 type Change={path:string;beforeSha256:string;afterSha256:string;purpose:string};
@@ -223,16 +228,77 @@ test('removal/retention witness binds every original Core path through explicit 
   },
  ]);
  expect(manifest.rows.some((prior:any)=>prior.repo==='core'&&prior.path==='runtime/durable-engine/src/host-plan-prompt.ts')).toBe(false);
- expect(goalRevocation.sourceParent).toBe('39329d3c6eddd89867815ac5139bbdc4a5b13a61');
+ expect(erasure.sourceParent).toBe('39329d3c6eddd89867815ac5139bbdc4a5b13a61');
+ expect(erasure.baseManifest).toBe(manifestPath);
+ expect(erasure.baseManifestSha256).toBe(sha(manifestBytes));
+ expect(erasure.previousOverlay).toBe(planRequestPath);
+ expect(erasure.previousOverlaySha256).toBe(sha(planRequestBytes));
+ expect(sha(planRequestBytes)).toBe('42fd9d2b860735ece08831d1d9316ad986e02c9f5b7bd96115e3c40e9f2806ef');
+ expect(erasure.rows.map((row:Change)=>row.path)).toEqual([
+  bootstrapPath,defaultRuntimePath,'runtime/src/agent-pool.ts','runtime/src/agent-pool/contracts.ts',
+  'runtime/src/channels/web/http/dispatch-agent.ts','runtime/src/db.ts',
+ ]);
+ expect(terminalProjection.sourceParent).toBe('f72b893f86dad8d90425bc08d2f4e524469e5db2');
+ expect(terminalProjection.baseManifest).toBe(manifestPath);
+ expect(terminalProjection.baseManifestSha256).toBe(sha(manifestBytes));
+ expect(terminalProjection.previousOverlay).toBe('docs/development/receipts/online-session-erasure-retention-overlay.json');
+ expect(terminalProjection.previousOverlaySha256).toBe(sha(readFileSync(resolve(root,'docs/development/receipts/online-session-erasure-retention-overlay.json'))));
+ expect(terminalProjection.rows).toEqual([
+  {
+    "path": "runtime/durable-engine/src/application-bootstrap.ts",
+    "beforeSha256": "fbcf66869f9d1a538c6e2bd718192e83bd8413f930a0b21b525f433f125f9b3a",
+    "afterSha256": "c12d72de1b40c226369b80cdb810bcb7e09d510f6211e3b36d7a0176c692983a",
+    "purpose": "Project only the exact committed terminal answer and verified grouped input metadata for the application publication callback."
+  },
+  {
+    "path": "runtime/durable-engine/src/host-goal-settlement.ts",
+    "beforeSha256": "e1ba47c9d8f6817ff2a5a3c0b9671c4f48d7076ed05c8cbf323e656f4698d452",
+    "afterSha256": "22609ca6873718c48d3e3b3540b60ddb3f65088fcd1441848e0dc9cb3e821804",
+    "purpose": "Accept the publication metadata type while preserving separate native Goal usage, tool activity and terminal-window checks."
+  },
+  {
+    "path": "runtime/durable-engine/src/host-runtime.ts",
+    "beforeSha256": "2ec62ba764d36eedd6877091241158dc0adcd93ca82de7d5517eca2d827e2be4",
+    "afterSha256": "548c17870ba3551d97a6e491faddf95ae4ee5b050c69ad910edc5fcc22b22ba9",
+    "purpose": "Use a fork-aware one-entry seek only for reply publication; retain full windows and exact SDK process-exit receipt validation."
+  }
+]);
+ expect(startupDocument.sourceParent).toBe('7989fc00c7341c6d6d61e9fe9b7eae1ae3fbfa58');
+ expect(startupDocument.baseManifest).toBe(manifestPath);
+ expect(startupDocument.baseManifestSha256).toBe(sha(manifestBytes));
+ expect(startupDocument.previousOverlay).toBe('docs/development/receipts/terminal-publication-projection-retention-overlay.json');
+ expect(startupDocument.previousOverlaySha256).toBe(sha(readFileSync(resolve(root,'docs/development/receipts/terminal-publication-projection-retention-overlay.json'))));
+ expect(startupDocument.rows).toEqual([
+  {
+    "path": "runtime/durable-engine/src/default-application-runtime.ts",
+    "beforeSha256": "e4360f91c688a6fd91e92e6b7192234f1756223aebb8d17c42d19f478d2c1fb9",
+    "afterSha256": "3f81aa9025e6379f54c0d0ac41c7f03738e95dc31dcfa7c78ef110996fde860d",
+    "purpose": "Iterate startup document revisions in their existing SQL order, keeping every historical version and JSON check and current owner and recovery behaviour."
+  }
+]);
+ expect(coldStartup.sourceParent).toBe('faaa62e6d097b7a3d720b1506c2333aa84bf2645');
+ expect(coldStartup.baseManifest).toBe(manifestPath);
+ expect(coldStartup.baseManifestSha256).toBe(sha(manifestBytes));
+ expect(coldStartup.previousOverlay).toBe('docs/development/receipts/startup-document-iteration-retention-overlay.json');
+ expect(coldStartup.previousOverlaySha256).toBe(sha(readFileSync(resolve(root,'docs/development/receipts/startup-document-iteration-retention-overlay.json'))));
+ expect(coldStartup.rows).toEqual([
+  {
+    "path": "runtime/durable-engine/src/default-application-runtime.ts",
+    "beforeSha256": "3f81aa9025e6379f54c0d0ac41c7f03738e95dc31dcfa7c78ef110996fde860d",
+    "afterSha256": "0ad3965593625c4ff725e38a8916123bc0f547e66c1393784ae95f74e5f25029",
+    "purpose": "Skip redispatch of proved cold historical replies without losing pre-attachment or in-process reattachment notifications."
+  }
+]);
+ expect(goalRevocation.sourceParent).toBe('91f7f2d1d4bf3fe22d9a3f9357505bf92e78e65d');
  expect(goalRevocation.baseManifest).toBe(manifestPath);
  expect(goalRevocation.baseManifestSha256).toBe(sha(manifestBytes));
- expect(goalRevocation.previousOverlay).toBe(planRequestPath);
- expect(goalRevocation.previousOverlaySha256).toBe(sha(planRequestBytes));
+ expect(goalRevocation.previousOverlay).toBe('docs/development/receipts/cold-startup-reply-recovery-retention-overlay.json');
+ expect(goalRevocation.previousOverlaySha256).toBe(sha(readFileSync(resolve(root,'docs/development/receipts/cold-startup-reply-recovery-retention-overlay.json'))));
  expect(goalRevocation.rows).toEqual([
   {
     "path": "runtime/durable-engine/src/default-application-runtime.ts",
-    "beforeSha256": "48158f541586b4273f2300d2483e3e35a14907487abaa1bcff87ae10ce0216d0",
-    "afterSha256": "992776b9bf19aa08668d56992975c9589ab037d330453b2b8d2cd7b83487f8da",
+    "beforeSha256": "0ad3965593625c4ff725e38a8916123bc0f547e66c1393784ae95f74e5f25029",
+    "afterSha256": "5ead299722b99b20cba6794fd2485c6e56e5a0d625ace0001e60b4bbbe2eac61",
     "purpose": "Translate the pinned Goal input lifecycle assertion into an invocation-owned local denial."
   },
   {
@@ -264,6 +330,10 @@ test('removal/retention witness binds every original Core path through explicit 
  const ownedRows=indexRows<Change>(owned);
  const generationContextRows=indexRows<Change>(generationContext);
  const planRequestRows=indexRows<Change>(planRequest);
+ const erasureRows=indexRows<Change>(erasure);
+ const terminalProjectionRows=indexRows<Change>(terminalProjection);
+ const startupDocumentRows=indexRows<Change>(startupDocument);
+ const coldStartupRows=indexRows<Change>(coldStartup);
  const goalRevocationRows=indexRows<Change>(goalRevocation);
  const advance=(path:string,expected:string,layers:ReadonlyMap<string,Change>[])=>{
   for(const layer of layers){
@@ -279,7 +349,7 @@ test('removal/retention witness binds every original Core path through explicit 
  expect(new Set(manifest.rows.map((r:{repo:string;path:string})=>r.repo+':'+r.path)).size).toBe(105);
  for(const row of manifest.rows){if(row.repo!=='core')continue;const path=resolve(root,row.path);
   if(row.state==='deleted'){
-   expect([...commonLayers,...rssLayers,...a2uiLayers,...delegateLayers,mergeRows,delegateMergeRows,ownedRows,generationContextRows,planRequestRows,goalRevocationRows].some(layer=>layer.has(row.path))).toBe(false);
+   expect([...commonLayers,...rssLayers,...a2uiLayers,...delegateLayers,mergeRows,delegateMergeRows,ownedRows,generationContextRows,planRequestRows,erasureRows,terminalProjectionRows,startupDocumentRows,coldStartupRows,goalRevocationRows].some(layer=>layer.has(row.path))).toBe(false);
    expect(existsSync(path),row.path).toBe(false);
   }else{
    // Both merge parents start at their stated common tip, not at each other's tip.
@@ -313,7 +383,7 @@ test('removal/retention witness binds every original Core path through explicit 
      expect(delegateResolution.afterSha256,row.path).not.toBe(incomingTip);
     }
    }
-   mergedTip=advance(row.path,mergedTip,[delegateMergeRows,ownedRows,generationContextRows,planRequestRows,goalRevocationRows]);
+   mergedTip=advance(row.path,mergedTip,[delegateMergeRows,ownedRows,generationContextRows,planRequestRows,erasureRows,terminalProjectionRows,startupDocumentRows,coldStartupRows,goalRevocationRows]);
    expect(sha(readFileSync(path)),row.path).toBe(mergedTip);
    expect(row.currentPurpose.length).toBeGreaterThan(20);
   }

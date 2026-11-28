@@ -160,6 +160,8 @@
     "newregrets-enabled-default-factory.test.ts",
     "offline-maintenance-default-factory.test.ts",
     "offline-piclaw-archive-reclaim.test.ts",
+    "online-session-delete.test.ts",
+    "online-session-erase-overlay.test.ts",
     "owned-model-context-admission.test.ts",
     "ownership.test.ts",
     "pi150-upgrade-smoke.test.ts",

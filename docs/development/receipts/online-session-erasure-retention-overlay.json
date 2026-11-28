@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "sourceParent": "39329d3c6eddd89867815ac5139bbdc4a5b13a61",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/plan-request-only-retention-overlay.json",
+  "previousOverlaySha256": "42fd9d2b860735ece08831d1d9316ad986e02c9f5b7bd96115e3c40e9f2806ef",
+  "scope": "Online session erasure and bounded page reclamation. Original removal receipts and retirement accounting are unchanged.",
+  "rows": [
+    {
+      "path": "runtime/durable-engine/src/application-bootstrap.ts",
+      "beforeSha256": "c55c4b3d037a4b664c864a0717254f51b4bffc874b481ad398607c83e491376b",
+      "afterSha256": "fbcf66869f9d1a538c6e2bd718192e83bd8413f930a0b21b525f433f125f9b3a",
+      "purpose": "Commit exact session removal under the shared SDK owner and publish the route deletion before acknowledging it."
+    },
+    {
+      "path": "runtime/durable-engine/src/default-application-runtime.ts",
+      "beforeSha256": "48158f541586b4273f2300d2483e3e35a14907487abaa1bcff87ae10ce0216d0",
+      "afterSha256": "e4360f91c688a6fd91e92e6b7192234f1756223aebb8d17c42d19f478d2c1fb9",
+      "purpose": "Resume only committed private-answer file cleanup when the normal runtime starts."
+    },
+    {
+      "path": "runtime/src/agent-pool.ts",
+      "beforeSha256": "6e5b49f68db67c5cd0f0740e2c40944eae014bf1c224e6a0366c6ed72e950580",
+      "afterSha256": "bfeed9b640e055319c547acc56da11fa910ac2ae26f89408e82cc8635a9a91d3",
+      "purpose": "Forward the existing purge action to the native owner with checked request and database authority."
+    },
+    {
+      "path": "runtime/src/agent-pool/contracts.ts",
+      "beforeSha256": "50cfc02c34dbd9761d63287b6ceec557507d1a82d5efe54bd5a5be7142945713",
+      "afterSha256": "2b4728b72e6404bb0296a93770977e50bc00c0fd3a51fac36b5908d0c74ec252",
+      "purpose": "Define the native purge port and distinguish committed deletion from pending file cleanup."
+    },
+    {
+      "path": "runtime/src/channels/web/http/dispatch-agent.ts",
+      "beforeSha256": "476fec17faf288cbe5155479975be7e48f911e76a4a7798e81651f776df25b37",
+      "afterSha256": "51260f336c45cd442f6944c2a527d6561c6c08f66f3ace87bb778f23104cd4ae",
+      "purpose": "Dispatch the separate owner-only bounded SQLite page reclamation action."
+    },
+    {
+      "path": "runtime/src/db.ts",
+      "beforeSha256": "a5da826b9a168c5688b762ec77a72a2eb22d9fc2239e52f4563afed80299d4d8",
+      "afterSha256": "16585b27ac6816227936dc91ed9b47b0d9150fe5ef86fb82de50809610b1c7d4",
+      "purpose": "Export the bounded maintenance writer and its explicit outcome classifications."
+    }
+  ]
+}

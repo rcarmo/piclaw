@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "sourceParent": "f72b893f86dad8d90425bc08d2f4e524469e5db2",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/online-session-erasure-retention-overlay.json",
+  "previousOverlaySha256": "ea07a74197c8516b0c5aab644ea87dc3dcb514a61e7949e910b8f5f36b8ae968",
+  "scope": "Exact native final-answer selection for reply publication. Original paths, deletions and retirement accounting are unchanged.",
+  "rows": [
+    {
+      "path": "runtime/durable-engine/src/application-bootstrap.ts",
+      "beforeSha256": "fbcf66869f9d1a538c6e2bd718192e83bd8413f930a0b21b525f433f125f9b3a",
+      "afterSha256": "c12d72de1b40c226369b80cdb810bcb7e09d510f6211e3b36d7a0176c692983a",
+      "purpose": "Project only the exact committed terminal answer and verified grouped input metadata for the application publication callback."
+    },
+    {
+      "path": "runtime/durable-engine/src/host-goal-settlement.ts",
+      "beforeSha256": "e1ba47c9d8f6817ff2a5a3c0b9671c4f48d7076ed05c8cbf323e656f4698d452",
+      "afterSha256": "22609ca6873718c48d3e3b3540b60ddb3f65088fcd1441848e0dc9cb3e821804",
+      "purpose": "Accept the publication metadata type while preserving separate native Goal usage, tool activity and terminal-window checks."
+    },
+    {
+      "path": "runtime/durable-engine/src/host-runtime.ts",
+      "beforeSha256": "2ec62ba764d36eedd6877091241158dc0adcd93ca82de7d5517eca2d827e2be4",
+      "afterSha256": "548c17870ba3551d97a6e491faddf95ae4ee5b050c69ad910edc5fcc22b22ba9",
+      "purpose": "Use a fork-aware one-entry seek only for reply publication; retain full windows and exact SDK process-exit receipt validation."
+    }
+  ]
+}

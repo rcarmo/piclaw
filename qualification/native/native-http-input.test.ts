@@ -1,6 +1,7 @@
 import { awaitWithContext, withAbortSignal, BACKGROUND_CONTEXT } from "../../runtime/durable-engine/qualification/context.ts";
 import "./src/test-guard.js";
-import { expect } from "bun:test";
+import { expect, spyOn } from "bun:test";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { join } from "node:path";
 import { writeFileSync, mkdirSync } from "node:fs";
 import { isolatedApplicationTest } from "./src/isolated-application-test.js";
@@ -19,6 +20,8 @@ import { isA2uiSurfaceBlock } from "../../runtime/src/channels/web/a2ui/surface.
 import { CLASSIC_A2UI_RENDERER_CAPABILITIES } from '../../runtime/src/channels/web/a2ui/capabilities.js';
 import { getMessageByRowId } from "../../runtime/src/db/messages.js";
 import { createAssistantMessageEventStream } from "../../node_modules/@earendil-works/pi-ai";
+import { HostConversationRuntime, type AcceptedInput } from "../../runtime/durable-engine/src/host-runtime.js";
+import { SqliteStorage } from "../../runtime/durable-engine/qualification/sqlite.ts";
 
 const applicationTest=isolatedApplicationTest(import.meta.url);
 const pause=()=>{let release!:()=>void;const promise=new Promise<void>(resolve=>{release=resolve;});return {promise,release};};
@@ -68,6 +71,19 @@ applicationTest("real HTTP submit/queue/steer bypass stale host activity and per
   const services:any={modelRuntime:host,modelRegistry:{getAvailable:()=>[model]}};
   let backend:Awaited<ReturnType<typeof createDefaultApplicationRuntime>>|undefined;
   const base=createRuntimeBaseServices({dataDir:workspace});let pool:AgentPool|undefined;let channel:WebChannel|undefined;
+  const projected = new AsyncLocalStorage<boolean>();
+  const scans: { min: number | undefined; max: number | undefined; limit: number }[] = [];
+  const originalResult = HostConversationRuntime.prototype.readMessageResult;
+  const resultSpy = spyOn(HostConversationRuntime.prototype, 'readMessageResult').mockImplementation(function(this: HostConversationRuntime, input: AcceptedInput, projection?: 'publication') {
+    if (projection !== 'publication') return Reflect.apply(originalResult, this, [input]);
+    return projected.run(true, () => originalResult.call(this, input, projection));
+  });
+  const originalScan = SqliteStorage.prototype.scanEntries;
+  const scanSpy = spyOn(SqliteStorage.prototype, 'scanEntries').mockImplementation(function(this: SqliteStorage, ...args) {
+    const [query, limit] = args;
+    if (projected.getStore()) scans.push({ min: query.minEntryId, max: query.maxEntryId, limit });
+    return originalScan.apply(this, args);
+  });
   try{
     backend=await createDefaultApplicationRuntime(lock,async()=>services);
     pool=new AgentPool({credentialStore:credentials,modelRuntime:host,modelRegistry:services.modelRegistry,...backend.sessionOptions} as any);
@@ -148,6 +164,10 @@ applicationTest("real HTTP submit/queue/steer bypass stale host activity and per
     expect(replies).toHaveLength(2);expect(replies[0]!.content).toContain("steering instruction");expect(replies[1]!.content).toContain("follow-up instruction");
     expect(replies.map(reply=>reply.thread_id)).toEqual([primary.thread_id,followup.thread_id]);
     expect(toolSeen).toBe(true);expect(calls).toBe(3);
+    const answers = replies.map(reply => Number(reply.id.split(':').at(-1)));
+    expect(answers.every(id => Number.isSafeInteger(id) && id > 0)).toBe(true);
+    expect(new Set(scans.map(read => read.max))).toEqual(new Set(answers));
+    expect(scans.every(read => read.min === read.max && read.limit === 1)).toBe(true);
     expect(followupModelInput).toBe(JSON.stringify('follow-up instruction'));
     expect(database.query("SELECT count(*) n FROM entries WHERE json_extract(record,'$.kind')='host.plan-context'").get()).toEqual({n:0});
     const acceptedRecords = database.query('SELECT record FROM submissions WHERE id=?').get(followup.submission_id);
@@ -217,7 +237,7 @@ applicationTest("real HTTP submit/queue/steer bypass stale host activity and per
     expect((await recover(failedRoot.thread_id)).status).toBe(200);
     expect(database.query("SELECT count(*) n FROM messages WHERE is_bot_message=0 AND thread_id=? AND content LIKE 'Continue the previous answer%'").get(failedRoot.thread_id)).toEqual({n:1});
     expect(getMessageByRowId("web:default",failedPost)?.data?.content_blocks?.find(isA2uiSurfaceBlock)).toMatchObject({state:"completed",revision:2});
-  }finally{release.release();await backend?.close();await channel?.stop();await base.queue.shutdown();await pool?.shutdown();await closeDatabase();lock.release();}
+  }finally{scanSpy.mockRestore();resultSpy.mockRestore();release.release();await backend?.close();await channel?.stop();await base.queue.shutdown();await pool?.shutdown();await closeDatabase();lock.release();}
 },30000);
 
 applicationTest("real HTTP native status and singleton exit publish a notice before joined cleanup, with no operation or S02",async()=>{
@@ -255,4 +275,87 @@ applicationTest("real HTTP native status and singleton exit publish a notice bef
     expect(database.query("SELECT * FROM service_effect_s01_operations").all()).toEqual([]);expect(database.query("SELECT * FROM service_effect_s02_commits").all()).toEqual([]);
     expect(database.query("SELECT count(*) n FROM token_usage").get()).toEqual({n:2});
   }finally{await backend?.close();await channel?.stop();await base.queue.shutdown();await pool?.shutdown();await closeDatabase();lock.release();}
+},30000);
+
+applicationTest("cold attach publishes a terminal reply committed before attachment without replaying history", async () => {
+  const workspace=process.env.PICLAW_WORKSPACE!;
+  process.env.PICLAW_DB_IN_MEMORY="0";initDatabase();const db=getDb();
+  mkdirSync(getPiclawAgentDir(),{recursive:true});
+  const lock=acquireRuntimeLock({lockPath:join(workspace,"native-cold-attach.lock"),strictOwnership:true,disabled:false});
+  const credentials=createTestCredentialStore({});
+  const model:any={provider:"fixture",id:"direct",name:"Fixture",api:"openai-completions",baseUrl:"https://fixture.invalid",input:["text"],reasoning:false,contextWindow:100000,maxTokens:1000,cost:{input:0,output:0,cacheRead:0,cacheWrite:0}};
+  const host=await ModelRuntime.create({credentials,modelsPath:null,modelsStore:{read:async()=>undefined,write:async()=>{},delete:async()=>{}},allowModelNetwork:false,refreshOnCreate:false});
+  let calls=0;
+  function run(physical:any){
+    const stream=createAssistantMessageEventStream();
+    const message:any={role:"assistant",api:physical.api,provider:physical.provider,model:physical.id,timestamp:Date.now(),
+      content:[{type:"text",text:`fixture reply ${++calls}`}],stopReason:"stop",
+      usage:{input:5,output:2,cacheRead:0,cacheWrite:0,totalTokens:7,cost:{input:0,output:0,cacheRead:0,cacheWrite:0,total:0}}};
+    stream.push({type:"done",reason:"stop",message});stream.end(message);return stream;
+  }
+  host.registerNativeProvider({id:model.provider,name:"Fixture",getModels:()=>[model],auth:{apiKey:{name:"Keyless fixture",resolve:async()=>({auth:{},source:"fixture"})}},stream:run,streamSimple:run});
+  await host.refresh({allowNetwork:false});
+  const services:any={modelRuntime:host,modelRegistry:{getAvailable:()=>[model]}};
+  const base=createRuntimeBaseServices({dataDir:workspace});
+  let backend:Awaited<ReturnType<typeof createDefaultApplicationRuntime>>|undefined;
+  let pool:AgentPool|undefined,channel:WebChannel|undefined;
+  let reader:ReadableStreamDefaultReader<Uint8Array>|undefined;
+  const stop=async()=>{await backend?.close();await channel?.stop();await pool?.shutdown();backend=undefined;channel=undefined;pool=undefined;};
+  const open=async()=>{
+    backend=await createDefaultApplicationRuntime(lock,async()=>services);
+    pool=new AgentPool({credentialStore:credentials,modelRuntime:host,modelRegistry:services.modelRegistry,...backend.sessionOptions});
+    return channel=new WebChannel(backend.bind({queue:base.queue,agentPool:pool}));
+  };
+  const chat="web:default";
+  const replies=()=>db.query("SELECT rowid,id,thread_id,content FROM messages WHERE chat_jid=? AND is_terminal_agent_reply=1 ORDER BY rowid")
+    .all(chat) as {rowid:number;id:string;thread_id:number;content:string}[];
+  const send=async(web:WebChannel,content:string)=>{
+    const result=await handleAgentMessage(web,new Request("https://fixture/agent/default/message",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({content})}),"/agent/default/message",chat,"default");
+    expect(result.status).toBe(201);return await result.json() as {submission_id:number;thread_id:number};
+  };
+  const waitForReplies=async(n:number)=>{
+    const until=Date.now()+5000;while(replies().length<n&&Date.now()<until)await Bun.sleep(10);
+    expect(replies()).toHaveLength(n);
+  };
+  const abort=new AbortController();let deadline:ReturnType<typeof setTimeout>|undefined;
+  try{
+    let web=await open();backend!.attachChannel!(web);
+    const past=await send(web,"Committed history");await waitForReplies(1);
+    const historical=replies()[0]!;expect(historical.thread_id).toBe(past.thread_id);
+    await stop();
+
+    web=await open();
+    const decoder=new TextDecoder();
+    reader=web.handleSse(new Request(`https://fixture/sse/stream?chat_jid=${chat}`,{signal:abort.signal})).body!.getReader();
+    deadline=setTimeout(()=>abort.abort(),5000);
+    expect(decoder.decode((await reader.read()).value)).toStartWith("event: connected\n");
+    expect(replies()).toEqual([historical]);
+    const early=await send(web,"Accepted before publisher attachment");await waitForReplies(2);
+    const terminal=replies()[1]!;expect(terminal.thread_id).toBe(early.thread_id);
+    const seen:number[]=[];
+    const broadcast=web.broadcastEvent.bind(web);
+    web.broadcastEvent=(event,data)=>{
+      const post=data as {id?:number;data?:{is_terminal_agent_reply?:boolean}};
+      if(event==="new_post"&&post.data?.is_terminal_agent_reply&&post.id!==undefined)seen.push(post.id);
+      broadcast(event,data);
+    };
+    backend!.attachChannel!(web,"cold-start");
+    for(;;){
+      const frame=await reader.read();expect(frame.done).toBe(false);
+      const [type,body]=decoder.decode(frame.value).split("\n");
+      if(type!=="event: new_post"||!body?.startsWith("data: "))continue;
+      const post=JSON.parse(body.slice(6));
+      if(!post.data?.is_terminal_agent_reply)continue;
+      expect(post.id).toBe(terminal.rowid);break;
+    }
+    await stop();
+    expect(seen).toEqual([terminal.rowid]);expect(replies()).toEqual([historical,terminal]);
+    expect(db.query("SELECT id,status FROM submissions ORDER BY id").all()).toEqual([
+      {id:past.submission_id,status:"done"},{id:early.submission_id,status:"done"},
+    ]);
+    expect(calls).toBe(2);
+  }finally{
+    clearTimeout(deadline);abort.abort();await reader?.cancel().catch(()=>{});
+    await stop();await base.queue.shutdown();await closeDatabase();lock.release();
+  }
 },30000);
