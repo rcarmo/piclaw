@@ -47,6 +47,40 @@ test('new self-threads index attachments once and upserts remove old attachment 
     prepare.mockRestore();
   }
 });
+test('explicit-thread FTS preserves mixed links without reading the PNG body', async () => {
+  const db = fixture();
+  const png = createMedia('image.png', 'image/png', Uint8Array.of(1, 2, 3));
+  const text = createMedia('text.txt', 'text/plain', new TextEncoder().encode('attachedsearchterm'));
+  const ignored = createMedia('upper.txt', 'TEXT/plain', new TextEncoder().encode('ignoredsearchterm'));
+  const root = await admitWebMessage(channel, params('root'), {});
+  expect(root).not.toBeNull();
+
+  const original = db.prepare.bind(db);
+  const projected: Array<{ content_type: string; data: unknown }> = [];
+  const prepare = spyOn(db, 'prepare').mockImplementation((sql: string) => {
+    const statement = original(sql);
+    if (!sql.includes('FROM media WHERE id IN (')) return statement;
+    return new Proxy(statement, { get(target, key) {
+      if (key === 'all') return (...args: Parameters<typeof target.all>) => {
+        const rows = target.all(...args) as typeof projected;
+        projected.push(...rows);
+        return rows;
+      };
+      const value = Reflect.get(target, key, target);
+      return typeof value === 'function' ? value.bind(target) : value;
+    } });
+  });
+  try {
+    const reply = await admitWebMessage(channel, params('reply', [ignored, text, png, text]), { threadId: root!.id });
+    expect(reply?.data.media_ids).toEqual([png, text, ignored]);
+    const search = (term: string) => db.query('SELECT rowid FROM messages_fts WHERE messages_fts MATCH ?').all(term);
+    expect(search('attachedsearchterm')).toEqual([{ rowid: reply?.id }]);
+    expect(search('ignoredsearchterm')).toEqual([]);
+    expect(projected.map(row => [row.content_type, row.data === null])).toEqual([
+      ['image/png', true], ['text/plain', false], ['TEXT/plain', true],
+    ]);
+  } finally { prepare.mockRestore(); }
+});
 test('post-mutation authority failure rolls back generated spill, message, links, FTS and metadata',async()=>{
   fixture();let checks=0;
   await expect(admitWebMessage(channel,params('spill me '.repeat(15000)),{},()=>{if(++checks===2)throw Error('revoked');},new AbortController().signal)).rejects.toThrow('revoked');
