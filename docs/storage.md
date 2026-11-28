@@ -94,6 +94,14 @@ Checkpoint I/O runs off the HTTP thread. Commit fsyncs and uncached reads can st
 
 Existing log operations `sqlite_checkpoint.ready`, `sqlite_checkpoint.fallback` and `sqlite_checkpoint.progress` report startup, fallback, log/checkpointed/pending frames and registered connection participation, with bounded repeated observations. Background checkpointing is not a backup; use the verified backup/recovery contracts below.
 
+## Online space reclamation (operator API)
+
+Classic currently has no dedicated storage-maintenance control. Authenticated operators can run the existing one-slice maintenance action with an owner-authenticated, CSRF-valid `POST /agent/settings/storage/reclaim` request. The request must contain no body and no query parameters, and accepts no database path or batch-size input. Use the running instance's normal Settings authentication; the endpoint does not define separate credentials. It is available only to the single-user owner with instance configuration authority.
+
+Each call makes one bounded, synchronous incremental-vacuum attempt (the fixed default is 32 pages, with the primitive's hard ceiling at 128) on the existing, identity-bound host SQLite singleton. It never migrates `auto_vacuum`, deletes application records, runs a full `VACUUM`, or closes the live database. Writer acquisition uses `busy_timeout=0`: if another writer is active, the response contains a `writer-blocked` receipt with zero reclaimed pages, and the server does not retry or wait. A successful response similarly contains the committed `completed` receipt and measured logical page reduction; callers should treat file sizes only as observations, not as a promise of physical shrinkage.
+
+In WAL mode the incremental vacuum changes logical page allocation inside a transaction written to the WAL. The HTTP operation can briefly wait on its synchronous owner/auth/database-identity checks and SQLite transaction work; it does not force a checkpoint. Applying WAL frames to the main file and truncating the WAL are separate checkpoint work with different latency and may happen later through the normal checkpoint worker or shutdown policy. Main-file and WAL byte snapshots before/after this endpoint therefore cannot establish that the endpoint itself shrank either file. They must not be used as checkpoint completion evidence, and normal readers can continue during the separate checkpoint process.
+
 ## Access-state invariants
 
 Schema initialisation preserves the existing default account, ownership records and native execution state. Family-specific schema initialisers are removed. Historical account, factor, migration and family tables remain untouched in deployed stores; they are not active application APIs.
