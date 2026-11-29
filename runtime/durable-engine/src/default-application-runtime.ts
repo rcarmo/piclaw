@@ -1363,6 +1363,31 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
         assert(); assertToolUpgradeIdle(root);
       }, context));
     }
+    // Bootstraps before the outbound MCP cutover pinned the then-current host
+    // tool list into every chat. Those stale arrays hide tools registered later,
+    // including every enabled MCP server. Clear them once, while idle, so chats use
+    // the same unset (all enabled tools) policy as new conversations. Delegate and
+    // background conversations are not application bindings and keep their filters.
+    const toolFilterReset = "native.tool-filter-reset.v1";
+    if (!offlineMaintenance && !root.query("SELECT 1 FROM router_state WHERE key=?").get(toolFilterReset)) {
+      let idle = true;
+      try { assertToolUpgradeIdle(root); }
+      catch (error) {
+        if (!(error instanceof Error) || !["Host tool upgrade requires idle host work", "Host tool upgrade requires idle SDK work"].includes(error.message)) throw error;
+        idle = false;
+      }
+      if (idle) {
+        await storage.withIdleModelGuard(() => app.commit(async tx => {
+          assert(); assertToolUpgradeIdle(root);
+          for (const id of [app.id, ...mapping.bindings.map(binding => binding.conversationId as ConversationId)])
+            if (Array.isArray((await tx.doc(AgentDoc, id)).tools)) await configure(tx, id, { tools: null });
+          assert(); assertToolUpgradeIdle(root);
+        }, context));
+        await admitSqliteWrite(root, () => {
+          assert(); root.query("INSERT OR IGNORE INTO router_state(key,value) VALUES(?,?)").run(toolFilterReset, "done");
+        }, assert, undefined, undefined, assert);
+      }
+    }
     validateApplicationMapping(root, mapping);
     if (instructionUpgrades.size) {
       // Same-file BEGIN IMMEDIATE fences host admissions for the whole public

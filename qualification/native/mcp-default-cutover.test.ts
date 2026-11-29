@@ -21,8 +21,17 @@ import {getPiclawAgentDir} from '../../runtime/src/core/agent-dir.js';
 import {setKeychainEntry,setKeyMaterialProviderForTests} from '../../runtime/src/secure/keychain.js';
 import {ModelRuntime,ModelRegistry,SettingsManager} from '../../node_modules/@earendil-works/pi-coding-agent';
 import {createAssistantMessageEventStream} from '../../node_modules/@earendil-works/pi-ai';
+import {BunSqliteDatabase} from '../../runtime/durable-engine/src/bun-sqlite.js';
+import {SqliteStorage} from '../../runtime/durable-engine/qualification/sqlite.js';
+import {AgentDoc,Harness,configure,createRegistry,defineDoc} from '../../runtime/durable-engine/qualification/durable.js';
+import {createModels} from '../../runtime/durable-engine/node_modules/@earendil-works/pi-ai';
 
 const test=isolatedApplicationTest(import.meta.url),path='/agent/settings/mcp';
+const Mapping=defineDoc({kind:'app.application-conversations',version:1,scope:'conversation',history:'latest',fork:'initial',checkpointWhen:()=>false,initial:()=>({version:1,domain:'',bindings:[] as {chatJid:string;branchId:string;conversationId:ConversationId;sessionId:string}[]})});
+// The pre-cutover factory pinned its tool list, including retired MCP aliases, into every chat.
+// configure() stores tool registrations by name; only names matter for a filter.
+const named=(...names:string[])=>names.map(name=>({name})) as never;
+const legacyDefault=named('read','bash','edit','write','find','ls','grep','codemode','mcp__fixture__echo');
 test('native keychain checks exact task authority after the asynchronous capture', async () => {
  const controller=new AbortController();let captures=0;
  const api={conversationId:1 as ConversationId,taskId:2 as TaskId,callId:'inventory'} as ToolExecutionApi;
@@ -83,7 +92,28 @@ test('default outbound MCP migrates references, preserves script values, fences 
  const connected=async()=>{const until=Date.now()+5000;let state:any;do{state=await view();if(state.connections[0]?.status?.state==='connected')return state;await Bun.sleep(10);}while(Date.now()<until);throw Error('MCP discovery did not connect: '+JSON.stringify(state));};
  const send=async(round:number)=>{const response=await handleAgentMessage(channel!,new Request('https://fixture/agent/default/message',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({content:'Owned MCP round '+round})}),'/agent/default/message','web:default','default');expect(response.status).toBe(201);const until=Date.now()+10000;while((database.query('SELECT count(*) n FROM messages WHERE is_bot_message=1').get() as any).n<round&&Date.now()<until)await Bun.sleep(10);expect((database.query('SELECT count(*) n FROM messages WHERE is_bot_message=1').get() as any).n).toBe(round);};
  try{
-  backend=await createDefaultApplicationRuntime(owner,async()=>services);pool=new AgentPool({credentialStore:credentials,modelRuntime:host,modelRegistry:registry,...backend.sessionOptions} as any);const bound=backend.bind({queue:base.queue,agentPool:pool});channel=new WebChannel(bound);backend.attachChannel!(channel);
+  backend=await createDefaultApplicationRuntime(owner,async()=>services);await backend.close();backend=undefined;
+  const file=database.query<{file:string},[]>("SELECT file FROM pragma_database_list WHERE name='main'").get()!.file;
+  const seedTools=async(body:(tx:any,chats:readonly ConversationId[])=>Promise<void>)=>{
+   const seed=await Harness.open(await SqliteStorage.open(new BunSqliteDatabase(file,{root:database,assertOwner:()=>owner.assertCurrentOwner(),fenceTransactions:true})),{registry:createRegistry(),models:createModels()},BACKGROUND_CONTEXT);
+   try{const chats=[1 as ConversationId,...(await seed.snapshot(Mapping,1 as ConversationId,BACKGROUND_CONTEXT))!.bindings.map(row=>row.conversationId)];await seed.commit(tx=>body(tx,chats),BACKGROUND_CONTEXT);}
+   finally{await seed.close(BACKGROUND_CONTEXT);}
+  };
+  const agentTools=async(id:ConversationId)=>{
+   const seed=await Harness.open(await SqliteStorage.open(new BunSqliteDatabase(file,{root:database,assertOwner:()=>owner.assertCurrentOwner(),fenceTransactions:true})),{registry:createRegistry(),models:createModels()},BACKGROUND_CONTEXT);
+   try{return (await seed.snapshot(AgentDoc,id,BACKGROUND_CONTEXT))?.tools;}finally{await seed.close(BACKGROUND_CONTEXT);}
+  };
+  let chats:readonly ConversationId[]=[],unbound=0 as ConversationId;
+  await seedTools(async(tx,ids)=>{chats=ids;for(const id of ids)await configure(tx,id,{tools:legacyDefault});
+   unbound=(await tx.createConversation({ownership:{kind:'ownerless'}})).id;await configure(tx,unbound,{tools:named('read')});});
+  expect(database.query("SELECT 1 FROM router_state WHERE key='native.tool-filter-reset.v1'").get()).not.toBeNull();
+  database.query("DELETE FROM router_state WHERE key='native.tool-filter-reset.v1'").run();
+  backend=await createDefaultApplicationRuntime(owner,async()=>services);await backend.close();backend=undefined;
+  for(const id of chats)expect(await agentTools(id)).toBeUndefined();
+  expect(await agentTools(unbound)).toEqual(['read']);
+  expect(database.query("SELECT value FROM router_state WHERE key='native.tool-filter-reset.v1'").get()).toEqual({value:'done'});
+  backend=await createDefaultApplicationRuntime(owner,async()=>services);
+  pool=new AgentPool({credentialStore:credentials,modelRuntime:host,modelRegistry:registry,...backend.sessionOptions} as any);const bound=backend.bind({queue:base.queue,agentPool:pool});channel=new WebChannel(bound);backend.attachChannel!(channel);
   const routed=await channel.handleRequest(new Request('https://fixture'+path));expect(routed.status,await routed.clone().text()).toBe(200);expect((await routed.json() as any).connections).toHaveLength(1);
   const blocked=await channel.handleRequest(new Request('https://fixture'+path,{method:'POST',headers:{Origin:'https://untrusted.invalid',Host:'fixture','Content-Type':'application/json'},body:JSON.stringify({action:'save'})}));expect(blocked.status).toBe(403);
   const initial=await connected();let connection=initial.connections[0];expect(connection.hasSavedCredentials).toBe(true);expect(JSON.stringify(initial)).not.toContain('fixture/mcp');expect(JSON.stringify(initial)).not.toContain(secret);expect(remoteCalls+modelCalls).toBe(0);
@@ -115,6 +145,9 @@ test('default outbound MCP migrates references, preserves script values, fences 
   expect(database.query('SELECT name, type, hex(ciphertext) ciphertext FROM keychain_entries ORDER BY name').all()).toEqual(inventoryBefore);
   expect(remoteCalls).toBe(2);
   expect(database.query('SELECT * FROM service_effect_s01_operations').all()).toEqual([]);
-  const before=modelCalls;await backend.close();backend=await createDefaultApplicationRuntime(owner,async()=>services);await connected();expect(remoteCalls).toBe(2);expect(modelCalls).toBe(before);
+  const before=modelCalls;await backend.close();backend=undefined;
+  await seedTools(async(tx,ids)=>{await configure(tx,ids[1]!,{tools:named('read','codemode')});});
+  backend=await createDefaultApplicationRuntime(owner,async()=>services);await connected();expect(remoteCalls).toBe(2);expect(modelCalls).toBe(before);
+  await backend.close();backend=undefined;expect(await agentTools(chats[1]!)).toEqual(['read','codemode']);
  }finally{await backend?.close();await channel?.stop();await base.queue.shutdown();await pool?.shutdown();await closeDatabase();owner.release();setKeyMaterialProviderForTests(null);globalThis.fetch=originalFetch;}
 },30000);
