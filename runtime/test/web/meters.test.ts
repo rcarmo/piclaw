@@ -86,6 +86,21 @@ test('buildCompactMetersSummary uses fat bullet separators and includes Linux bu
   expect(buildCompactMetersSummary({ cpu_percent: 18, ram_percent: 62, buffer_cache_bytes: null, swap_percent: null, swap_total_bytes: 0 })).toBe('CPU 18% • RAM 62%');
 });
 
+test('buildCompactMetersSummary keeps the process RSS figure in the narrowest layout', () => {
+  const rss = 256 * 1024 * 1024;
+  expect(buildCompactMetersSummary({
+    cpu_percent: 18,
+    ram_percent: 62,
+    process_memory: { vm_rss_bytes: rss },
+    process_rss_series_bytes: [rss - 1024, rss],
+    swap_percent: null,
+    swap_total_bytes: 0,
+  })).toBe('CPU 18% • RAM 62% • RSS 256M');
+  // No current sample or no history: no misleading zero figure.
+  expect(buildCompactMetersSummary({ cpu_percent: 18, ram_percent: 62, process_memory: { vm_rss_bytes: rss }, process_rss_series_bytes: [] })).toBe('CPU 18% • RAM 62%');
+  expect(buildCompactMetersSummary({ cpu_percent: 18, ram_percent: 62, process_memory: {}, process_rss_series_bytes: [rss] })).toBe('CPU 18% • RAM 62%');
+});
+
 test('buildSparklinePath supports dynamically scaled byte series and flat lines', () => {
   expect(buildSparklinePath([100, 200], 56, 16)).toBe('M 0.00 16.00 L 56.00 0.00');
   expect(buildSparklinePath([512, 512], 56, 16)).toBe('M 0 8.00 L 56 8.00');
