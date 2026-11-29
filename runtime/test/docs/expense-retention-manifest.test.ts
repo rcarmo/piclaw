@@ -60,6 +60,7 @@ const planRequest=JSON.parse(planRequestBytes.toString('utf8'));
 const erasurePath='docs/development/receipts/online-session-erasure-retention-overlay.json';
 const erasure=JSON.parse(readFileSync(resolve(root,erasurePath),'utf8'));
 const terminalProjection=JSON.parse(readFileSync(resolve(root,'docs/development/receipts/terminal-publication-projection-retention-overlay.json'),'utf8'));
+const startupDocument=JSON.parse(readFileSync(resolve(root,'docs/development/receipts/startup-document-iteration-retention-overlay.json'),'utf8'));
 const sha=(bytes:Uint8Array)=>createHash('sha256').update(bytes).digest('hex');
 type Change={path:string;beforeSha256:string;afterSha256:string;purpose:string};
 test('removal/retention witness binds every original Core path through explicit later source transformations',()=>{
@@ -260,6 +261,19 @@ test('removal/retention witness binds every original Core path through explicit 
     "purpose": "Use a fork-aware one-entry seek only for reply publication; retain full windows and exact SDK process-exit receipt validation."
   }
 ]);
+ expect(startupDocument.sourceParent).toBe('7989fc00c7341c6d6d61e9fe9b7eae1ae3fbfa58');
+ expect(startupDocument.baseManifest).toBe(manifestPath);
+ expect(startupDocument.baseManifestSha256).toBe(sha(manifestBytes));
+ expect(startupDocument.previousOverlay).toBe('docs/development/receipts/terminal-publication-projection-retention-overlay.json');
+ expect(startupDocument.previousOverlaySha256).toBe(sha(readFileSync(resolve(root,'docs/development/receipts/terminal-publication-projection-retention-overlay.json'))));
+ expect(startupDocument.rows).toEqual([
+  {
+    "path": "runtime/durable-engine/src/default-application-runtime.ts",
+    "beforeSha256": "e4360f91c688a6fd91e92e6b7192234f1756223aebb8d17c42d19f478d2c1fb9",
+    "afterSha256": "3f81aa9025e6379f54c0d0ac41c7f03738e95dc31dcfa7c78ef110996fde860d",
+    "purpose": "Iterate startup document revisions in their existing SQL order, keeping every historical version and JSON check and current owner and recovery behaviour."
+  }
+]);
  const indexRows=<Row extends Change>(layer:{version:number;rows:Row[]})=>{
   expect(layer.version).toBe(1);
   const rows=new Map(layer.rows.map(row=>[row.path,row] as const));
@@ -278,6 +292,7 @@ test('removal/retention witness binds every original Core path through explicit 
  const planRequestRows=indexRows<Change>(planRequest);
  const erasureRows=indexRows<Change>(erasure);
  const terminalProjectionRows=indexRows<Change>(terminalProjection);
+ const startupDocumentRows=indexRows<Change>(startupDocument);
  const advance=(path:string,expected:string,layers:ReadonlyMap<string,Change>[])=>{
   for(const layer of layers){
    const change=layer.get(path);
@@ -292,7 +307,7 @@ test('removal/retention witness binds every original Core path through explicit 
  expect(new Set(manifest.rows.map((r:{repo:string;path:string})=>r.repo+':'+r.path)).size).toBe(105);
  for(const row of manifest.rows){if(row.repo!=='core')continue;const path=resolve(root,row.path);
   if(row.state==='deleted'){
-   expect([...commonLayers,...rssLayers,...a2uiLayers,...delegateLayers,mergeRows,delegateMergeRows,ownedRows,generationContextRows,planRequestRows,erasureRows,terminalProjectionRows].some(layer=>layer.has(row.path))).toBe(false);
+   expect([...commonLayers,...rssLayers,...a2uiLayers,...delegateLayers,mergeRows,delegateMergeRows,ownedRows,generationContextRows,planRequestRows,erasureRows,terminalProjectionRows,startupDocumentRows].some(layer=>layer.has(row.path))).toBe(false);
    expect(existsSync(path),row.path).toBe(false);
   }else{
    // Both merge parents start at their stated common tip, not at each other's tip.
@@ -326,7 +341,7 @@ test('removal/retention witness binds every original Core path through explicit 
      expect(delegateResolution.afterSha256,row.path).not.toBe(incomingTip);
     }
    }
-   mergedTip=advance(row.path,mergedTip,[delegateMergeRows,ownedRows,generationContextRows,planRequestRows,erasureRows,terminalProjectionRows]);
+   mergedTip=advance(row.path,mergedTip,[delegateMergeRows,ownedRows,generationContextRows,planRequestRows,erasureRows,terminalProjectionRows,startupDocumentRows]);
    expect(sha(readFileSync(path)),row.path).toBe(mergedTip);
    expect(row.currentPurpose.length).toBeGreaterThan(20);
   }

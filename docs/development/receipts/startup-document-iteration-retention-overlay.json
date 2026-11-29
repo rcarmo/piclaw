@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "sourceParent": "7989fc00c7341c6d6d61e9fe9b7eae1ae3fbfa58",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/terminal-publication-projection-retention-overlay.json",
+  "previousOverlaySha256": "222b7fed32a94ebd0b9fdfe88c49d90f96917ed8201545378a25a0f5c2a9a612",
+  "scope": "Ordered iteration of startup document revisions; original paths, deletions and retirement accounting unchanged.",
+  "rows": [
+    {
+      "path": "runtime/durable-engine/src/default-application-runtime.ts",
+      "beforeSha256": "e4360f91c688a6fd91e92e6b7192234f1756223aebb8d17c42d19f478d2c1fb9",
+      "afterSha256": "3f81aa9025e6379f54c0d0ac41c7f03738e95dc31dcfa7c78ef110996fde860d",
+      "purpose": "Iterate startup document revisions in their existing SQL order, keeping every historical version and JSON check and current owner and recovery behaviour."
+    }
+  ]
+}
