@@ -77,7 +77,7 @@ export function formatBytesCompact(value) {
 export function buildCompactMetersSummary(metrics, gpuMeters = []) {
     const parts = [
         ...(optionalPercent(metrics?.cpu_percent) !== null ? [`CPU ${formatPercent(metrics.cpu_percent)}`] : []),
-        ...(optionalPercent(metrics?.ram_percent) !== null ? [`RAM ${formatPercent(metrics.ram_percent)}`] : []),
+        ...(optionalPercent(metrics?.ram_percent) !== null ? [`RAM ${formatPercent(metrics.ram_percent)}`] : []), ...(shouldShowRss(metrics) ? [`RSS ${formatBytesCompact(resolveCurrentRssBytes(metrics))}`] : []), // Narrowest layout has no RSS row.
         ...buildGpuCompactSummaryParts(gpuMeters),
     ];
     if (Number(metrics?.buffer_cache_bytes) > 0) {
