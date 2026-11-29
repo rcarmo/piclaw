@@ -331,12 +331,25 @@ function createTrackedShellOperations(resolveCandidates: () => ShellConfig[], va
               return;
             }
             attemptedShells.push(candidate.shell);
-            const spawned = spawn(candidate.shell, [...candidate.args, resolvedCommand], {
-              cwd,
-              detached: shouldDetachChildProcess(process.platform),
-              env: resolvedEnv,
-              stdio: ["ignore", "pipe", "pipe"],
-            });
+            let spawned: ReturnType<typeof spawn>;
+            try {
+              spawned = spawn(candidate.shell, [...candidate.args, resolvedCommand], {
+                cwd,
+                detached: shouldDetachChildProcess(process.platform),
+                env: resolvedEnv,
+                stdio: ["ignore", "pipe", "pipe"],
+              });
+            } catch (error) {
+              const code = error instanceof Error && "code" in error
+                ? (error as NodeJS.ErrnoException).code
+                : undefined;
+              if (code === "ENOENT") {
+                trySpawn(candidateIndex + 1);
+                return;
+              }
+              settleError(new Error("Bash process failed to launch"));
+              return;
+            }
             child = spawned;
 
             if (spawned.pid) {
