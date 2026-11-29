@@ -63,6 +63,7 @@ const terminalProjection=JSON.parse(readFileSync(resolve(root,'docs/development/
 const startupDocument=JSON.parse(readFileSync(resolve(root,'docs/development/receipts/startup-document-iteration-retention-overlay.json'),'utf8'));
 const coldStartup=JSON.parse(readFileSync(resolve(root,'docs/development/receipts/cold-startup-reply-recovery-retention-overlay.json'),'utf8'));
 const goalRevocation=JSON.parse(readFileSync(resolve(root,'docs/development/receipts/goal-revocation-origin-retention-overlay.json'),'utf8'));
+const toolFilterReset=JSON.parse(readFileSync(resolve(root,'docs/development/receipts/stale-tool-filter-reset-retention-overlay.json'),'utf8'));
 const sha=(bytes:Uint8Array)=>createHash('sha256').update(bytes).digest('hex');
 type Change={path:string;beforeSha256:string;afterSha256:string;purpose:string};
 test('removal/retention witness binds every original Core path through explicit later source transformations',()=>{
@@ -289,6 +290,19 @@ test('removal/retention witness binds every original Core path through explicit 
     "purpose": "Skip redispatch of proved cold historical replies without losing pre-attachment or in-process reattachment notifications."
   }
 ]);
+ expect(toolFilterReset.sourceParent).toBe('481861ba517aa9859cdb9bd2e6a8d5b0f1858ccc');
+ expect(toolFilterReset.baseManifest).toBe(manifestPath);
+ expect(toolFilterReset.baseManifestSha256).toBe(sha(manifestBytes));
+ expect(toolFilterReset.previousOverlay).toBe('docs/development/receipts/goal-revocation-origin-retention-overlay.json');
+ expect(toolFilterReset.previousOverlaySha256).toBe(sha(readFileSync(resolve(root,'docs/development/receipts/goal-revocation-origin-retention-overlay.json'))));
+ expect(toolFilterReset.rows).toEqual([
+  {
+    "path": "runtime/durable-engine/src/default-application-runtime.ts",
+    "beforeSha256": "5ead299722b99b20cba6794fd2485c6e56e5a0d625ace0001e60b4bbbe2eac61",
+    "afterSha256": "4c76e2b8767407a520d8d2247d12b5023b74a0b96bf6e55e41951cec2ce94248",
+    "purpose": "Clear stale pre-cutover chat tool filters once at idle startup so enabled MCP tools remain visible."
+  }
+]);
  expect(goalRevocation.sourceParent).toBe('91f7f2d1d4bf3fe22d9a3f9357505bf92e78e65d');
  expect(goalRevocation.baseManifest).toBe(manifestPath);
  expect(goalRevocation.baseManifestSha256).toBe(sha(manifestBytes));
@@ -335,6 +349,7 @@ test('removal/retention witness binds every original Core path through explicit 
  const startupDocumentRows=indexRows<Change>(startupDocument);
  const coldStartupRows=indexRows<Change>(coldStartup);
  const goalRevocationRows=indexRows<Change>(goalRevocation);
+ const toolFilterResetRows=indexRows<Change>(toolFilterReset);
  const advance=(path:string,expected:string,layers:ReadonlyMap<string,Change>[])=>{
   for(const layer of layers){
    const change=layer.get(path);
@@ -349,7 +364,7 @@ test('removal/retention witness binds every original Core path through explicit 
  expect(new Set(manifest.rows.map((r:{repo:string;path:string})=>r.repo+':'+r.path)).size).toBe(105);
  for(const row of manifest.rows){if(row.repo!=='core')continue;const path=resolve(root,row.path);
   if(row.state==='deleted'){
-   expect([...commonLayers,...rssLayers,...a2uiLayers,...delegateLayers,mergeRows,delegateMergeRows,ownedRows,generationContextRows,planRequestRows,erasureRows,terminalProjectionRows,startupDocumentRows,coldStartupRows,goalRevocationRows].some(layer=>layer.has(row.path))).toBe(false);
+   expect([...commonLayers,...rssLayers,...a2uiLayers,...delegateLayers,mergeRows,delegateMergeRows,ownedRows,generationContextRows,planRequestRows,erasureRows,terminalProjectionRows,startupDocumentRows,coldStartupRows,goalRevocationRows,toolFilterResetRows].some(layer=>layer.has(row.path))).toBe(false);
    expect(existsSync(path),row.path).toBe(false);
   }else{
    // Both merge parents start at their stated common tip, not at each other's tip.
@@ -383,7 +398,7 @@ test('removal/retention witness binds every original Core path through explicit 
      expect(delegateResolution.afterSha256,row.path).not.toBe(incomingTip);
     }
    }
-   mergedTip=advance(row.path,mergedTip,[delegateMergeRows,ownedRows,generationContextRows,planRequestRows,erasureRows,terminalProjectionRows,startupDocumentRows,coldStartupRows,goalRevocationRows]);
+   mergedTip=advance(row.path,mergedTip,[delegateMergeRows,ownedRows,generationContextRows,planRequestRows,erasureRows,terminalProjectionRows,startupDocumentRows,coldStartupRows,goalRevocationRows,toolFilterResetRows]);
    expect(sha(readFileSync(path)),row.path).toBe(mergedTip);
    expect(row.currentPurpose.length).toBeGreaterThan(20);
   }
