@@ -127,6 +127,51 @@ test("tracked bash observes invalid async admission without leaking rejections o
   } finally { rmSync(directory, { recursive: true, force: true }); }
 });
 
+test.skipIf(process.platform === "win32")("tracked bash contains synchronous spawn validation failures", async () => {
+  const directory = mkdtempSync(join(getTestWorkspace().workspace, "spawn-validation-"));
+  const source = `
+    import { createTrackedBashOperations } from ${JSON.stringify(join(import.meta.dir, "../../src/tools/tracked-bash.ts"))};
+    let unhandled = 0, checks = 0;
+    process.on("unhandledRejection", () => { unhandled++; });
+    const ops = createTrackedBashOperations({ shellPath: "/bin/bash", validateSpawn: () => { checks++; return true; } });
+    const privateMarker = "SYNTHETIC_PRIVATE_SPAWN_INPUT";
+    let rejection;
+    try {
+      const malformed = "printf synthetic" + String.fromCharCode(0) + privateMarker;
+      await ops.exec(malformed, ${JSON.stringify(directory)}, { onData() {}, timeout: 2 });
+    } catch (error) {
+      rejection = { isError: error instanceof Error, message: error.message, hasCause: "cause" in error };
+    }
+    const checksAfterFailure = checks;
+    let benign = "";
+    const result = await ops.exec("printf benign", ${JSON.stringify(directory)}, {
+      onData(data) { benign += data.toString("utf8"); }, timeout: 2,
+    });
+    await Bun.sleep(10);
+    console.log(JSON.stringify({ alive: true, unhandled, checksAfterFailure, checks, rejection, benign, exitCode: result.exitCode }));
+  `;
+  try {
+    const child = Bun.spawn([process.execPath, "--eval", source], {
+      stdout: "pipe", stderr: "pipe",
+      env: { ...process.env, PICLAW_WEB_VNC_ALLOW_DIRECT: undefined },
+    });
+    const [stdout, stderr, code] = await Promise.all([
+      new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited,
+    ]);
+    expect(code).toBe(0);
+    expect(stderr).toBe("");
+    expect(JSON.parse(stdout)).toEqual({
+      alive: true,
+      unhandled: 0,
+      checksAfterFailure: 1,
+      checks: 2,
+      rejection: { isError: true, message: "Bash process failed to launch", hasCause: false },
+      benign: "benign",
+      exitCode: 0,
+    });
+  } finally { rmSync(directory, { recursive: true, force: true }); }
+});
+
 test("tracked bash admits a literal true and rechecks each fallback candidate", async () => {
   const directory = mkdtempSync(join(getTestWorkspace().workspace, "spawn-fallback-"));
   const shell = join(directory, "unavailable-shell");
