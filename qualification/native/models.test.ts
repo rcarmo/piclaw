@@ -1409,6 +1409,39 @@ for(const billed of [false,true])test(`failed SDK outcome retains the provider-b
  const result=await f.models.completeSimple(f.model,context);expect(result.stopReason).toBe('error');expect(result.usage.cost.totalFromProvider).toBe(billed);expect(f.calls()).toBe(1);
 });
 
+test("a Goal denial in the host header fence survives provider flattening without trusting provider wording", async () => {
+  const { GoalRequestDenied } = await import("../../runtime/durable-engine/src/host-model-failure.js");
+  const text = "Goal input lifecycle changed";
+  for (const denied of [true, false]) {
+    const f = await fixture();
+    const retained: Parameters<NonNullable<HostModelPolicy["retainFailure"]>>[0][] = [];
+    let atHeaders = false;
+    f.policy.captureSourceGuard = () => () => { if (denied && atHeaders) throw new GoalRequestDenied(text); };
+    f.policy.retainFailure = evidence => { retained.push(evidence); return "00000503-0000-0000-0000-000000000000"; };
+    f.runtime.streamSimple = ((_owner: unknown, _context: unknown, options: { transformHeaders(headers: object): Promise<unknown> }) => {
+      const stream = createAssistantMessageEventStream();
+      void (async () => {
+        atHeaders = true;
+        let errorMessage = text;
+        try { await options.transformHeaders({}); } catch (error) { errorMessage = (error as Error).message; }
+        finally { atHeaders = false; }
+        const error = { ...f.message, content: [], stopReason: "error" as const, errorMessage };
+        stream.push({ type: "error", reason: "error", error });stream.end(error);
+      })();
+      return stream;
+    }) as typeof f.runtime.streamSimple;
+    const result = await bounded(f.models.completeSimple(f.model, context));
+    expect(result.usage).toEqual(f.message.usage);
+    expect(parseModelFailure(result.errorMessage)).toEqual({
+      phase: denied ? "source" : "provider", category: denied ? "goal_lifecycle" : "unknown",
+      evidenceId: "00000503-0000-0000-0000-000000000000", ...(denied ? {} : { upstreamMessage: text }),
+    });
+    expect(retained).toHaveLength(1);
+    expect(retained[0]!.providerFailure).toEqual({phase:"provider",category:"unknown"});
+    expect(retained[0]!.providerError).toMatchObject({errorMessage:text});
+  }
+});
+
 test("typed add-on drift stops dispatch and preserves a safe actionable local notice", async () => {
   const { InstalledAddonSourceChanged } = await import("../../runtime/durable-engine/src/host-model-failure.js");
   const f = await fixture();

@@ -63,6 +63,32 @@ applicationTest('native SDK Goal queue: revocation during credential await denie
   }finally{await f.close();}
 },30000);
 
+applicationTest('clearing an in-flight Goal publishes a local cancellation without replay',async()=>{
+  const f=await fixture(false,true);
+  try{
+    const primary=await f.send('Unrelated ordinary primary');await f.entered.promise;
+    expect(await f.command('/goal Revoke this in-flight continuation')).toMatchObject({status:'success'});
+    await f.until(async()=> (await f.queue()).length===1);
+    const queued=(await f.queue())[0]!;
+    f.held.release();await f.authEntered.promise;
+    expect(f.status(primary.submission_id)).toBe('done');
+    expect(await f.command('/goal clear')).toMatchObject({status:'success'});
+    expect(f.state()).toBeNull();
+    f.authReleased.release();
+    const notice=()=>f.root.query('SELECT content FROM messages WHERE is_bot_message=1 AND instr(content,?)>0').get(`Reference: native submission ${queued.row_id}.`) as {content:string}|null;
+    await f.until(()=>f.status(queued.row_id)==='unanswered'&&notice()!==null);
+    expect(notice()!.content).toContain('Goal continuation skipped');
+    expect(notice()!.content).toContain('cleared');
+    expect(notice()!.content).not.toMatch(/Turn failed|Upstream error/);
+    expect(f.calls()).toBe(1); // No provider stream for the revoked continuation.
+    const next=await f.send('Continue as ordinary human input');await f.until(()=>f.status(next.submission_id)==='done');
+    expect(f.calls()).toBe(2);
+    const before=notice();
+    await f.reopen();
+    expect(f.state()).toBeNull();expect(notice()).toEqual(before);expect(f.calls()).toBe(2);
+  }finally{await f.close();}
+},30000);
+
 applicationTest('native SDK Goal queue: revocation between the prompt hook and source capture cannot renew stale Goal authority',async()=>{
   const f=await fixture();let goalReads=0,stopped=false;
   const original=HostConversationRuntime.prototype.readCapturedInputText;
