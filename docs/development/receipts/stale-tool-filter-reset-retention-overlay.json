@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "sourceParent": "481861ba517aa9859cdb9bd2e6a8d5b0f1858ccc",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/goal-revocation-origin-retention-overlay.json",
+  "previousOverlaySha256": "9b990d8c3e24df64e2121fdcffb720e0205b350213c376b4779355484d916ddb",
+  "scope": "Reset stale pinned chat tool filters. Original retirement rows and accounting are unchanged.",
+  "rows": [
+    {
+      "path": "runtime/durable-engine/src/default-application-runtime.ts",
+      "beforeSha256": "5ead299722b99b20cba6794fd2485c6e56e5a0d625ace0001e60b4bbbe2eac61",
+      "afterSha256": "4c76e2b8767407a520d8d2247d12b5023b74a0b96bf6e55e41951cec2ce94248",
+      "purpose": "Clear stale pre-cutover chat tool filters once at idle startup so enabled MCP tools remain visible."
+    }
+  ]
+}
