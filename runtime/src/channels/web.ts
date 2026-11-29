@@ -26,7 +26,7 @@ import type { WebChannelRuntimeStateService } from "./web/runtime/runtime-state-
 import type { WebChannelEndpointContexts } from "./web/endpoints/channel-endpoint-context-factory.js";
 import type { WebAgentControlPlaneService } from "./web/agent/agent-control-plane-service.js";
 import type { InteractionBroadcaster } from "./web/interaction-broadcaster.js";
-import type { WebAuthGateway } from "./web/auth/auth-gateway.js";
+import { captureWebRequestAuthority, type WebAuthGateway } from "./web/auth/auth-gateway.js";
 import type { WebServerLifecycleGatewayService, WebSocketSessionData } from "./web/server-lifecycle-gateway-service.js";
 import type { WebTerminalVncHttpServiceSurface } from "./web/terminal-vnc-http-service.js";
 import type { WebSidePromptService } from "./web/agent/side-prompt-service.js";
@@ -74,6 +74,7 @@ import {
   handleWorkspaceVisibilityRequest,
 } from "./web/endpoints/ui-endpoints.js";
 import { getChatProject } from "../db/chat-project.js";
+import { captureHostDatabaseBinding } from "../db/connection.js";
 import { ensureAvatarCache } from "./web/media/avatar-service.js";
 
 const DEFAULT_CHAT_JID = "web:default";
@@ -340,10 +341,23 @@ export class WebChannel implements WebChannelLike {
 
   handleAgentStatus(req: Request): Response | Promise<Response> {
     if (new URL(req.url).searchParams.get("ui") === "1") {
+      const gateway = this.authGateway, binding = captureHostDatabaseBinding();
+      const denied = () => Response.json({ error: "Status access denied." }, {
+        status: 403, headers: { "Cache-Control": "private, no-store" },
+      });
+      let authorise: () => void;
+      try { authorise = captureWebRequestAuthority(gateway, req); }
+      catch { return denied(); }
       return handleAgentUiSnapshotRequest(req, this.endpointContexts.agentStatus(), {
         getSystemMetrics: async () => readSystemMetricsSnapshot(undefined, null),
         getAgentName: () => this.endpointContexts.identity().assistantName,
         getProjectRepository: getChatProject,
+      }).then(response => {
+        // Model/context reads can outlive their login or reader binding.
+        if (this.authGateway !== gateway) return denied();
+        try { binding(); authorise(); }
+        catch { return denied(); }
+        return response;
       });
     }
     return handleAgentStatusRequest(req, this.endpointContexts.agentStatus());
