@@ -987,7 +987,16 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
           }
           // Goal input remains revocable across asynchronous credential/header
           // preparation too. Ordinary human input inherits no Goal grant.
-          assertGoalInput=()=>inGoal(()=>{for(const input of prepared)input.assertCurrent();});
+          assertGoalInput=()=>inGoal(()=>{for(const input of prepared){
+            try { input.assertCurrent(); }
+            catch (error) {
+              // The pinned Goal add-on reports this revocation as a plain Error.
+              // Only its qualified assertion may turn that error into a local denial.
+              if (error instanceof Error && error.message === "Goal input lifecycle changed")
+                throw new GoalRequestDenied(error.message);
+              throw error;
+            }
+          }});
         }
         return () => {
           signal!.throwIfAborted();
