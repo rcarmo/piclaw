@@ -106,7 +106,6 @@ test('composeChatRefreshLifecycleOptions preserves bootstrap/model refresh depen
 
 test('composeViewRefreshLifecycleOptions and composeRealtimeLifecycleOptions retain shell routing callbacks', () => {
   const scrollToMessage = async () => {};
-  const refreshCurrentView = () => {};
   const updateAgentProfile = () => {};
   const updateUserProfile = () => {};
   const applyLiveGeneratedWidgetUpdate = () => {};
@@ -134,9 +133,6 @@ test('composeViewRefreshLifecycleOptions and composeRealtimeLifecycleOptions ret
     refreshQueueState: async () => {},
     refreshAgentStatus: async () => null,
     refreshContextUsage: async () => {},
-    viewStateRef: { current: {} },
-    refreshTimeline: async () => {},
-    refreshModelAndQueueState: () => {},
     setFloatingWidget: () => {},
     dismissedLiveWidgetKeysRef: { current: new Set() },
   });
@@ -146,8 +142,6 @@ test('composeViewRefreshLifecycleOptions and composeRealtimeLifecycleOptions ret
     posts: [],
     scrollToMessage,
     handleConnectionStatusChange: () => {},
-    loadPosts: async () => {},
-    refreshCurrentView,
     updateAgentProfile,
     updateUserProfile,
     currentTurnIdRef: { current: null },
@@ -211,7 +205,6 @@ test('composeViewRefreshLifecycleOptions and composeRealtimeLifecycleOptions ret
 
   expect(viewResult.currentHashtag).toBe('#tag');
   expect(realtimeResult.scrollToMessage).toBe(scrollToMessage);
-  expect(realtimeResult.refreshCurrentView).toBe(refreshCurrentView);
   expect(realtimeResult.updateAgentProfile).toBe(updateAgentProfile);
   expect(realtimeResult.updateUserProfile).toBe(updateUserProfile);
   expect(realtimeResult.applyLiveGeneratedWidgetUpdate).toBe(applyLiveGeneratedWidgetUpdate);

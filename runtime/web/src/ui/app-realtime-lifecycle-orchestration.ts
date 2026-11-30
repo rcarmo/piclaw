@@ -3,7 +3,7 @@ import { useCallback, useEffect } from '../vendor/preact-htm.js';
 import { useSseConnection } from './use-sse-connection.js';
 import { handleAppSseEvent, invalidateAppPreviewTrailingFlushes } from './app-sse-events.js';
 import { runBackstopRefreshTick } from './app-connection-lifecycle.js';
-import { watchReturnToApp } from './app-resume.js';
+import { isMainTimelineView } from './app-realtime-timeline.js';
 import { invalidateAgentUiSnapshot, needsAgentContextRefresh } from './agent-ui-snapshot.js';
 import { createVisibleInterval } from './visible-interval.js';
 
@@ -74,8 +74,6 @@ interface UseRealtimeLifecycleOrchestrationOptions {
   scrollToMessage: (id: string | number, targetChatJid?: string | null) => Promise<void>;
 
   handleConnectionStatusChange: (status: string) => void;
-  loadPosts: (hashtag?: string | null) => Promise<void>;
-  refreshCurrentView: () => void;
 
   // SSE event routing context
   updateAgentProfile: (payload: any) => void;
@@ -150,8 +148,6 @@ export function useRealtimeLifecycleOrchestration(options: UseRealtimeLifecycleO
     posts,
     scrollToMessage,
     handleConnectionStatusChange,
-    loadPosts,
-    refreshCurrentView,
 
     updateAgentProfile,
     updateUserProfile,
@@ -372,8 +368,23 @@ export function useRealtimeLifecycleOrchestration(options: UseRealtimeLifecycleO
   useSseConnection({
     handleSseEvent,
     handleConnectionStatusChange,
-    loadPosts,
-    onWake: refreshCurrentView,
+    onWake: ({ reconnecting }: { reconnecting: boolean }) => {
+      if (activeChatJidRef.current !== currentChatJid) return;
+      if (isMainTimelineView(viewStateRef.current)) void refreshTimeline();
+      void refreshAutoresearchStatus();
+      // On reconnect, onopen owns the status/queue refresh. A healthy return
+      // restores missed status without clearing a still-live turn, loading a
+      // full model catalogue, or making status wait for context calculation.
+      if (reconnecting) return;
+      invalidateAgentUiSnapshot(currentChatJid);
+      void refreshQueueState();
+      void refreshAgentStatus().then(status => {
+        if (status && activeChatJidRef.current === currentChatJid && document.visibilityState !== 'hidden'
+          && needsAgentContextRefresh(currentChatJid, status.context_revision)) return refreshContextUsage();
+      }).catch(() => {
+        console.warn('Foreground status refresh unavailable; the next tick can recover.');
+      });
+    },
     chatJid: currentChatJid,
   });
 
@@ -403,19 +414,4 @@ export function useRealtimeLifecycleOrchestration(options: UseRealtimeLifecycleO
     });
   }, [activeChatJidRef, connectionStatus, currentChatJid, isAgentActive, refreshAgentStatus, refreshAutoresearchStatus, refreshContextUsage, refreshQueueState, refreshTimeline, viewStateRef]);
 
-  useEffect(() => {
-    let refreshPending = false;
-    return watchReturnToApp(() => {
-      invalidateAgentUiSnapshot(currentChatJid);
-      void refreshAgentStatus();
-      void refreshContextUsage();
-      void refreshQueueState();
-      void refreshAutoresearchStatus();
-      const view = viewStateRef.current || {};
-      if (!view.currentHashtag && !view.searchQuery && !view.searchOpen && !refreshPending) {
-        refreshPending = true;
-        void Promise.resolve(refreshTimeline()).finally(() => { refreshPending = false; });
-      }
-    });
-  }, [currentChatJid, refreshAgentStatus, refreshAutoresearchStatus, refreshContextUsage, refreshQueueState, refreshTimeline, viewStateRef]);
 }

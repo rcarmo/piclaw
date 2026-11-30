@@ -17,7 +17,7 @@ test('buildMainAppOrchestrationResult merges lifecycle/action bundles with timel
     agentStatusLifecycleBundle: {
       agentStatusLifecycle: { refreshQueueState: () => {} },
       chatRefreshLifecycle: { applyModelState: () => {} },
-      viewRefreshLifecycle: { refreshCurrentView: () => {} },
+      viewRefreshLifecycle: { applyLiveGeneratedWidgetUpdate: () => {} },
     },
     actionBundle: {
       followupActions: { handleMessageResponse: () => {} },

@@ -6,7 +6,6 @@ import {
   normalizeContextUsage,
   refreshAutoresearchStatusForChat,
   refreshContextUsageForChat,
-  refreshCurrentView,
   refreshModelAndQueueState,
   refreshQueueStateForChat,
   resetContextSessionGenerationsForTests,
@@ -511,25 +510,7 @@ test('refreshAutoresearchStatusForChat updates panels and clears autoresearch pe
   expect(Array.from(pendingActions)).toEqual(['custom:keep']);
 });
 
-test('refreshCurrentView refreshes timeline only on main view and always refreshes model/queue bundle', () => {
-  let timelineCalls = 0;
-  let bundleCalls = 0;
-
-  refreshCurrentView({
-    viewStateRef: { current: { currentHashtag: null, searchQuery: null, searchOpen: false } },
-    refreshTimeline: () => { timelineCalls += 1; },
-    refreshModelAndQueueState: () => { bundleCalls += 1; },
-  });
-
-  refreshCurrentView({
-    viewStateRef: { current: { currentHashtag: 'tag', searchQuery: null, searchOpen: false } },
-    refreshTimeline: () => { timelineCalls += 1; },
-    refreshModelAndQueueState: () => { bundleCalls += 1; },
-  });
-
-  expect(timelineCalls).toBe(1);
-  expect(bundleCalls).toBe(2);
-
+test('refreshModelAndQueueState refreshes the model, branch inventory and status panels', () => {
   const calls: string[] = [];
   refreshModelAndQueueState({
     refreshModelState: () => calls.push('model'),

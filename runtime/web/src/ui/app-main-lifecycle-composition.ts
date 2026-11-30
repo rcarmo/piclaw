@@ -210,9 +210,6 @@ interface ComposeViewRefreshLifecycleOptionsInput {
   refreshQueueState: () => Promise<void>;
   refreshAgentStatus: () => Promise<any>;
   refreshContextUsage: () => Promise<void>;
-  viewStateRef: RefBox<Record<string, unknown> | null | undefined>;
-  refreshTimeline: () => Promise<void>;
-  refreshModelAndQueueState: () => void;
   refreshPostPaintThreadState: () => void;
   setFloatingWidget: StateSetter<any>;
   dismissedLiveWidgetKeysRef: RefBox<Set<string>>;
@@ -241,9 +238,6 @@ export function composeViewRefreshLifecycleOptions(input: ComposeViewRefreshLife
     refreshQueueState: input.refreshQueueState,
     refreshAgentStatus: input.refreshAgentStatus,
     refreshContextUsage: input.refreshContextUsage,
-    viewStateRef: input.viewStateRef,
-    refreshTimeline: input.refreshTimeline,
-    refreshModelAndQueueState: input.refreshModelAndQueueState,
     refreshPostPaintThreadState: input.refreshPostPaintThreadState,
     setFloatingWidget: input.setFloatingWidget,
     dismissedLiveWidgetKeysRef: input.dismissedLiveWidgetKeysRef,
@@ -255,8 +249,6 @@ interface ComposeRealtimeLifecycleOptionsInput {
   posts: any[];
   scrollToMessage: (id: string | number, targetChatJid?: string | null) => Promise<void>;
   handleConnectionStatusChange: (status: string) => void;
-  loadPosts: (hashtag?: string | null) => Promise<void>;
-  refreshCurrentView: () => void;
   updateAgentProfile: (payload: any) => void;
   updateUserProfile: (payload: any) => void;
   currentTurnIdRef: RefBox<string | null>;
@@ -324,8 +316,6 @@ export function composeRealtimeLifecycleOptions(input: ComposeRealtimeLifecycleO
     posts: input.posts,
     scrollToMessage: input.scrollToMessage,
     handleConnectionStatusChange: input.handleConnectionStatusChange,
-    loadPosts: input.loadPosts,
-    refreshCurrentView: input.refreshCurrentView,
     updateAgentProfile: input.updateAgentProfile,
     updateUserProfile: input.updateUserProfile,
     currentTurnIdRef: input.currentTurnIdRef,
@@ -390,7 +380,6 @@ export function composeRealtimeLifecycleOptions(input: ComposeRealtimeLifecycleO
 
 export interface UseMainAppLifecycleCompositionOptions extends ComposeAgentStatusLifecycleOptionsInput, ComposeChatRefreshLifecycleOptionsInput, ComposeViewRefreshLifecycleOptionsInput, Omit<ComposeRealtimeLifecycleOptionsInput,
   'handleConnectionStatusChange'
-  | 'refreshCurrentView'
   | 'updateAgentProfile'
   | 'updateUserProfile'
   | 'applyLiveGeneratedWidgetUpdate'
@@ -417,7 +406,6 @@ export function useMainAppLifecycleComposition(options: UseMainAppLifecycleCompo
     refreshQueueState: agentStatusLifecycle.refreshQueueState,
     refreshAgentStatus: agentStatusLifecycle.refreshAgentStatus,
     refreshContextUsage: agentStatusLifecycle.refreshContextUsage,
-    refreshModelAndQueueState: chatRefreshLifecycle.refreshModelAndQueueState,
     refreshPostPaintThreadState: chatRefreshLifecycle.refreshPostPaintThreadState,
   }));
 
@@ -425,7 +413,6 @@ export function useMainAppLifecycleComposition(options: UseMainAppLifecycleCompo
     ...options,
     handleConnectionStatusChange: agentStatusLifecycle.handleConnectionStatusChange,
     handleUiVersionDrift: agentStatusLifecycle.handleUiVersionDrift,
-    refreshCurrentView: viewRefreshLifecycle.refreshCurrentView,
     updateAgentProfile: chatRefreshLifecycle.updateAgentProfile,
     updateUserProfile: chatRefreshLifecycle.updateUserProfile,
     applyLiveGeneratedWidgetUpdate: viewRefreshLifecycle.applyLiveGeneratedWidgetUpdate,

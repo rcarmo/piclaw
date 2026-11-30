@@ -17,24 +17,24 @@ export function bindSseWakeLifecycle({ sse, onWake }, runtime: SseWakeRuntime = 
 
   const now = runtime.now ?? Date.now;
   let lastWakeAt = -Infinity;
-  const reconnectAfterReturn = () => {
+  const recover = (force: boolean) => {
     // Some browsers emit pageshow, visibilitychange and online together.
     if (now() - lastWakeAt < 500) return;
     lastWakeAt = now();
-    if (typeof sse.forceReconnect === 'function') {
-      sse.forceReconnect({ immediate: true });
-    } else {
-      sse.reconnectIfNeeded({ immediate: true });
-    }
-    onWake?.();
+    const reconnecting = force && typeof sse.forceReconnect === 'function'
+      ? (sse.forceReconnect({ immediate: true }), true)
+      : Boolean(sse.reconnectIfNeeded({ immediate: true }));
+    onWake?.({ reconnecting });
   };
 
   // A healthy connection is left alone, including on mobile keyboard focus.
   const shouldUseFocusReconnect = runtime.useFocusReconnect !== false;
   let pendingWake = doc.visibilityState && doc.visibilityState !== 'visible';
+  let forceOnReturn = false;
 
   const handleHiddenState = () => {
     if (doc.visibilityState && doc.visibilityState !== 'visible') {
+      if (!pendingWake) lastWakeAt = -Infinity;
       pendingWake = true;
       return true;
     }
@@ -45,7 +45,9 @@ export function bindSseWakeLifecycle({ sse, onWake }, runtime: SseWakeRuntime = 
     if (handleHiddenState()) return;
     if (pendingWake) {
       pendingWake = false;
-      reconnectAfterReturn();
+      const force = forceOnReturn;
+      forceOnReturn = false;
+      recover(force);
     }
   };
 
@@ -56,17 +58,21 @@ export function bindSseWakeLifecycle({ sse, onWake }, runtime: SseWakeRuntime = 
       return;
     }
     if (shouldUseFocusReconnect) {
-      if (sse.reconnectIfNeeded({ immediate: true })) onWake?.();
+      if (sse.reconnectIfNeeded({ immediate: true })) {
+        lastWakeAt = now();
+        onWake?.({ reconnecting: true });
+      }
     }
   };
 
   const handlePageShow = (event) => {
-    if (event?.persisted) pendingWake = true;
+    if (event?.persisted) { pendingWake = true; forceOnReturn = true; }
     handleVisibleReturn();
   };
 
   const handleOnline = () => {
     pendingWake = true;
+    forceOnReturn = true;
     handleVisibleReturn();
   };
 
@@ -95,15 +101,12 @@ export function bindSseWakeLifecycle({ sse, onWake }, runtime: SseWakeRuntime = 
  * component.  This breaks the re-render cascade that previously caused an
  * infinite SSE reconnect loop when queue/filter state changed.
  */
-export function useSseConnection({ handleSseEvent, handleConnectionStatusChange, loadPosts, onWake, chatJid }) {
+export function useSseConnection({ handleSseEvent, handleConnectionStatusChange, onWake, chatJid }) {
   const sseEventRef = useRef(handleSseEvent);
   sseEventRef.current = handleSseEvent;
 
   const statusChangeRef = useRef(handleConnectionStatusChange);
   statusChangeRef.current = handleConnectionStatusChange;
-
-  const loadPostsRef = useRef(loadPosts);
-  loadPostsRef.current = loadPosts;
 
   const onWakeRef = useRef(onWake);
   onWakeRef.current = onWake;
@@ -118,7 +121,7 @@ export function useSseConnection({ handleSseEvent, handleConnectionStatusChange,
 
     const disposeWakeLifecycle = bindSseWakeLifecycle({
       sse,
-      onWake: () => onWakeRef.current?.(),
+      onWake: (wake) => onWakeRef.current?.(wake),
     });
 
     return () => {
