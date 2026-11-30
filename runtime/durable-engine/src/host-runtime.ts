@@ -451,6 +451,13 @@ export class HostConversationRuntime {
     return o.operationConversationFor?.(input) === input.conversationId ||
       (o.existingConversationIds.includes(input.conversationId) && o.conversationFor(input.chatJid, input.branchId) === input.conversationId);
   }
+  private assertCurrentSourceRoute(input: AcceptedInput): void {
+    if (this.routed(input)) return;
+    // Callers have already proved this is a host-accepted SDK input. A
+    // scheduled route also depends on the occurrence's live lease/task head.
+    if (isNativeScheduledInput(input)) this.options.bindings.assertSourceCurrent?.(input);
+    throw Error("Host binding conflict");
+  }
   private async assertPublicRoute(input: AcceptedInput): Promise<void> {
     if (this.options.existingConversationIds.includes(input.conversationId)) return;
     const record = await this.harness.commit(tx => tx.conversation(input.conversationId), this.context);
@@ -1604,7 +1611,7 @@ export class HostConversationRuntime {
   assertCapturedSourceCurrent(inputs: readonly HostInputBinding[]): void {
     this.fence();
     for (const input of inputs) {
-      if (!this.routed(input)) throw Error("Host binding conflict");
+      this.assertCurrentSourceRoute(input);
       this.options.bindings.assertSourceCurrent?.(input);
     }
   }
@@ -1897,8 +1904,9 @@ export class HostConversationRuntime {
         if (entry?.kind !== "host.accepted" || !data || (data.role !== "primary" && data.role !== "intent"))
           throw Error("Exact host accepted input required");
         const input = inputSnapshot(data as unknown as AcceptedInput);
-        if (input.conversationId !== conversationId || input.requestId !== record.requestId || input.incarnation !== o.incarnation ||
-          !this.routed(input)) throw Error("Host binding conflict");
+        if (input.conversationId !== conversationId || input.requestId !== record.requestId || input.incarnation !== o.incarnation)
+          throw Error("Host binding conflict");
+        this.assertCurrentSourceRoute(input);
         await this.assertPublicRoute(input);
         const bound = await this.port(data.role === "intent").get(input); this.fence();
         if (!bound || ((isNativeMessageInput(input)||isNativeScheduledInput(input)) ? bound.submissionId !== null && bound.submissionId !== submissionId : bound.submissionId !== submissionId)) throw Error("Host binding conflict");

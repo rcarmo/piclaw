@@ -12,7 +12,7 @@ export function createHostPlanPrompt(options: {
   root: Database;
   runtime(): Pick<HostConversationRuntime, 'captureRunSource' | 'assertCapturedSourceCurrent'>;
   assertOwner(): void;
-  failClosed(error: unknown): void;
+  failClosed(error: unknown, api: Pick<Parameters<NonNullable<GenerationHooks['beforeRequest']>>[1], 'taskId' | 'conversationId'>): void;
 }) {
   const hooks: Pick<GenerationHooks, 'beforeRequest'> = {
     async beforeRequest(request, api, context) {
@@ -47,7 +47,7 @@ export function createHostPlanPrompt(options: {
         if (system) messages.push({ role: 'system', content: system, timestamp: 0 });
         check();
         return { messages };
-      } catch (error) { options.failClosed(error); throw Error('Plan request authority unavailable'); }
+      } catch (error) { options.failClosed(error, api); throw Error('Plan request authority unavailable'); }
     },
   };
   // Persisted extension identity stays stable across upgrade.

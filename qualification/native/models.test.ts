@@ -1409,14 +1409,15 @@ for(const billed of [false,true])test(`failed SDK outcome retains the provider-b
  const result=await f.models.completeSimple(f.model,context);expect(result.stopReason).toBe('error');expect(result.usage.cost.totalFromProvider).toBe(billed);expect(f.calls()).toBe(1);
 });
 
-test("a Goal denial in the host header fence survives provider flattening without trusting provider wording", async () => {
-  const { GoalRequestDenied } = await import("../../runtime/durable-engine/src/host-model-failure.js");
-  const text = "Goal input lifecycle changed";
+for (const category of ["goal_lifecycle", "scheduled_source_lost"] as const) test(`${category} in the host header fence survives provider flattening without trusting provider wording`, async () => {
+  const { GoalRequestDenied, ScheduledSourceLost } = await import("../../runtime/durable-engine/src/host-model-failure.js");
+  const denial = category === "goal_lifecycle" ? new GoalRequestDenied("Goal input lifecycle changed") : new ScheduledSourceLost();
+  const text = denial.message;
   for (const denied of [true, false]) {
     const f = await fixture();
     const retained: Parameters<NonNullable<HostModelPolicy["retainFailure"]>>[0][] = [];
     let atHeaders = false;
-    f.policy.captureSourceGuard = () => () => { if (denied && atHeaders) throw new GoalRequestDenied(text); };
+    f.policy.captureSourceGuard = () => () => { if (denied && atHeaders) throw denial; };
     f.policy.retainFailure = evidence => { retained.push(evidence); return "00000503-0000-0000-0000-000000000000"; };
     f.runtime.streamSimple = ((_owner: unknown, _context: unknown, options: { transformHeaders(headers: object): Promise<unknown> }) => {
       const stream = createAssistantMessageEventStream();
@@ -1433,7 +1434,7 @@ test("a Goal denial in the host header fence survives provider flattening withou
     const result = await bounded(f.models.completeSimple(f.model, context));
     expect(result.usage).toEqual(f.message.usage);
     expect(parseModelFailure(result.errorMessage)).toEqual({
-      phase: denied ? "source" : "provider", category: denied ? "goal_lifecycle" : "unknown",
+      phase: denied ? "source" : "provider", category: denied ? category : "unknown",
       evidenceId: "00000503-0000-0000-0000-000000000000", ...(denied ? {} : { upstreamMessage: text }),
     });
     expect(retained).toHaveLength(1);

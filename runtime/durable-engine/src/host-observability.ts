@@ -16,7 +16,7 @@ export function createHostObservabilityPrompt(addon: Pick<ObservabilityNativeExp
   root: Database;
   runtime(): Pick<HostConversationRuntime, "captureRunSource">;
   assertOwner(): void;
-  failClosed(error: unknown): void;
+  failClosed(error: unknown, api: Pick<Parameters<NonNullable<GenerationHooks["beforeRequest"]>>[1], "taskId" | "conversationId">): void;
 }) {
   const hooks: Pick<GenerationHooks, "beforeRequest"> = {
     async beforeRequest(request, api) {
@@ -30,7 +30,7 @@ export function createHostObservabilityPrompt(addon: Pick<ObservabilityNativeExp
         authority.assertCurrent();
         return { messages: [...request.messages, { role: "system" as const, content, timestamp: 0 }] };
       } catch (error) {
-        options.failClosed(error);
+        options.failClosed(error, api);
         throw Error("Observability request authority unavailable");
       }
     },
