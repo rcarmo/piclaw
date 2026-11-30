@@ -63,7 +63,10 @@ const terminalProjection=JSON.parse(readFileSync(resolve(root,'docs/development/
 const startupDocument=JSON.parse(readFileSync(resolve(root,'docs/development/receipts/startup-document-iteration-retention-overlay.json'),'utf8'));
 const coldStartup=JSON.parse(readFileSync(resolve(root,'docs/development/receipts/cold-startup-reply-recovery-retention-overlay.json'),'utf8'));
 const goalRevocation=JSON.parse(readFileSync(resolve(root,'docs/development/receipts/goal-revocation-origin-retention-overlay.json'),'utf8'));
-const toolFilterReset=JSON.parse(readFileSync(resolve(root,'docs/development/receipts/stale-tool-filter-reset-retention-overlay.json'),'utf8'));
+const toolFilterResetPath='docs/development/receipts/stale-tool-filter-reset-retention-overlay.json';
+const toolFilterResetBytes=readFileSync(resolve(root,toolFilterResetPath));
+const toolFilterReset=JSON.parse(toolFilterResetBytes.toString('utf8'));
+const scheduledSourceIsolation=JSON.parse(readFileSync(resolve(root,'docs/development/receipts/scheduled-source-isolation-retention-overlay.json'),'utf8'));
 const sha=(bytes:Uint8Array)=>createHash('sha256').update(bytes).digest('hex');
 type Change={path:string;beforeSha256:string;afterSha256:string;purpose:string};
 test('removal/retention witness binds every original Core path through explicit later source transformations',()=>{
@@ -328,6 +331,18 @@ test('removal/retention witness binds every original Core path through explicit 
     "purpose": "Carry host-proven Goal denial through provider callback error flattening while preserving usage and private diagnostics."
   }
 ]);
+ expect(scheduledSourceIsolation.sourceParent).toBe('fe6818ab5f04c95ca073597684bf1cbbcac27830');
+ expect(scheduledSourceIsolation.baseManifest).toBe(manifestPath);
+ expect(scheduledSourceIsolation.baseManifestSha256).toBe(sha(manifestBytes));
+ expect(scheduledSourceIsolation.previousOverlay).toBe(toolFilterResetPath);
+ expect(scheduledSourceIsolation.previousOverlaySha256).toBe(sha(toolFilterResetBytes));
+ expect(scheduledSourceIsolation.rows.map((row:Change)=>row.path)).toEqual([
+   defaultRuntimePath,
+   'runtime/durable-engine/src/host-bindings.ts',
+   'runtime/durable-engine/src/host-model-failure.ts',
+   'runtime/durable-engine/src/host-models.ts',
+   hostRuntimePath,
+ ]);
  const indexRows=<Row extends Change>(layer:{version:number;rows:Row[]})=>{
   expect(layer.version).toBe(1);
   const rows=new Map(layer.rows.map(row=>[row.path,row] as const));
@@ -350,6 +365,7 @@ test('removal/retention witness binds every original Core path through explicit 
  const coldStartupRows=indexRows<Change>(coldStartup);
  const goalRevocationRows=indexRows<Change>(goalRevocation);
  const toolFilterResetRows=indexRows<Change>(toolFilterReset);
+ const scheduledSourceIsolationRows=indexRows<Change>(scheduledSourceIsolation);
  const advance=(path:string,expected:string,layers:ReadonlyMap<string,Change>[])=>{
   for(const layer of layers){
    const change=layer.get(path);
@@ -364,7 +380,7 @@ test('removal/retention witness binds every original Core path through explicit 
  expect(new Set(manifest.rows.map((r:{repo:string;path:string})=>r.repo+':'+r.path)).size).toBe(105);
  for(const row of manifest.rows){if(row.repo!=='core')continue;const path=resolve(root,row.path);
   if(row.state==='deleted'){
-   expect([...commonLayers,...rssLayers,...a2uiLayers,...delegateLayers,mergeRows,delegateMergeRows,ownedRows,generationContextRows,planRequestRows,erasureRows,terminalProjectionRows,startupDocumentRows,coldStartupRows,goalRevocationRows,toolFilterResetRows].some(layer=>layer.has(row.path))).toBe(false);
+   expect([...commonLayers,...rssLayers,...a2uiLayers,...delegateLayers,mergeRows,delegateMergeRows,ownedRows,generationContextRows,planRequestRows,erasureRows,terminalProjectionRows,startupDocumentRows,coldStartupRows,goalRevocationRows,toolFilterResetRows,scheduledSourceIsolationRows].some(layer=>layer.has(row.path))).toBe(false);
    expect(existsSync(path),row.path).toBe(false);
   }else{
    // Both merge parents start at their stated common tip, not at each other's tip.
@@ -398,7 +414,7 @@ test('removal/retention witness binds every original Core path through explicit 
      expect(delegateResolution.afterSha256,row.path).not.toBe(incomingTip);
     }
    }
-   mergedTip=advance(row.path,mergedTip,[delegateMergeRows,ownedRows,generationContextRows,planRequestRows,erasureRows,terminalProjectionRows,startupDocumentRows,coldStartupRows,goalRevocationRows,toolFilterResetRows]);
+   mergedTip=advance(row.path,mergedTip,[delegateMergeRows,ownedRows,generationContextRows,planRequestRows,erasureRows,terminalProjectionRows,startupDocumentRows,coldStartupRows,goalRevocationRows,toolFilterResetRows,scheduledSourceIsolationRows]);
    expect(sha(readFileSync(path)),row.path).toBe(mergedTip);
    expect(row.currentPurpose.length).toBeGreaterThan(20);
   }

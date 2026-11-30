@@ -173,6 +173,7 @@
     "routing-policy.test.ts",
     "runtime.test.ts",
     "scheduled-allocation.test.ts",
+    "scheduled-prompt-isolation.test.ts",
     "scheduled-terminal-proof.test.ts",
     "scheduled.test.ts",
     "scheduler-production-lifetime.test.ts",

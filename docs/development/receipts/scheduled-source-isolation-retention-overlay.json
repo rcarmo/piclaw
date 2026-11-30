@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "sourceParent": "fe6818ab5f04c95ca073597684bf1cbbcac27830",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/stale-tool-filter-reset-retention-overlay.json",
+  "previousOverlaySha256": "fb664b94eab88278356589ff6500c91b772f725b6d6bbd87d1c99bb45d962efc",
+  "scope": "Keep scheduled source revocation local to the invocation. Original retirement rows and accounting are unchanged.",
+  "rows": [
+    {
+      "path": "runtime/durable-engine/src/default-application-runtime.ts",
+      "beforeSha256": "4c76e2b8767407a520d8d2247d12b5023b74a0b96bf6e55e41951cec2ce94248",
+      "afterSha256": "517c0ef7f518129b004f68e4a6002555257780f264b241a10277f568919094f2",
+      "purpose": "Carry expected prompt-hook denials to the model bridge on the task signal without aborting unrelated turns."
+    },
+    {
+      "path": "runtime/durable-engine/src/host-bindings.ts",
+      "beforeSha256": "d72f8a121a18b583a59caf281f02725feaaad6bee7ea05a9248fc304cbf5c013",
+      "afterSha256": "06b36927276c0fb940c5bc66f4cbdac03459296a12139b4510678a57c1300846",
+      "purpose": "Distinguish a no-longer-current scheduled source from an unproved binding, and recheck scheduled authority after payload resolution."
+    },
+    {
+      "path": "runtime/durable-engine/src/host-model-failure.ts",
+      "beforeSha256": "26979288eea6ce9b94a1641afe4ed5482423601ba242dfc268ff0b20bfea0cbe",
+      "afterSha256": "772eec31a5ec27945a04eeac9461df6808ba064035d820a8e92dd7cb5141a6dc",
+      "purpose": "Describe scheduled source loss as a local non-retryable failure."
+    },
+    {
+      "path": "runtime/durable-engine/src/host-models.ts",
+      "beforeSha256": "bdea4551fe6ad7d2d78c5e723ab5991e63b9cc6a1193b92dbec57c6ccb3b91fb",
+      "afterSha256": "2ab271d3d32874bebf80489b20afda514c061b377a8a3108e1bd77c461d80898",
+      "purpose": "Preserve a proven local denial when the provider flattens a callback error, without losing usage or private evidence."
+    },
+    {
+      "path": "runtime/durable-engine/src/host-runtime.ts",
+      "beforeSha256": "548c17870ba3551d97a6e491faddf95ae4ee5b050c69ad910edc5fcc22b22ba9",
+      "afterSha256": "ea7459ba250695603e48449fc1619bb6d8df6231f70456d9f607b7ae87bab92c",
+      "purpose": "Ask the binding authority to classify loss of a scheduled source route without relaxing the SDK input and owner checks."
+    }
+  ]
+}

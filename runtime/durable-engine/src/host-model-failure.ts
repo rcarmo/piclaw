@@ -1,7 +1,7 @@
 import { isRetryableAssistantError, type AssistantMessage } from "@earendil-works/pi-ai";
 import { isProxy } from "node:util/types";
 const phases = ["validation", "source", "admission", "provider", "conversion", "accounting"] as const;
-const categories = ["aborted", "timeout", "authentication", "rate_limit", "quota", "budget", "context_limit", "transport", "unavailable", "goal_lifecycle", "source_integrity", "unknown"] as const;
+const categories = ["aborted", "timeout", "authentication", "rate_limit", "quota", "budget", "context_limit", "transport", "unavailable", "goal_lifecycle", "scheduled_source_lost", "source_integrity", "unknown"] as const;
 export type ModelFailurePhase = typeof phases[number];
 export interface ModelFailure {
   phase: ModelFailurePhase;
@@ -18,6 +18,11 @@ export class GoalRequestDenied extends Error {
   constructor(message: string) { super(message); this.name = "GoalRequestDenied"; }
 }
 
+/** A scheduled invocation no longer has a current source. Not PID or store ownership loss. */
+export class ScheduledSourceLost extends Error {
+  constructor() { super("Scheduled source authority unavailable"); this.name = "ScheduledSourceLost"; }
+}
+
 /** A loaded add-on lost its source identity. Never infer this from provider text. */
 export class InstalledAddonSourceChanged extends Error {
   constructor(label: string, version?: string) { super(`Installed ${label} source changed${version ? `. This Core release supports ${label} ${version}.` : ""}`); this.name = "InstalledAddonSourceChanged"; }
@@ -30,6 +35,8 @@ export function classifyModelFailure(phase: ModelFailurePhase, error: unknown): 
   // provider wording or a forged code as authority for this classification.
   if (phase === "source" && error && typeof error === "object" && !isProxy(error) && error instanceof GoalRequestDenied)
     return { phase, category: "goal_lifecycle" };
+  if (phase === "source" && error && typeof error === "object" && !isProxy(error) && error instanceof ScheduledSourceLost)
+    return { phase, category: "scheduled_source_lost" };
   if (phase === "source" && error && typeof error === "object" && !isProxy(error) && error instanceof InstalledAddonSourceChanged)
     return { phase, category: "source_integrity" };
   const parts: string[] = [], seen = new Set<object>();
@@ -97,7 +104,7 @@ export function parseModelFailure(detail: unknown): ModelFailure | undefined {
   const body=detail.startsWith(compactionPrefix)?detail.slice(compactionPrefix.length):detail;
   const match = body.match(/^Host model request failed \[phase=(\w+); category=(\w+)(?:; http=([45](?:\d\d|:\d:\d)))?(?:; evidence=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|hex:(?:[0-9a-f]{2}:){15}[0-9a-f]{2}))?(?:; retry=(connection error|service unavailable|insufficient_quota))?(?:; context=(maximum context length exceeded))?(?:; upstream=hex:((?:[0-9a-f]{2}:){0,527}[0-9a-f]{2}))?\]$/);
   if (!match || !phases.includes(match[1] as ModelFailurePhase) || !categories.includes(match[2] as ModelFailure["category"])) return;
-  if ((match[2] === "goal_lifecycle" || match[2] === "source_integrity") && match[1] !== "source") return;
+  if ((match[2] === "goal_lifecycle" || match[2] === "scheduled_source_lost" || match[2] === "source_integrity") && match[1] !== "source") return;
   if (match[5] && (match[5] === "insufficient_quota" ? match[2] !== "quota" && match[2] !== 'budget' : match[5] === "connection error" ? match[2] !== "transport" : match[2] !== "unavailable")) return;
   if (match[6] && match[2] !== "context_limit") return;
   const hex = match[4]?.startsWith("hex:") ? match[4].slice(4).replace(/:/g, "") : undefined;
@@ -121,6 +128,7 @@ export function modelFailureNotice(detail: unknown, submissionId: number): strin
     budget: 'The model request was blocked by budget policy or could not be accounted safely.',
     context_limit: "The request exceeded the model's context or input limit.", transport: "The model connection failed.",
     goal_lifecycle: "The Goal input lifecycle changed.",
+    scheduled_source_lost: "This scheduled run no longer had a valid lease or current task source. Piclaw stopped only this run, not other turns.",
     source_integrity: "A local integrity check stopped this turn because an installed add-on changed after it was loaded. This is a local installation problem, not a model-provider rejection.",
     unavailable: "The model provider was unavailable.", unknown: "The model request failed or was denied.",
   };

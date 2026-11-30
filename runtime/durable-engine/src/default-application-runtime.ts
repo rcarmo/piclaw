@@ -1,6 +1,6 @@
 import { buildRecoverySurface } from "../../src/channels/web/a2ui/recovery.js";
 import { resolveAcceptedMessageThread } from "./host-message-thread.js";
-import { modelFailureNotice, parseModelFailure, GoalRequestDenied } from "./host-model-failure.js";
+import { modelFailureNotice, parseModelFailure, GoalRequestDenied, ScheduledSourceLost } from "./host-model-failure.js";
 import { storeMessageInDatabase } from "../../src/db/messages.js";
 import { getIdentityConfig } from "../../src/core/config.js";
 import { recordMessageUsage } from "../../src/agent-pool/usage.js";
@@ -949,16 +949,27 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
       () => delegateSelectionError(`Delegate model ${id} is currently unavailable`, parent, config));
   };
   const sideObservers = new Map<string, NonNullable<import("../../src/agent-pool/contracts.js").SidePromptOptions["onEvent"]>>();
-  // SDK hook failures are reported but can still reach the model bridge. Keep
-  // expected Goal denials on the exact task-owned signal, never on the app lifetime.
-  const goalRequestDenials = new WeakMap<AbortSignal, GoalRequestDenied>();
+  // The SDK may continue after a prompt hook throws. Carry expected denials to
+  // the model bridge on the exact task signal, not the application lifetime.
+  const requestDenials = new WeakMap<AbortSignal, GoalRequestDenied | ScheduledSourceLost>();
+  const failPromptClosed = (error: unknown, api: Parameters<typeof taskModelHookScope>[0]) => {
+    const scope = taskModelHookScope(api);
+    if (scope && (error instanceof GoalRequestDenied || error instanceof ScheduledSourceLost ||
+        (scope.signal.aborted && error === scope.signal.reason))) {
+      try { if (error instanceof GoalRequestDenied) assertGoal(); else assert(); }
+      catch (fatal) { lifetime.abort(fatal); return; }
+      if (error instanceof GoalRequestDenied || error instanceof ScheduledSourceLost) requestDenials.set(scope.signal, error);
+      return;
+    }
+    lifetime.abort(error);
+  };
   const modelPolicy: HostModelPolicy = { signal: lifetime.signal, codex: codexServices,
     captureTelemetry: observability ? () => observability.addon.createNativeTelemetryContext() : undefined,
     previewRequest: (model, transcript, options) => previewHostRequest(host.modelRuntime, model, transcript, options ?? {}),
     async captureSourceGuard(signal) {
       const scope = taskModelRequestScope(signal);
       if (!scope) throw Error("Native model request source unavailable");
-      const denied = goalRequestDenials.get(scope.signal);
+      const denied = requestDenials.get(scope.signal);
       if (denied) { runtime(); throw denied; } // Preserve ownership/fatal-lifetime fences first.
       if(scope.taskKind !== 'pi.generation' && scope.taskKind !== 'pi.compaction') throw Error('Native model task kind unavailable');
       const dream=await captureDreamSource({...scope,taskKind:scope.taskKind});
@@ -1240,18 +1251,12 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
   // Goal and Plan retain immutable context before request-only system hooks.
   // Their shared materializer repairs only source-owned trailing snapshots at
   // the SDK pinned cutoff; neither prompt moves across later tool results.
-  if (goal) registry.install(createHostGoalPrompt(goal.addon, { root, runtime, assertOwner: assertGoal, failClosed(error, api) {
-    const scope = taskModelHookScope(api);
-    if (error instanceof GoalRequestDenied && scope) {
-      try { assertGoal(); } catch (fatal) { lifetime.abort(fatal); return; }
-      goalRequestDenials.set(scope.signal, error);
-    } else lifetime.abort(error);
-  } }));
+  if (goal) registry.install(createHostGoalPrompt(goal.addon, { root, runtime, assertOwner: assertGoal, failClosed: failPromptClosed }));
   registry.install(createHostPlanPrompt({ root, runtime,
-    assertOwner() { assert(); lifetime.signal.throwIfAborted(); }, failClosed(error) { lifetime.abort(error); } }));
+    assertOwner() { assert(); lifetime.signal.throwIfAborted(); }, failClosed: failPromptClosed }));
   if (regretsPrompt) registry.install(regretsPrompt);
   if (observability) registry.install(createHostObservabilityPrompt(observability.addon, { root, runtime,
-    assertOwner() { assert(); lifetime.signal.throwIfAborted(); observability.assertCurrent(); }, failClosed(error) { lifetime.abort(error); } }));
+    assertOwner() { assert(); lifetime.signal.throwIfAborted(); observability.assertCurrent(); }, failClosed: failPromptClosed }));
   if (goal) registry.install(createHostGoalTerminalFence(goal.addon, { root, runtime, assertOwner: assertGoal }));
   features=createApplicationMcp({root,workspaceRoot:WORKSPACE_DIR,registry,harness:()=>runtime().coreExtensionHarness(),async bindings(harness){const mapping=await harness.snapshot(ApplicationConversations,1 as ConversationId,context);if(!mapping)throw Error("Application namespace is absent");return mapping.bindings;},assertOwner:assertCoreDelegate,assertCleanupOwner:assert,captureSource:api=>captureSource({conversationId:api.conversationId,taskId:api.taskId,toolCallId:api.callId}),offlineMaintenance});
   await features.prepare();

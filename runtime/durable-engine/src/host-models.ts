@@ -2,7 +2,7 @@ import type { HostCodexModelServices } from "./host-codex-model-services.js";
 import { createLogger } from "../../src/utils/logger.js";
 import { taskModelRequestScope, type TaskModelRequestScope } from "./task-model-boundary-shim.js";
 import { isBoxedPrimitive, isPromise, isProxy } from "node:util/types";
-import { GoalRequestDenied, classifyModelFailure, modelFailureDetail, type ModelFailure, type ModelFailurePhase } from "./host-model-failure.js";
+import { GoalRequestDenied, ScheduledSourceLost, classifyModelFailure, modelFailureDetail, type ModelFailure, type ModelFailurePhase } from "./host-model-failure.js";
 import { modelFailureUpstreamMessage, type ModelFailureEvidence } from "./host-model-failure-evidence.js";
 const log = createLogger("durable.models");
 import {
@@ -339,7 +339,7 @@ export function createHostModels(
     let codex: Awaited<ReturnType<HostCodexModelServices["bind"]>> | undefined;
     let transportAbort: AbortController | undefined;
     let providerResult: { result(): Promise<AssistantMessage> } | undefined;
-    let goalDenial: GoalRequestDenied | undefined;
+    let sourceDenial: GoalRequestDenied | ScheduledSourceLost | undefined;
     let observed = false;
     const observeUsage = (message: AssistantMessage) => {
       if (observed || !terminalUsage) return;
@@ -404,7 +404,7 @@ export function createHostModels(
           try { checkSource(); } catch (error) {
             // The provider may catch a callback rejection and return only its text.
             // Preserve provenance from this invocation's trusted source guard.
-            if (error && typeof error === "object" && !isProxy(error) && error instanceof GoalRequestDenied) goalDenial = error;
+            if (error && typeof error === "object" && !isProxy(error) && (error instanceof GoalRequestDenied || error instanceof ScheduledSourceLost)) sourceDenial = error;
             throw error;
           }
         };
@@ -549,15 +549,16 @@ export function createHostModels(
           }
           if (terminal) observeUsage(terminal);
         }
-        // A proven local Goal revocation takes precedence over a provider echo.
+        // A proven local source revocation takes precedence over a provider echo.
         // Keep the actual provider result in the private receipt and preserve usage.
-        const localGoalDenial = phase === "provider" || cause === goalDenial ? goalDenial : undefined;
-        const failure = localGoalDenial ? classifyModelFailure("source", localGoalDenial)
+        const localDenial = cause && typeof cause === "object" && !isProxy(cause) && cause instanceof ScheduledSourceLost ? cause
+          : phase === "provider" || cause === sourceDenial ? sourceDenial : undefined;
+        const failure = localDenial ? classifyModelFailure("source", localDenial)
           : providerFailure ? { ...providerFailure, phase } : classifyModelFailure(phase, cause);
         let evidenceId: string | undefined;
         try {
           const retained = await policy.retainFailure?.({ provider: model.provider, model: model.id,
-            scope: scope ? { conversationId: scope.conversationId, taskId: scope.taskId, kind: scope.taskKind } : undefined, failure, providerFailure, error: localGoalDenial ?? cause, providerError: providerError ?? (phase === "provider" ? cause : undefined) });
+            scope: scope ? { conversationId: scope.conversationId, taskId: scope.taskId, kind: scope.taskKind } : undefined, failure, providerFailure, error: localDenial ?? cause, providerError: providerError ?? (phase === "provider" ? cause : undefined) });
           if (retained !== undefined) { modelFailureDetail({ ...failure, evidenceId: retained }); evidenceId = retained; }
         } catch {
           log.warn("Native model failure evidence could not be retained", { operation: "durable_model.evidence_failed", phase, taskId: scope?.taskId, conversationId: scope?.conversationId });
@@ -569,7 +570,7 @@ export function createHostModels(
         }
         // Provider explanation is redacted and byte-encoded separately from retry
         // classification. Never retain partial output or private exception stacks.
-        const upstreamMessage = failure.category === "goal_lifecycle" ? undefined
+        const upstreamMessage = failure.category === "goal_lifecycle" || failure.category === "scheduled_source_lost" ? undefined
           : modelFailureUpstreamMessage(providerError ?? (failure.category === "source_integrity" ? cause : undefined));
         const error: AssistantMessage = { role: "assistant", content: [], api: model.api,
           provider: model.provider, model: model.id, timestamp: Date.now(),

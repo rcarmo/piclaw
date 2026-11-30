@@ -7,6 +7,7 @@ import { getQueuedInputIntent } from "../../src/service-effects/current-piclaw/q
 import type { ConversationId, SubmissionId } from "@earendil-works/pi-durable";
 import { hashCanonicalRequest } from "../../../runtime/src/service-effects/contracts/common.js";
 import { inputSnapshot, isNativeMessageInput, isNativeScheduledInput, type AcceptedInput, type HostInputBinding, type HostDurableBindings } from "./host-runtime.js";
+import { ScheduledSourceLost } from "./host-model-failure.js";
 
 export interface HostBindingOptions {
   readonly domain: string;
@@ -92,7 +93,11 @@ export function createHostDurableBindings(db: Database, options: HostBindingOpti
   function capture(input: AcceptedInput) {
     const i = inputSnapshot(input);
     assertOwner();
-    if (i.incarnation !== incarnation || (lookup(i.chatJid, i.branchId)?.conversationId !== i.conversationId && resolveConversation(i) !== i.conversationId)) throw conflict();
+    if (i.incarnation !== incarnation) throw conflict();
+    if (lookup(i.chatJid, i.branchId)?.conversationId !== i.conversationId && resolveConversation(i) !== i.conversationId) {
+      if (isNativeScheduledInput(i) && readBinding(i, "piclaw_durable_bindings_v1")) throw new ScheduledSourceLost();
+      throw conflict();
+    }
     return i;
   }
   function assertNativeMessage(i: AcceptedInput) {
@@ -107,10 +112,7 @@ export function createHostDurableBindings(db: Database, options: HostBindingOpti
       i.requestId!==`message:${source.rowid}:${i.sourceId}`) throw Error("Native accepted message changed");
     assertOwner();
   }
-  function makePort(intent = false) {
-  const table = intent ? "piclaw_durable_intent_bindings_v1" : "piclaw_durable_bindings_v1";
-  const otherTable = intent ? "piclaw_durable_bindings_v1" : "piclaw_durable_intent_bindings_v1";
-  function read(i: AcceptedInput): HostInputBinding | null {
+  function readBinding(i: AcceptedInput, table: "piclaw_durable_bindings_v1" | "piclaw_durable_intent_bindings_v1"): HostInputBinding | null {
     assertHostSchema(db);
     const r = db.query(`SELECT * FROM ${table}
       WHERE domain=? AND incarnation=? AND conversation_id=? AND request_id=?`)
@@ -122,6 +124,10 @@ export function createHostDurableBindings(db: Database, options: HostBindingOpti
     if (Object.entries(i).some(([k, v]) => result[k as keyof AcceptedInput] !== v)) throw conflict();
     return result;
   }
+  function makePort(intent = false) {
+  const table = intent ? "piclaw_durable_intent_bindings_v1" : "piclaw_durable_bindings_v1";
+  const otherTable = intent ? "piclaw_durable_bindings_v1" : "piclaw_durable_intent_bindings_v1";
+  const read = (i: AcceptedInput) => readBinding(i, table);
   function verifySource(i: AcceptedInput) {
     assertHostSchema(db);
     if (!intent && isNativeMessageInput(i)) { assertNativeMessage(i); return; }
@@ -167,6 +173,7 @@ export function createHostDurableBindings(db: Database, options: HostBindingOpti
     assertOwner(); verifySource(i); read(i); assertOwner();
     const content = await resolveContent(i.payloadRef, i);
     assertOwner(); verifyContent(i, content);
+    if (isNativeScheduledInput(i)) capture(i);
     // Reconciliation is a read when the immutable correlation already exists.
     // Taking BEGIN IMMEDIATE here contends with the SDK's committing writer,
     // even though no host state would change, and can strand a completed reply.
@@ -247,7 +254,13 @@ export function createHostDurableBindings(db: Database, options: HostBindingOpti
       const i = capture(input);
       assertHostSchema(db);
       if (isNativeMessageInput(i)) { assertNativeMessage(i); return; }
-      if (isNativeScheduledInput(i)) { if(resolveConversation(i)!==i.conversationId)throw Error("Scheduled source authority unavailable"); assertOwner(); return; }
+      if (isNativeScheduledInput(i)) {
+        if (resolveConversation(i) !== i.conversationId) {
+          if (readBinding(i, "piclaw_durable_bindings_v1")) throw new ScheduledSourceLost();
+          throw conflict();
+        }
+        assertOwner(); return;
+      }
       // Unlike correlation replay, an effect requires a currently executing,
       // uncancelled operation and its exact still-claimed accepted source.
       const current = db.query(`SELECT 1 FROM service_effect_s01_sources s
