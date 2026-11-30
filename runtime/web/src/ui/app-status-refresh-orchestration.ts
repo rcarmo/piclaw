@@ -7,7 +7,6 @@ import {
   normalizeFollowupQueueItems,
   type FollowupQueueItemLike,
 } from './app-followup-queue.js';
-import { isMainTimelineView } from './app-realtime-timeline.js';
 
 type StateSetter<T> = (next: T | ((prev: T) => T)) => void;
 
@@ -362,27 +361,4 @@ export function refreshModelAndQueueState(options: RefreshModelAndQueueStateOpti
   refreshQueueState();
   void refreshContextUsage();
   void refreshAutoresearchStatus();
-}
-
-export interface RefreshCurrentViewOptions {
-  viewStateRef: RefBox<Record<string, unknown> | null | undefined>;
-  refreshTimeline: () => Promise<void> | void;
-  refreshModelAndQueueState: () => void;
-}
-
-/**
- * Refresh the current view and status panels without disturbing search/hashtag modes.
- */
-export function refreshCurrentView(options: RefreshCurrentViewOptions): void {
-  const {
-    viewStateRef,
-    refreshTimeline,
-    refreshModelAndQueueState: refreshModelAndQueueStateFn,
-  } = options;
-
-  const onMainTimeline = isMainTimelineView(viewStateRef.current);
-  if (onMainTimeline) {
-    void refreshTimeline();
-  }
-  refreshModelAndQueueStateFn();
 }

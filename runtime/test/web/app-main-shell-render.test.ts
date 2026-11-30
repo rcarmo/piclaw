@@ -29,7 +29,9 @@ test('buildMainShellClassName composes workspace/editor/chat/zen modifiers', () 
 
 test('renderMainShell hosts the explorer in the workbench side bar, left of the chat', () => {
   const setWorkspaceVisible = mock(() => {});
+  const agentStatus = { type: 'thinking', phase: 'thinking', chat_jid: 'web:default' };
   const tree = renderMainShell(createMainShellRenderOptions({
+    agentStatus,
     workspaceOpen: true,
     editorOpen: true,
     showEditorPaneContainer: true,
@@ -48,6 +50,7 @@ test('renderMainShell hosts the explorer in the workbench side bar, left of the 
   // The right-hand side holds only the editor and viewer tabs.
   expect(order).toEqual(['workbench', 'container', 'editor-splitter', 'editor-pane-container', 'statusbar']);
   expect(sidebar.props.workspaceOpen).toBe(true);
+  expect(sidebar.props.currentAgentStatus).toBe(agentStatus);
   expect(sidebar.props.setWorkspaceVisible).toBe(setWorkspaceVisible);
   let explorers = 0;
   walkVNodes(sidebar.props.explorer, (node) => { if (node.type === WorkspaceExplorer) explorers += 1; });

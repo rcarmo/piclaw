@@ -3,6 +3,7 @@ import { createEditorPopoutTransferPayload } from '../panes/editor-popout-transf
 import { createPaneHostTransferPayload } from '../panes/pane-host-transfer.js';
 import { registerPaneLiveTransfer } from '../panes/pane-live-transfer.js';
 import { tabStore } from '../panes/index.js';
+import { applyArchivedChatRow } from './app-chat-agents.js';
 import { watchPaneOpenEvents } from './app-browser-events.js';
 import {
   closeRenameBranchForm,
@@ -12,6 +13,7 @@ import {
   renameCurrentBranch,
   restoreBranch,
   runBranchLoader,
+  type BranchRecord,
 } from './app-branch-actions.js';
 import {
   applyStoredPaneLayout,
@@ -35,19 +37,6 @@ type StateSetter<T> = (next: T | ((prev: T) => T)) => void;
 function filterRowsByChatJid<T extends { chat_jid?: string | null }>(rows: T[] | undefined | null, target: string): T[] {
   if (!Array.isArray(rows) || !target) return Array.isArray(rows) ? rows : [];
   return rows.filter((row) => row?.chat_jid !== target);
-}
-
-function collectRowsByChatJid<T extends { chat_jid?: string | null }>(rows: T[] | undefined | null, target: string): T[] {
-  if (!Array.isArray(rows) || !target) return [];
-  return rows.filter((row) => row?.chat_jid === target);
-}
-
-function restoreMissingRowsByChatJid<T extends { chat_jid?: string | null }>(rows: T[] | undefined | null, removedRows: T[]): T[] {
-  const currentRows = Array.isArray(rows) ? rows : [];
-  if (!removedRows.length) return currentRows;
-  const currentJids = new Set(currentRows.map((row) => row?.chat_jid).filter(Boolean));
-  const missingRows = removedRows.filter((row) => row?.chat_jid && !currentJids.has(row.chat_jid));
-  return missingRows.length ? [...currentRows, ...missingRows] : currentRows;
 }
 
 interface RefBox<T> {
@@ -188,8 +177,9 @@ export interface PruneCurrentBranchActionOptions {
   currentChatBranches: any[];
   activeChatAgents: any[];
   pruneChatBranch: (chatJid: string) => Promise<any>;
-  refreshActiveChatAgents: () => void;
-  refreshCurrentChatBranches: () => void;
+  onArchived?: (branch: BranchRecord) => void;
+  refreshActiveChatAgents: (options?: { fresh?: boolean }) => void;
+  refreshCurrentChatBranches: (options?: { fresh?: boolean }) => void;
   showIntentToast: (title: string, detail?: string | null, kind?: string, durationMs?: number) => void;
   navigate: (url: string) => void;
   confirm?: (message: string) => boolean;
@@ -215,8 +205,9 @@ export interface PurgeArchivedBranchActionOptions {
   targetChatJid: string;
   purgeChatBranch: (chatJid: string) => Promise<any>;
   currentChatBranches: any[];
-  refreshActiveChatAgents: () => void;
-  refreshCurrentChatBranches: () => void;
+  onPurged?: (chatJid: string) => void;
+  refreshActiveChatAgents: (options?: { fresh?: boolean }) => void;
+  refreshCurrentChatBranches: (options?: { fresh?: boolean }) => void;
   showIntentToast: (title: string, detail?: string | null, kind?: string, durationMs?: number) => void;
   confirm?: (message: string) => boolean;
 }
@@ -577,8 +568,8 @@ export interface UseBranchPaneLifecycleOptions {
   setIsRenamingBranch: StateSetter<boolean>;
   renameChatBranch: (chatJid: string, name: string) => Promise<any>;
 
-  refreshActiveChatAgents: () => void;
-  refreshCurrentChatBranches: () => void;
+  refreshActiveChatAgents: (options?: { fresh?: boolean }) => void;
+  refreshCurrentChatBranches: (options?: { fresh?: boolean }) => void;
   showIntentToast: (title: string, detail?: string | null, kind?: string, durationMs?: number) => void;
 
   currentChatBranches: any[];
@@ -677,24 +668,6 @@ export function useBranchPaneLifecycle(options: UseBranchPaneLifecycleOptions) {
 
   const deletingSessionChatJidsRef = useRef(new Set<string>());
 
-  const optimisticallyRemoveSessionRows = useCallback((target: string) => {
-    if (!target || deletingSessionChatJidsRef.current.has(target)) return null;
-    deletingSessionChatJidsRef.current.add(target);
-    const removedActiveRows = collectRowsByChatJid(activeChatAgents, target);
-    const removedBranchRows = collectRowsByChatJid(currentChatBranches, target);
-    setActiveChatAgents((prev) => filterRowsByChatJid(prev, target));
-    setCurrentChatBranches((prev) => filterRowsByChatJid(prev, target));
-    return { removedActiveRows, removedBranchRows };
-  }, [activeChatAgents, currentChatBranches, setActiveChatAgents, setCurrentChatBranches]);
-
-  const finishOptimisticSessionRemoval = useCallback((target: string, succeeded: boolean, snapshot: { removedActiveRows: any[]; removedBranchRows: any[] } | null) => {
-    if (!target) return;
-    deletingSessionChatJidsRef.current.delete(target);
-    if (succeeded || !snapshot) return;
-    setActiveChatAgents((prev) => restoreMissingRowsByChatJid(prev, snapshot.removedActiveRows));
-    setCurrentChatBranches((prev) => restoreMissingRowsByChatJid(prev, snapshot.removedBranchRows));
-  }, [setActiveChatAgents, setCurrentChatBranches]);
-
   const toggleWorkspace = useCallback(() => {
     toggleWorkspaceVisibility(setWorkspaceOpen);
   }, [setWorkspaceOpen]);
@@ -749,20 +722,21 @@ export function useBranchPaneLifecycle(options: UseBranchPaneLifecycleOptions) {
   }, [closeRenameCurrentBranchForm, currentBranchRecord, getFormLock, navigate, openRenameCurrentBranchForm, refreshActiveChatAgents, refreshCurrentChatBranches, renameBranchInFlightRef, renameBranchLockUntilRef, renameChatBranch, setIsRenamingBranch, showIntentToast]);
 
   const handlePruneCurrentBranch = useCallback(async (targetChatJid: string | null = null, options?: { confirmed?: boolean }) => {
-    const target = typeof targetChatJid === 'string' && targetChatJid.trim()
-      ? targetChatJid.trim()
-      : currentBranchRecord?.chat_jid || currentChatJid;
-    const removalSnapshot = options?.confirmed && target ? optimisticallyRemoveSessionRows(target) : null;
-    if (options?.confirmed && target && !removalSnapshot) return false;
-    let pruned = false;
+    const target = targetChatJid?.trim() || currentBranchRecord?.chat_jid || currentChatJid;
+    if (!target || deletingSessionChatJidsRef.current.has(target)) return false;
+    deletingSessionChatJidsRef.current.add(target);
     try {
-      pruned = await pruneCurrentBranchAction({
-        targetChatJid,
+      return await pruneCurrentBranchAction({
+        targetChatJid: target,
         currentChatJid,
         currentBranchRecord,
         currentChatBranches,
         activeChatAgents,
         pruneChatBranch,
+        onArchived: branch => {
+          setActiveChatAgents(prev => applyArchivedChatRow(prev, { ...branch }));
+          setCurrentChatBranches(prev => filterRowsByChatJid(prev, target));
+        },
         refreshActiveChatAgents,
         refreshCurrentChatBranches,
         showIntentToast,
@@ -770,43 +744,32 @@ export function useBranchPaneLifecycle(options: UseBranchPaneLifecycleOptions) {
         ...(options?.confirmed ? { confirm: () => true } : {}),
       });
     } finally {
-      finishOptimisticSessionRemoval(target, pruned, removalSnapshot);
+      deletingSessionChatJidsRef.current.delete(target);
     }
-    if (pruned && target) {
-      setActiveChatAgents((prev) => filterRowsByChatJid(prev, target));
-      setCurrentChatBranches((prev) => filterRowsByChatJid(prev, target));
-    }
-    return pruned;
-  }, [activeChatAgents, currentBranchRecord, currentChatBranches, currentChatJid, finishOptimisticSessionRemoval, navigate, optimisticallyRemoveSessionRows, pruneChatBranch, refreshActiveChatAgents, refreshCurrentChatBranches, setActiveChatAgents, setCurrentChatBranches, showIntentToast]);
+  }, [activeChatAgents, currentBranchRecord, currentChatBranches, currentChatJid, navigate, pruneChatBranch, refreshActiveChatAgents, refreshCurrentChatBranches, setActiveChatAgents, setCurrentChatBranches, showIntentToast]);
 
   const handlePurgeArchivedBranch = useCallback(async (targetChatJid: string, options?: { confirmed?: boolean }) => {
-    const target = typeof targetChatJid === 'string' ? targetChatJid.trim() : '';
-    const branchRows = [
-      ...(Array.isArray(activeChatAgents) ? activeChatAgents : []),
-      ...(Array.isArray(currentChatBranches) ? currentChatBranches : []),
-    ];
-    const removalSnapshot = options?.confirmed && target ? optimisticallyRemoveSessionRows(target) : null;
-    if (options?.confirmed && target && !removalSnapshot) return false;
-    let purged = false;
+    const target = targetChatJid?.trim();
+    if (!target || deletingSessionChatJidsRef.current.has(target)) return false;
+    deletingSessionChatJidsRef.current.add(target);
     try {
-      purged = await purgeArchivedBranchAction({
-        targetChatJid,
+      return await purgeArchivedBranchAction({
+        targetChatJid: target,
         purgeChatBranch,
-        currentChatBranches: branchRows,
+        currentChatBranches: [...activeChatAgents, ...currentChatBranches],
+        onPurged: jid => {
+          setActiveChatAgents(prev => filterRowsByChatJid(prev, jid));
+          setCurrentChatBranches(prev => filterRowsByChatJid(prev, jid));
+        },
         refreshActiveChatAgents,
         refreshCurrentChatBranches,
         showIntentToast,
         ...(options?.confirmed ? { confirm: () => true } : {}),
       });
     } finally {
-      finishOptimisticSessionRemoval(target, purged, removalSnapshot);
+      deletingSessionChatJidsRef.current.delete(target);
     }
-    if (purged && target) {
-      setActiveChatAgents((prev) => filterRowsByChatJid(prev, target));
-      setCurrentChatBranches((prev) => filterRowsByChatJid(prev, target));
-    }
-    return purged;
-  }, [activeChatAgents, currentChatBranches, finishOptimisticSessionRemoval, optimisticallyRemoveSessionRows, purgeChatBranch, refreshActiveChatAgents, refreshCurrentChatBranches, setActiveChatAgents, setCurrentChatBranches, showIntentToast]);
+  }, [activeChatAgents, currentChatBranches, purgeChatBranch, refreshActiveChatAgents, refreshCurrentChatBranches, setActiveChatAgents, setCurrentChatBranches, showIntentToast]);
 
   const handleRestoreBranch = useCallback(async (targetChatJid: string) => {
     await restoreBranchAction({

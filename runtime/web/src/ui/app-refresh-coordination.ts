@@ -14,7 +14,9 @@ export interface NoteAppChatActivationOptions {
 export interface RunCoalescedAppRefreshOptions<T> {
   kind: string;
   chatJid: string;
-  run: () => Promise<T>;
+  run: (isCurrent: () => boolean) => Promise<T>;
+  /** A committed write supersedes older reads of this inventory, even across chats. */
+  fresh?: boolean;
   cooldownMs?: number;
   activationWindowMs?: number;
   nowMs?: number;
@@ -78,6 +80,7 @@ export async function runCoalescedAppRefresh<T>(options: RunCoalescedAppRefreshO
     kind,
     chatJid,
     run,
+    fresh = false,
     cooldownMs = DEFAULT_COOLDOWN_MS,
     activationWindowMs = DEFAULT_ACTIVATION_WINDOW_MS,
     nowMs = now(),
@@ -86,6 +89,9 @@ export async function runCoalescedAppRefresh<T>(options: RunCoalescedAppRefreshO
   pruneAppRefreshCoordination(nowMs);
 
   const key = buildRefreshKey(kind, chatJid);
+  if (fresh) {
+    for (const existing of refreshStates.keys()) if (existing.startsWith(`${kind}:`)) refreshStates.delete(existing);
+  }
   const state = refreshStates.get(key) || {
     inFlight: null,
     lastCompletedAt: Number.NaN,
@@ -111,7 +117,7 @@ export async function runCoalescedAppRefresh<T>(options: RunCoalescedAppRefreshO
   }
 
   const inFlight = Promise.resolve()
-    .then(run)
+    .then(() => run(() => refreshStates.get(key) === state))
     .then((value) => {
       state.lastCompletedAt = now();
       state.lastValue = value ?? null;

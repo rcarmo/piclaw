@@ -2,7 +2,7 @@ import { buildChatWindowUrl, describeBranchOpenError } from './chat-window.js';
 import { describeBranchRestoreResult, getBranchHandleDraftState } from './branch-lifecycle.js';
 import { RENAME_BRANCH_FORM_GUARD_MS, type RenameBranchFormLock } from './app-shell-state.js';
 
-interface BranchRecord {
+export interface BranchRecord {
   chat_jid?: string;
   root_chat_jid?: string;
   agent_name?: string;
@@ -180,9 +180,10 @@ export interface PruneCurrentBranchOptions {
   currentBranchRecord?: BranchRecord | null;
   currentChatBranches?: BranchRecord[];
   activeChatAgents?: BranchRecord[];
-  pruneChatBranch: (chatJid: string) => Promise<unknown>;
-  refreshActiveChatAgents?: () => Promise<unknown> | unknown;
-  refreshCurrentChatBranches?: () => Promise<unknown> | unknown;
+  pruneChatBranch: (chatJid: string) => Promise<{ branch?: BranchRecord | null } | void>;
+  onArchived?: (branch: BranchRecord) => void;
+  refreshActiveChatAgents?: (options?: { fresh?: boolean }) => Promise<unknown> | unknown;
+  refreshCurrentChatBranches?: (options?: { fresh?: boolean }) => Promise<unknown> | unknown;
   showIntentToast?: ToastFn;
   baseHref: string;
   navigate?: NavigateFn;
@@ -199,6 +200,7 @@ export async function pruneCurrentBranch(options: PruneCurrentBranchOptions): Pr
     currentChatBranches = [],
     activeChatAgents = [],
     pruneChatBranch,
+    onArchived,
     refreshActiveChatAgents,
     refreshCurrentChatBranches,
     showIntentToast,
@@ -254,15 +256,18 @@ export async function pruneCurrentBranch(options: PruneCurrentBranchOptions): Pr
   if (!confirmed) return false;
 
   try {
-    await pruneChatBranch(chatJid);
-    await Promise.allSettled([
-      refreshActiveChatAgents?.(),
-      refreshCurrentChatBranches?.(),
+    const response = await pruneChatBranch(chatJid);
+    const archived = response && response.branch;
+    if (archived?.chat_jid === chatJid && archived.archived_at) onArchived?.(archived);
+    void Promise.allSettled([
+      refreshActiveChatAgents?.({ fresh: true }),
+      refreshCurrentChatBranches?.({ fresh: true }),
     ]);
-    const fallbackChatJid = isRootBranch ? 'web:default' : (branch?.root_chat_jid || 'web:default');
     showIntentToast?.(isRootBranch ? 'Session archived' : 'Branch pruned', `${label} has been archived.`, 'info', 3000);
-    const nextUrl = buildChatWindowUrl(baseHref, fallbackChatJid);
-    navigate?.(nextUrl);
+    if (chatJid === fallbackCurrentChatJid || (!fallbackCurrentChatJid && chatJid === currentBranchRecord?.chat_jid)) {
+      const fallbackChatJid = isRootBranch ? 'web:default' : (branch?.root_chat_jid || 'web:default');
+      navigate?.(buildChatWindowUrl(baseHref, fallbackChatJid));
+    }
     return true;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error || 'Could not prune branch.');
@@ -274,9 +279,10 @@ export async function pruneCurrentBranch(options: PruneCurrentBranchOptions): Pr
 export interface PurgeArchivedBranchOptions {
   targetChatJid?: string | null;
   purgeChatBranch?: (chatJid: string) => Promise<{ branch?: BranchRecord | null; artifactCleanupPending?: boolean }>;
+  onPurged?: (chatJid: string) => void;
   currentChatBranches?: BranchRecord[];
-  refreshActiveChatAgents?: () => Promise<unknown> | unknown;
-  refreshCurrentChatBranches?: () => Promise<unknown> | unknown;
+  refreshActiveChatAgents?: (options?: { fresh?: boolean }) => Promise<unknown> | unknown;
+  refreshCurrentChatBranches?: (options?: { fresh?: boolean }) => Promise<unknown> | unknown;
   showIntentToast?: ToastFn;
   confirm?: (message: string) => boolean;
 }
@@ -286,6 +292,7 @@ export async function purgeArchivedBranch(options: PurgeArchivedBranchOptions): 
   const {
     targetChatJid,
     purgeChatBranch,
+    onPurged,
     currentChatBranches = [],
     refreshActiveChatAgents,
     refreshCurrentChatBranches,
@@ -311,9 +318,10 @@ export async function purgeArchivedBranch(options: PurgeArchivedBranchOptions): 
 
   try {
     const response = await purgeChatBranch(normalized);
-    await Promise.allSettled([
-      refreshActiveChatAgents?.(),
-      refreshCurrentChatBranches?.(),
+    onPurged?.(normalized);
+    void Promise.allSettled([
+      refreshActiveChatAgents?.({ fresh: true }),
+      refreshCurrentChatBranches?.({ fresh: true }),
     ]);
     showIntentToast?.(isRootSession ? 'Archived session deleted' : 'Archived branch deleted',
       response?.artifactCleanupPending ? `${label} was deleted. Private answer file cleanup is pending.` : `${label} was permanently deleted.`,

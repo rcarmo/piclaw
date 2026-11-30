@@ -231,3 +231,27 @@ test('refreshActiveChatAgents merges active + archived branch rows for target ch
 
   expect(rows.map((row) => row.chat_jid).sort()).toEqual(['chat-a', 'chat-b']);
 });
+
+test('the inventory owns archive state even when the activity snapshot is older', async () => {
+  const archived = { chat_jid: 'web:archived', agent_name: 'Branch', archived_at: '2026-11-27T18:00:00Z' };
+  const rows = await refreshActiveChatAgents({
+    currentChatJid: 'web:default', activeChatJidRef: { current: 'web:default' },
+    getActiveChatAgents: async () => ({ chats: [{ ...archived, archived_at: null, is_active: true }] }),
+    getChatBranches: async () => ({ chats: [archived] }),
+    setActiveChatAgents: () => {},
+  });
+  expect(rows).toEqual([{ ...archived, is_active: false }]);
+});
+
+test('obsolete and failed post-mutation replies leave both session lists intact', async () => {
+  const setRows = () => { throw Error('A stale or failed read must not replace the list'); };
+  const expected = { chats: [{ chat_jid: 'web:archived', agent_name: 'Branch' }] };
+  const common = { getChatBranches: async () => expected, isCurrent: () => false };
+  await refreshCurrentChatBranches({ ...common, currentRootChatJid: 'web:default', setCurrentChatBranches: setRows });
+  await refreshActiveChatAgents({ ...common, currentChatJid: 'web:default', activeChatJidRef: { current: 'web:default' },
+    getActiveChatAgents: async () => expected, setActiveChatAgents: setRows });
+  const failed = { getChatBranches: async () => { throw Error('fixture offline'); }, fresh: true };
+  await refreshCurrentChatBranches({ ...failed, currentRootChatJid: 'web:default', setCurrentChatBranches: setRows });
+  await refreshActiveChatAgents({ ...failed, currentChatJid: 'web:default', activeChatJidRef: { current: 'web:default' },
+    getActiveChatAgents: async () => expected, setActiveChatAgents: setRows });
+});

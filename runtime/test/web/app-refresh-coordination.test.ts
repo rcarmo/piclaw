@@ -166,3 +166,23 @@ test('pruneAppRefreshCoordination drops stale cached refresh results for long-li
   expect(second).toEqual({ run: 2 });
   expect(callCount).toBe(2);
 });
+
+test('a post-mutation refresh supersedes stale list reads from the same or another chat', async () => {
+  const stale = Promise.withResolvers<string>();
+  const applied: string[] = [];
+  const load = (chatJid: string, value: Promise<string>, fresh = false) => runCoalescedAppRefresh({
+    kind: 'active-chat-agents', chatJid, fresh,
+    run: async isCurrent => {
+      const rows = await value;
+      if (isCurrent()) applied.push(rows);
+      return rows;
+    },
+  });
+  const previous = load('web:one', stale.promise);
+  const previousOther = load('web:two', stale.promise);
+  await Promise.resolve();
+  await load('web:one', Promise.resolve('acknowledged archive'), true);
+  stale.resolve('pre-archive list');
+  await Promise.all([previous, previousOther]);
+  expect(applied).toEqual(['acknowledged archive']);
+});

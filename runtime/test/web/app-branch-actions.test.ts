@@ -329,3 +329,30 @@ test('runBranchLoader redirects on success and reports errors when the fork fail
   expect(states[1]?.status).toBe('error');
   expect(states[1]?.message).toContain('Popup blocked');
 });
+
+test('session mutations publish the committed change without waiting for a list reload', async () => {
+  const refresh = Promise.withResolvers<void>();
+  const calls: unknown[] = [];
+  const root = { chat_jid: 'web:other', root_chat_jid: 'web:other', agent_name: 'other' };
+  const archived = { ...root, archived_at: '2026-11-27T18:00:00Z' };
+  const options = {
+    currentChatBranches: [root], showIntentToast: () => {}, confirm: () => true,
+    refreshActiveChatAgents: (opts?: unknown) => { calls.push(opts); return refresh.promise; },
+    refreshCurrentChatBranches: () => refresh.promise,
+  };
+  try {
+    const pending = pruneCurrentBranch({ ...options, hasWindow: true, currentChatJid: 'web:default', targetChatJid: root.chat_jid,
+      baseHref: 'https://example.test/', navigate: () => calls.push('navigated'), pruneChatBranch: async () => ({ branch: archived }),
+      onArchived: (branch) => calls.push(branch),
+    });
+    await Promise.resolve();
+    expect(calls).toEqual([archived, { fresh: true }]);
+    expect(await pending).toBe(true);
+    const purge = purgeArchivedBranch({ ...options, targetChatJid: root.chat_jid,
+      purgeChatBranch: async () => ({ branch: archived }), onPurged: (jid) => calls.push(jid),
+    });
+    await Promise.resolve();
+    expect(calls.slice(2)).toEqual([root.chat_jid, { fresh: true }]);
+    expect(await purge).toBe(true);
+  } finally { refresh.resolve(); }
+});

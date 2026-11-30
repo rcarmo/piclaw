@@ -226,13 +226,10 @@ export function selectSessionsPreviewTargets(activeChatAgents, currentChatJid, l
     .slice(0, limit);
 }
 
-function samePreviews(left, right): boolean {
-  if (left.size !== right.size) return false;
-  for (const [jid, preview] of left) {
-    const other = right.get(jid);
-    if (!other || other.kind !== preview.kind || other.text !== preview.text) return false;
-  }
-  return true;
+type SessionRowActivity = ReturnType<typeof resolveSessionLivePreview>;
+
+function sameRowActivity(previous: SessionRowActivity | undefined, next: SessionRowActivity): boolean {
+  return previous?.activity === next.activity && previous.preview?.kind === next.preview?.kind && previous.preview?.text === next.preview?.text;
 }
 
 /**
@@ -282,6 +279,7 @@ const WORKBENCH_VIEWS: Array<{ id: WorkbenchView; label: string }> = [
 export function WorkbenchSidebar({
   activeChatAgents,
   currentChatJid,
+  currentAgentStatus = null,
   onSwitchChat,
   appShellRef,
   chatMinWidth = 320,
@@ -319,7 +317,7 @@ export function WorkbenchSidebar({
   const splitterRef = useRef(null);
   const asideRef = useRef(null);
   const searchRef = useRef(null);
-  const [previews, setPreviews] = useState(() => new Map());
+  const [rowActivity, setRowActivity] = useState(() => new Map<string, SessionRowActivity>());
   const contexts = useRef(new Map());
   const [, redrawContexts] = useState(0);
   const retainedPreviewsRef = useRef(new Map());
@@ -583,49 +581,46 @@ export function WorkbenchSidebar({
     const targets = previewTargetsKey ? previewTargetsKey.split('\n') : [];
     if (!sessionsVisible || targets.length === 0) {
       retainedPreviewsRef.current = new Map();
-      setPreviews((previous) => (previous.size ? new Map() : previous));
+      setRowActivity((previous) => (previous.size ? new Map() : previous));
       return undefined;
     }
     let cancelled = false;
-    let inFlight = false;
-    const poll = async () => {
-      if (inFlight || !isShown()) return;
-      inFlight = true;
+    const inFlight = new Set<string>();
+    const retained = retainedPreviewsRef.current;
+    for (const jid of retained.keys()) if (!targets.includes(jid)) retained.delete(jid);
+    setRowActivity(previous => {
+      const entries = [...previous].filter(([jid]) => targets.includes(jid));
+      return entries.length === previous.size ? previous : new Map(entries);
+    });
+    const refresh = async (jid: string) => {
+      inFlight.add(jid);
       try {
-        const results = await Promise.all(targets.map(async (jid) => {
-          try {
-            return [jid, { ok: true, status: await loadSessionStatus(jid) }];
-          } catch {
-            // A failed poll keeps the last preview rather than blanking the row.
-            return [jid, { ok: false, status: null }];
-          }
-        }));
-        if (cancelled) return;
-        setPreviews((previous) => {
-          const next = new Map();
-          const retained = retainedPreviewsRef.current;
-          for (const [jid, result] of results) {
-            if (!result.ok) {
-              if (previous.has(jid)) next.set(jid, previous.get(jid));
-              continue;
-            }
-            const resolved = resolveSessionLivePreview(result.status, retained.get(jid) || null);
-            if (resolved.retained) retained.set(jid, resolved.retained);
-            else retained.delete(jid);
-            if (resolved.preview) next.set(jid, resolved.preview);
-          }
-          for (const jid of [...retained.keys()]) if (!targets.includes(jid)) retained.delete(jid);
-          return samePreviews(previous, next) ? previous : next;
-        });
+        const status = await loadSessionStatus(jid);
+        if (cancelled || !isShown() || (status?.chat_jid && status.chat_jid !== jid)
+          || (status?.data?.chat_jid && status.data.chat_jid !== jid)
+          || (status?.status !== 'active' && status?.status !== 'idle')) return;
+        const next = resolveSessionLivePreview(status, retained.get(jid) || null);
+        if (next.retained) retained.set(jid, next.retained);
+        else retained.delete(jid);
+        setRowActivity(previous => sameRowActivity(previous.get(jid), next) ? previous : new Map(previous).set(jid, next));
+      } catch {
+        return; // A failed poll keeps the last known phase and preview for this chat.
       } finally {
-        inFlight = false;
+        inFlight.delete(jid);
       }
     };
-    void poll();
-    const timer = setInterval(() => void poll(), SESSIONS_PREVIEW_INTERVAL_MS);
+    const poll = () => {
+      if (!isShown()) return;
+      // A slow session must not hold back the other rows.
+      for (const jid of targets) if (!inFlight.has(jid)) void refresh(jid);
+    };
+    poll();
+    const timer = setInterval(poll, SESSIONS_PREVIEW_INTERVAL_MS);
+    document.addEventListener('visibilitychange', poll);
     return () => {
       cancelled = true;
       clearInterval(timer);
+      document.removeEventListener('visibilitychange', poll);
     };
   }, [isShown, loadSessionStatus, previewTargetsKey, sessionsVisible]);
 
@@ -736,9 +731,19 @@ export function WorkbenchSidebar({
     if (event.button === 0 && !current) onSwitchChat?.(jid);
   }, [onSwitchChat]);
 
+  const currentActivity = currentAgentStatus && (!currentAgentStatus.chat_jid || currentAgentStatus.chat_jid === currentChatJid)
+    ? resolveSessionLivePreview({ status: 'active', data: currentAgentStatus }) : null;
+  const currentPhase = currentActivity?.activity;
+  const sidebarChats = useMemo(() => resolveSessionPopupChats(activeChatAgents, currentChatJid).map(chat => {
+    if (chat.archived_at) return chat;
+    const activity = chat.chat_jid === currentChatJid ? currentPhase
+      : chat.is_active && previewTargets.includes(chat.chat_jid) ? rowActivity.get(chat.chat_jid)?.activity : undefined;
+    if (activity == null || chat.is_active === Boolean(activity)) return chat;
+    return { ...chat, is_active: Boolean(activity) };
+  }), [activeChatAgents, currentChatJid, currentPhase, previewTargets, rowActivity]);
   const sections = useMemo(
-    () => buildSessionsSidebarSections(activeChatAgents, currentChatJid, pinned, query),
-    [activeChatAgents, currentChatJid, pinned, query],
+    () => buildSessionsSidebarSections(sidebarChats, currentChatJid, pinned, query),
+    [sidebarChats, currentChatJid, pinned, query],
   );
   const pinnedSet = useMemo(() => new Set(pinned), [pinned]);
   const archived = useMemo(
@@ -747,8 +752,8 @@ export function WorkbenchSidebar({
   );
   const total = sections.reduce((sum, section) => sum + section.items.length, 0);
   const activeCount = useMemo(
-    () => resolveSessionPopupChats(activeChatAgents, currentChatJid).filter((chat) => chat?.is_active && !chat?.archived_at).length,
-    [activeChatAgents, currentChatJid],
+    () => sidebarChats.filter((chat) => chat?.is_active && !chat?.archived_at).length,
+    [sidebarChats],
   );
 
   return html`
@@ -817,10 +822,11 @@ export function WorkbenchSidebar({
                 // The activity label and dot already say a session is active.
                 const badges = getBranchLifecycleBadges(chat, { currentChatJid }).filter((badge) => badge !== 'current' && badge !== 'active');
                 const meta = [badges.join(' · '), formatSessionPickerModel(chat)].filter(Boolean).join(' · ');
-                const activity = formatSessionActivityStatus(chat);
+                const observed = current ? currentActivity : previewTargets.includes(jid) ? rowActivity.get(jid) : undefined;
+                const activity = observed?.activity ?? formatSessionActivityStatus(chat);
                 const age = formatSessionActivityAge(chat.last_activity_at, now);
-                const live = !current ? previews.get(jid) : null;
-                const reply = live ? '' : cleanSessionPreviewText(chat.last_reply);
+                const live = activity ? observed?.preview : null;
+                const reply = activity ? '' : cleanSessionPreviewText(chat.last_reply);
                 const context = resolveSessionRowContext(chat, contexts.current.get(jid));
                 return html`
                   <li key=${jid} class=${`sessions-sidebar-item${current ? ' current' : ''}${chat.is_active ? ' active' : ''}${menuFor === jid ? ' menu-open' : ''}`}

@@ -3,7 +3,22 @@ import { expect, test } from 'bun:test';
 import {
   isTimelineRequestCurrent,
   mergeFreshTimelinePosts,
+  reuseUnchangedTimelineRows,
 } from '../../web/src/ui/use-timeline.js';
+
+test('refresh preserves unchanged render objects but replaces edits, media and widget payloads', () => {
+  const previous = [
+    { id: 1, data: { content: 'chart', media_ids: [5] } },
+    { id: 2, data: { content: 'tool output', content_blocks: [{ type: 'text', text: 'first' }] } },
+  ];
+  expect(reuseUnchangedTimelineRows(previous, structuredClone(previous))).toBe(previous);
+  const next = structuredClone(previous);
+  next[1]!.data.content_blocks![0]!.text = 'second';
+  const rows = reuseUnchangedTimelineRows(previous, next);
+  expect(rows[0]).toBe(previous[0]);
+  expect(rows[1]).toBe(next[1]);
+  expect(reuseUnchangedTimelineRows(previous, [next[1]!])).toEqual([next[1]]);
+});
 
 test('mergeFreshTimelinePosts prepends fresh rows while keeping older cached rows around', () => {
   expect(mergeFreshTimelinePosts(

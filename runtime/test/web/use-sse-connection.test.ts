@@ -96,7 +96,7 @@ test('focus performs stale-aware recovery even without a visibility event and re
   dispose();
 });
 
-test('bindSseWakeLifecycle reconnects and wakes once after a real return without raw focus reconnect on iOS-style paths', () => {
+test('a healthy connection survives a real return and wakes once without raw focus reconnect on iOS-style paths', () => {
   const win = createEventTarget() as any;
   const doc = createEventTarget() as any;
   doc.visibilityState = 'visible';
@@ -104,18 +104,19 @@ test('bindSseWakeLifecycle reconnects and wakes once after a real return without
   let now = 1000;
   let reconnects = 0;
   let forcedReconnects = 0;
-  let wakes = 0;
+  const wakes: unknown[] = [];
   const dispose = bindSseWakeLifecycle({
     sse: {
       reconnectIfNeeded() {
         reconnects += 1;
+        return false;
       },
       forceReconnect() {
         forcedReconnects += 1;
       },
     },
-    onWake() {
-      wakes += 1;
+    onWake(wake) {
+      wakes.push(wake);
     },
   }, {
     window: win,
@@ -131,9 +132,9 @@ test('bindSseWakeLifecycle reconnects and wakes once after a real return without
   win.dispatch('pageshow');
   doc.dispatch('visibilitychange');
 
-  expect(reconnects).toBe(0);
-  expect(forcedReconnects).toBe(1);
-  expect(wakes).toBe(1);
+  expect(reconnects).toBe(1);
+  expect(forcedReconnects).toBe(0);
+  expect(wakes).toEqual([{ reconnecting: false }]);
 
   dispose();
 });

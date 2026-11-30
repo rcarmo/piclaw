@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "sourceParent": "a65002ba28f5087e04cdc512e68dd7c304ebccaf",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/scheduled-source-isolation-retention-overlay.json",
+  "previousOverlaySha256": "00eb4358682f7cccb7e27ed679e6bf971b3aae09752861b103745a887259237a",
+  "scope": "Classic read reconciliation after committed session mutations; historical retirement evidence and accounting are unchanged.",
+  "rows": [
+    {
+      "path": "runtime/web/src/api.ts",
+      "beforeSha256": "f64dbcd712f6acb0535201e3f0c9ac9702e23d628ddf32f7f9572a110d6c59c1",
+      "afterSha256": "74cc45cee1f807e754e8ff0c92fe888d0218ca7dcaf29cd1ce14acde016bc7a8",
+      "purpose": "Allow a committed archive or deletion to supersede a pending branch inventory read without dropping the new request from deduplication."
+    }
+  ]
+}

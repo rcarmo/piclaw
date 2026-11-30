@@ -66,7 +66,10 @@ const goalRevocation=JSON.parse(readFileSync(resolve(root,'docs/development/rece
 const toolFilterResetPath='docs/development/receipts/stale-tool-filter-reset-retention-overlay.json';
 const toolFilterResetBytes=readFileSync(resolve(root,toolFilterResetPath));
 const toolFilterReset=JSON.parse(toolFilterResetBytes.toString('utf8'));
-const scheduledSourceIsolation=JSON.parse(readFileSync(resolve(root,'docs/development/receipts/scheduled-source-isolation-retention-overlay.json'),'utf8'));
+const scheduledSourceIsolationPath='docs/development/receipts/scheduled-source-isolation-retention-overlay.json';
+const scheduledSourceIsolationBytes=readFileSync(resolve(root,scheduledSourceIsolationPath));
+const scheduledSourceIsolation=JSON.parse(scheduledSourceIsolationBytes.toString('utf8'));
+const classicSessionList=JSON.parse(readFileSync(resolve(root,'docs/development/receipts/classic-session-list-retention-overlay.json'),'utf8'));
 const sha=(bytes:Uint8Array)=>createHash('sha256').update(bytes).digest('hex');
 type Change={path:string;beforeSha256:string;afterSha256:string;purpose:string};
 test('removal/retention witness binds every original Core path through explicit later source transformations',()=>{
@@ -343,6 +346,13 @@ test('removal/retention witness binds every original Core path through explicit 
    'runtime/durable-engine/src/host-models.ts',
    hostRuntimePath,
  ]);
+ expect(classicSessionList.sourceParent).toBe('a65002ba28f5087e04cdc512e68dd7c304ebccaf');
+ expect(classicSessionList.baseManifest).toBe(manifestPath);
+ expect(classicSessionList.baseManifestSha256).toBe(sha(manifestBytes));
+ expect(classicSessionList.previousOverlay).toBe(scheduledSourceIsolationPath);
+ expect(classicSessionList.previousOverlaySha256).toBe(sha(scheduledSourceIsolationBytes));
+ expect(sha(scheduledSourceIsolationBytes)).toBe('00eb4358682f7cccb7e27ed679e6bf971b3aae09752861b103745a887259237a');
+ expect(classicSessionList.rows.map((row:Change)=>row.path)).toEqual(['runtime/web/src/api.ts']);
  const indexRows=<Row extends Change>(layer:{version:number;rows:Row[]})=>{
   expect(layer.version).toBe(1);
   const rows=new Map(layer.rows.map(row=>[row.path,row] as const));
@@ -366,6 +376,7 @@ test('removal/retention witness binds every original Core path through explicit 
  const goalRevocationRows=indexRows<Change>(goalRevocation);
  const toolFilterResetRows=indexRows<Change>(toolFilterReset);
  const scheduledSourceIsolationRows=indexRows<Change>(scheduledSourceIsolation);
+ const classicSessionListRows=indexRows<Change>(classicSessionList);
  const advance=(path:string,expected:string,layers:ReadonlyMap<string,Change>[])=>{
   for(const layer of layers){
    const change=layer.get(path);
@@ -380,7 +391,7 @@ test('removal/retention witness binds every original Core path through explicit 
  expect(new Set(manifest.rows.map((r:{repo:string;path:string})=>r.repo+':'+r.path)).size).toBe(105);
  for(const row of manifest.rows){if(row.repo!=='core')continue;const path=resolve(root,row.path);
   if(row.state==='deleted'){
-   expect([...commonLayers,...rssLayers,...a2uiLayers,...delegateLayers,mergeRows,delegateMergeRows,ownedRows,generationContextRows,planRequestRows,erasureRows,terminalProjectionRows,startupDocumentRows,coldStartupRows,goalRevocationRows,toolFilterResetRows,scheduledSourceIsolationRows].some(layer=>layer.has(row.path))).toBe(false);
+   expect([...commonLayers,...rssLayers,...a2uiLayers,...delegateLayers,mergeRows,delegateMergeRows,ownedRows,generationContextRows,planRequestRows,erasureRows,terminalProjectionRows,startupDocumentRows,coldStartupRows,goalRevocationRows,toolFilterResetRows,scheduledSourceIsolationRows,classicSessionListRows].some(layer=>layer.has(row.path))).toBe(false);
    expect(existsSync(path),row.path).toBe(false);
   }else{
    // Both merge parents start at their stated common tip, not at each other's tip.
@@ -414,7 +425,7 @@ test('removal/retention witness binds every original Core path through explicit 
      expect(delegateResolution.afterSha256,row.path).not.toBe(incomingTip);
     }
    }
-   mergedTip=advance(row.path,mergedTip,[delegateMergeRows,ownedRows,generationContextRows,planRequestRows,erasureRows,terminalProjectionRows,startupDocumentRows,coldStartupRows,goalRevocationRows,toolFilterResetRows,scheduledSourceIsolationRows]);
+   mergedTip=advance(row.path,mergedTip,[delegateMergeRows,ownedRows,generationContextRows,planRequestRows,erasureRows,terminalProjectionRows,startupDocumentRows,coldStartupRows,goalRevocationRows,toolFilterResetRows,scheduledSourceIsolationRows,classicSessionListRows]);
    expect(sha(readFileSync(path)),row.path).toBe(mergedTip);
    expect(row.currentPurpose.length).toBeGreaterThan(20);
   }

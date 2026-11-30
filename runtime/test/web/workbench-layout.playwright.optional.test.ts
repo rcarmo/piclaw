@@ -388,6 +388,46 @@ for (const engine of ['chromium', 'webkit']) {
     } finally { await page.close(); }
   }, 30000);
 
+  browserTest(`${engine}: archive and confirmed deletion update the shared session list before reconciliation`, async () => {
+    const { page, errors } = await open(engine, 1440, 900, '?session-mutations');
+    page.on('dialog', dialog => dialog.accept());
+    const archived = { chat_jid: 'web:lunch', root_chat_jid: 'web:lunch', agent_name: 'lunch', archived_at: '2026-11-27T18:00:00Z' };
+    await page.route('**/agent/branch-prune', route => route.fulfill({ json: { status: 'ok', branch: archived } }));
+    let rejectPurge = true;
+    await page.route('**/agent/branch-purge', route => route.fulfill(rejectPurge
+      ? { status: 400, json: { error: 'Fixture purge rejected' } } : { json: { status: 'ok', branch: archived } }));
+    try {
+      const existing = page.locator('.sessions-sidebar-item:not(.archived)', { hasText: '@lunch' });
+      await existing.getByRole('button', { name: 'Actions for @lunch' }).click();
+      await page.getByRole('menuitem', { name: 'Archive', exact: true }).click();
+      await existing.waitFor({ state: 'detached' });
+      const archivedSection = page.locator('.sessions-sidebar-section-archived');
+      expect((await archivedSection.locator('summary').textContent())?.trim()).toBe('Archived (2)');
+      await archivedSection.locator('summary').click();
+      const archive = archivedSection.locator('.sessions-sidebar-item', { hasText: '@lunch' });
+      await archive.waitFor();
+      expect(await page.evaluate(() => (window as any).workbench.current())).toBe('web:default');
+      await page.getByTestId('session-switcher').click();
+      const picker = page.locator('.compose-session-popup');
+      await picker.locator('.compose-session-search').fill('lunch');
+      expect(await picker.locator('.compose-model-popup-item-row.archived', { hasText: '@lunch' }).count()).toBe(1);
+      await page.keyboard.press('Escape');
+      const purge = archive.getByRole('button', { name: 'Delete @lunch permanently' });
+      await purge.click();
+      await page.waitForFunction(() => (window as any).workbench.probes.actions.includes('Could not delete branch'));
+      expect(await archive.count()).toBe(1);
+      rejectPurge = false;
+      await purge.click();
+      await archive.waitFor({ state: 'detached' });
+      expect((await archivedSection.locator('summary').textContent())?.trim()).toBe('Archived (1)');
+      await page.getByTestId('session-switcher').click();
+      await picker.locator('.compose-session-search').fill('lunch');
+      expect(await picker.locator('.compose-model-popup-item-row', { hasText: '@lunch' }).count()).toBe(0);
+      expect(await page.evaluate(() => (window as any).workbench.probes.refreshes)).toBe(2);
+      expect(errors).toEqual([]);
+    } finally { await page.close(); }
+  }, 30000);
+
   browserTest(`${engine}: Settings requests open the Settings tab and ask for editor room`, async () => {
     const { page, errors } = await open(engine, 1440, 900);
     try {
@@ -489,7 +529,7 @@ for (const engine of ['chromium', 'webkit']) {
       expect((await page.locator('.workbench-activity-badge').textContent())?.trim()).toBe('1');
       const proxmox = page.locator('.sessions-sidebar-item', { has: page.locator('.sessions-sidebar-handle', { hasText: '@proxmox' }) });
       expect(await proxmox.locator('.sessions-sidebar-activity').count()).toBe(1);
-      expect((await proxmox.locator('.sessions-sidebar-age').textContent())?.trim()).toBe('Working');
+      expect((await proxmox.locator('.sessions-sidebar-age').textContent())?.trim()).toBe('Running tool');
       expect((await proxmox.locator('.sessions-sidebar-preview.live').textContent())?.replace(/\s+/g, ' ').trim()).toBe('Tool bash: make test');
       // Only other active sessions are polled; the current chat shows its own status.
       expect(new Set(await page.evaluate(() => (window as any).workbench.probes.statusCalls))).toEqual(new Set(['web:proxmox']));
@@ -519,6 +559,41 @@ for (const engine of ['chromium', 'webkit']) {
     } finally { await page.close(); }
   }, 30000);
 
+
+  browserTest(`${engine}: session rows follow phase-only changes without waiting for draft or output`, async () => {
+    const { page, errors } = await open(engine, 1440, 900, '?phase=1');
+    const row = (name: string) => page.locator('.sessions-sidebar-item', { has: page.getByText(name, { exact: true }) });
+    const current = row('@default'), peer = row('@proxmox'), slow = row('@release-notes');
+    const setStatus = (status: object) => page.evaluate(status => (window as any).workbench.setStatus(status), status);
+    const setPeer = (status: object) => page.evaluate(status => (window as any).workbench.setPeerStatus(status), status);
+    try {
+      await peer.locator('.sessions-sidebar-age').getByText('Thinking', { exact: true }).waitFor();
+      // A deliberately stalled peer poll does not hold up the other row.
+      expect(await slow.locator('.sessions-sidebar-age').textContent()).toBe('Working');
+      await setStatus({ type: 'thinking', phase: 'thinking', chat_jid: 'web:default' });
+      await current.locator('.sessions-sidebar-age').getByText('Thinking', { exact: true }).waitFor();
+      expect(await current.locator('.sessions-sidebar-preview').count()).toBe(0);
+      expect(await current.locator('.sessions-sidebar-activity').count()).toBe(1);
+      await setStatus({ type: 'tool_call', chat_jid: 'web:default', title: 'Searching project files', status: 'running' });
+      await current.locator('.sessions-sidebar-preview').getByText('Searching project files', { exact: false }).waitFor();
+      expect(await peer.getByText('Searching project files', { exact: false }).count()).toBe(0);
+      await setStatus({ type: 'tool_status', chat_jid: 'web:default', last_activity: true, phase: 'drafting', status: 'done' });
+      await current.locator('.sessions-sidebar-age').getByText('Writing', { exact: true }).waitFor();
+      expect(await current.locator('.sessions-sidebar-preview').count()).toBe(0);
+      await setPeer({ status: 'active', chat_jid: 'web:proxmox', data: { type: 'intent', phase: 'retry' } });
+      await page.evaluate(() => (window as any).workbench.releaseSlowPeer());
+      await peer.locator('.sessions-sidebar-age').getByText('Retrying', { exact: true }).waitFor();
+      expect(await slow.locator('.sessions-sidebar-age').textContent()).toBe('Working');
+      await setStatus({ type: 'thinking', phase: 'thinking', chat_jid: 'web:attic' });
+      await current.getByText(/The default session finished/).waitFor();
+      await setPeer({ status: 'idle', chat_jid: 'web:proxmox' });
+      await peer.getByText('Previous proxmox reply').waitFor();
+      expect(await peer.locator('.sessions-sidebar-activity').count()).toBe(0);
+      expect(await row('@lunch').getByText(/The lunch session finished/).count()).toBe(1);
+      await noOverflow(page);
+      expect(errors).toEqual([]);
+    } finally { await page.close(); }
+  }, 30000);
 
   browserTest(`${engine} 1194px touch: session row menus sit clear of the age and context ring`, async () => {
     const context = await browsers[engine].newContext({ viewport: { width: 1194, height: 834 }, hasTouch: true, isMobile: true });

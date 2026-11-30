@@ -36,6 +36,13 @@ export function normalizeCurrentRootBranchRows<T extends ChatAgentRowLike>(rows:
   );
 }
 
+/** Apply the server's archive receipt to the shared list without losing row details. */
+export function applyArchivedChatRow(rows: ChatAgentRowLike[], branch: ChatAgentRowLike): ChatAgentRowLike[] {
+  const previous = rows.find(row => row.chat_jid === branch.chat_jid);
+  const archived = { ...previous, ...branch, is_active: false };
+  return previous ? rows.map(row => row.chat_jid === branch.chat_jid ? archived : row) : [...rows, archived];
+}
+
 export function mergeActiveAndBranchChats<T extends ChatAgentRowLike>(
   activeChats: T[] | null | undefined,
   branchChats: T[] | null | undefined,
@@ -61,7 +68,8 @@ export function mergeActiveAndBranchChats<T extends ChatAgentRowLike>(
       ? {
           ...chat,
           ...active,
-          is_active: active.is_active ?? chat.is_active,
+          archived_at: chat.archived_at,
+          is_active: chat.archived_at ? false : (active.is_active ?? chat.is_active),
         }
       : chat;
   });

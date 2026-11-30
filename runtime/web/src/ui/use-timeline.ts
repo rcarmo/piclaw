@@ -46,6 +46,19 @@ export function mergeFreshTimelinePosts(currentPosts, freshPosts) {
   return dedupePosts([...freshArray, ...olderCached]);
 }
 
+/** Unchanged HTTP rows keep their identity so TimelinePost can skip rendering
+ * their markdown, charts and tool outputs. Compare the entire JSON payload,
+ * not just IDs: an existing post can gain blocks, media or annotations. */
+export function reuseUnchangedTimelineRows<T extends { id: number }>(previous: T[] | null, fresh: T[]): T[] {
+  if (!previous?.length) return previous && fresh.length === 0 ? previous : fresh;
+  const previousById = new Map(previous.map(post => [post.id, post]));
+  const rows = fresh.map(post => {
+    const prior = previousById.get(post.id);
+    return prior && (prior === post || JSON.stringify(prior) === JSON.stringify(post)) ? prior : post;
+  });
+  return rows.length === previous.length && rows.every((post, index) => post === previous[index]) ? previous : rows;
+}
+
 export function useTimeline({ preserveTimelineScroll, preserveTimelineScrollTop, chatJid = null, currentHashtag = null, searchQuery = null }) {
   const [posts, setPostsState] = useState(null);
   const [hasMore, setHasMoreState] = useState(false);
@@ -58,6 +71,7 @@ export function useTimeline({ preserveTimelineScroll, preserveTimelineScrollTop,
   const chatTokenRef = useRef(0);
   const mutationVersionRef = useRef(0);
   const refreshRequestRef = useRef(0);
+  const refreshFlightRef = useRef<{ token: number; requestId: number; run: Promise<void> } | null>(null);
 
   useEffect(() => {
     hasMoreRef.current = hasMore;
@@ -170,32 +184,38 @@ export function useTimeline({ preserveTimelineScroll, preserveTimelineScrollTop,
     }
   }, [chatJid, setTimelineState]);
 
-  const refreshTimeline = useCallback(async (retried = false) => {
+  const refreshTimeline = useCallback(() => {
     const token = chatTokenRef.current;
-    const mutationVersion = mutationVersionRef.current;
+    const active = refreshFlightRef.current;
+    if (active?.token === token && active.requestId === refreshRequestRef.current) return active.run;
     const requestId = ++refreshRequestRef.current;
-    try {
-      const result = await fetchContiguousTimeline(postsRef.current, (limit, before) => getTimeline(limit, before, chatJid),
-        () => isTimelineRequestCurrent({ requestId, currentRequestId: refreshRequestRef.current, mutationVersion, currentMutationVersion: mutationVersionRef.current, chatToken: token, currentChatToken: chatTokenRef.current }), contiguousThroughIdRef.current);
-      if (!result) {
-        if (!retried && token === chatTokenRef.current && requestId === refreshRequestRef.current && viewModeCacheableRef.current) return refreshTimeline(true);
-        return;
+    const ownsView = () => token === chatTokenRef.current && requestId === refreshRequestRef.current && viewModeCacheableRef.current;
+    const run = (async () => {
+      try {
+        // If a committed SSE change races the request, retry from the new
+        // timeline once. Other refresh callers share the whole catch-up.
+        for (let attempt = 0; attempt < 2 && ownsView(); attempt++) {
+          const mutationVersion = mutationVersionRef.current;
+          const isCurrent = () => ownsView() && mutationVersion === mutationVersionRef.current;
+          const result = await fetchContiguousTimeline(postsRef.current, (limit, before) => getTimeline(limit, before, chatJid),
+            isCurrent, contiguousThroughIdRef.current);
+          if (!result || !isCurrent()) continue;
+          contiguousThroughIdRef.current = Math.max(0, ...result.posts.map(post => Number(post.id) || 0));
+          const rows = reuseUnchangedTimelineRows(postsRef.current, result.posts);
+          const nextHasMore = Boolean(result.has_more);
+          if (rows !== postsRef.current || nextHasMore !== hasMoreRef.current) setTimelineState(rows, nextHasMore);
+          else cacheCurrentSnapshot(rows, nextHasMore);
+          return;
+        }
+      } catch (error) {
+        if (ownsView()) console.error('Failed to refresh timeline:', error);
       }
-      if (!isTimelineRequestCurrent({
-        requestId,
-        currentRequestId: refreshRequestRef.current,
-        mutationVersion,
-        currentMutationVersion: mutationVersionRef.current,
-        chatToken: token,
-        currentChatToken: chatTokenRef.current,
-      })) return;
-      contiguousThroughIdRef.current = Math.max(0, ...result.posts.map(post => Number(post.id) || 0));
-      setTimelineState(result.posts, Boolean(result?.has_more));
-    } catch (error) {
-      if (token !== chatTokenRef.current) return;
-      console.error('Failed to refresh timeline:', error);
-    }
-  }, [chatJid, setTimelineState]);
+    })().finally(() => {
+      if (refreshFlightRef.current?.run === run) refreshFlightRef.current = null;
+    });
+    refreshFlightRef.current = { token, requestId, run };
+    return run;
+  }, [cacheCurrentSnapshot, chatJid, setTimelineState]);
 
   // loadMore reads posts from ref to avoid re-creating on every posts change.
   const loadMore = useCallback(async (options = {}) => {

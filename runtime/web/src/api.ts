@@ -28,15 +28,15 @@ type ApiError = Error & { status?: number; code?: string; payload?: unknown };
 // duplicate network requests.
 const inflightGets = new Map<string, Promise<any>>();
 
-function deduplicatedGet(url: string, options: RequestInit & ApiOptions = {}): Promise<any> {
+function deduplicatedGet(url: string, options: RequestInit & ApiOptions = {}, fresh = false): Promise<any> {
   const method = String(options.method || 'GET').toUpperCase();
   if (method !== 'GET') return request(url, options);
 
   const existing = inflightGets.get(url);
-  if (existing) return existing;
+  if (existing && !fresh) return existing;
 
   const promise = request(url, options).finally(() => {
-    inflightGets.delete(url);
+    if (inflightGets.get(url) === promise) inflightGets.delete(url);
   });
   inflightGets.set(url, promise);
   return promise;
@@ -384,7 +384,7 @@ export async function getChatBranches(rootChatJid = null, options: ApiOptions = 
     if (rootChatJid) params.set('root_chat_jid', String(rootChatJid));
     if (options?.includeArchived) params.set('include_archived', '1');
     const query = params.toString() ? `?${params.toString()}` : '';
-    return deduplicatedGet(`/agent/branches${query}`);
+    return deduplicatedGet(`/agent/branches${query}`, options.fresh ? { cache: 'no-store' } : {}, Boolean(options.fresh));
 }
 
 /**

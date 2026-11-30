@@ -166,6 +166,8 @@ export interface RefreshActiveChatAgentsOptions {
   getActiveChatAgents: () => Promise<{ chats?: unknown[] }>;
   getChatBranches: (rootChatJid: string | null, options?: Record<string, unknown>) => Promise<{ chats?: unknown[] }>;
   activeChatJidRef: { current: string };
+  fresh?: boolean;
+  isCurrent?: () => boolean;
   setActiveChatAgents: StateSetter<any[]>;
 }
 
@@ -175,6 +177,8 @@ export async function refreshActiveChatAgents(options: RefreshActiveChatAgentsOp
     getActiveChatAgents,
     getChatBranches,
     activeChatJidRef,
+    fresh = false,
+    isCurrent = () => true,
     setActiveChatAgents,
   } = options;
 
@@ -183,10 +187,11 @@ export async function refreshActiveChatAgents(options: RefreshActiveChatAgentsOp
   try {
     const [activePayload, branchPayload] = await Promise.all([
       getActiveChatAgents().catch(() => ({ chats: [] /* expected: active-agent refresh is best-effort. */ })),
-      getChatBranches(null, { includeArchived: true }).catch(() => ({ chats: [] /* expected: archived-branch refresh is best-effort. */ })),
+      getChatBranches(null, { includeArchived: true, ...(fresh ? { fresh: true } : {}) }).catch(() => null),
     ]);
 
-    if (activeChatJidRef.current !== targetChatJid) return [];
+    if (!isCurrent() || activeChatJidRef.current !== targetChatJid) return [];
+    if (fresh && !Array.isArray(branchPayload?.chats)) return []; // Keep the committed local rows on refresh failure.
 
     const activeChats = normalizeActiveChatRows(activePayload?.chats);
     const branchChats = normalizeActiveChatRows(branchPayload?.chats);
@@ -194,7 +199,7 @@ export async function refreshActiveChatAgents(options: RefreshActiveChatAgentsOp
     setActiveChatAgents(mergedChats);
     return mergedChats;
   } catch {
-    if (activeChatJidRef.current !== targetChatJid) return [];
+    if (fresh || !isCurrent() || activeChatJidRef.current !== targetChatJid) return [];
     setActiveChatAgents([]);
     return [];
   }
@@ -203,6 +208,8 @@ export async function refreshActiveChatAgents(options: RefreshActiveChatAgentsOp
 export interface RefreshCurrentChatBranchesOptions {
   currentRootChatJid: string;
   getChatBranches: (rootChatJid: string | null, options?: Record<string, unknown>) => Promise<{ chats?: unknown[] }>;
+  fresh?: boolean;
+  isCurrent?: () => boolean;
   setCurrentChatBranches: StateSetter<any[]>;
 }
 
@@ -210,14 +217,18 @@ export async function refreshCurrentChatBranches(options: RefreshCurrentChatBran
   const {
     currentRootChatJid,
     getChatBranches,
+    fresh = false,
+    isCurrent = () => true,
     setCurrentChatBranches,
   } = options;
 
   try {
-    const payload = await getChatBranches(currentRootChatJid);
-    setCurrentChatBranches(normalizeCurrentRootBranchRows(payload?.chats));
+    const payload = await getChatBranches(currentRootChatJid, fresh ? { fresh: true } : undefined);
+    if (isCurrent() && (!fresh || Array.isArray(payload?.chats))) {
+      setCurrentChatBranches(normalizeCurrentRootBranchRows(payload?.chats));
+    }
   } catch {
-    setCurrentChatBranches([]);
+    if (!fresh && isCurrent()) setCurrentChatBranches([]);
   }
 }
 

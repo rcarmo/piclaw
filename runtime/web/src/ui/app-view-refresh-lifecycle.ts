@@ -1,6 +1,5 @@
 import { useCallback, useEffect } from '../vendor/preact-htm.js';
 import { runTimelineLoadFlow } from './app-boot-load-orchestration.js';
-import { refreshCurrentView as refreshCurrentViewState } from './app-status-refresh-orchestration.js';
 import { applyLiveFloatingWidgetUpdate } from './app-floating-widget.js';
 import {
   cancelAppPerfTrace,
@@ -74,9 +73,6 @@ interface UseViewRefreshLifecycleOptions {
   refreshQueueState: () => Promise<void>;
   refreshAgentStatus: () => Promise<any>;
   refreshContextUsage: () => Promise<void>;
-  viewStateRef: RefBox<Record<string, unknown> | null | undefined>;
-  refreshTimeline: () => Promise<void>;
-  refreshModelAndQueueState: () => void;
   refreshPostPaintThreadState: () => void;
   setFloatingWidget: StateSetter<any>;
   dismissedLiveWidgetKeysRef: RefBox<Set<string>>;
@@ -103,9 +99,6 @@ export function useViewRefreshLifecycle(options: UseViewRefreshLifecycleOptions)
     restoreChatPaneState,
     dismissedQueueRowIdsRef,
     refreshAgentStatus,
-    viewStateRef,
-    refreshTimeline,
-    refreshModelAndQueueState,
     refreshPostPaintThreadState,
     setFloatingWidget,
     dismissedLiveWidgetKeysRef,
@@ -210,14 +203,6 @@ export function useViewRefreshLifecycle(options: UseViewRefreshLifecycleOptions)
     snapshotCurrentChatPaneState,
   ]);
 
-  const refreshCurrentView = useCallback(() => {
-    refreshCurrentViewState({
-      viewStateRef,
-      refreshTimeline,
-      refreshModelAndQueueState,
-    });
-  }, [refreshModelAndQueueState, refreshTimeline, viewStateRef]);
-
   const applyLiveGeneratedWidgetUpdate = useCallback((data: any, fallbackStatus = 'streaming') => {
     const updatedAt = new Date().toISOString();
     setFloatingWidget((current: any) => applyLiveFloatingWidgetUpdate(current, data, {
@@ -229,7 +214,6 @@ export function useViewRefreshLifecycle(options: UseViewRefreshLifecycleOptions)
   }, [currentChatJid, dismissedLiveWidgetKeysRef, setFloatingWidget]);
 
   return {
-    refreshCurrentView,
     applyLiveGeneratedWidgetUpdate,
   };
 }
