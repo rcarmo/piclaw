@@ -58,7 +58,8 @@ test("1.7.0 native MCP composition excludes the retired session constructor and 
 test("1.7.0 public SDK, MCP and ToolLoadout.getPromptGuidelines types compile with all ten measured gaps retained", () => {
   const receipt = checkMcpPublic170(root);
   const fresh = JSON.parse(readFileSync(resolve(root, "docs/design/earendil-agent-harness-integration-adr/evidence/receipts/earendil-170-mcp-public.json"), "utf8"));
-  expect(receipt).toEqual(fresh.compile);
+  expect(fresh.compile.runtime).toBe("Bun 1.4.4");
+  expect(receipt).toEqual({ ...fresh.compile, runtime: `Bun ${Bun.version}` });
   expect(receipt).toMatchObject({ version: "1.7.0", referenceGitHead: "fb0fe823539f6d04850f6e34748c01f01f212e1f", positive: "pass", scope: "public_type_contract_only", nativeParity: "not_qualified", productionActivation: false });
   expect(receipt.packages).toEqual(["pi-coding-agent", "pi-mcp", "pi-codemode"].map(name => ({ name: "@earendil-works/" + name, version: "1.7.0" })));
   expect(receipt.negative).toEqual([
