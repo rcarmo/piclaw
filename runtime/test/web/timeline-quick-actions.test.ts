@@ -116,3 +116,18 @@ test('buildTimelineQuickActionItems excludes archived agents and disabled comman
     'slash:/settings',
   ]);
 });
+
+
+test('timeline quick actions exposes accessible listbox/option semantics and aria-activedescendant', async () => {
+  const mod = await import('../../web/src/components/timeline-quick-actions.ts');
+  expect(mod.getQuickActionOptionId(0)).toBe('timeline-quick-actions-option-0');
+  expect(mod.getQuickActionOptionId(2)).toBe('timeline-quick-actions-option-2');
+
+  const source = await Bun.file(new URL('../../web/src/components/timeline-quick-actions.ts', import.meta.url)).text();
+  expect(source).toContain('role="combobox"');
+  expect(source).toContain('aria-controls=${QUICK_ACTIONS_LISTBOX_ID}');
+  expect(source).toContain('aria-activedescendant=${activeOptionId}');
+  expect(source).toContain('role="listbox"');
+  expect(source).toContain('role="option"');
+  expect(source).toContain("aria-selected=${isHighlighted ? 'true' : 'false'}");
+});

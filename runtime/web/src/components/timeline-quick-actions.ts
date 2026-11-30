@@ -73,6 +73,12 @@ function buildWorkspaceCommands(options) {
     return commands;
 }
 
+const QUICK_ACTIONS_LISTBOX_ID = 'timeline-quick-actions-listbox';
+
+export function getQuickActionOptionId(index) {
+    return `timeline-quick-actions-option-${index}`;
+}
+
 function sectionLabel(kind) {
     if (kind === 'agent') return t('palette.groupAgents');
     if (kind === 'workspace') return t('palette.groupWorkspace');
@@ -299,6 +305,10 @@ export function TimelineQuickActions({
 
     if (!open) return null;
 
+    const activeOptionId = highlightIndex >= 0 && highlightIndex < items.length
+        ? getQuickActionOptionId(highlightIndex)
+        : undefined;
+
     let lastKind = null;
     return html`
         <div class="timeline-quick-actions-portal">
@@ -310,6 +320,11 @@ export function TimelineQuickActions({
                                 ref=${inputRef}
                                 class="timeline-quick-actions-input"
                                 type="text"
+                                role="combobox"
+                                aria-autocomplete="list"
+                                aria-expanded="true"
+                                aria-controls=${QUICK_ACTIONS_LISTBOX_ID}
+                                aria-activedescendant=${activeOptionId}
                                 value=${query}
                                 placeholder=${t('palette.placeholder')}
                                 onInput=${(event) => {
@@ -325,17 +340,22 @@ export function TimelineQuickActions({
                             </div>
                         </div>
                     </div>
-                    <div class="timeline-quick-actions-list">
+                    <div id=${QUICK_ACTIONS_LISTBOX_ID} class="timeline-quick-actions-list" role="listbox">
                         ${items.length === 0 && html`<div class="timeline-quick-actions-empty">No quick actions match.</div>`}
                         ${items.map((item, index) => {
                             const showSection = item.kind !== lastKind;
                             lastKind = item.kind;
+                            const isHighlighted = index === highlightIndex;
                             return html`
-                                ${showSection && html`<div class="timeline-quick-actions-section">${sectionLabel(item.kind)}</div>`}
+                                ${showSection && html`<div class="timeline-quick-actions-section" role="presentation">${sectionLabel(item.kind)}</div>`}
                                 <button
                                     key=${item.key}
+                                    id=${getQuickActionOptionId(index)}
                                     type="button"
-                                    class=${`timeline-quick-actions-item timeline-quick-actions-item-${item.kind}${index === highlightIndex ? ' active' : ''}`}
+                                    role="option"
+                                    aria-selected=${isHighlighted ? 'true' : 'false'}
+                                    tabIndex=${-1}
+                                    class=${`timeline-quick-actions-item timeline-quick-actions-item-${item.kind}${isHighlighted ? ' active' : ''}`}
                                     onMouseEnter=${null}
                                     onClick=${() => {
                                         if (item.kind === 'agent' && item.chatJid) onSwitchChat?.(item.chatJid);
