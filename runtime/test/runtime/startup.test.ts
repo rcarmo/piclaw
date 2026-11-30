@@ -15,7 +15,7 @@ const RUNTIME_DIR = join(import.meta.dir, "../..");
 setDefaultTimeout(10_000);
 
 describe("runtime startup helpers", () => {
-  test("initializeRuntimeEnvironment seeds workspace skel files for direct installs", () => {
+  test("initializeRuntimeEnvironment seeds files without launching the index writer before native startup", () => {
     const ws = createTempWorkspace("piclaw-startup-");
 
     try {
@@ -23,7 +23,7 @@ describe("runtime startup helpers", () => {
         cmd: [
           TEST_SHELL,
           "-lc",
-          "bun -e \"import { initializeRuntimeEnvironment } from './src/runtime/startup.js'; initializeRuntimeEnvironment({ loadTimestamps() {}, loadChats() {} });\"",
+          "bun -e \"import { initializeRuntimeEnvironment } from './src/runtime/startup.js'; import { setWorkspaceIndexSpawnForTests } from './src/workspace-index-process.js'; setWorkspaceIndexSpawnForTests(() => { throw Error('Index writer started before native startup'); }); initializeRuntimeEnvironment({ loadTimestamps() {}, loadChats() {} });\"",
         ],
         cwd: RUNTIME_DIR,
         env: {
@@ -32,7 +32,7 @@ describe("runtime startup helpers", () => {
           PICLAW_STORE: ws.store,
           PICLAW_DATA: ws.data,
           PICLAW_DB_IN_MEMORY: "1",
-          PICLAW_DISABLE_BACKGROUND_WORKSPACE_INDEX: "1",
+          PICLAW_DISABLE_BACKGROUND_WORKSPACE_INDEX: "0",
         },
       });
       expect(run.exitCode, run.stderr.toString() || run.stdout.toString()).toBe(0);

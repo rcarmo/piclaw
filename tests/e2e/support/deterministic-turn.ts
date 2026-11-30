@@ -38,7 +38,10 @@ export async function sendAndRead(page: Page, id: string, text = 'Known short co
   }, { timeout: 10_000 }).not.toBe('active');
 }
 export async function seedCompaction(page: Page, id: string) {
-  for (let i = 0; i < 3; i++) await sendAndRead(page, `${id}-${i}`);
+  // Native Durable keeps its default recent-token window (20,000 tokens).
+  // Use real model-bound history well above that window, with room in the 128K fixture model.
+  const context = "Known deterministic transcript material. ".repeat(900);
+  for (let i = 0; i < 4; i++) await sendAndRead(page, `${id}-${i}`, context);
   const snapshot = page.waitForResponse(r => r.url().includes('/agent/status?') && r.status() === 200, { timeout: 10_000 });
   await page.reload({ waitUntil: 'domcontentloaded' });
   await (await snapshot).finished();

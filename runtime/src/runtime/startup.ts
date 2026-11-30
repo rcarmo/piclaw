@@ -27,7 +27,6 @@ import {
 import { getChatBranchByAgentName, getChatBranchByChatJid, getChatCursor, getDb, initDatabase } from "../db.js";
 import type { AgentQueue } from "../queue.js";
 import { validateAccessStartup } from "../db/access-state.js";
-import { startAuthMaintenance } from "./auth-maintenance.js";
 import { readAccessConfig } from "../core/config-access.js";
 import { createUuid } from "../utils/ids.js";
 import { applyEnvironmentOverrides } from "../environment-overrides.js";
@@ -38,7 +37,6 @@ import { preparePrivateJsonConfig } from '../core/config-store.js';
 import { patchConsoleTimestamps } from "./console-timestamps.js";
 import { startExternalProgressWatchdogMonitor } from "./progress-watchdog-supervisor.js";
 import type { RuntimeState } from "./state.js";
-import { launchWorkspaceIndexProcess, startWorkspaceIndexReconciliation } from "../workspace-index-process.js";
 import { SystemMetricsSampler } from "../channels/web/agent/system-metrics.js";
 import {
   initializeStartupAddonRuntime,
@@ -172,7 +170,6 @@ export function initializeRuntimeEnvironment(state: RuntimeState): ReturnType<ty
 
   initDatabase(getRuntimeConfigPaths());
   const access = validateAccessStartup(getDb());
-  startAuthMaintenance();
   if (access.effectiveMode === "single-user") installAddonRuntimeApi();
   applyEnvironmentOverrides();
   const watchdogWarning = getProgressWatchdogSafetyWarning();
@@ -189,8 +186,6 @@ export function initializeRuntimeEnvironment(state: RuntimeState): ReturnType<ty
       cleaned: cleanedOrphans,
     });
   }
-  launchWorkspaceIndexProcess({ scope: "all" });
-  startWorkspaceIndexReconciliation();
   // The production native backend has not validated/imported history yet.
   // File age or missing registration is not authority to prune its tool payloads.
   state.loadTimestamps();

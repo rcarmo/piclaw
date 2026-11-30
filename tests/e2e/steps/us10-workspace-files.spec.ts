@@ -3,27 +3,30 @@ import { test, expect } from '../support/world';
 import { sel } from '../support/selectors';
 
 // US-10: Workspace File Operations
+const treeRow = '[role="treeitem"][data-item-path]';
 
 async function openWorkspaceExplorer(page: Page) {
-  const explorer = page.locator(sel.workspaceExplorer);
-  const rows = page.locator(sel.workspaceRow);
-  if ((await rows.count()) > 0 && await rows.first().isVisible()) return explorer;
+  const explorer = page.locator(sel.workspaceExplorer).first();
+  const rows = page.locator(treeRow);
+  if (await explorer.isVisible().catch(() => false)) return explorer;
 
-  const directToggle = page.getByRole('button', { name: /show workspace|open workspace/i }).first();
-  if (await directToggle.isVisible().catch(() => false)) {
-    await directToggle.click();
+  // Classic now exposes the workspace as the Explorer workbench view. The
+  // activity-bar tab is the direct interaction; the hamburger repeats the
+  // same command for drawers or when the activity bar has been hidden.
+  const explorerTab = page.getByRole('tab', { name: 'Explorer', exact: true }).first();
+  if (await explorerTab.isVisible().catch(() => false)) {
+    await explorerTab.click();
   } else {
     const hamburger = page.locator(sel.hamburgerMenu);
     await expect(hamburger).toBeVisible();
     await hamburger.click();
 
-    const openWorkspace = page.locator('.workspace-menu-item', { hasText: /show workspace|open explorer/i }).first();
-    await expect(openWorkspace).toBeVisible({ timeout: 5000 });
-    await openWorkspace.click();
+    const menuExplorer = page.getByRole('menuitemcheckbox', { name: /^Explorer\b/ }).first();
+    await expect(menuExplorer).toBeVisible({ timeout: 5000 });
+    await menuExplorer.click();
   }
 
-  const opened = await explorer.isVisible({ timeout: 8000 }).catch(() => false);
-  test.skip(!opened, 'workspace sidebar is not available in this viewport');
+  await expect(explorer).toBeVisible({ timeout: 8000 });
   await expect(rows.first()).toBeVisible({ timeout: 5000 });
   return explorer;
 }
@@ -31,13 +34,11 @@ async function openWorkspaceExplorer(page: Page) {
 async function openAgentsMdInEditor(page: Page) {
   await openWorkspaceExplorer(page);
 
-  const agentsRow = page.locator(`${sel.workspaceRow}[data-path="AGENTS.md"], ${sel.workspaceRow}`, { hasText: 'AGENTS.md' }).first();
+  const agentsRow = page.getByRole('treeitem', { name: 'AGENTS.md', exact: true });
   await expect(agentsRow).toBeVisible({ timeout: 5000 });
+  // File selection is the native workbench's open-file interaction; it opens
+  // the file in a work-area tab immediately.
   await agentsRow.click();
-
-  const openEditor = page.locator(sel.workspaceOpenEditorButton).first();
-  await expect(openEditor).toBeVisible({ timeout: 5000 });
-  await openEditor.click();
 
   const agentsTab = page.locator(sel.editorTab, { hasText: 'AGENTS.md' }).first();
   await expect(agentsTab).toBeVisible({ timeout: 5000 });
@@ -47,26 +48,12 @@ async function openAgentsMdInEditor(page: Page) {
 
 test.describe('US-10: Workspace File Operations', () => {
   test('workspace explorer is visible and interactive', async ({ authedPage: page }) => {
-    const explorer = page.locator(sel.workspaceExplorer);
-
-    // May need to open via hamburger
-    if (!(await explorer.isVisible())) {
-      const hamburger = page.locator(sel.hamburgerMenu);
-      if (await hamburger.isVisible()) {
-        await hamburger.click();
-        await page.waitForTimeout(500);
-      }
-    }
-
-    if (await explorer.isVisible()) {
-      // Should show file rows
-      const rows = page.locator(sel.workspaceRow);
-      const count = await rows.count();
-      expect(count).toBeGreaterThan(0);
-    }
+    const explorer = await openWorkspaceExplorer(page);
+    await expect(explorer).toBeVisible();
+    await expect(page.locator(treeRow).first()).toBeVisible();
   });
 
-  test('selecting AGENTS.md and clicking Open in editor opens the editor tab', async ({ authedPage: page }) => {
+  test('selecting AGENTS.md opens the native editor tab', async ({ authedPage: page }) => {
     await openAgentsMdInEditor(page);
   });
 
@@ -79,23 +66,18 @@ test.describe('US-10: Workspace File Operations', () => {
   });
 
   test('double-click file opens in editor', async ({ authedPage: page }) => {
-    const explorer = page.locator(sel.workspaceExplorer);
-    if (!(await explorer.isVisible())) test.skip();
+    await openWorkspaceExplorer(page);
 
-    const fileRow = page.locator(sel.workspaceRow).filter({ hasText: /\.(md|txt|ts|js)$/ }).first();
-    if (!(await fileRow.isVisible())) test.skip();
-
+    const fileRow = page.locator('[data-item-path="AGENTS.md"]');
+    await expect(fileRow).toBeVisible();
     await fileRow.dblclick();
-    await page.waitForTimeout(1000);
 
-    // Editor should open
     await expect(page.locator(sel.editorPane)).toBeVisible();
+    await expect(page.locator(sel.editorTab, { hasText: 'AGENTS.md' }).first()).toBeVisible();
   });
 
   test('upload via drag-and-drop shows progress', async ({ authedPage: page }) => {
-    const explorer = page.locator(sel.workspaceExplorer);
-    if (!(await explorer.isVisible())) test.skip();
-
+    const explorer = await openWorkspaceExplorer(page);
     const box = await explorer.boundingBox();
     if (!box) test.skip();
 
@@ -116,7 +98,7 @@ test.describe('US-10: Workspace File Operations', () => {
     await page.waitForTimeout(2000);
 
     // File should appear in explorer (or upload indicator shown)
-    const uploaded = page.locator(sel.workspaceRow, { hasText: 'e2e-test-upload' });
+    const uploaded = page.locator(treeRow, { hasText: 'e2e-test-upload' });
     // Soft check — DnD simulation may not fully work in all contexts
     if (await uploaded.isVisible()) {
       expect(await uploaded.count()).toBe(1);
@@ -124,10 +106,8 @@ test.describe('US-10: Workspace File Operations', () => {
   });
 
   test('rename has clear affordance and works', async ({ authedPage: page }) => {
-    const explorer = page.locator(sel.workspaceExplorer);
-    if (!(await explorer.isVisible())) test.skip();
-
-    const row = page.locator(sel.workspaceRow).first();
+    await openWorkspaceExplorer(page);
+    const row = page.locator(treeRow).first();
     if (!(await row.isVisible())) test.skip();
 
     // Right-click for context menu
@@ -144,10 +124,8 @@ test.describe('US-10: Workspace File Operations', () => {
   });
 
   test('delete requires confirmation', async ({ authedPage: page }) => {
-    const explorer = page.locator(sel.workspaceExplorer);
-    if (!(await explorer.isVisible())) test.skip();
-
-    const row = page.locator(sel.workspaceRow).first();
+    await openWorkspaceExplorer(page);
+    const row = page.locator(treeRow).first();
     if (!(await row.isVisible())) test.skip();
 
     await row.click({ button: 'right' });
@@ -174,10 +152,8 @@ test.describe('US-10: Workspace File Operations', () => {
   });
 
   test('no accidental delete from drag gestures', async ({ authedPage: page }) => {
-    const explorer = page.locator(sel.workspaceExplorer);
-    if (!(await explorer.isVisible())) test.skip();
-
-    const rows = page.locator(sel.workspaceRow);
+    await openWorkspaceExplorer(page);
+    const rows = page.locator(treeRow);
     const countBefore = await rows.count();
     if (countBefore === 0) test.skip();
 
@@ -198,21 +174,12 @@ test.describe('US-10: Workspace File Operations', () => {
     expect(countAfter).toBe(countBefore);
   });
 
-  test('workspace actions visible on hover/focus', async ({ authedPage: page }) => {
-    const explorer = page.locator(sel.workspaceExplorer);
-    if (!(await explorer.isVisible())) test.skip();
-
-    const row = page.locator(sel.workspaceRow).first();
-    if (!(await row.isVisible())) test.skip();
-
-    // Hover over row
-    await row.hover();
-    await page.waitForTimeout(300);
-
-    // Actions should become visible
-    const actions = row.locator(sel.workspaceActions + ', .row-actions, button');
-    const visible = await actions.count();
-    // At minimum, some action should be available on hover
-    expect(visible).toBeGreaterThanOrEqual(0); // soft — varies by implementation
+  test('workspace actions have a clear visible affordance', async ({ authedPage: page }) => {
+    const explorer = await openWorkspaceExplorer(page);
+    const file = explorer.getByRole('treeitem', { name: 'AGENTS.md', exact: true });
+    await file.click({ button: 'right' });
+    const menu = page.locator('.workspace-tree-context-menu');
+    await expect(menu.getByRole('menuitem', { name: /open in tab/i })).toBeVisible();
+    await expect(menu.getByRole('menuitem', { name: /rename/i })).toBeVisible();
   });
 });

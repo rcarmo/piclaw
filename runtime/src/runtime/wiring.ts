@@ -17,6 +17,8 @@ import { startIpcWatcher, type IpcDeps } from "../ipc.js";
 import { startSchedulerLoop, type SchedulerDeps } from "../task-scheduler.js";
 import { createUuid } from "../utils/ids.js";
 import { createLogger } from "../utils/logger.js";
+import { launchWorkspaceIndexProcess, startWorkspaceIndexReconciliation } from "../workspace-index-process.js";
+import { startAuthMaintenance } from "./auth-maintenance.js";
 
 const log = createLogger("runtime.wiring");
 
@@ -196,7 +198,7 @@ export function initializeDreamWorkspaceAtStartup(
   }
 }
 
-/** Start IPC and scheduler background workers with runtime callbacks. */
+/** Start background workers after native startup and shutdown registration. */
 export function startRuntimeWorkers(
   queue: SchedulerDeps["queue"],
   agentPool: SchedulerDeps["agentPool"] & RuntimeModelResolver,
@@ -259,4 +261,9 @@ export function startRuntimeWorkers(
     sendMessage: senders.sendMessage,
     sendNudge: senders.sendNudge,
   });
+
+  // Do not race native schema creation with background SQLite writers.
+  startAuthMaintenance();
+  launchWorkspaceIndexProcess({ scope: "all" });
+  startWorkspaceIndexReconciliation();
 }

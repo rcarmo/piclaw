@@ -11,10 +11,22 @@ const runtimeRoot = resolve(import.meta.dir, "../..");
 test("startup gate runs before add-ons, environment hooks, workers and listeners", () => {
   const source = readFileSync(join(runtimeRoot, "src/runtime/startup.ts"), "utf8");
   const gate = source.indexOf("validateAccessStartup(getDb())");
-  expect(gate).toBeGreaterThan(source.indexOf("  initDatabase();"));
-  for (const later of ["installAddonRuntimeApi();", "  applyEnvironmentOverrides();", "  startExternalProgressWatchdogMonitor();", "  launchWorkspaceIndexProcess({"]) {
+  const init = source.indexOf("  initDatabase(getRuntimeConfigPaths());");
+  expect(init).toBeGreaterThanOrEqual(0);
+  expect(gate).toBeGreaterThan(init);
+  for (const later of ["installAddonRuntimeApi();", "  applyEnvironmentOverrides();", "  startExternalProgressWatchdogMonitor();"]) {
     expect(source.indexOf(later)).toBeGreaterThan(gate);
   }
+  const bootstrap = readFileSync(join(runtimeRoot, "src/runtime/bootstrap.ts"), "utf8");
+  const workers = bootstrap.indexOf("    deps.startRuntimeWorkers(");
+  for (const earlier of ["const access = deps.initializeRuntimeEnvironment(state)", "backend = await prepareApplicationBackend(runtimeOwner)", "deps.registerRuntimeShutdownSignals(deps.signalRegistrar, shutdown)"]) {
+    expect(bootstrap.indexOf(earlier)).toBeGreaterThanOrEqual(0);
+    expect(workers).toBeGreaterThan(bootstrap.indexOf(earlier));
+  }
+  const wiring = readFileSync(join(runtimeRoot, "src/runtime/wiring.ts"), "utf8");
+  const workerDefinition = wiring.indexOf("export function startRuntimeWorkers(");
+  expect(workerDefinition).toBeGreaterThanOrEqual(0);
+  expect(wiring.indexOf("  launchWorkspaceIndexProcess({")).toBeGreaterThan(workerDefinition);
 });
 
 test("runtime startup rejects a removed access mode before starting add-on API", async () => {

@@ -151,7 +151,7 @@ jobs:
           for i in $(seq 1 30); do
             if curl -sf http://localhost:3000/ > /dev/null 2>&1; then
               echo "Server ready after ${i}s"
-              break
+              exit 0
             fi
             if ! kill -0 "$SERVER_PID" 2>/dev/null; then
               echo "Server process exited before becoming ready" >&2
@@ -159,6 +159,9 @@ jobs:
             fi
             sleep 1
           done
+          echo "Server did not become ready" >&2
+          tail -n 40 "$PICLAW_WORKSPACE/piclaw-e2e-server.log" >&2
+          exit 1
 
       - name: Validate test environment
         run: bun run setup/validate-test-config.ts
