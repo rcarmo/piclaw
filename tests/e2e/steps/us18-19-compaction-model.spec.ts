@@ -155,7 +155,8 @@ test.describe('US-19: Model Switching', () => {
   });
 
   test('/model command shows current model info', async ({ authedPage: page }) => {
-    await page.waitForSelector(sel.timeline);
+    // A native root-session row gains its SDK binding on the first ordinary turn.
+    await sendAndRead(page, 'model-command-context');
 
     const compose = page.locator(sel.composeInput);
     await compose.click();
@@ -164,7 +165,7 @@ test.describe('US-19: Model Switching', () => {
     await expect(page.locator(sel.postContent).last()).not.toHaveText(/^\s*$/);
 
     const lastPost = page.locator(sel.postContent).last();
-    await expect(lastPost).toContainText(/model|opencode/i);
+    await expect(lastPost).toContainText(/opencode-zen\/piclaw-e2e-stub.*\(current\)/);
   });
 
   test('model switch updates compose bar label and context usage', async ({ authedPage: page }) => {

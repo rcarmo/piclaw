@@ -177,7 +177,8 @@ async function handleChatCompletion(request: Request) {
   const summaryRequest = (body.messages || []).some(message => message.role === 'system' && /structured checkpoint|conversation summar|## Goal/i.test(textFromContent(message.content)));
   const content = summaryRequest ? replyFor('summarize') : marker ? `E2E response ${marker}. ${replyFor(prompt)}` : replyFor(prompt);
   if (control) control.completed = true;
-  const usage = completionUsage(prompt, content);
+  const promptText = (body.messages ?? []).map(message => textFromContent(message.content)).join("\n");
+  const usage = completionUsage(promptText, content);
   const selectedModel = body.model || model;
 
   if (body.stream) {
