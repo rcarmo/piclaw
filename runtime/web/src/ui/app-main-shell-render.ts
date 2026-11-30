@@ -333,6 +333,7 @@ export function renderMainShell(options: MainShellRenderOptions): any {
         <${WorkbenchSidebar}
           activeChatAgents=${activeChatAgents}
           currentChatJid=${currentChatJid}
+          currentAgentStatus=${agentStatus}
           onSwitchChat=${handleBranchPickerChange}
           appShellRef=${appShellRef}
           onRefreshSessions=${refreshActiveChatAgents}

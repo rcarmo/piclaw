@@ -81,14 +81,42 @@ function resolveToolTitle(data: any): string {
   return detail ? `${toolName}: ${detail}` : toolName;
 }
 
-function resolveToolPreview(data: any): SessionLivePreview | null {
-  const type = typeof data?.type === 'string' ? data.type.trim() : '';
-  if (type !== 'tool_call' && type !== 'tool_status') return null;
-  const status = cleanSessionPreviewText(data.status ?? data.tool_status ?? data.toolStatus, PREVIEW_MAX_LENGTH);
-  if (type === 'tool_status' && /^(done|failed|cancelled|canceled|aborted)$/i.test(status)) return null;
-  const suffix = status && !/^working(?:\.{3}|…)?$/i.test(status) ? status : '';
-  const text = [resolveToolTitle(data), suffix].filter(Boolean).join(' — ');
+function isFinishedTool(data: any): boolean {
+  return /^(done|failed|cancelled|canceled|aborted)$/i.test(String(data?.status ?? data?.tool_status ?? data?.toolStatus ?? '').trim());
+}
+
+function resolveRunningTool(data: any): any {
+  if (Array.isArray(data?.active_tools)) return data.active_tools.findLast(tool => tool && !isFinishedTool(tool)) ?? null;
+  return !data?.last_activity && (data?.type === 'tool_call' || data?.type === 'tool_status') && !isFinishedTool(data) ? data : null;
+}
+
+function resolveToolPreview(tool: any): SessionLivePreview | null {
+  if (!tool) return null;
+  const status = cleanSessionPreviewText(tool.status ?? tool.tool_status ?? tool.toolStatus, TOOL_DETAIL_MAX_LENGTH);
+  const suffix = status && !/^(?:working|running|pending|starting)(?:\.{3}|…)?$/i.test(status) ? status : '';
+  const text = [resolveToolTitle(tool), suffix].filter(Boolean).join(' — ');
   return text ? { kind: 'tool', label: 'Tool', text: cleanSessionPreviewText(text) } : null;
+}
+
+/** A short phase, independent of previews and output text. Native can keep
+ * the last tool's type/title in a newer phase to preserve its Output pane. */
+function resolveSessionPhase(data: any, runningTool: any): string {
+  if (!data || ['done', 'error', 'idle', 'context_usage'].includes(data.type) || data.state === 'idle') return '';
+  switch (data.phase) {
+    case 'retry': return 'Retrying';
+    case 'compaction': return 'Compacting';
+    case 'drafting': return 'Writing';
+    case 'thinking': return 'Thinking';
+    case 'waiting': return 'Waiting';
+  }
+  if (data.intent_key === 'compaction' || data.type === 'compaction') return 'Compacting';
+  if (data.type === 'retry') return 'Retrying';
+  if (data.type === 'bash') return 'Running shell';
+  if (runningTool) return 'Running tool';
+  if (data.type === 'thinking') return 'Thinking';
+  if (data.type === 'draft') return 'Writing';
+  if (data.type === 'waiting') return 'Waiting';
+  return 'Working';
 }
 
 function resolveTextPreview(kind: 'draft' | 'thinking', value: any): SessionLivePreview | null {
@@ -97,21 +125,26 @@ function resolveTextPreview(kind: 'draft' | 'thinking', value: any): SessionLive
 }
 
 /**
- * Live preview for an active session from its /agent/status payload: draft,
- * then thinking, then the running tool. When a tool finishes, the last draft
- * or thought from the same turn is kept instead of dropping to nothing.
+ * Project an active row from the same status that drives the chat. A running
+ * tool takes precedence over accumulated text; after it finishes we can keep
+ * the same turn's text under the new phase.
  */
 export function resolveSessionLivePreview(status: any, retained: SessionLivePreview | null = null): {
+  activity: string;
   preview: SessionLivePreview | null;
   retained: SessionLivePreview | null;
 } {
-  if (!status || status.status !== 'active') return { preview: null, retained: null };
+  if (!status || status.status !== 'active') return { activity: '', preview: null, retained: null };
+  const runningTool = resolveRunningTool(status.data);
+  const activity = status.data ? resolveSessionPhase(status.data, runningTool) : 'Working';
+  if (!activity) return { activity: '', preview: null, retained: null };
   const turnValue = status.data?.turn_id ?? status.data?.turnId;
   const turnId = typeof turnValue === 'string' ? turnValue.trim() : '';
   const sameTurn = turnId && retained?.turnId === turnId ? retained : null;
   const live = resolveTextPreview('draft', status.draft) || resolveTextPreview('thinking', status.thought);
   const nextRetained = live && turnId ? { ...live, turnId } : sameTurn;
-  return { preview: live || resolveToolPreview(status.data) || nextRetained, retained: nextRetained };
+  const tool = activity === 'Running tool' ? resolveToolPreview(runningTool) : null;
+  return { activity, preview: tool || live || nextRetained, retained: nextRetained };
 }
 
 function activityTime(value: unknown): number {

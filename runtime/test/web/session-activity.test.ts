@@ -24,12 +24,15 @@ test('preview text drops Markdown noise and truncates to one line', () => {
   expect(cleanSessionPreviewText(null)).toBe('');
 });
 
-test('live preview prefers draft, then thinking, then the running tool', () => {
+test('live preview shows the running tool over old text; otherwise it prefers draft to reasoning', () => {
   const data = { type: 'tool_call', turn_id: 't1', tool_name: 'bash', tool_args: { command: 'make test' } };
   expect(resolveSessionLivePreview({ status: 'idle' }).preview).toBeNull();
   expect(resolveSessionLivePreview({ status: 'active', data, draft: { text: 'Draft **reply**' }, thought: { text: 'hmm' } }).preview)
-    .toMatchObject({ kind: 'draft', label: 'Draft', text: 'Draft reply' });
-  expect(resolveSessionLivePreview({ status: 'active', data, thought: 'Considering' }).preview).toMatchObject({ kind: 'thinking', text: 'Considering' });
+    .toMatchObject({ kind: 'tool', label: 'Tool', text: 'bash: make test' });
+  const writing = { type: 'draft', turn_id: 't1', phase: 'drafting' };
+  expect(resolveSessionLivePreview({ status: 'active', data: writing, draft: 'Draft **reply**', thought: 'Considering' }))
+    .toMatchObject({ activity: 'Writing', preview: { kind: 'draft', text: 'Draft reply' } });
+  expect(resolveSessionLivePreview({ status: 'active', data: writing, thought: 'Considering' }).preview).toMatchObject({ kind: 'thinking', text: 'Considering' });
   expect(resolveSessionLivePreview({ status: 'active', data }).preview).toMatchObject({ kind: 'tool', text: 'bash: make test' });
   expect(resolveSessionLivePreview({ status: 'active', data: { type: 'tool_status', title: 'Reading notes', status: 'Streaming output...' } }).preview)
     .toMatchObject({ kind: 'tool', text: 'Reading notes — Streaming output...' });
@@ -42,7 +45,20 @@ test('a finished tool falls back to the same turn draft, not an older turn', () 
   const done = { status: 'active', data: { type: 'tool_status', turn_id: 't1', title: 'Grep', status: 'done' } };
   expect(resolveSessionLivePreview(done, first.retained).preview).toMatchObject({ kind: 'draft', text: 'Half written' });
   const nextTurn = { ...done, data: { ...done.data, turn_id: 't2' } };
-  expect(resolveSessionLivePreview(nextTurn, first.retained)).toEqual({ preview: null, retained: null });
+  expect(resolveSessionLivePreview(nextTurn, first.retained)).toEqual({ activity: 'Working', preview: null, retained: null });
+});
+
+test('phase-only updates do not need drafts, and retained tool payloads do not mask the phase', () => {
+  const lastTool = { type: 'tool_status', status: 'done', title: 'Finished reading notes', last_activity: true,
+    output_preview: 'Old tool data', active_tools: [] };
+  for (const [phase, activity] of [['thinking', 'Thinking'], ['waiting', 'Waiting'], ['drafting', 'Writing'], ['retry', 'Retrying'], ['compaction', 'Compacting']]) {
+    expect(resolveSessionLivePreview({ status: 'active', data: { ...lastTool, phase } })).toEqual({ activity, preview: null, retained: null });
+  }
+  expect(resolveSessionLivePreview({ status: 'active', data: { type: 'error' } }).activity).toBe('');
+  expect(resolveSessionLivePreview({ status: 'active', data: { type: 'intent', intent_key: 'compaction' } }).activity).toBe('Compacting');
+  expect(resolveSessionLivePreview({ status: 'active', data: { ...lastTool, active_tools: [
+    { tool_name: 'read', title: 'Finished reading notes', status: 'done' }, { tool_name: 'search', title: 'Searching files', status: 'running' },
+  ] } })).toMatchObject({ activity: 'Running tool', preview: { kind: 'tool', text: 'Searching files' } });
 });
 
 test('activity age is compact', () => {
