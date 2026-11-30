@@ -12,7 +12,7 @@ test("public Copilot and Kimi device methods execute synthetic polling, failure 
     expect(exit, err).toBe(0); expect(err).toBe("");
     const executed = JSON.parse(out);
     expect(executed.version).toBe("1.7.0");
-    expect(executed.runtime).toBe("Bun 1.4.4");
+    expect(executed.runtime).toBe(`Bun ${Bun.version}`);
     expect(executed.scope).toBe("public_provider_device_methods_only");
     expect(executed.inference).toBe("not_invoked");
     expect(executed.networkGuard).toBe("fetch_interception_no_os_sandbox");

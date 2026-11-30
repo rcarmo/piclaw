@@ -15,7 +15,7 @@ test("public Codex device flow preserves endpoint, failure, cancellation and rea
     expect(exit).toBe(0);
     const result = JSON.parse(out);
     expect(result.version).toBe("1.7.0");
-    expect(result.runtime).toBe("Bun 1.4.4");
+    expect(result.runtime).toBe(`Bun ${Bun.version}`);
     expect(result.scope).toBe("public_builtin_openai_codex_synthetic_device_flow");
     expect(result.inferenceExecution).toBe("none");
     expect(result.credentialPersistence).toBe("none");

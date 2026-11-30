@@ -1,4 +1,4 @@
-import{t,o,n,i,r,e}from"./app-863dk79s.js";import{Zt,Xt,en,tn,nn}from"./app-n10kydw6.js";import{le,rr}from"./app-nvcgr38t.js";import{m}from"./app-pde3bvxp.js";import{f}from"./app-2r0psahv.js";import{s}from"./app-dbkec27s.js";function q(d,u){let b=(w)=>String(w||"").split(/\r?\n/).map((a)=>a.trim()).filter(Boolean);return{roots:b(d),ignorePatterns:b(u)}}function L(d){return{roots:Array.isArray(d?.roots)?d.roots.join(`
+import{t,o,n,i,r,e}from"./app-863dk79s.js";import{Zt,Xt,en,tn,nn}from"./app-hz28n760.js";import{le,rr}from"./app-nvcgr38t.js";import{m}from"./app-2rc45z29.js";import{f}from"./app-2r0psahv.js";import{s}from"./app-dbkec27s.js";function q(d,u){let b=(w)=>String(w||"").split(/\r?\n/).map((a)=>a.trim()).filter(Boolean);return{roots:b(d),ignorePatterns:b(u)}}function L(d){return{roots:Array.isArray(d?.roots)?d.roots.join(`
 `):"",ignorePatterns:Array.isArray(d?.ignorePatterns)?d.ignorePatterns.join(`
 `):""}}function G({setStatus:d}){let[u,b]=t(""),[w,a]=t(""),[I,z]=t(null),[v,A]=t(null),[g,M]=t(null),[D,y]=t(""),[x,E]=t("load"),h=n(!0),S=r((l)=>{let p=L(l);b(p.roots),a(p.ignorePatterns),z(l)},[]);o(()=>(h.current=!0,Xt().then((l)=>{if(!h.current)return;S(l.policy),A(l.status||null),y("")}).catch((l)=>{if(!h.current)return;let p=String(l?.message||l);y(p),d?.(p,"error")}).finally(()=>{if(h.current)E("")}),()=>{h.current=!1}),[S,d]);let C=i(()=>q(u,w),[u,w]),R=I!==null&&JSON.stringify(C)!==JSON.stringify(I),_=r(async(l)=>{E(l),y("");try{if(l==="preview"){let p=await en(C);if(h.current)M(p.preview||null)}else if(l==="save"){let p=await tn(C);if(h.current)S(p.policy),A(p.status||null),M(null),d?.("Workspace indexing policy saved. Refresh queued.")}else{let p=await nn();if(h.current)A(p.status||null),d?.("Workspace index refresh queued.")}}catch(p){if(!h.current)return;let W=String(p?.message||p);y(W),d?.(W,"error")}finally{if(h.current)E("")}},[S,C,d]),T=Boolean(x);return e`
         <section class="workspace-indexing-settings" aria-labelledby="workspace-indexing-heading" aria-busy=${T?"true":"false"}>
@@ -153,4 +153,4 @@ import{t,o,n,i,r,e}from"./app-863dk79s.js";import{Zt,Xt,en,tn,nn}from"./app-n10k
     `}export{re as WorkspaceSection};
 
 //# debugId=7CAB08C9F315F3E364756E2164756E21
-//# sourceMappingURL=workspace-7ktq7h29.js.map
+//# sourceMappingURL=workspace-kbawpcm4.js.map
