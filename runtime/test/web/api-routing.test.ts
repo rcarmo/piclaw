@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { createReply, getAgents, sendAgentMessage } from '../../web/src/api.ts';
+import { createReply, getAgents, getChatBranches, sendAgentMessage } from '../../web/src/api.ts';
 
 test('web API client uses preferred roster and reply paths', async () => {
   const originalFetch = globalThis.fetch;
@@ -52,4 +52,26 @@ test('only message submission preserves an exact committed-input error receipt; 
     }
     expect(calls).toBe(4);
   }finally{globalThis.fetch=originalFetch;}
+});
+
+test('a fresh branch inventory GET replaces an older in-flight response', async () => {
+  const originalFetch = globalThis.fetch;
+  const stale = Promise.withResolvers<Response>(), fresh = Promise.withResolvers<Response>();
+  const caches: (RequestCache | undefined)[] = [];
+  globalThis.fetch = (async (_input, options) => {
+    caches.push(options?.cache);
+    return caches.length === 1 ? stale.promise : fresh.promise;
+  }) as typeof fetch;
+  try {
+    const before = getChatBranches(null, { includeArchived: true });
+    const after = getChatBranches(null, { includeArchived: true, fresh: true });
+    expect(caches).toEqual([undefined, 'no-store']);
+    stale.resolve(Response.json({ chats: ['stale'] }));
+    expect(await before).toEqual({ chats: ['stale'] });
+    const coalesced = getChatBranches(null, { includeArchived: true });
+    expect(caches).toHaveLength(2);
+    fresh.resolve(Response.json({ chats: ['current'] }));
+    expect(await after).toEqual({ chats: ['current'] });
+    expect(await coalesced).toEqual({ chats: ['current'] });
+  } finally { stale.resolve(Response.json({})); fresh.resolve(Response.json({})); globalThis.fetch = originalFetch; }
 });

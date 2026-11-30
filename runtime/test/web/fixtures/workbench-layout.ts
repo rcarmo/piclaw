@@ -8,6 +8,8 @@ import { requestOpenSettingsDialog } from '../../../web/src/components/settings-
 import { useSplitters, setEditorPaneCollapsed } from '../../../web/src/ui/use-splitters.js';
 import { useAppShellShortcuts } from '../../../web/src/ui/app-shell-shortcuts.js';
 import { buildMainShellClassName } from '../../../web/src/ui/app-main-shell-render.js';
+import { useBranchPaneLifecycle } from '../../../web/src/ui/app-branch-pane-lifecycle-actions.js';
+import { pruneChatBranch, purgeChatBranch } from '../../../web/src/api.js';
 
 // Mirrors the structure rendered by app-main-shell-render: activity bar and side bar
 // (Sessions or Explorer) | chat | editor and viewer tabs, plus the status bar.
@@ -64,6 +66,28 @@ function Fixture() {
   const [menuMounted, setMenuMounted] = useState(true);
   const [current, setCurrent] = useState('web:default');
   const [status, setStatus] = useState<Record<string, unknown> | null>(null);
+  const [sessionRows, setActiveChatAgents] = useState(chats);
+  const [currentChatBranches, setCurrentChatBranches] = useState<any[]>([]);
+  const renameBranchInFlightRef = useRef(false), renameBranchLockUntilRef = useRef(0);
+  const noop = () => {}, unused = async () => null;
+  const branchActions = useBranchPaneLifecycle({
+    currentChatJid: current, currentRootChatJid: current, currentBranchRecord: sessionRows.find(row => row.chat_jid === current) ?? null,
+    navigate: url => probes.actions.push(`navigate:${url}`), setWorkspaceOpen, activeChatAgents: sessionRows,
+    currentChatBranches, setActiveChatAgents, setCurrentChatBranches,
+    pruneChatBranch, purgeChatBranch, showIntentToast: title => probes.actions.push(title),
+    // Leave reconciliation pending to prove that rendering does not wait for a read or a poll.
+    refreshActiveChatAgents: opts => { if (opts?.fresh) probes.refreshes++; return new Promise(() => {}); },
+    refreshCurrentChatBranches: () => new Promise(() => {}),
+    renameBranchInFlightRef, renameBranchLockUntilRef, getFormLock: () => 0,
+    setRenameBranchNameDraft: noop, setIsRenameBranchFormOpen: noop, setIsRenamingBranch: noop, renameChatBranch: unused,
+    restoreChatBranch: unused, branchLoaderMode: false, branchLoaderSourceChatJid: '', forkChatBranch: unused,
+    createRootChatSession: unused, setBranchLoaderState: noop, isWebAppMode: false, getActiveChatAgents: unused, getChatBranches: unused,
+    openEditor: noop, activateTab: noop, tabStripActiveId: null, editorInstanceRef: { current: null }, dockInstanceRef: { current: null },
+    terminalTabPath: '', tabPaneOverrides: null, buildPaneDetachTransfer: () => null, registerDetachedPaneWindow: noop,
+    dockVisible: false, resolveTab: () => null, closeTab: noop, setDockVisible: noop, editorOpen: false, shellElement: null,
+    editorWidthRef: editor, dockHeightRef: dock, sidebarWidthRef: sidebar, readStoredNumber: () => null,
+  });
+  const mutations = params.has('session-mutations');
   const toggleWorkspace = useCallback(() => setWorkspaceOpen((open) => !open), []);
   const setWorkspaceVisible = useCallback((next: boolean) => setWorkspaceOpen(Boolean(next)), []);
   const splitters = useSplitters({ appShellRef: shell, sidebarWidthRef: sidebar, editorWidthRef: editor, dockHeightRef: dock });
@@ -72,15 +96,15 @@ function Fixture() {
     setStatus, setPeerStatus: (value: any) => { peerStatus = value; }, releaseSlowPeer: () => slowPeer.resolve(),
   };
   return html`<div class=${buildMainShellClassName({ workspaceOpen, editorOpen, zenMode: false })} ref=${shell} style="--editor-width:320px;--sidebar-width:280px">
-    <${WorkbenchSidebar} activeChatAgents=${chats} currentChatJid=${current} currentAgentStatus=${status} onSwitchChat=${setCurrent} appShellRef=${shell}
-      loadSessionStatus=${loadSessionStatus} onRefreshSessions=${() => { probes.refreshes += 1; }}
-      workspaceOpen=${workspaceOpen} setWorkspaceVisible=${setWorkspaceVisible} onOpenSettings=${() => { probes.settings += 1; }} onOpenPlan=${() => { probes.plans += 1; }} sessionActions=${sessionActions}
+    <${WorkbenchSidebar} activeChatAgents=${sessionRows} currentChatJid=${current} currentAgentStatus=${status} onSwitchChat=${setCurrent} appShellRef=${shell}
+      loadSessionStatus=${loadSessionStatus} onRefreshSessions=${() => { if (!mutations) probes.refreshes += 1; }}
+      workspaceOpen=${workspaceOpen} setWorkspaceVisible=${setWorkspaceVisible} onOpenSettings=${() => { probes.settings += 1; }} onOpenPlan=${() => { probes.plans += 1; }} sessionActions=${mutations ? { archive: branchActions.handlePruneCurrentBranch, purge: branchActions.handlePurgeArchivedBranch } : sessionActions}
       explorer=${html`<aside class="workspace-sidebar"><div class="workspace-header"><div class="workspace-header-left"><span>Workspace</span></div></div><div class="workspace-tree">notes.md</div></aside>`} />
     ${menuMounted && html`<${TimelineMenu} workspaceOpen=${workspaceOpen} toggleWorkspace=${toggleWorkspace} openEditor=${(path: string) => probes.editors.push(path)}
       onOpenTerminalTab=${() => probes.actions.push('terminal')} />`}
     <div class="container"><${ChatSurface} currentChatJid=${current} posts=${posts} timelineRef=${timeline} hasMore=${false}
       agentStatus=${runningStatus} currentTurnId=${runningStatus ? 'turn-1' : null} loadStatusWorkspaceBranch=${async () => ({ branch: 'main', repo_path: 'piclaw' })}
-      composeProps=${{ currentChatJid: current, onPost: () => {}, services, activeChatAgents: chats, activeModel: model, contextUsage, modelUsage: params.has('quota') ? { hint_short: '5h 92% · weekly 86% · resets in 4h 25m' } : null, agentModels: { current: model, thinking_level: 'high' }, ...(params.has('routed') ? { thinkingLevel: 'high', supportsThinking: true, agentModelsPayload: { current: model, thinking_level: 'high', supports_thinking: true, latest_requested_model: model, latest_response_model: 'provider/routed-target' } } : {}), capabilities: { speech: true, media: true, location: false, notifications: false, modelPicker: true, commands: false } }} /></div>
+      composeProps=${{ currentChatJid: current, onPost: () => {}, services, activeChatAgents: sessionRows, ...(mutations ? { onSwitchChat: setCurrent, onRestoreSession: unused, onPurgeArchivedSession: branchActions.handlePurgeArchivedBranch, onDeleteSession: branchActions.handlePruneCurrentBranch } : {}), activeModel: model, contextUsage, modelUsage: params.has('quota') ? { hint_short: '5h 92% · weekly 86% · resets in 4h 25m' } : null, agentModels: { current: model, thinking_level: 'high' }, ...(params.has('routed') ? { thinkingLevel: 'high', supportsThinking: true, agentModelsPayload: { current: model, thinking_level: 'high', supports_thinking: true, latest_requested_model: model, latest_response_model: 'provider/routed-target' } } : {}), capabilities: { speech: true, media: true, location: false, notifications: false, modelPicker: true, commands: false } }} /></div>
     ${editorOpen && html`
       <div class="editor-splitter" onMouseDown=${splitters.handleEditorSplitterMouseDown} onTouchStart=${splitters.handleEditorSplitterTouchStart} onKeyDown=${splitters.handleEditorSplitterKeyDown} onDblClick=${splitters.handleEditorSplitterDoubleClick} role="separator" aria-orientation="vertical" aria-label="Resize editor" tabIndex="0"></div>
       <div class="editor-pane-container"><div class="tab-strip"><button class="tab-item active">notes.md</button></div><div class="editor-pane-host"><pre>Editor content</pre></div></div>

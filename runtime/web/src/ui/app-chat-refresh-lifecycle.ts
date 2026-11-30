@@ -375,6 +375,7 @@ export function useChatRefreshLifecycle(options: UseChatRefreshLifecycleOptions)
   }, [setUserProfile]);
 
   const refreshActiveChatAgents = useCallback((options?: {
+    fresh?: boolean;
     prewarmRecent?: boolean;
     prewarmLimit?: number;
   }) => {
@@ -383,10 +384,13 @@ export function useChatRefreshLifecycle(options: UseChatRefreshLifecycleOptions)
     return runCoalescedAppRefresh({
       kind: 'active-chat-agents',
       chatJid: currentChatJid,
-      run: async () => {
+      fresh: options?.fresh,
+      run: async (isCurrent) => {
         const traceId = getThreadSwitchTraceId();
         const mergedChats = await refreshActiveChatAgentsState({
           currentChatJid,
+          fresh: options?.fresh,
+          isCurrent,
           getActiveChatAgents: async () => {
             if (traceId) {
               markAppPerfTrace(traceId, 'active-chat-list-request-start', {
@@ -431,14 +435,17 @@ export function useChatRefreshLifecycle(options: UseChatRefreshLifecycleOptions)
     });
   }, [activeChatJidRef, currentChatJid, getActiveChatAgents, getChatBranches, getThreadSwitchTraceId, setActiveChatAgents]);
 
-  const refreshCurrentChatBranches = useCallback(() => {
+  const refreshCurrentChatBranches = useCallback((options?: { fresh?: boolean }) => {
     return runCoalescedAppRefresh({
       kind: 'current-chat-branches',
       chatJid: currentChatJid,
-      run: async () => {
+      fresh: options?.fresh,
+      run: async (isCurrent) => {
         const traceId = getThreadSwitchTraceId();
         await refreshCurrentChatBranchesState({
           currentRootChatJid,
+          fresh: options?.fresh,
+          isCurrent: () => isCurrent() && activeChatJidRef.current === currentChatJid,
           getChatBranches: async (rootChatJid: string | null, branchOptions?: Record<string, unknown>) => {
             if (traceId) {
               markAppPerfTrace(traceId, 'root-branch-request-start', {
@@ -459,7 +466,7 @@ export function useChatRefreshLifecycle(options: UseChatRefreshLifecycleOptions)
         return null;
       },
     });
-  }, [currentChatJid, currentRootChatJid, getChatBranches, getThreadSwitchTraceId, setCurrentChatBranches]);
+  }, [activeChatJidRef, currentChatJid, currentRootChatJid, getChatBranches, getThreadSwitchTraceId, setCurrentChatBranches]);
 
   const refreshModelAndQueueState = useCallback(() => {
     refreshModelAndQueueStateBundle({

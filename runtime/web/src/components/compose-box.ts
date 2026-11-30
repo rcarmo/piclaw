@@ -1843,11 +1843,11 @@ export function ComposeBox({
         return true;
     }, []);
 
-    const finishSessionRowDelete = useCallback((chatJid, succeeded) => {
+    const finishSessionRowDelete = useCallback((chatJid) => {
         const target = typeof chatJid === 'string' ? chatJid.trim() : '';
         if (!target) return;
         deletingSessionChatJidsRef.current.delete(target);
-        if (succeeded) return;
+        // Release the local pending mask; the shared list owns the committed result.
         setHiddenSessionChatJids((prev) => {
             const next = new Set(prev instanceof Set ? prev : []);
             next.delete(target);
@@ -1868,7 +1868,7 @@ export function ComposeBox({
             } catch (error) {
                 console.warn('Failed to purge archived session:', error);
             }
-            finishSessionRowDelete(chatJid, succeeded);
+            finishSessionRowDelete(chatJid);
             if (succeeded) {
                 setShowSessionPopup(false);
             }
@@ -1884,7 +1884,7 @@ export function ComposeBox({
             } catch (error) {
                 console.warn('Failed to delete session:', error);
             }
-            finishSessionRowDelete(chatJid, succeeded);
+            finishSessionRowDelete(chatJid);
             if (succeeded) {
                 setShowSessionPopup(false);
             }

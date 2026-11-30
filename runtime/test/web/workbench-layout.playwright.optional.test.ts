@@ -388,6 +388,46 @@ for (const engine of ['chromium', 'webkit']) {
     } finally { await page.close(); }
   }, 30000);
 
+  browserTest(`${engine}: archive and confirmed deletion update the shared session list before reconciliation`, async () => {
+    const { page, errors } = await open(engine, 1440, 900, '?session-mutations');
+    page.on('dialog', dialog => dialog.accept());
+    const archived = { chat_jid: 'web:lunch', root_chat_jid: 'web:lunch', agent_name: 'lunch', archived_at: '2026-11-27T18:00:00Z' };
+    await page.route('**/agent/branch-prune', route => route.fulfill({ json: { status: 'ok', branch: archived } }));
+    let rejectPurge = true;
+    await page.route('**/agent/branch-purge', route => route.fulfill(rejectPurge
+      ? { status: 400, json: { error: 'Fixture purge rejected' } } : { json: { status: 'ok', branch: archived } }));
+    try {
+      const existing = page.locator('.sessions-sidebar-item:not(.archived)', { hasText: '@lunch' });
+      await existing.getByRole('button', { name: 'Actions for @lunch' }).click();
+      await page.getByRole('menuitem', { name: 'Archive', exact: true }).click();
+      await existing.waitFor({ state: 'detached' });
+      const archivedSection = page.locator('.sessions-sidebar-section-archived');
+      expect((await archivedSection.locator('summary').textContent())?.trim()).toBe('Archived (2)');
+      await archivedSection.locator('summary').click();
+      const archive = archivedSection.locator('.sessions-sidebar-item', { hasText: '@lunch' });
+      await archive.waitFor();
+      expect(await page.evaluate(() => (window as any).workbench.current())).toBe('web:default');
+      await page.getByTestId('session-switcher').click();
+      const picker = page.locator('.compose-session-popup');
+      await picker.locator('.compose-session-search').fill('lunch');
+      expect(await picker.locator('.compose-model-popup-item-row.archived', { hasText: '@lunch' }).count()).toBe(1);
+      await page.keyboard.press('Escape');
+      const purge = archive.getByRole('button', { name: 'Delete @lunch permanently' });
+      await purge.click();
+      await page.waitForFunction(() => (window as any).workbench.probes.actions.includes('Could not delete branch'));
+      expect(await archive.count()).toBe(1);
+      rejectPurge = false;
+      await purge.click();
+      await archive.waitFor({ state: 'detached' });
+      expect((await archivedSection.locator('summary').textContent())?.trim()).toBe('Archived (1)');
+      await page.getByTestId('session-switcher').click();
+      await picker.locator('.compose-session-search').fill('lunch');
+      expect(await picker.locator('.compose-model-popup-item-row', { hasText: '@lunch' }).count()).toBe(0);
+      expect(await page.evaluate(() => (window as any).workbench.probes.refreshes)).toBe(2);
+      expect(errors).toEqual([]);
+    } finally { await page.close(); }
+  }, 30000);
+
   browserTest(`${engine}: Settings requests open the Settings tab and ask for editor room`, async () => {
     const { page, errors } = await open(engine, 1440, 900);
     try {
