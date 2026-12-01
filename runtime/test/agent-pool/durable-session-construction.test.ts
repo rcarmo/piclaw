@@ -8,7 +8,6 @@ import { createAgentPoolModelOptions } from "../model-services-fixture.js";
 import { SESSIONS_DIR } from "../../src/core/config.js";
 import { archiveChatBranch, initDatabase, storeChatMetadata, storeMessage, getChatBranchByChatJid } from "../../src/db.js";
 import * as legacyPaths from "../../src/agent-pool/session-paths.js";
-import { AgentToolFactory } from "../../src/agent-pool/tool-factory.js";
 import { AgentBranchManager } from "../../src/agent-pool/branch-manager.js";
 import { getDb } from "../../src/db/connection.js";
 
@@ -63,7 +62,6 @@ for (const empty of [false, true]) {
       ...(["create", "open", "continueRecent"] as const).map(name => spyOn(SessionManager, name).mockImplementation(() => { throw Error("JSONL forbidden"); })),
       ...(["ensureSessionDir", "ensureNamedSessionDir"] as const)
         .map(name => spyOn(legacyPaths, name).mockImplementation(() => { throw Error("legacy session setup forbidden"); })),
-      spyOn(AgentToolFactory.prototype, "createDefaultTools").mockImplementation(() => { throw Error("legacy tool setup forbidden"); }),
       spyOn(AgentBranchManager.prototype, "mergeChatBranchIntoParent").mockImplementation(() => { throw Error("legacy merge entered"); }),
       spyOn(AgentBranchManager.prototype, "restoreChatBranch").mockImplementation(() => { throw Error("legacy restore entered"); }),
       spyOn(AgentBranchManager.prototype, "renameChatJid").mockImplementation(() => { throw Error("legacy identity rename entered"); }),

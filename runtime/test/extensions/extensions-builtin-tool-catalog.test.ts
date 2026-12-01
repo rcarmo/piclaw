@@ -12,6 +12,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
+import { existsSync } from "node:fs";
 import "../helpers.js";
 import { createFakeExtensionApi } from "./fake-extension-api.js";
 import { createBuiltinExtensionFactories } from "../../src/extensions/index.js";
@@ -164,8 +165,7 @@ describe("built-in extension tool catalog regression", () => {
     ).toEqual([]);
   });
 
-  test("tool construction has no manual default-list mechanism", async () => {
-    const { AgentToolFactory } = await import("../../src/agent-pool/tool-factory.js");
-    for (const platform of ["linux","win32"] as const) expect("createDefaultTools" in new AgentToolFactory({workspaceDir:"/workspace",platform})).toBe(false);
+  test("legacy manual tool factory source is retired", () => {
+    expect(existsSync(new URL("../../src/agent-pool/tool-factory.ts", import.meta.url))).toBe(false);
   });
 });
