@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# scripts/docker/install-agent-runtime.sh – Install Homebrew, Bun, and pi globally.
+# scripts/docker/install-agent-runtime.sh – Install Homebrew, Bun and GitHub CLI.
 #
 # Leaves Homebrew installed for later interactive use, but removes transient
 # caches. Installs bun under /usr/local/lib/bun (via BUN_INSTALL). The directory
 # is root-owned and world-readable so all users can run bun/pi/piclaw.
-# All `bun add -g` calls use sudo to write into the system prefix.
+# The PiClaw package stage owns the piclaw and pi launchers.
 set -euo pipefail
 
 DEFAULT_BREW_REMOTE="https://github.com/Homebrew/brew.git"
@@ -218,30 +218,6 @@ if [ -f "$BUN_INSTALL/bin/bunx" ]; then
 else
   sudo ln -sf "$BUN_INSTALL/bin/bun" /usr/local/bin/bunx
 fi
-
-# Install pi-coding-agent globally.
-PI_CODING_AGENT_VERSION="${PI_CODING_AGENT_VERSION:-}"
-if [ -z "$PI_CODING_AGENT_VERSION" ]; then
-  for pkg in /tmp/piclaw-package.json "$HOME/piclaw/package.json"; do
-    if [ -f "$pkg" ]; then
-      PI_CODING_AGENT_VERSION="$(jq -r '.dependencies["@earendil-works/pi-coding-agent"] // empty' "$pkg")"
-      [ -n "$PI_CODING_AGENT_VERSION" ] && break
-    fi
-  done
-fi
-PI_CODING_AGENT_VERSION="${PI_CODING_AGENT_VERSION:-0.74.0}"
-sudo BUN_INSTALL="$BUN_INSTALL" BUN_INSTALL_CACHE_DIR="$BUN_INSTALL_CACHE_DIR" "$BUN_INSTALL/bin/bun" add -g "@earendil-works/pi-coding-agent@${PI_CODING_AGENT_VERSION}"
-
-sudo chmod -R a+rX "$BUN_INSTALL"
-# Resolve the declared binary before replacing the public shim, never SDK bytes.
-PI_CLI="$("$BUN_INSTALL/bin/bun" -e 'const path = require("node:path"); const root = path.join(process.argv[1], "install/global/node_modules/@earendil-works/pi-coding-agent"); console.log(path.resolve(root, require(path.join(root, "package.json")).bin.pi));' "$BUN_INSTALL")"
-sudo rm -f "$BUN_INSTALL/bin/pi"
-sudo tee "$BUN_INSTALL/bin/pi" > /dev/null <<EOF
-#!/usr/bin/env sh
-exec "$BUN_INSTALL/bin/bun" "$PI_CLI" "\$@"
-EOF
-sudo chmod 755 "$BUN_INSTALL/bin/pi"
-sudo ln -sf "$BUN_INSTALL/bin/pi" /usr/local/bin/pi
 
 # Install GitHub CLI via Homebrew.
 brew install gh

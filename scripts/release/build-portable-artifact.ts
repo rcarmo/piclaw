@@ -459,7 +459,13 @@ function packagePortableArtifact(workdir: string, info: PlatformInfo): void {
     return;
   }
 
-  run("tar", ["-acf", info.artifactPath, "-C", workdir, info.bundleName]);
+  // Use the Windows runner's ZIP writer directly instead of tar's
+  // extension inference, which can fail on the installed dependency tree.
+  const installed = join(process.env.ProgramFiles || "C:\\Program Files", "7-Zip", "7z.exe");
+  const sevenZip = existsSync(installed) ? installed : "7z.exe";
+  rmSync(info.artifactPath, { force: true });
+  run(sevenZip, ["a", "-tzip", "-bsp0", info.artifactPath, info.bundleName], { cwd: workdir });
+  run(sevenZip, ["t", "-bsp0", info.artifactPath], { cwd: workdir });
 }
 
 async function buildPortableArtifact(options: Options): Promise<void> {

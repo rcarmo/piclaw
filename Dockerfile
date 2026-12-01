@@ -6,7 +6,6 @@ FROM ${DEBIAN_TRIXIE_SLIM_IMAGE} AS builder
 ARG TARGETARCH
 ARG HOMEBREW_BREW_GIT_REMOTES=""
 ARG HOMEBREW_CORE_GIT_REMOTES=""
-ARG PI_CODING_AGENT_VERSION=""
 ARG BUN_VERSION=""
 ARG TAILSCALE_VERSION="1.96.4"
 # Keep x64 builds portable even on hosts without AVX2.
@@ -23,7 +22,6 @@ ENV DEBIAN_FRONTEND=noninteractive \
     HOMEBREW_CACHE=/tmp/homebrew-cache \
     HOMEBREW_BREW_GIT_REMOTES=${HOMEBREW_BREW_GIT_REMOTES} \
     HOMEBREW_CORE_GIT_REMOTES=${HOMEBREW_CORE_GIT_REMOTES} \
-    PI_CODING_AGENT_VERSION=${PI_CODING_AGENT_VERSION} \
     BUN_INSTALL=/usr/local/lib/bun \
     BUN_VERSION=${BUN_VERSION} \
     BUN_PREFER_BASELINE=${BUN_PREFER_BASELINE} \
@@ -53,7 +51,6 @@ COPY scripts/docker/install-restic-release.sh /tmp/install-restic-release.sh
 COPY scripts/docker/build-piclaw-package.sh /tmp/build-piclaw-package.sh
 COPY BUN_VERSION /tmp/BUN_VERSION
 COPY RESTIC_VERSION /tmp/RESTIC_VERSION
-COPY package.json /tmp/piclaw-package.json
 RUN chmod +x /tmp/install-agent-runtime.sh /tmp/install-restic-release.sh /tmp/build-piclaw-package.sh && \
     /tmp/install-restic-release.sh
 
@@ -74,10 +71,6 @@ COPY --chown=agent:agent release/core-addons/ /home/agent/piclaw/release/core-ad
 COPY --chown=agent:agent docs/install-from-repo.md /home/agent/piclaw/docs/install-from-repo.md
 COPY --chown=agent:agent runtime/ /home/agent/piclaw/runtime/
 RUN /tmp/build-piclaw-package.sh
-RUN PI_CLI="$(readlink -f /usr/local/lib/bun/bin/pi)" && \
-    sudo -n sed -i '1s/env node/env bun/' "$PI_CLI" && \
-    sudo -n chmod +x "$PI_CLI" && \
-    head -n 1 "$PI_CLI"
 RUN rm -rf /home/agent/piclaw /home/agent/.cache /home/agent/.bun && \
     sudo rm -f /tmp/install-agent-runtime.sh /tmp/install-restic-release.sh /tmp/build-piclaw-package.sh
 
@@ -96,7 +89,6 @@ FROM ${DEBIAN_TRIXIE_SLIM_IMAGE} AS runtime
 ARG TARGETARCH
 ARG HOMEBREW_BREW_GIT_REMOTES=""
 ARG HOMEBREW_CORE_GIT_REMOTES=""
-ARG PI_CODING_AGENT_VERSION=""
 ARG BUN_VERSION=""
 ARG TAILSCALE_VERSION="1.96.4"
 ARG BUN_PREFER_BASELINE="always"
@@ -112,7 +104,6 @@ ENV DEBIAN_FRONTEND=noninteractive \
     HOMEBREW_CACHE=/tmp/homebrew-cache \
     HOMEBREW_BREW_GIT_REMOTES=${HOMEBREW_BREW_GIT_REMOTES} \
     HOMEBREW_CORE_GIT_REMOTES=${HOMEBREW_CORE_GIT_REMOTES} \
-    PI_CODING_AGENT_VERSION=${PI_CODING_AGENT_VERSION} \
     BUN_INSTALL=/usr/local/lib/bun \
     BUN_VERSION=${BUN_VERSION} \
     BUN_PREFER_BASELINE=${BUN_PREFER_BASELINE} \

@@ -16,8 +16,7 @@ cd /home/agent/piclaw
 
 # Run the packaged postinstall explicitly after the scripts-disabled global
 # installation, including the private durable engine dependency island.
-bun update --ignore-scripts
-bun install --ignore-scripts
+bun install --frozen-lockfile --ignore-scripts
 bun run build
 bun run build:web
 find runtime/web/static/classic/dist runtime/web/static/common/dist -type f -name '*.map' -delete
@@ -54,7 +53,9 @@ sudo mkdir -p "$GLOBAL_DIR"
 sudo cp -R "$PATCH_STAGE"/. "$GLOBAL_DIR"/
 sudo cp "$GLOBAL_PACKAGE" "$GLOBAL_PKG"
 sudo rm -f "$GLOBAL_LOCK"
-sudo BUN_INSTALL="$BUN_INSTALL" BUN_INSTALL_CACHE_DIR="$BUN_INSTALL_CACHE_DIR" "$BUN_INSTALL/bin/bun" install -g "$INSTALL_TARBALL" --registry https://registry.npmjs.org --ignore-scripts
+# Install the staged manifest once in the image's global package directory.
+# Publish the package's own launchers below; Bun's global linker is not needed.
+sudo BUN_INSTALL="$BUN_INSTALL" BUN_INSTALL_CACHE_DIR="$BUN_INSTALL_CACHE_DIR" "$BUN_INSTALL/bin/bun" install --cwd "$GLOBAL_DIR" --registry https://registry.npmjs.org --ignore-scripts
 
 printf '[build-piclaw-package] cleanup-tarball\n'
 rm -f "$TARBALL" "$INSTALL_TARBALL" "$GLOBAL_PACKAGE"
@@ -72,15 +73,15 @@ printf '[build-piclaw-package] chmod-runtime-paths\n'
 # cases; the expensive recursive chmod across the full global tree can stall
 # Docker builds on larger installs. Keep this step minimal and only normalize
 # the entrypoints we rely on directly.
-sudo chmod a+rx "$BUN_INSTALL/bin" 2>/dev/null || true
-if [ -f "$BUN_INSTALL/bin/piclaw" ]; then
-  sudo chmod a+rx "$BUN_INSTALL/bin/piclaw"
-  printf '[build-piclaw-package] link-piclaw-bin\n'
-  sudo ln -sf "$BUN_INSTALL/bin/piclaw" /usr/local/bin/piclaw
-fi
-if [ -f "$BUN_INSTALL/bin/pi" ]; then
-  sudo chmod a+rx "$BUN_INSTALL/bin/pi"
-fi
+sudo chmod a+rx "$BUN_INSTALL/bin"
+for name in piclaw pi imgcat; do
+  entry=$(jq -er --arg name "$name" '.bin[$name]' "$DEST_REAL/package.json")
+  target=$(realpath -e "$DEST_REAL/$entry")
+  case "$target" in "$DEST_REAL"/*) ;; *) echo "Invalid package bin: $name" >&2; exit 1 ;; esac
+  test -f "$target"
+  sudo chmod a+rx "$target"
+  sudo ln -sT "$target" "$BUN_INSTALL/bin/$name"
+done
 
 printf '[build-piclaw-package] drop-caches\n'
 rm -rf "$HOME/.cache" "$HOME/.bun"
