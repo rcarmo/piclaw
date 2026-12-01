@@ -135,6 +135,18 @@ const successorFiles: Partial<Record<SourceProfile, Readonly<Record<string, Sour
       "index.ts": "591f38f6658cb07ab073da04c3ddf8b0418d8d42a365f3e3355d40f60e5b169a",
     },
   },
+  proxmox: {
+    "0.1.15": {
+      "compat/structured-tool-response.ts": "f00a8e1012b6b85caa01325a116498dad2ce8f9dda0bdde60e72763dea6474a8",
+      "package.json": "7465be9601751cec1e56d6a1487747d8600afd691a26c45adc5c1ad7e523e38d",
+    },
+  },
+  portainer: {
+    "0.1.14": {
+      "compat/structured-tool-response.ts": "f00a8e1012b6b85caa01325a116498dad2ce8f9dda0bdde60e72763dea6474a8",
+      "package.json": "0fb861e9f50a1db079b452976e5592709d46ea518d65080d825515ed0343aa71",
+    },
+  },
   "codex-conversion": {
     "0.2.4": {
       "package.json": "89ba347ccadbd84b8ebbf71791d0995a70bad7999aa053aae2c80dffe1c239df",

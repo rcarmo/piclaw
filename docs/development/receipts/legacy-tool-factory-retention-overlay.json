@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "sourceParent": "bbe49ed5f3eb8e639dde0f58a157f2017ba12623",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/released-addon-admission-retention-overlay.json",
+  "previousOverlaySha256": "daff36383edcc23d50dfccef7cd07bcc0a6666e16b78889341fc1f36ea680ee6",
+  "scope": "Legacy tool-factory retirement source attribution only; original receipt, 105 rows, 37 deletions and financial accounting are unchanged.",
+  "rows": [
+    {
+      "path": "runtime/src/service-effects/tool-preparation/manifest.ts",
+      "purpose": "Retire the reviewed legacy tool override factory and attribute surviving built-in tool preparation to the durable host implementation.",
+      "beforeSha256": "86ffbb8ec412a70add0c1dad1c7c8ca9611903a0d5441972cf67f52fd1fd56cd",
+      "afterSha256": "8f3e97389093cd1cf1112c6f80fa90f41499cf413893a39bad19701a76e0e550"
+    }
+  ]
+}

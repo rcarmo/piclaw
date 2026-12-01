@@ -16,7 +16,7 @@ function rows(toolNames: readonly string[], shared: SharedPreparation): ToolPrep
 }
 
 const source = {
-  core: "@earendil-works/pi-coding-agent core tools; runtime/src/agent-pool/tool-factory.ts; runtime/src/extensions/ssh-core.ts",
+  core: "@earendil-works/pi-coding-agent core tools; runtime/durable-engine/src/host-builtins.ts; runtime/src/extensions/ssh-core.ts",
   effectiveSearch: "@earendil-works/pi-coding-agent read-only tool definitions; effective Piclaw execution surface advertised by runtime/src/extensions/ssh.ts; no branch-local direct constructor",
   context: "runtime/extensions/integrations/context-mode.ts; runtime/src/tools/context-tools.ts",
   attachments: "runtime/src/extensions/file-attachments.ts",

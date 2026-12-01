@@ -9,7 +9,6 @@ import { createHostGrepDefinition } from "../../runtime/src/agent-pool/host-grep
 import { createHostBuiltinTools } from "../../runtime/durable-engine/src/host-builtins.js";
 import { BACKGROUND_CONTEXT as context, withAbortSignal } from "../../runtime/durable-engine/qualification/context.ts";
 import { listTrackedProcesses } from "../../runtime/src/utils/process-tracker.js";
-import { AgentToolFactory } from "../../runtime/src/agent-pool/tool-factory.js";
 const api = { callId: "grep-test", output() {}, async details() {} };
 
 test("one root override matches public Pi grep schema, output and details oracle", async () => {
@@ -23,7 +22,6 @@ test("one root override matches public Pi grep schema, output and details oracle
     expect(host.parameters).toEqual(createGrepToolDefinition(cwd).parameters);
     expect(Object.keys(host.parameters.properties)).toEqual(["pattern", "path", "glob", "ignoreCase", "literal", "context", "limit"]);
     expect(host.description).toBe(oracle.description);
-    expect(new AgentToolFactory({ workspaceDir: cwd }).createCustomToolOverrides().map(t => t.name)).toContain("grep");
     for (const args of [
       { pattern: "hello", path: "nested" }, { pattern: "Hello", path: "nested/a.txt" },
       { pattern: "a.b", literal: true, ignoreCase: true, glob: "*.txt", path: "nested" },
