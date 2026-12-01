@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "sourceParent": "c9c61428175c06d6dd2a3ca01888465004ea7ec5",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/unconfigured-startup-retention-overlay.json",
+  "previousOverlaySha256": "d41c0867cac9b263db5c63a4c34d22862fc09a5705efcb3c72c0e2e6b3b0cf10",
+  "scope": "Copilot Gemini request compatibility; historical retirement evidence and accounting are unchanged.",
+  "rows": [
+    {
+      "path": "runtime/durable-engine/src/host-models.ts",
+      "purpose": "Add explicit empty properties to closed argument schemas in the detached Copilot Gemini request only.",
+      "beforeSha256": "2ab271d3d32874bebf80489b20afda514c061b377a8a3108e1bd77c461d80898",
+      "afterSha256": "44d0dd7b2fc7a7693a9cde85bb143e1e5ed14367cda4b964a52ccf6b9d988001"
+    }
+  ]
+}

@@ -475,6 +475,19 @@ export function createHostModels(
         // Let the SDK project tool-only image placeholders without changing the
         // committed history, provider-specific framing or accepted user inputs.
         const request = context;
+        if (physical.provider === "github-copilot" && physical.api === "openai-completions" && physical.id.startsWith("gemini-")) {
+          // Copilot's Gemini endpoint rejects closed argument objects without
+          // a properties map. Fix the detached request, including persisted tool declarations.
+          for (const message of request.messages) {
+            if (message.role !== "system") continue;
+            for (const tool of message.toolsAdded ?? []) {
+              const schema = tool.parameters as Record<string, unknown>;
+              if (schema.type === "object" && schema.additionalProperties === false && schema.properties === undefined) {
+                schema.properties = {};
+              }
+            }
+          }
+        }
         if (!model.input.includes("image")) request.messages = request.messages.map(message =>
           message.role === "toolResult" && message.content.some(block => block.type === "image")
             ? transformMessages([message], model)[0]! : message);

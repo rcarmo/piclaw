@@ -63,8 +63,9 @@ function prefix(tokens = 80000): TranscriptContext {
   ] });
 }
 
-async function fixture(override?: Partial<Model<'openai-completions'>>) {
+async function fixture(override?: Partial<Model<'openai-completions'>>, requireToolProperties = false) {
   const offered = { ...physical, ...override };
+  const ref = { provider: offered.provider, id: offered.id };
   const reads: string[] = [], auth: string[] = [], wires: { url: string; body: any }[] = [];
   const credentials: CredentialStore = {
     async read(id) {
@@ -87,6 +88,9 @@ async function fixture(override?: Partial<Model<'openai-completions'>>) {
     const body = JSON.parse(String(init?.body));
     expect(JSON.stringify(body)).not.toContain(token);
     wires.push({ url: String(url), body });
+    if (requireToolProperties && body.tools?.some((tool: any) => tool.function?.parameters?.properties === undefined)) {
+      return new Response('Bad Request\n', { status: 400 });
+    }
     const chunk = { id: 'offline-chat', object: 'chat.completion.chunk', created: 3, model: ref.id,
       choices: [{ index: 0, delta: { role: 'assistant', content: 'admitted' }, finish_reason: null }] };
     const end = { ...chunk, choices: [{ index: 0, delta: {}, finish_reason: 'stop' }],
@@ -251,6 +255,36 @@ for (const change of ['reasoning-disabled', 'level-disabled', 'level-remapped'] 
     } finally { f.close(); }
   });
 }
+
+test('Copilot Gemini sends explicit empty properties for closed zero-argument tools in the transcript', async () => {
+  const schema = { type: 'object', additionalProperties: false };
+  const originalSchema = { type: 'object', properties: { query: { type: 'string' } }, required: ['query'], additionalProperties: false };
+  const request = rootNormalize({ messages: [{ role: 'user', content: 'Reply without using tools.', timestamp: 1 }],
+    tools: [{ name: 'empty', description: 'No arguments', parameters: schema }] });
+  request.messages.push({ role: 'system', content: '', timestamp: 2, toolsAdded: [
+    { name: 'later_empty', description: 'No arguments', parameters: schema },
+    { name: 'with_query', description: 'One argument', parameters: originalSchema },
+  ] });
+  const original = copy(request);
+  for (const [provider, id, affected] of [
+    ['github-copilot', 'gemini-4-carbon', true],
+    ['github-copilot', 'mai-code-2', false],
+    ['qualification-request-contract', 'gemini-4-carbon', false],
+  ] as const) {
+    const f = await fixture({ provider, id }, affected);
+    try {
+      const model = f.models.getModel(provider, id)!;
+      expect((await f.models.streamSimple(model, request).result()).stopReason).toBe('stop');
+      expect(f.wires).toHaveLength(1);
+      expect(Object.fromEntries(f.wires[0]!.body.tools.map((tool: any) => [tool.function.name, tool.function.parameters]))).toEqual({
+        empty: affected ? { ...schema, properties: {} } : schema,
+        later_empty: affected ? { ...schema, properties: {} } : schema,
+        with_query: originalSchema,
+      });
+      expect(request).toEqual(original);
+    } finally { f.close(); }
+  }
+});
 
 test('thinking metadata change across awaited source/provider approval prevents the root wire request', async () => {
   const f = await fixture();
