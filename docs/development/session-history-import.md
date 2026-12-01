@@ -14,15 +14,15 @@ piclaw session-import \
 
 The destination file must not exist. Its parent directory must already exist.
 There is no default source, directory discovery, forced overwrite, in-place
-schema cleanup, account/config migration or import during startup. Source and
+schema cleanup, general account/config migration or import during startup. Source and
 destination aliases, including hardlinks/symlinks to existing files, are refused.
 
 Pass a separate `--source` for each offline export to import several sessions into
-one fresh destination. Put each source's `--leaf` options after that source:
+one fresh destination. Put each source's `--leaf` and optional `--name` after that source:
 
 ```sh
 piclaw session-import --destination /new-workspace/.piclaw/store/messages.db \
-  --source /offline/main.jsonl --leaf main-leaf \
+  --source /offline/main.jsonl --leaf main-leaf --name default-history \
   --source /offline/project.jsonl
 ```
 
@@ -34,12 +34,35 @@ and the destination receives its completion record only after the entire batch
 commits. The JSON result is an array in source order for multiple sources; a
 single source still returns an object.
 
+`--name` overrides the names of all selected leaves for that source. Otherwise,
+each leaf uses the latest `session_info` name on its ancestry, falling back to
+the source filename (without `.jsonl`) if the title is absent or cleared. Initial
+handles use normal branch naming rules and deterministic collision suffixes
+(`-2`, `-3`, …); the default handle is reserved. Names do not affect conversation
+IDs or rewrite existing handles on reopen.
+
 Use `--history-only` for exported sessions with legacy custom records, context
 edits, dangling historical metadata references, or unfinished tool-call chains.
 It preserves source records for history browsing but supplies **no imported model
 context**, so new turns start without the old transcript in their prompt. The
 importer still validates entry ancestry and known record shapes. It never follows
 external paths or activates imported extension state.
+
+## Optional avatar settings
+
+Pass `--avatar-config /offline/v3-state/config.json` to carry only the agent
+and user images and the compatible user background setting into a fresh
+`.piclaw/config.json`. With this option the database must be at
+`.piclaw/store/messages.db` and neither destination file may already exist.
+
+The importer can embed a bounded inline raster image or a matching archived
+`avatars/agent.*` or `avatars/user.*` cache. It ignores paths recorded in cache
+metadata. It retains compatible HTTP(S) hostname URLs as settings without
+fetching them; normal runtime URL checks still apply. Local paths, legacy media
+URLs without matching cached images, and invalid images are skipped. No other
+settings, identities or credentials are copied. The profile is written before
+the completion marker; if the import fails, review the output files and choose
+another fresh destination rather than retrying in place.
 
 ## Supported source
 
@@ -49,7 +72,7 @@ external paths or activates imported extension state.
 - User, assistant, historical tool-result and system messages. Historical system
   messages are retained as data and never installed as current instructions.
 - Model/thinking changes, compaction and branch summaries, labels and session names
-  remain inert historical records. Supported recorded thinking levels are `off`,
+  remain historical records. Session names can seed initial chat handles only. Supported recorded thinking levels are `off`,
   `minimal`, `low`, `medium`, `high`, `xhigh` and `max`. They never configure a
   current actor or invoke the old compaction algorithm.
 - Text and declared inline PNG/JPEG/GIF/WebP/BMP message payloads are preserved.
@@ -73,8 +96,8 @@ The completion document records source session/entry IDs, exact source SHA-256 a
 source-to-native conversation/entry mappings. No native execution receipt is invented.
 
 No Harness, model registry, provider request, tool, task, submission, lease, queue,
-credential, add-on state or runtime configuration is imported or dispatched by this
-operation. The source is opened read-only and checked again before completion.
+credential or add-on state is imported or dispatched by this operation. Runtime
+settings are untouched unless you explicitly request avatar migration. The source is opened read-only and checked again before completion.
 The source must be genuinely offline/quiescent: these checks are not a filesystem
 lock against an adversarial external writer.
 

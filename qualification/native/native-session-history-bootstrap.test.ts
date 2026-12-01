@@ -20,6 +20,9 @@ applicationTest('completed native session import binds to Core histories without
     { type: 'session', version: 3, id: 'source-history', timestamp, cwd: '/offline/source' },
     { type: 'message', id: 'user', parentId: null, timestamp, message: { role: 'user', timestamp: 1, content: 'HISTORY_ONLY' } },
     ...['a', 'b'].map(id => ({ type: 'message', id, parentId: 'user', timestamp, message: { role: 'assistant', timestamp: 2, content: [{ type: 'text', text: `SOURCE_BRANCH_${id}` }], api: 'openai-completions', provider: 'old-provider', model: 'old-model', stopReason: 'stop', usage } })),
+    { type: 'session_info', id: 'a-name', parentId: 'a', timestamp, name: ' Shared Label ' },
+    { type: 'session_info', id: 'b-name', parentId: 'b', timestamp, name: 'Previous Label' },
+    { type: 'session_info', id: 'b-clear', parentId: 'b-name', timestamp, name: '' },
   ];
   writeFileSync(source, messages.map(entry => JSON.stringify(entry)).join('\n') + '\n'); const sourceBefore = readFileSync(source);
   const second = join(workspace, 'second.jsonl');
@@ -31,7 +34,8 @@ applicationTest('completed native session import binds to Core histories without
   const secondBefore = readFileSync(second);
   process.env.PICLAW_DB_IN_MEMORY = '0';
   const paths = getRuntimeConfigPaths(); mkdirSync(dirname(paths.databasePath), { recursive: true });
-  const imported = await importSessionHistories({ sources: [{ sourceFile: source, leaves: ['a', 'b'] }, { sourceFile: second }], destinationFile: paths.databasePath, historyOnly: true });
+  const imported = await importSessionHistories({ sources: [{ sourceFile: source, leaves: ['a-name', 'b-clear'] }, { sourceFile: second, name: 'Shared Label' }], destinationFile: paths.databasePath, historyOnly: true });
+  expect(imported.flatMap(item => item.leaves.map(leaf => leaf.name))).toEqual(['Shared Label', 'offline', 'Shared Label']);
   const owner = acquireRuntimeLock({ lockPath: join(workspace, 'import-native-owner.lock'), strictOwnership: true, disabled: false });
   initDatabase(paths); const root = getDb();
   const historicalRows = root.query("SELECT id,record FROM entries WHERE json_extract(record,'$.kind')='app.imported-history' ORDER BY id").all();
@@ -49,8 +53,9 @@ applicationTest('completed native session import binds to Core histories without
     backend = await createDefaultApplicationRuntime(owner, async () => services);
     pool = new AgentPool({ credentialStore: credentials, modelRuntime: models, modelRegistry: services.modelRegistry, ...backend.sessionOptions } as any);
     backend.bind({ queue: base.queue, agentPool: pool });
-    const chats = root.query("SELECT chat_jid,branch_id FROM chat_branches WHERE chat_jid LIKE 'web:imported:%' ORDER BY chat_jid").all() as { chat_jid: string; branch_id: string }[];
-    expect(chats).toHaveLength(3);
+    const listBranches = () => root.query("SELECT chat_jid,branch_id,agent_name FROM chat_branches WHERE chat_jid LIKE 'web:imported:%' ORDER BY agent_name").all() as { chat_jid: string; branch_id: string; agent_name: string }[];
+    const chats = listBranches();
+    expect(chats.map(chat => chat.agent_name)).toEqual(['offline', 'shared-label', 'shared-label-2']);
     for (const chat of chats) {
       const tree = await pool.getSessionTreeForChat(chat.chat_jid);
       expect(JSON.stringify(tree)).toContain('HISTORY_ONLY');
@@ -63,6 +68,7 @@ applicationTest('completed native session import binds to Core histories without
     await backend.close(); await pool.shutdown();
     backend = await createDefaultApplicationRuntime(owner, async () => services);
     expect(root.query(`SELECT owner_id,content FROM documents JOIN document_revisions ON document_id=documents.id WHERE documents.kind='"app.application-identity"' ORDER BY owner_id`).all()).toEqual(identities);
+    expect(listBranches()).toEqual(chats);
     expect(readFileSync(source).equals(sourceBefore)).toBe(true); expect(readFileSync(second).equals(secondBefore)).toBe(true); expect(modelCalls).toBe(0);
   } finally { await backend?.close(); await pool?.shutdown(); await base.queue.shutdown(); await closeDatabase(); owner.release(); }
 });

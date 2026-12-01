@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "sourceParent": "6bd876d630d240dae47a839037a364dbda2cb5b1",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/batch-session-import-retention-overlay.json",
+  "previousOverlaySha256": "1135a236230db61e6ac7da7b14dd75c01eab9aea8c160891b0194fd9ddd6615b",
+  "rows": [
+    {
+      "path": "runtime/durable-engine/src/default-application-runtime.ts",
+      "beforeSha256": "bf522899af326e41271b79baa48223829559fb9aa78e6d3db47b8b20617d1db3",
+      "afterSha256": "b0224ca87d7afcec60250252a97b979e61340c1a8ebf52c4be6db44b880bc91d",
+      "purpose": "Seed fresh imported branch handles from validated leaf names without changing historical accounting or native conversation IDs."
+    }
+  ]
+}

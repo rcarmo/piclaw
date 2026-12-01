@@ -40,7 +40,8 @@ import { assertModelContextFits, modelSelectionFrame } from "./host-model-contex
 import type { RuntimeModelServices } from "../../src/agent-pool/model-services.js";
 import type { RuntimeLockHandle } from "../../src/runtime/single-instance.js";
 import type { RuntimeBackend } from "../../src/runtime/bootstrap.js";
-import { getDb, getMessageByRowId, storeChatMetadata } from "../../src/db.js";
+import { getChatBranchByChatJid, getDb, getMessageByRowId, storeChatMetadata } from "../../src/db.js";
+import { normalizeBranchAgentName } from "../../src/db/chat-branches.js";
 import { RuntimeStartupCleanupError } from "../../src/runtime/startup-cleanup-error.js";
 import { DATA_DIR, SESSIONS_DIR, WORKSPACE_DIR } from "../../src/core/config.js";
 import { retainModelFailureEvidence } from "./host-model-failure-evidence.js";
@@ -1312,15 +1313,21 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
     const initial = !root.query("SELECT 1 FROM documents WHERE kind='\"app.application-conversations\"' AND scope_kind='conversation' AND owner_id=1 AND retired_at IS NULL").get();
     const importedChats = new Map<string, number>();
     if (initial) {
+      // Validate before writing any host metadata, and reserve the default handle.
+      const imports = readCompletedSessionImport(root) ?? [];
+      storeChatMetadata("web:default", new Date().toISOString());
       let index = 0;
-      for (const imported of readCompletedSessionImport(root) ?? []) {
+      for (const imported of imports) {
         for (const leaf of imported.leaves) {
           const chat = `web:imported:${imported.sourceSha256.slice(0, 16)}:${createHash("sha256").update(leaf.sourceLeafId).digest("hex").slice(0, 16)}`;
           if (importedChats.has(chat)) throw Error("Imported chat identifier collision");
-          storeChatMetadata(chat, new Date().toISOString(), `Imported session ${++index}`); importedChats.set(chat, leaf.conversationId);
+          const fallback = `Imported session ${++index}`;
+          const handle = normalizeBranchAgentName(leaf.name ?? fallback) || normalizeBranchAgentName(fallback);
+          // If bootstrap previously stopped after registration, retain the allocated handle.
+          storeChatMetadata(chat, new Date().toISOString(), leaf.name ?? fallback, getChatBranchByChatJid(chat) ? undefined : handle);
+          importedChats.set(chat, leaf.conversationId);
         }
       }
-      storeChatMetadata("web:default", new Date().toISOString());
     }
     const initialBranches = initial ? root.query("SELECT c.jid,b.branch_id FROM chats c JOIN chat_branches b ON b.chat_jid=c.jid WHERE b.archived_at IS NULL ORDER BY c.jid").all() as { jid: string; branch_id: string }[] : [];
     const assertInitial = () => {

@@ -1,12 +1,12 @@
 import { defineDoc } from '@earendil-works/pi-durable';
-import { SESSION_IMPORT_LIMITS } from '../../src/session-import/source.js';
+import { importSessionName, SESSION_IMPORT_LIMITS } from '../../src/session-import/source.js';
 import type { Database } from 'bun:sqlite';
 
 type ImportedMapping = { sourceEntryId: string; conversationId: number; entryId: number };
 export type SessionHistoryImport = {
   format: 4; sourceVersion: 3; sourceFile: string; sourceSessionId: string; sourceSha256: string;
   sourceEntries: number; importedEntries: number; excludedEntries: number;
-  entries: ImportedMapping[]; leaves: { sourceLeafId: string; conversationId: number }[];
+  entries: ImportedMapping[]; leaves: { sourceLeafId: string; conversationId: number; name?: string }[];
 };
 export const SessionHistoryImportDoc = defineDoc<{ complete: SessionHistoryImport | SessionHistoryImport[] | null }>({
   kind: 'app.session-history-import', version: 1, scope: 'session',
@@ -57,7 +57,8 @@ export function readCompletedSessionImport(database: Database): SessionHistoryIm
     }
     const leafConversations = new Set<number>();
     for (const leaf of imported.leaves) {
-      if (!leaf || !sourceEntries.has(leaf.sourceLeafId) || sourceEntries.get(leaf.sourceLeafId) !== leaf.conversationId || leafConversations.has(leaf.conversationId)) return fail();
+      if (!leaf || !sourceEntries.has(leaf.sourceLeafId) || sourceEntries.get(leaf.sourceLeafId) !== leaf.conversationId || leafConversations.has(leaf.conversationId)
+        || (leaf.name !== undefined && (typeof leaf.name !== 'string' || importSessionName(leaf.name) !== leaf.name))) return fail();
       leafConversations.add(leaf.conversationId);
     }
     for (const id of sourceConversations.keys()) {

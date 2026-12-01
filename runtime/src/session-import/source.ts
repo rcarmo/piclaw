@@ -1,7 +1,13 @@
 import type { JsonValue } from '@earendil-works/chord/json';
 import type { Message } from '@earendil-works/pi-ai';
 
-export const SESSION_IMPORT_LIMITS = { bytes: 32 * 1024 * 1024, entries: 4096, branches: 16 } as const;
+export const SESSION_IMPORT_LIMITS = { bytes: 32 * 1024 * 1024, entries: 4096, branches: 16, name: 120 } as const;
+
+/** Historical names are display metadata, not instructions or routing IDs. */
+export function importSessionName(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  return value.replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').trim().slice(0, SESSION_IMPORT_LIMITS.name).trim() || undefined;
+}
 export type OfflineSessionEntry = {
   id: string; parentId: string | null; type: string; timestamp: string;
   original: Record<string, JsonValue>; message?: Message;

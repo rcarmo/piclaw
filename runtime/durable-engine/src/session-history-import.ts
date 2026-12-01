@@ -5,8 +5,9 @@ import { BACKGROUND_CONTEXT, type Context } from '@earendil-works/chord/context'
 import { createSession, type ConversationId, type EntryId } from '@earendil-works/pi-durable';
 import { SqliteStorage } from '@earendil-works/pi-durable/storage/sqlite';
 import { BunSqliteDatabase } from './bun-sqlite.js';
-import { readOfflineSessionSource, SESSION_IMPORT_LIMITS, type OfflineSessionEntry } from '../../src/session-import/source.js';
+import { importSessionName, readOfflineSessionSource, SESSION_IMPORT_LIMITS, type OfflineSessionEntry } from '../../src/session-import/source.js';
 
+import { prepareImportedAvatarConfig } from '../../src/session-import/avatars.js';
 import { SessionHistoryImportDoc, type SessionHistoryImport } from "./session-history-import-record.js";
 export { SessionHistoryImportDoc } from "./session-history-import-record.js";
 export type { SessionHistoryImport } from "./session-history-import-record.js";
@@ -16,16 +17,19 @@ type ImportedMapping = SessionHistoryImport["entries"][number];
  * Harness, model registry, scheduler, provider, tool or legacy runtime is opened.
  * Only a fresh, exclusively-created destination is allowed. A failed/uncertain
  * destination stays in place and repeat invocations refuse it, never resume it. */
-export async function importSessionHistory(options: { sourceFile: string; destinationFile: string; leaves?: readonly string[] }, context: Context = BACKGROUND_CONTEXT): Promise<SessionHistoryImport> {
+export async function importSessionHistory(options: SessionImportSource & { destinationFile: string }, context: Context = BACKGROUND_CONTEXT): Promise<SessionHistoryImport> {
   return (await importSessionHistories({ sources: [options], destinationFile: options.destinationFile }, context))[0]!;
 }
 
-export type SessionImportSource = { sourceFile: string; leaves?: readonly string[] };
+export type SessionImportSource = { sourceFile: string; leaves?: readonly string[]; name?: string };
 const MAX_SOURCES = 32;
 const MAX_BATCH_BYTES = 128 * 1024 * 1024;
 
 function prepareSource(options: SessionImportSource, destination: string, context: Context, remainingBytes: number, historyOnly: boolean) {
   context.abortSignal?.throwIfAborted();
+  const suppliedName = importSessionName(options.name);
+  if (options.name !== undefined && !suppliedName) throw Error('Session import name must contain visible text');
+  const fallbackName = importSessionName(basename(options.sourceFile).replace(/\.jsonl$/i, ''));
   const sourceFile = realpathSync(options.sourceFile);
   if (sourceFile === destination) throw Error('Session import requires a fresh separate destination');
   const source = openSync(sourceFile, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW);
@@ -53,7 +57,7 @@ function prepareSource(options: SessionImportSource, destination: string, contex
         || createHash('sha256').update(read()).digest('hex') !== sourceSha256) throw Error('Offline session source changed during import');
     };
     check();
-    return { sourceFile, sourceSha256, prepared, check, historyOnly, size: identity.size, close: () => closeSync(source) };
+    return { sourceFile, sourceSha256, suppliedName, fallbackName, prepared, check, historyOnly, size: identity.size, close: () => closeSync(source) };
   } catch (error) {
     closeSync(source);
     throw error;
@@ -62,7 +66,7 @@ function prepareSource(options: SessionImportSource, destination: string, contex
 
 /** Validate every selection before reserving one destination. The completion
  * marker is shared by the batch and written only after every source commits. */
-export async function importSessionHistories(options: { sources: readonly SessionImportSource[]; destinationFile: string; historyOnly?: boolean }, context: Context = BACKGROUND_CONTEXT): Promise<SessionHistoryImport[]> {
+export async function importSessionHistories(options: { sources: readonly SessionImportSource[]; destinationFile: string; historyOnly?: boolean; avatarConfigFile?: string }, context: Context = BACKGROUND_CONTEXT): Promise<SessionHistoryImport[]> {
   context.abortSignal?.throwIfAborted();
   if (!options.sources.length || options.sources.length > MAX_SOURCES) throw Error('Session import requires 1–32 sources');
   const target = resolve(options.destinationFile);
@@ -80,6 +84,7 @@ export async function importSessionHistories(options: { sources: readonly Sessio
     }
     if (new Set(sources.map(source => source.prepared.sourceSessionId)).size !== sources.length
       || new Set(sources.map(source => source.sourceSha256.slice(0, 16))).size !== sources.length) throw Error('Duplicate session import source');
+    const writeAvatarConfig = options.avatarConfigFile === undefined ? undefined : await prepareImportedAvatarConfig(options.avatarConfigFile, destination);
     checkAll();
     // O_EXCL refuses files, hardlinks and symlinks, including dangling symlinks.
     // It runs only after complete decoding/selection/refusal checks.
@@ -89,6 +94,8 @@ export async function importSessionHistories(options: { sources: readonly Sessio
     session = createSession(storage);
     const results: SessionHistoryImport[] = [];
     for (const source of sources) results.push(await appendSource(session, source, context));
+    checkAll();
+    writeAvatarConfig?.();
     await session.commit(async tx => {
       checkAll();
       (await tx.doc(SessionHistoryImportDoc)).complete = results.length === 1 ? results[0]! : results;
@@ -103,15 +110,19 @@ export async function importSessionHistories(options: { sources: readonly Sessio
 }
 
 async function appendSource(session: ReturnType<typeof createSession>, source: ReturnType<typeof prepareSource>, context: Context): Promise<SessionHistoryImport> {
-  const { sourceFile, sourceSha256, prepared, check, historyOnly } = source;
+  const { sourceFile, sourceSha256, suppliedName, fallbackName, prepared, check, historyOnly } = source;
   const locations = new Map<string, { conversationId: ConversationId; entryId: EntryId }>();
   const byId = new Map(prepared.entries.map(entry => [entry.id, entry]));
   const entries: ImportedMapping[] = [];
+  const names = new Map<string, string>();
   // Public SDK forks read committed ancestry. Commit each bounded selected
   // branch before another can fork it; only the final commit marks completion.
   for (const leaf of prepared.selectedLeaves) {
     const chain: OfflineSessionEntry[] = [];
     for (let entry = byId.get(leaf); entry; entry = entry.parentId ? byId.get(entry.parentId) : undefined) chain.push(entry);
+    const latest = chain.find(entry => entry.type === 'session_info');
+    const name = suppliedName ?? importSessionName(latest?.original.name) ?? fallbackName;
+    if (name) names.set(leaf, name);
     chain.reverse();
     let start = 0; while (start < chain.length && locations.has(chain[start]!.id)) start++;
     const parent = start ? locations.get(chain[start - 1]!.id) : undefined;
@@ -134,6 +145,9 @@ async function appendSource(session: ReturnType<typeof createSession>, source: R
   }
   const result: SessionHistoryImport = { format: 4, sourceVersion: 3, sourceFile, sourceSessionId: prepared.sourceSessionId, sourceSha256,
     sourceEntries: prepared.entries.length, importedEntries: entries.length, excludedEntries: prepared.entries.length - entries.length, entries,
-    leaves: prepared.selectedLeaves.map(sourceLeafId => ({ sourceLeafId, conversationId: locations.get(sourceLeafId)!.conversationId })) };
+    leaves: prepared.selectedLeaves.map(sourceLeafId => {
+      const name = names.get(sourceLeafId);
+      return { sourceLeafId, conversationId: locations.get(sourceLeafId)!.conversationId, ...(name ? { name } : {}) };
+    }) };
   return result;
 }
