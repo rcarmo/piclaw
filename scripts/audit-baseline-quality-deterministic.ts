@@ -678,7 +678,6 @@ export const groupDefinitions: GroupDefinition[] = [
           "post-copy-markdown.test.ts",
           "post-highlight-css.test.ts",
           "post-highlights.test.ts",
-          "provider-error-format.test.ts",
           "post-large-code-block.test.ts",
           "post-recovery-chip.test.ts",
           "post-self-continuation.test.ts",

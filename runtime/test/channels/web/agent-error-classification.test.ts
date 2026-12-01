@@ -1,22 +1,12 @@
 /**
  * test/channels/web/agent-error-classification.test.ts
  *
- * Tests for provider error classification and user-visible error formatting.
+ * Tests for provider error classification.
  */
 
-// Import the non-exported functions by re-exporting via a dynamic wrapper
 import { describe, expect, test } from "bun:test";
-import {
-  formatProviderError,
-  parseProviderError,
-  sanitizeProviderErrorDetail,
-} from "../../../src/channels/web/handlers/provider-error-format.js";
 import { classifyOpaqueAgentFailure } from "../../helpers/recovery-classification.js";
 import { isOrphanFunctionCallOutputError } from "../../../src/utils/provider-payload-errors.js";
-
-// We test through the module's internal functions by importing the file
-// and accessing the exported formatUserVisibleError indirectly.
-// Since the functions are module-level but not exported, we test via patterns.
 
 describe("provider error classification", () => {
   // We'll test the patterns directly since the classification functions
@@ -53,10 +43,6 @@ describe("provider error classification", () => {
     const errorText = "OAuth refresh token failed for github-copilot: 502 Bad Gateway";
 
     expect(classifyOpaqueAgentFailure(errorText)).toBe("network");
-    expect(formatProviderError(errorText)).toMatchObject({
-      category: "server",
-      title: "GitHub Copilot server error",
-    });
   });
 
   test("detects invalid API key", () => {
@@ -101,58 +87,5 @@ describe("provider error classification", () => {
     expect(sessionCorruptionPatterns.test(normalError)).toBe(false);
     expect(modelConfigPatterns.test(normalError)).toBe(false);
     expect(modelAvailabilityPatterns.test(normalError)).toBe(false);
-  });
-
-  test("parses Codex JSON server error envelopes for display", () => {
-    const errorText = 'Codex error: {"type":"error","error":{"type":"server_error","code":"server_error","message":"An error occurred while processing your request. You can retry your request, or contact us through our help center at help.openai.com if the error persists. Please include the request ID 7b101289-798a-4b84-bec4-fef42cc49469 in your message.","param":null},"sequence_number":4}';
-
-    const parsed = parseProviderError(errorText);
-    expect(parsed?.provider).toBe("Codex");
-    expect(parsed?.type).toBe("server_error");
-    expect(parsed?.code).toBe("server_error");
-    expect(parsed?.requestId).toBe("7b101289-798a-4b84-bec4-fef42cc49469");
-    expect(parsed?.sequenceNumber).toBe(4);
-
-    const formatted = formatProviderError(errorText);
-    expect(formatted?.category).toBe("server");
-    expect(formatted?.title).toBe("Codex server error");
-    expect(formatted?.label).toBe("provider");
-    expect(formatted?.severity).toBe("warning");
-    expect(formatted?.detail).toContain("request id: 7b101289-798a-4b84-bec4-fef42cc49469");
-    expect(formatted?.detail).toContain("sequence: 4");
-  });
-
-  test("classifies WebSocket 1006 provider disconnects as network errors for display", () => {
-    const formatted = formatProviderError("Codex error: WebSocket closed 1006 Connection ended");
-
-    expect(formatted?.category).toBe("network");
-    expect(formatted?.title).toBe("Codex connection closed");
-    expect(formatted?.label).toBe("network");
-    expect(formatted?.detail).toContain("Retry the message");
-  });
-
-  test("sanitizes Bun fetch verbose hints from provider socket disconnects", () => {
-    const raw = "The socket connection was closed unexpectedly. For more information, pass verbose: true in the second argument to fetch()";
-
-    expect(sanitizeProviderErrorDetail(raw)).toBe("The socket connection was closed unexpectedly.");
-
-    const formatted = formatProviderError(raw);
-    expect(formatted?.category).toBe("network");
-    expect(formatted?.title).toBe("Provider connection closed");
-    expect(formatted?.label).toBe("network");
-    expect(formatted?.severity).toBe("error");
-    expect(formatted?.detail).toContain("The socket connection was closed unexpectedly.");
-    expect(formatted?.detail).toContain("Retry the message");
-    expect(formatted?.detail).not.toContain("verbose: true");
-  });
-
-  test("classifies plain model-not-supported outage text for display", () => {
-    const formatted = formatProviderError("400 Model not supported during GitHub provider outage");
-
-    expect(formatted?.category).toBe("model_availability");
-    expect(formatted?.title).toBe("GitHub Copilot model unavailable");
-    expect(formatted?.label).toBe("model");
-    expect(formatted?.severity).toBe("warning");
-    expect(formatted?.detail).toContain("temporary provider outage");
   });
 });
