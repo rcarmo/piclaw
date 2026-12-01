@@ -165,7 +165,7 @@ export function promoteCompletedAgentReply(chatJid: string, rowId: number): bool
  * optionally the chat's display name. Called by the router whenever a message
  * arrives or chat metadata changes.
  */
-export function storeChatMetadata(chatJid: string, timestamp: string, name?: string): void {
+export function storeChatMetadata(chatJid: string, timestamp: string, name?: string, initialAgentName?: string): void {
   const db = getDb();
   if (name) {
     db.prepare(
@@ -184,6 +184,7 @@ export function storeChatMetadata(chatJid: string, timestamp: string, name?: str
 
   ensureChatBranch({
     chat_jid: chatJid,
+    agent_name: initialAgentName,
   });
 }
 

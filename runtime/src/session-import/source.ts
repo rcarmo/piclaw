@@ -1,7 +1,13 @@
 import type { JsonValue } from '@earendil-works/chord/json';
 import type { Message } from '@earendil-works/pi-ai';
 
-export const SESSION_IMPORT_LIMITS = { bytes: 8 * 1024 * 1024, entries: 1000, branches: 16 } as const;
+export const SESSION_IMPORT_LIMITS = { bytes: 32 * 1024 * 1024, entries: 4096, branches: 16, name: 120 } as const;
+
+/** Historical names are display metadata, not instructions or routing IDs. */
+export function importSessionName(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  return value.replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').trim().slice(0, SESSION_IMPORT_LIMITS.name).trim() || undefined;
+}
 export type OfflineSessionEntry = {
   id: string; parentId: string | null; type: string; timestamp: string;
   original: Record<string, JsonValue>; message?: Message;
@@ -19,8 +25,9 @@ function keys(value: Record<string, unknown>, allowed: readonly string[]) { requ
 function readMessage(value: unknown): Message {
   require(plain(value) && finite(value.timestamp), 'invalid message');
   require(['user', 'assistant', 'toolResult', 'system'].includes(String(value.role)), 'unsupported message role');
-  keys(value, value.role === 'assistant' ? ['role', 'content', 'timestamp', 'api', 'provider', 'model', 'usage', 'stopReason', 'errorMessage']
-    : value.role === 'toolResult' ? ['role', 'content', 'timestamp', 'toolCallId', 'toolName', 'isError', 'details'] : ['role', 'content', 'timestamp']);
+  keys(value, value.role === 'assistant' ? ['role', 'content', 'timestamp', 'api', 'provider', 'model', 'usage', 'stopReason', 'errorMessage', 'diagnostics', 'responseId', 'responseModel', 'rawStopReason', 'durationMs', 'thinkingLevel']
+    : value.role === 'toolResult' ? ['role', 'content', 'timestamp', 'toolCallId', 'toolName', 'isError', 'details', 'durationMs', 'addedToolNames'] : value.role === 'system'
+      ? ['role', 'content', 'timestamp', 'sections', 'toolsAdded', 'toolsRemoved'] : ['role', 'content', 'timestamp']);
   if (typeof value.content !== 'string') {
     require(Array.isArray(value.content), 'invalid message content');
     for (const block of value.content) {
@@ -51,7 +58,7 @@ function readMessage(value: unknown): Message {
 /** Decode one explicitly supplied offline v3 JSONL source. No paths, discovery,
  * storage, credentials, current configuration or projection callback. Whole-input
  * bounds/shape checks precede leaf selection; every omitted entry is counted. */
-export function readOfflineSessionSource(jsonl: string, requestedLeaves?: readonly string[]): OfflineSessionSource {
+export function readOfflineSessionSource(jsonl: string, requestedLeaves?: readonly string[], historyOnly = false): OfflineSessionSource {
   require(typeof jsonl === 'string' && Buffer.byteLength(jsonl, 'utf8') <= SESSION_IMPORT_LIMITS.bytes, 'source exceeds byte bound');
   const lines = jsonl.trim().split('\n');
   require(lines.length > 1 && lines.length - 1 <= SESSION_IMPORT_LIMITS.entries, 'empty source or entry bound exceeded');
@@ -69,18 +76,26 @@ export function readOfflineSessionSource(jsonl: string, requestedLeaves?: readon
     require(raw.parentId === null || text(raw.parentId) && byId.has(raw.parentId), 'missing, forward or ambiguous parent');
     const fields: Record<string, string[]> = { message: ['message'], model_change: ['provider', 'modelId'], thinking_level_change: ['thinkingLevel'],
       compaction: ['summary', 'firstKeptEntryId', 'tokensBefore', 'details', 'usage', 'fromHook', 'systemMessage'], branch_summary: ['fromId', 'summary', 'details', 'usage', 'fromHook'],
-      label: ['targetId', 'label'], session_info: ['name'] };
-    require(fields[raw.type], 'unsupported session entry type');
+      label: ['targetId', 'label'], session_info: ['name'], custom: ['customType', 'data'],
+      custom_message: ['customType', 'content', 'details', 'display'], context_edit: ['targetId', 'replacement'] };
+    require(Object.hasOwn(fields, raw.type), 'unsupported session entry type');
     keys(raw, ['id', 'parentId', 'type', 'timestamp', ...fields[raw.type]!]);
     const entry: OfflineSessionEntry = { id: raw.id, type: raw.type, timestamp: raw.timestamp, parentId: raw.parentId as string | null, original: raw as Record<string, JsonValue> };
     if (raw.type === 'message') entry.message = readMessage(raw.message);
     else if (raw.type === 'model_change') require(text(raw.provider) && text(raw.modelId), 'invalid historical model change');
     else if (raw.type === 'thinking_level_change') require(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'].includes(String(raw.thinkingLevel)), 'invalid historical thinking change');
-    else if (raw.type === 'compaction') require(typeof raw.summary === 'string' && text(raw.firstKeptEntryId) && byId.has(raw.firstKeptEntryId) && finite(raw.tokensBefore), 'invalid historical compaction');
-    else if (raw.type === 'branch_summary') require(typeof raw.summary === 'string' && text(raw.fromId) && byId.has(raw.fromId), 'invalid historical branch summary');
-    else if (raw.type === 'label') require(text(raw.targetId) && byId.has(raw.targetId) && (raw.label === undefined || typeof raw.label === 'string'), 'invalid historical label');
+    else if (raw.type === 'compaction') require(typeof raw.summary === 'string' && text(raw.firstKeptEntryId) && (historyOnly || byId.has(raw.firstKeptEntryId)) && finite(raw.tokensBefore), 'invalid historical compaction');
+    else if (raw.type === 'branch_summary') require(typeof raw.summary === 'string' && text(raw.fromId) && (historyOnly || byId.has(raw.fromId)), 'invalid historical branch summary');
+    else if (raw.type === 'label') require(text(raw.targetId) && (historyOnly || byId.has(raw.targetId)) && (raw.label === undefined || typeof raw.label === 'string'), 'invalid historical label');
     else if (raw.type === 'session_info') require(raw.name === undefined || typeof raw.name === 'string', 'invalid historical session name');
-    else require(false, 'unsupported session entry type');
+    else if (historyOnly && raw.type === 'custom') require(text(raw.customType), 'invalid historical custom entry');
+    else if (historyOnly && raw.type === 'custom_message') {
+      require(text(raw.customType) && typeof raw.display === 'boolean', 'invalid historical custom message');
+      readMessage({ role: 'user', timestamp: 0, content: raw.content });
+    } else if (historyOnly && raw.type === 'context_edit') {
+      require(text(raw.targetId) && (historyOnly || byId.has(raw.targetId)), 'invalid historical context edit target');
+      if (raw.replacement !== null) readMessage({ role: 'user', timestamp: 0, content: raw.replacement });
+    } else require(false, 'unsupported session entry type');
     entries.push(entry); byId.set(entry.id, entry); if (entry.parentId) parents.add(entry.parentId);
   }
   const leaves = entries.filter(entry => !parents.has(entry.id)).map(entry => entry.id);
@@ -93,6 +108,7 @@ export function readOfflineSessionSource(jsonl: string, requestedLeaves?: readon
     const chain: OfflineSessionEntry[] = [];
     for (let entry: OfflineSessionEntry | undefined = byId.get(leaf); entry; entry = entry.parentId ? byId.get(entry.parentId) : undefined) { selected.add(entry.id); chain.push(entry); }
     const calls: { id: string; name: string }[] = [], seen = new Set<string>();
+    if (historyOnly) continue;
     for (const entry of chain.reverse()) {
       const message = entry.message;
       if (!message || message.role === 'system') continue;

@@ -83,3 +83,15 @@ test('malformed JSONL and resource bounds reject the whole source', () => {
   expect(() => readOfflineSessionSource(encode([entry('u', null, user('x'.repeat(SESSION_IMPORT_LIMITS.bytes)))]))).toThrow('source exceeds byte bound');
   expect(() => readOfflineSessionSource(encode(Array.from({ length: SESSION_IMPORT_LIMITS.entries + 1 }, (_, i) => entry(String(i), i ? String(i - 1) : null, user()))))).toThrow('entry bound exceeded');
 });
+
+
+test('history-only accepts inert exported metadata without weakening parent validation', () => {
+  const records = [...linear(), { type: 'context_edit', id: 'edit', parentId: 'result', timestamp, targetId: 'omitted-by-export', replacement: null }];
+  records[records.length - 1]!.parentId = records[records.length - 2]!.id;
+  const result = readOfflineSessionSource(encode(records), undefined, true);
+  expect(result.entries.at(-1)?.original).toEqual(records.at(-1));
+  expect(result.entries.at(-1)?.message).toBeUndefined();
+  expect(() => readOfflineSessionSource(encode(records))).toThrow();
+  records[records.length - 1]!.parentId = 'missing';
+  expect(() => readOfflineSessionSource(encode(records), undefined, true)).toThrow('parent');
+});

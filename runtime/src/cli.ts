@@ -28,7 +28,7 @@ Usage:
   piclaw [options]
   piclaw --post <chat_jid> <message>
   piclaw keychain <command> [args]
-  piclaw session-import --source <v3.jsonl> --destination <fresh-v4.sqlite> [--leaf <entry-id>]
+  piclaw session-import --source <v3.jsonl> --destination <fresh-v4.sqlite> [--name <name>] [--leaf <entry-id>] [--source <v3.jsonl> ...] [--avatar-config <v3-config.json>] [--history-only]
 
 Options:
   -h, --help                 Show this help
@@ -235,20 +235,27 @@ async function handleKeychainCommand(args: string[]): Promise<void> {
 /** Explicit offline session history only; never starts the product runtime or
  * selects a resident store. The importer exclusively creates the destination. */
 async function handleSessionImportCommand(args: string[]): Promise<void> {
-  let sourceFile: string | undefined, destinationFile: string | undefined;
-  const leaves: string[] = [];
-  for (let i = 0; i < args.length; i += 2) {
-    const flag = args[i], value = args[i + 1];
-    if (!value || value.startsWith('--')) throw Error('session-import requires values for --source, --destination and --leaf');
-    if (flag === '--source' && sourceFile === undefined) sourceFile = value;
+  let destinationFile: string | undefined, avatarConfigFile: string | undefined;
+  const sources: { sourceFile: string; name?: string; leaves?: string[] }[] = [];
+  let historyOnly = false;
+  for (let i = 0; i < args.length;) {
+    const flag = args[i++];
+    if (flag === '--history-only' && !historyOnly) { historyOnly = true; continue; }
+    const value = args[i++];
+    if (!value || value.startsWith('--')) throw Error(`Missing session-import value: ${flag}`);
+    const source = sources.at(-1);
+    if (flag === '--source') sources.push({ sourceFile: value });
     else if (flag === '--destination' && destinationFile === undefined) destinationFile = value;
-    else if (flag === '--leaf') leaves.push(value);
-    else throw Error('Unknown or duplicate session-import option');
+    else if (flag === '--avatar-config' && avatarConfigFile === undefined) avatarConfigFile = value;
+    else if (flag === '--leaf' && source) (source.leaves ??= []).push(value);
+    else if (flag === '--name' && source && source.name === undefined) source.name = value;
+    else throw Error('Unknown, misplaced or duplicate session-import option');
   }
-  if (!sourceFile || !destinationFile) throw Error('session-import requires explicit --source and --destination');
+  if (!sources.length || !destinationFile) throw Error('session-import requires explicit --source and --destination');
   const modulePath = new URL('../durable-engine/src/session-history-import.ts', import.meta.url).href;
   const importer = await import(modulePath);
-  console.log(JSON.stringify(await importer.importSessionHistory({ sourceFile, destinationFile, ...(leaves.length ? { leaves } : {}) })));
+  const results = await importer.importSessionHistories({ sources, destinationFile, historyOnly, avatarConfigFile });
+  console.log(JSON.stringify(results.length === 1 ? results[0] : results));
 }
 
 /** Parse CLI args for sub-commands. Returns true if a sub-command was handled. */

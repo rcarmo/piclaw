@@ -5634,7 +5634,8 @@
           "files": [
             "runtime/src/agent-control/agent-control-helpers.ts",
             "runtime/src/core/config-identity.ts",
-            "runtime/src/core/config-sources.ts"
+            "runtime/src/core/config-sources.ts",
+            "runtime/src/session-import/avatars.ts"
           ],
           "readerFiles": []
         },
@@ -5646,7 +5647,8 @@
           "files": [
             "runtime/src/agent-control/agent-control-helpers.ts",
             "runtime/src/core/config-identity.ts",
-            "runtime/src/core/config-sources.ts"
+            "runtime/src/core/config-sources.ts",
+            "runtime/src/session-import/avatars.ts"
           ],
           "readerFiles": []
         }
@@ -5673,7 +5675,8 @@
           "files": [
             "runtime/src/agent-control/agent-control-helpers.ts",
             "runtime/src/core/config-identity.ts",
-            "runtime/src/core/config-sources.ts"
+            "runtime/src/core/config-sources.ts",
+            "runtime/src/session-import/avatars.ts"
           ],
           "readerFiles": []
         },
@@ -5685,7 +5688,8 @@
           "files": [
             "runtime/src/agent-control/agent-control-helpers.ts",
             "runtime/src/core/config-identity.ts",
-            "runtime/src/core/config-sources.ts"
+            "runtime/src/core/config-sources.ts",
+            "runtime/src/session-import/avatars.ts"
           ],
           "readerFiles": []
         }

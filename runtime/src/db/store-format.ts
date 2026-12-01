@@ -38,7 +38,9 @@ export function assertNativeStoreFormat(database: Database, allowEmpty: boolean)
       let value;
       try { value = JSON.parse(revision.content); }
       catch { throw new UnsupportedStoreFormat(); }
-      if (value?.complete?.format === 4) return;
+      const complete = value?.complete;
+      if (complete?.format === 4 || (Array.isArray(complete) && complete.length > 1 && complete.length <= 32
+        && complete.every(item => item?.format === 4))) return;
     }
   }
   throw new UnsupportedStoreFormat();

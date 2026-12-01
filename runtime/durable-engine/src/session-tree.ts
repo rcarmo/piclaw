@@ -14,14 +14,19 @@ export function projectPublicHistory(rows: readonly EntryRecord[], binding: Lega
   let parentId: string | null = null;
   for (const [index, row] of rows.entries()) {
     let original = mapped.get(row.id);
+    let historyOnlyMessage: (NonNullable<EntryRecord["model"]>)[number] | undefined;
     if (row.kind === 'app.imported-history') {
-      const source = (row.data as { sourceEntry?: Record<string, unknown> } | undefined)?.sourceEntry;
+      const data = row.data as { sourceEntry?: Record<string, unknown>; historyOnly?: true } | undefined;
+      const source = data?.sourceEntry;
       if (!source || typeof source.id !== 'string' || typeof source.type !== 'string') throw Error('Invalid native imported history');
       original = source;
       if (source.type === 'message') {
         const message = source.message as { role?: unknown } | undefined;
         if (message?.role === 'system') { if (row.model?.length) throw Error('Historical system state must remain inert'); continue; }
-        if (row.model?.length !== 1 || !isDeepStrictEqual(row.model[0], source.message)) throw Error('Native imported history projection conflict');
+        if (data?.historyOnly === true) {
+          if (row.model?.length) throw Error('History-only import must not supply model context');
+          historyOnlyMessage = source.message as typeof historyOnlyMessage;
+        } else if (row.model?.length !== 1 || !isDeepStrictEqual(row.model[0], source.message)) throw Error('Native imported history projection conflict');
       } else if (row.model?.length) throw Error('Historical metadata must remain inert');
     }
     const next = rows[index + 1];
@@ -61,8 +66,8 @@ export function projectPublicHistory(rows: readonly EntryRecord[], binding: Lega
       // Metadata comes from immutable provenance; public ID remains navigation/position identity.
       entry = { ...original, ...base, type: String(original.type) };
     } else if (["pi.user", "pi.assistant", "pi.tool-result", "app.legacy-message", "app.imported-history", "host.accepted", "host.bash"].includes(row.kind) || recentCopy) {
-      if (row.model?.length !== 1) throw new Error(`Unsupported durable message count: ${row.kind}`);
-      const message = row.model[0]!;
+      if (!historyOnlyMessage && row.model?.length !== 1) throw new Error(`Unsupported durable message count: ${row.kind}`);
+      const message = historyOnlyMessage ?? row.model![0]!;
       if (!["user", "assistant", "toolResult"].includes(message.role)) throw new Error(`Unsupported durable message role: ${message.role}`);
       const content = typeof message.content === "string" ? message.content : message.content.filter(block => {
         if (block.type === "thinking") return false;
