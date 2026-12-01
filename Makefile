@@ -290,7 +290,7 @@ install-git-hooks: ## Install local Git hooks that run fast CI before main pushe
 ci-integration: ## Run the full integration gate (required native + lint + all host tests + static analysis + build + Playwright)
 	bun run ci:integration
 
-publish-smoke: ## Smoke-test a published piclaw image (requires IMAGE_REF, PLATFORM, EXPECTED_BUN_VERSION, EXPECTED_RESTIC_VERSION)
+publish-smoke: | policy-dirs ## Smoke-test a published piclaw image (requires IMAGE_REF, PLATFORM, EXPECTED_BUN_VERSION, EXPECTED_RESTIC_VERSION)
 	@: "$${IMAGE_REF:?set IMAGE_REF}" "$${PLATFORM:?set PLATFORM}" "$${EXPECTED_BUN_VERSION:?set EXPECTED_BUN_VERSION}" "$${EXPECTED_RESTIC_VERSION:?set EXPECTED_RESTIC_VERSION}"
 	./scripts/docker/publish-smoke-test.sh "$(IMAGE_REF)" "$(PLATFORM)" "$(EXPECTED_BUN_VERSION)" "$(EXPECTED_RESTIC_VERSION)"
 
