@@ -72,7 +72,10 @@ const scheduledSourceIsolation=JSON.parse(scheduledSourceIsolationBytes.toString
 const classicSessionListPath='docs/development/receipts/classic-session-list-retention-overlay.json';
 const classicSessionListBytes=readFileSync(resolve(root,classicSessionListPath));
 const classicSessionList=JSON.parse(classicSessionListBytes.toString('utf8'));
-const unconfiguredStartup=JSON.parse(readFileSync(resolve(root,'docs/development/receipts/unconfigured-startup-retention-overlay.json'),'utf8'));
+const unconfiguredStartupPath='docs/development/receipts/unconfigured-startup-retention-overlay.json';
+const unconfiguredStartupBytes=readFileSync(resolve(root,unconfiguredStartupPath));
+const unconfiguredStartup=JSON.parse(unconfiguredStartupBytes.toString('utf8'));
+const copilotGemini=JSON.parse(readFileSync(resolve(root,'docs/development/receipts/copilot-gemini-tool-schema-retention-overlay.json'),'utf8'));
 const sha=(bytes:Uint8Array)=>createHash('sha256').update(bytes).digest('hex');
 type Change={path:string;beforeSha256:string;afterSha256:string;purpose:string};
 test('removal/retention witness binds every original Core path through explicit later source transformations',()=>{
@@ -362,6 +365,12 @@ test('removal/retention witness binds every original Core path through explicit 
  expect(unconfiguredStartup.previousOverlay).toBe(classicSessionListPath);
  expect(unconfiguredStartup.previousOverlaySha256).toBe(sha(classicSessionListBytes));
  expect(unconfiguredStartup.rows.map((row:Change)=>row.path)).toEqual([bootstrapPath,defaultRuntimePath]);
+ expect(copilotGemini.sourceParent).toBe('c9c61428175c06d6dd2a3ca01888465004ea7ec5');
+ expect(copilotGemini.baseManifest).toBe(manifestPath);
+ expect(copilotGemini.baseManifestSha256).toBe(sha(manifestBytes));
+ expect(copilotGemini.previousOverlay).toBe(unconfiguredStartupPath);
+ expect(copilotGemini.previousOverlaySha256).toBe(sha(unconfiguredStartupBytes));
+ expect(copilotGemini.rows.map((row:Change)=>row.path)).toEqual(['runtime/durable-engine/src/host-models.ts']);
  const indexRows=<Row extends Change>(layer:{version:number;rows:Row[]})=>{
   expect(layer.version).toBe(1);
   const rows=new Map(layer.rows.map(row=>[row.path,row] as const));
@@ -387,6 +396,7 @@ test('removal/retention witness binds every original Core path through explicit 
  const scheduledSourceIsolationRows=indexRows<Change>(scheduledSourceIsolation);
  const classicSessionListRows=indexRows<Change>(classicSessionList);
  const unconfiguredStartupRows=indexRows<Change>(unconfiguredStartup);
+ const copilotGeminiRows=indexRows<Change>(copilotGemini);
  const advance=(path:string,expected:string,layers:ReadonlyMap<string,Change>[])=>{
   for(const layer of layers){
    const change=layer.get(path);
@@ -401,7 +411,7 @@ test('removal/retention witness binds every original Core path through explicit 
  expect(new Set(manifest.rows.map((r:{repo:string;path:string})=>r.repo+':'+r.path)).size).toBe(105);
  for(const row of manifest.rows){if(row.repo!=='core')continue;const path=resolve(root,row.path);
   if(row.state==='deleted'){
-   expect([...commonLayers,...rssLayers,...a2uiLayers,...delegateLayers,mergeRows,delegateMergeRows,ownedRows,generationContextRows,planRequestRows,erasureRows,terminalProjectionRows,startupDocumentRows,coldStartupRows,goalRevocationRows,toolFilterResetRows,scheduledSourceIsolationRows,classicSessionListRows,unconfiguredStartupRows].some(layer=>layer.has(row.path))).toBe(false);
+   expect([...commonLayers,...rssLayers,...a2uiLayers,...delegateLayers,mergeRows,delegateMergeRows,ownedRows,generationContextRows,planRequestRows,erasureRows,terminalProjectionRows,startupDocumentRows,coldStartupRows,goalRevocationRows,toolFilterResetRows,scheduledSourceIsolationRows,classicSessionListRows,unconfiguredStartupRows,copilotGeminiRows].some(layer=>layer.has(row.path))).toBe(false);
    expect(existsSync(path),row.path).toBe(false);
   }else{
    // Both merge parents start at their stated common tip, not at each other's tip.
@@ -435,7 +445,7 @@ test('removal/retention witness binds every original Core path through explicit 
      expect(delegateResolution.afterSha256,row.path).not.toBe(incomingTip);
     }
    }
-   mergedTip=advance(row.path,mergedTip,[delegateMergeRows,ownedRows,generationContextRows,planRequestRows,erasureRows,terminalProjectionRows,startupDocumentRows,coldStartupRows,goalRevocationRows,toolFilterResetRows,scheduledSourceIsolationRows,classicSessionListRows,unconfiguredStartupRows]);
+   mergedTip=advance(row.path,mergedTip,[delegateMergeRows,ownedRows,generationContextRows,planRequestRows,erasureRows,terminalProjectionRows,startupDocumentRows,coldStartupRows,goalRevocationRows,toolFilterResetRows,scheduledSourceIsolationRows,classicSessionListRows,unconfiguredStartupRows,copilotGeminiRows]);
    expect(sha(readFileSync(path)),row.path).toBe(mergedTip);
    expect(row.currentPurpose.length).toBeGreaterThan(20);
   }
