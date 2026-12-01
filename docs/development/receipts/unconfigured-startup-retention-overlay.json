@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "sourceParent": "32050a255e93fcf72fb625d0e6590f46f16043d1",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/classic-session-list-retention-overlay.json",
+  "previousOverlaySha256": "cbf17cfca8f2e7b92fac6eee0e2983a028a2c516bca68a15c7b12774c407f56d",
+  "scope": "First-run model setup; historical retirement evidence and accounting are unchanged.",
+  "rows": [
+    {
+      "path": "runtime/durable-engine/src/application-bootstrap.ts",
+      "purpose": "Pass the exact SDK conversation identity to the existing synchronous accepted-input authority check.",
+      "beforeSha256": "c12d72de1b40c226369b80cdb810bcb7e09d510f6211e3b36d7a0176c692983a",
+      "afterSha256": "1df40fe3e59ebabf146b6f683bfdfb1dea7178e5451873082edf20f25ad502cb"
+    },
+    {
+      "path": "runtime/durable-engine/src/default-application-runtime.ts",
+      "purpose": "Publish first-run session metadata without a model and require an available selected model before accepting work in those sessions.",
+      "beforeSha256": "517c0ef7f518129b004f68e4a6002555257780f264b241a10277f568919094f2",
+      "afterSha256": "ab778b0014211a1ed9f866b1cdf7824fde5dc9bff9338d18e1a0e8f8aff97606"
+    }
+  ]
+}
