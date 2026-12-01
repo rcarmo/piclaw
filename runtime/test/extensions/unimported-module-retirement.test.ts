@@ -10,4 +10,6 @@ test('unimported modules are absent', () => {
   expect(existsSync(new URL('../../src/utils/safe-truncate.ts', import.meta.url))).toBe(false);
   expect(existsSync(new URL('../../src/utils/model-auth.ts', import.meta.url))).toBe(false);
   expect(existsSync(new URL('../../src/agent-pool/protected-recovery-control-intent.ts', import.meta.url))).toBe(false);
+  expect(existsSync(new URL('../../src/agent-pool/cache-stats.ts', import.meta.url))).toBe(false);
+  expect(existsSync(new URL('../../src/agent-pool/orphan-tool-results.ts', import.meta.url))).toBe(false);
 });

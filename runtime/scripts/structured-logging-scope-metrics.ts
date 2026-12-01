@@ -50,7 +50,6 @@ const BACKEND_SERVICE_SCOPE_PATHS = [
 
 const REMAINING_OPERATIONAL_SCOPE_PATHS = [
   "runtime/src/core/config.ts",
-  "runtime/src/agent-pool/orphan-tool-results.ts",
 ];
 
 const LOGGING_SCOPES: LoggingScopeDefinition[] = [
