@@ -1,9 +1,16 @@
 import { describe, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
+  collectExactNamedImportEvidence,
   findUnexpectedUnusedExports,
+  findUnresolvedUnusedExports,
   getAllowedUnusedExportReason,
   normalizeUnusedExportEntry,
   parseUnusedExports,
+  resolveExplicitRelativeHostPath,
+  resolveTrackedHostImport,
 } from "../../scripts/check-unused-exports.ts";
 
 describe("check-unused-exports", () => {
@@ -50,5 +57,80 @@ describe("check-unused-exports", () => {
     expect(getAllowedUnusedExportReason("src/runtime/progress-watchdog.ts:999 - setProgressWatchdogTimeoutForTests")).toContain("test");
     expect(getAllowedUnusedExportReason("src/extensions/smart-compaction.ts:999 - buildTrimmedCompactionRetryPrompt")).toBeUndefined();
     expect(findUnexpectedUnusedExports(["src/extensions/smart-compaction.ts:999 - buildTrimmedCompactionRetryPrompt"])).toEqual(["src/extensions/smart-compaction.ts:999 - buildTrimmedCompactionRetryPrompt"]);
+  });
+
+  test("scoped syntax evidence includes aliased and type-only named imports", () => {
+    const hostExports = new Map([
+      ["runtime/src/example.ts", new Map([
+        ["originalName", "src/example.ts - originalName"],
+        ["ExampleType", "src/example.ts - ExampleType"],
+        ["InlineType", "src/example.ts - InlineType"],
+      ])],
+    ]);
+    const source = [
+      'import { originalName as localName } from "../../src/example.js";',
+      'import type { ExampleType } from "../../src/example";',
+      'import { type InlineType } from "../../src/example.ts";',
+    ].join("\n");
+
+    expect([...collectExactNamedImportEvidence(source, "runtime/test/scripts/example.test.ts", hostExports)].sort()).toEqual([
+      "src/example.ts - ExampleType",
+      "src/example.ts - InlineType",
+      "src/example.ts - originalName",
+    ]);
+  });
+
+  test("scoped syntax evidence rejects non-import, same-basename, and namespace false positives", () => {
+    const hostExports = new Map([
+      ["runtime/src/example.ts", new Map([
+        ["Commented", "src/example.ts - Commented"],
+        ["InString", "src/example.ts - InString"],
+        ["SameBasename", "src/example.ts - SameBasename"],
+        ["NamespaceOnly", "src/example.ts - NamespaceOnly"],
+      ])],
+    ]);
+    const source = [
+      '// import { Commented } from "../../src/example.js";',
+      'const text = `import { InString } from "../../src/example.js"`;',
+      'import { SameBasename } from "./example.js";',
+      'import * as namespace from "../../src/example.js";',
+    ].join("\n");
+
+    expect([...collectExactNamedImportEvidence(source, "runtime/test/scripts/example.test.ts", hostExports)]).toEqual([]);
+    expect(resolveExplicitRelativeHostPath("runtime/test/scripts/example.test.ts", "piclaw/example")).toBeUndefined();
+  });
+
+  test("parser recovery does not turn a malformed file into evidence", () => {
+    const hostExports = new Map([["runtime/src/example.ts", new Map([["retained", "src/example.ts - retained"]])]]);
+    expect([...collectExactNamedImportEvidence(
+      'import { retained } from "../../src/example.js";\nconst =', "runtime/test/scripts/example.test.ts", hostExports,
+    )]).toEqual([]);
+  });
+
+  test("the actual resolver must pick the exact tracked TypeScript target", () => {
+    const root = mkdtempSync(join(tmpdir(), "unused-exports-resolution-"));
+    const from = "runtime/test/scripts/example.test.ts", to = "runtime/src/example.ts";
+    try {
+      mkdirSync(join(root, "runtime/src"), { recursive: true });
+      mkdirSync(join(root, "runtime/test/scripts"), { recursive: true });
+      const tracked = (path: string) => path === to;
+      expect(resolveTrackedHostImport(root, from, "../../src/example.js", tracked)).toBeUndefined();
+      writeFileSync(join(root, to), "export const example = 1;");
+      expect(resolveTrackedHostImport(root, from, "../../src/example.js", tracked)).toBe(to);
+      expect(resolveTrackedHostImport(root, from, "../../src/example.js", () => false)).toBeUndefined();
+      writeFileSync(join(root, "runtime/src/example.js"), "export const example = 2;");
+      expect(resolveTrackedHostImport(root, from, "../../src/example.js", tracked)).toBeUndefined();
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+
+  test("only exact scoped evidence is dismissed", () => {
+    const entries = [
+      "src/example.ts:10 - provenConsumer",
+      "src/example.ts:20 - unresolvedConsumer",
+    ];
+
+    expect(findUnresolvedUnusedExports(entries, new Set(["src/example.ts - provenConsumer"]))).toEqual([
+      "src/example.ts:20 - unresolvedConsumer",
+    ]);
   });
 });
