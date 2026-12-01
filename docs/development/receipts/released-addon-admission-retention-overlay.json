@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "sourceParent": "4c87ec346427f89e5509edb77f79c585b79ca65b",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/copilot-gemini-tool-schema-retention-overlay.json",
+  "previousOverlaySha256": "75c011e3cea62112506461b1bfa351b7670629c449692a69ba192b9e17a0086b",
+  "scope": "Released add-on admission for qualified infrastructure successors; historical retirement evidence and accounting are unchanged.",
+  "rows": [
+    {
+      "path": "runtime/durable-engine/src/host-extension-catalog.ts",
+      "purpose": "Admit the released Proxmox 0.1.15 and Portainer 0.1.14 successors by exact archive-file fingerprints.",
+      "beforeSha256": "2a4241da41e5bddb18764b76bec6327b735d972de5016f77e07be061fe310b12",
+      "afterSha256": "334337cf0aa75bb166ddae3c2fc23732f29a71689d565e7ffcdb94c268a7756d"
+    }
+  ]
+}
