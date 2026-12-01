@@ -25,7 +25,28 @@ test('CLI one-shot import takes explicit offline source/fresh destination and em
   } finally { stdout.mockRestore(); stderr.mockRestore(); process.exitCode = exit; rmSync(dir, { recursive: true, force: true }); }
 });
 
-for (const args of [[], ['--source', 'missing.jsonl'], ['--source', 'x', '--source', 'y', '--destination', 'z'], ['--unknown', 'x', '--destination', 'z']]) test('CLI rejects missing or ambiguous import options without selecting a default source/store', async () => {
+test('CLI batch scopes leaf selection to the preceding source', async () => {
+  const dir = mkdtempSync(join(process.env.PICLAW_WORKSPACE!, 'import-cli-batch-'));
+  const first = join(dir, 'first.jsonl'), second = join(dir, 'second.jsonl'), destination = join(dir, 'new.sqlite');
+  const branch = (id: string) => JSON.stringify({ type: 'message', id, parentId: 'user', timestamp,
+    message: { role: 'user', content: 'CLI_PRIVATE_HISTORY', timestamp: 2 } }) + '\n';
+  writeFileSync(first, jsonl + branch('a') + branch('unselected-a'));
+  writeFileSync(second, jsonl.replace('offline-cli', 'offline-cli-second') + branch('b') + branch('unselected-b'));
+  const output: unknown[] = [];
+  const stdout = spyOn(console, 'log').mockImplementation(value => { output.push(value); });
+  const exit = process.exitCode ?? 0;
+  try {
+    await handleCliOptions(['session-import', '--destination', destination, '--source', first, '--leaf', 'a', '--source', second, '--leaf', 'b']);
+    expect(output).toHaveLength(1);
+    expect(JSON.parse(String(output[0]))).toMatchObject([
+      { sourceSessionId: 'offline-cli', excludedEntries: 1, leaves: [{ sourceLeafId: 'a' }] },
+      { sourceSessionId: 'offline-cli-second', excludedEntries: 1, leaves: [{ sourceLeafId: 'b' }] },
+    ]);
+    expect(String(output[0])).not.toContain('CLI_PRIVATE_HISTORY');
+  } finally { stdout.mockRestore(); process.exitCode = exit; rmSync(dir, { recursive: true, force: true }); }
+});
+
+for (const args of [[], ['--source', 'missing.jsonl'], ['--leaf', 'a', '--source', 'x', '--destination', 'z'], ['--source', 'x', '--destination', 'y', '--destination', 'z'], ['--unknown', 'x', '--destination', 'z']]) test('CLI rejects missing or ambiguous import options without selecting a default source/store', async () => {
   const errors: unknown[] = [], exit = process.exitCode ?? 0;
   const stderr = spyOn(console, 'error').mockImplementation(value => { errors.push(value); });
   try { expect(await handleCliOptions(['session-import', ...args])).toBe(true); expect(process.exitCode).toBe(1); expect(errors).toHaveLength(1); }

@@ -7,7 +7,7 @@ import { createSession, type ConversationId, type EntryId } from '../../runtime/
 import { SqliteStorage } from '../../runtime/durable-engine/qualification/sqlite.js';
 import { BACKGROUND_CONTEXT as context, withAbortSignal } from '../../runtime/durable-engine/qualification/context.js';
 import { BunSqliteDatabase } from '../../runtime/durable-engine/src/bun-sqlite.js';
-import { importSessionHistory, SessionHistoryImportDoc } from '../../runtime/durable-engine/src/session-history-import.js';
+import { importSessionHistories, importSessionHistory, SessionHistoryImportDoc } from '../../runtime/durable-engine/src/session-history-import.js';
 import { projectPublicHistory } from '../../runtime/durable-engine/src/session-tree.js';
 
 const timestamp = '2026-01-01T00:00:00.000Z';
@@ -85,7 +85,13 @@ for (const mode of ['same', 'existing', 'hardlink', 'symlink', 'malformed', 'ver
 test('interrupted branch import leaves explicit incomplete history and refuses repeat instead of resuming or duplicating', async () => {
   const directory = mkdtempSync(join(process.env.PICLAW_WORKSPACE!, 'session-import-interrupted-'));
   const sourceFile = join(directory, 'source.jsonl'), destinationFile = join(directory, 'partial-v4.sqlite');
-  writeFileSync(sourceFile, encode()); const sourceBefore = readFileSync(sourceFile), abort = new AbortController();
+  const secondFile = join(directory, 'second.jsonl');
+  writeFileSync(sourceFile, encode());
+  const secondLines = encode().trimEnd().split('\n');
+  secondLines[0] = JSON.stringify({ ...JSON.parse(secondLines[0]!), id: 'second-source' });
+  writeFileSync(secondFile, secondLines.join('\n') + '\n');
+  const sources = [{ sourceFile, leaves: ['a'] }, { sourceFile: secondFile, leaves: ['b'] }];
+  const sourceBefore = readFileSync(sourceFile), abort = new AbortController();
   const actual = await import(import.meta.resolve('@earendil-works/pi-durable', new URL('../../runtime/durable-engine/package.json', import.meta.url).href));
   const original = actual.createSession; let commits = 0;
   const hook = spyOn(actual, 'createSession').mockImplementation((storage: any, options: any) => {
@@ -96,7 +102,7 @@ test('interrupted branch import leaves explicit incomplete history and refuses r
     } });
   });
   try {
-    await expect(importSessionHistory({ sourceFile, destinationFile, leaves: ['a', 'b'] }, withAbortSignal(abort.signal, context))).rejects.toThrow();
+    await expect(importSessionHistories({ sources, destinationFile }, withAbortSignal(abort.signal, context))).rejects.toThrow();
     expect(commits).toBe(1); expect(readFileSync(sourceFile).equals(sourceBefore)).toBe(true);
   } finally { hook.mockRestore(); }
   try {
@@ -108,5 +114,21 @@ test('interrupted branch import leaves explicit incomplete history and refuses r
     finally { database.close(); }
     await expect(importSessionHistory({ sourceFile, destinationFile, leaves: ['a', 'b'] })).rejects.toThrow();
     expect(readFileSync(sourceFile).equals(sourceBefore)).toBe(true);
+  } finally { rmSync(directory, { recursive: true, force: true }); }
+});
+
+
+test('a bad later source or duplicate session ID leaves no destination', async () => {
+  const directory = mkdtempSync(join(process.env.PICLAW_WORKSPACE!, 'session-import-preflight-'));
+  try {
+    const first = join(directory, 'first.jsonl'), second = join(directory, 'second.jsonl');
+    const destinationFile = join(directory, 'v4.sqlite');
+    writeFileSync(first, encode());
+    const sources = [{ sourceFile: first, leaves: ['a'] }, { sourceFile: second, leaves: ['b'] }];
+    for (const [contents, error] of [['not JSONL\n{}', /JSON/], [encode(), /Duplicate session/]] as const) {
+      writeFileSync(second, contents);
+      await expect(importSessionHistories({ sources, destinationFile })).rejects.toThrow(error);
+      expect(existsSync(destinationFile)).toBe(false);
+    }
   } finally { rmSync(directory, { recursive: true, force: true }); }
 });

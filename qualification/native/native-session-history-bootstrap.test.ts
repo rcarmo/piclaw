@@ -3,7 +3,7 @@ import { expect } from 'bun:test';
 import { join, dirname } from 'node:path';
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { isolatedApplicationTest } from './src/isolated-application-test.js';
-import { importSessionHistory } from '../../runtime/durable-engine/src/session-history-import.js';
+import { importSessionHistories } from '../../runtime/durable-engine/src/session-history-import.js';
 import { createDefaultApplicationRuntime } from '../../runtime/durable-engine/src/default-application-runtime.js';
 import { initDatabase, getDb, closeDatabase } from '../../runtime/src/db/connection.js';
 import { getRuntimeConfigPaths } from '../../runtime/src/core/config.js';
@@ -22,13 +22,17 @@ applicationTest('completed native session import binds to Core histories without
     ...['a', 'b'].map(id => ({ type: 'message', id, parentId: 'user', timestamp, message: { role: 'assistant', timestamp: 2, content: [{ type: 'text', text: `SOURCE_BRANCH_${id}` }], api: 'openai-completions', provider: 'old-provider', model: 'old-model', stopReason: 'stop', usage } })),
   ];
   writeFileSync(source, messages.map(entry => JSON.stringify(entry)).join('\n') + '\n'); const sourceBefore = readFileSync(source);
+  const second = join(workspace, 'second.jsonl');
+  const secondMessages = [{ ...messages[0], id: 'second-history' }, messages[1], messages[2]];
+  writeFileSync(second, secondMessages.map(entry => JSON.stringify(entry)).join('\n') + '\n');
+  const secondBefore = readFileSync(second);
   process.env.PICLAW_DB_IN_MEMORY = '0';
   const paths = getRuntimeConfigPaths(); mkdirSync(dirname(paths.databasePath), { recursive: true });
-  const imported = await importSessionHistory({ sourceFile: source, destinationFile: paths.databasePath, leaves: ['a', 'b'] });
+  const imported = await importSessionHistories({ sources: [{ sourceFile: source, leaves: ['a', 'b'] }, { sourceFile: second }], destinationFile: paths.databasePath });
   const owner = acquireRuntimeLock({ lockPath: join(workspace, 'import-native-owner.lock'), strictOwnership: true, disabled: false });
   initDatabase(paths); const root = getDb();
   const historicalRows = root.query("SELECT id,record FROM entries WHERE json_extract(record,'$.kind')='app.imported-history' ORDER BY id").all();
-  expect(historicalRows).toHaveLength(imported.importedEntries);
+  expect(historicalRows).toHaveLength(imported.reduce((total, item) => total + item.importedEntries, 0));
   let modelCalls = 0;
   const credentials = createTestCredentialStore({}), models = await ModelRuntime.create({ credentials, modelsPath: null, modelsStore: { read: async () => undefined, write: async () => {}, delete: async () => {} }, refreshOnCreate: false, allowModelNetwork: false });
   const model = { provider: 'fixture', id: 'gpt-6.1-sol', name: 'Current native default', api: 'openai-completions', baseUrl: 'https://invalid.invalid', contextWindow: 100000, maxTokens: 1000, input: ['text'], reasoning: false, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } };
@@ -42,7 +46,7 @@ applicationTest('completed native session import binds to Core histories without
     pool = new AgentPool({ credentialStore: credentials, modelRuntime: models, modelRegistry: services.modelRegistry, ...backend.sessionOptions } as any);
     backend.bind({ queue: base.queue, agentPool: pool });
     const chats = root.query("SELECT chat_jid,branch_id FROM chat_branches WHERE chat_jid LIKE 'web:imported:%' ORDER BY chat_jid").all() as { chat_jid: string; branch_id: string }[];
-    expect(chats).toHaveLength(2);
+    expect(chats).toHaveLength(3);
     for (const chat of chats) {
       const tree = await pool.getSessionTreeForChat(chat.chat_jid);
       expect(JSON.stringify(tree)).toContain('HISTORY_ONLY');
@@ -51,10 +55,10 @@ applicationTest('completed native session import binds to Core histories without
     expect(root.query("SELECT id,record FROM entries WHERE json_extract(record,'$.kind')='app.imported-history' ORDER BY id").all()).toEqual(historicalRows);
     expect(root.query('SELECT COUNT(*) AS count FROM tasks').get()).toEqual({ count: 0 }); expect(root.query('SELECT COUNT(*) AS count FROM submissions').get()).toEqual({ count: 0 });
     const identities = root.query(`SELECT owner_id,content FROM documents JOIN document_revisions ON document_id=documents.id WHERE documents.kind='"app.application-identity"' ORDER BY owner_id`).all();
-    expect(JSON.stringify(identities)).toContain(String(imported.leaves[0]!.conversationId));
+    for (const item of imported) for (const leaf of item.leaves) expect(JSON.stringify(identities)).toContain(String(leaf.conversationId));
     await backend.close(); await pool.shutdown();
     backend = await createDefaultApplicationRuntime(owner, async () => services);
     expect(root.query(`SELECT owner_id,content FROM documents JOIN document_revisions ON document_id=documents.id WHERE documents.kind='"app.application-identity"' ORDER BY owner_id`).all()).toEqual(identities);
-    expect(readFileSync(source).equals(sourceBefore)).toBe(true); expect(modelCalls).toBe(0);
+    expect(readFileSync(source).equals(sourceBefore)).toBe(true); expect(readFileSync(second).equals(secondBefore)).toBe(true); expect(modelCalls).toBe(0);
   } finally { await backend?.close(); await pool?.shutdown(); await base.queue.shutdown(); await closeDatabase(); owner.release(); }
 });

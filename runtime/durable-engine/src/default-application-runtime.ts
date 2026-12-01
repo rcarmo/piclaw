@@ -1312,10 +1312,13 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
     const initial = !root.query("SELECT 1 FROM documents WHERE kind='\"app.application-conversations\"' AND scope_kind='conversation' AND owner_id=1 AND retired_at IS NULL").get();
     const importedChats = new Map<string, number>();
     if (initial) {
-      const imported = readCompletedSessionImport(root);
-      for (const [index, leaf] of (imported?.leaves ?? []).entries()) {
-        const chat = `web:imported:${imported!.sourceSha256.slice(0, 16)}:${createHash("sha256").update(leaf.sourceLeafId).digest("hex").slice(0, 16)}`;
-        storeChatMetadata(chat, new Date().toISOString(), `Imported session ${index + 1}`); importedChats.set(chat, leaf.conversationId);
+      let index = 0;
+      for (const imported of readCompletedSessionImport(root) ?? []) {
+        for (const leaf of imported.leaves) {
+          const chat = `web:imported:${imported.sourceSha256.slice(0, 16)}:${createHash("sha256").update(leaf.sourceLeafId).digest("hex").slice(0, 16)}`;
+          if (importedChats.has(chat)) throw Error("Imported chat identifier collision");
+          storeChatMetadata(chat, new Date().toISOString(), `Imported session ${++index}`); importedChats.set(chat, leaf.conversationId);
+        }
       }
       storeChatMetadata("web:default", new Date().toISOString());
     }

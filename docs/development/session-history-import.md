@@ -17,6 +17,23 @@ There is no default source, directory discovery, forced overwrite, in-place
 schema cleanup, account/config migration or import during startup. Source and
 destination aliases, including hardlinks/symlinks to existing files, are refused.
 
+Pass a separate `--source` for each offline export to import several sessions into
+one fresh destination. Put each source's `--leaf` options after that source:
+
+```sh
+piclaw session-import --destination /new-workspace/.piclaw/store/messages.db \
+  --source /offline/main.jsonl --leaf main-leaf \
+  --source /offline/project.jsonl
+```
+
+List only the exports and leaves you want. The command does not discover files
+or look up archive status in the v3 database. A batch accepts up to 32 sources
+and 64 MiB total, in addition to the per-source limits below. Duplicate session
+IDs are rejected. Every selection is validated before the destination is created,
+and the destination receives its completion record only after the entire batch
+commits. The JSON result is an array in source order for multiple sources; a
+single source still returns an object.
+
 ## Supported source
 
 - One UTF-8 JSONL file with a v3 session header, complete records and explicit
