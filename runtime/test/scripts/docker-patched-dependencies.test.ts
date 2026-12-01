@@ -39,8 +39,18 @@ test("Docker image staging does not require the removed pi-ai package patch", ()
   expect(dockerignore).toContain("!scripts/prepare-local-install.ts");
 
   expect(buildScript).toContain("bun run scripts/prepare-local-install.ts");
-  expect(buildScript).toContain('install -g "$INSTALL_TARBALL"');
-  expect(buildScript).not.toContain('install -g "$TARBALL"');
+  expect(buildScript).toContain('install --cwd "$GLOBAL_DIR"');
+  expect(buildScript).not.toContain('install -g');
+  expect(buildScript).toContain('bun install --frozen-lockfile --ignore-scripts');
+  expect(buildScript).not.toContain('bun update');
+});
+
+test("Docker links the packaged CLIs without a standalone Pi install or shebang rewrite", () => {
+  const runtimeInstaller = readFileSync(resolve(repoRoot, "scripts/docker/install-agent-runtime.sh"), "utf8");
+  expect(runtimeInstaller).not.toContain('add -g');
+  expect(dockerfile).not.toContain('env node/env bun');
+  expect(buildScript).toContain('for name in piclaw pi imgcat; do');
+  expect(buildScript).toContain('sudo ln -sT "$target" "$BUN_INSTALL/bin/$name"');
 });
 
 test("Docker stages the installer imported by the packaged postinstall", () => {

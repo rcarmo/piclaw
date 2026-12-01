@@ -82,7 +82,7 @@ jobs:
             build_args: ""
           - platform: macos
             arch: arm64
-            runner: macos-14
+            runner: macos-15
             build_args: ""
           - platform: windows
             arch: x64
