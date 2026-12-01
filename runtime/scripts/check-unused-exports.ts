@@ -94,7 +94,6 @@ const ALLOWED_UNUSED_EXPORTS = new Map<string, string>([
   ["src/extensions/ssh-core.ts - setPersistentSshSpawnForTests", "test-only API for focused extensions/ssh-core.ts regression harnesses"],
   ["src/extensions/ssh-core.ts - setSshConnectionResolverForTests", "test-only API for focused extensions/ssh-core.ts regression harnesses"],
   ["src/extensions/ssh.ts - sshTool", "extension entrypoint/runtime-discovered API for ssh.ts packaged integration consumers"],
-  ["src/extensions/structured-tool-response.ts - presentStructuredToolValue", "extension entrypoint/runtime-discovered API for structured-tool-response.ts packaged integration consumers"],
   ["src/remote/identity.ts - exportPublicKey", "remote interop API retained for identity.ts pairing/signature/security workflows"],
   ["src/remote/identity.ts - resetInteropIdentityForTests", "test-only API for focused remote/identity.ts regression harnesses"],
   ["src/remote/service-security.ts - verifyCallbackProof", "remote interop API retained for service-security.ts pairing/signature/security workflows"],
