@@ -185,21 +185,23 @@ test.describe('US-22: Settings Workbench Layering', () => {
     await page.waitForSelector(sel.timeline);
     await openExplorer(page);
     const { settings } = await openSettingsTab(page);
-    const settingsBox = await settings.boundingBox();
-    const viewport = page.viewportSize();
+    const viewport = page.viewportSize()!;
+    const bounds = async (target: typeof settings) => {
+      const box = await target.boundingBox();
+      if (!box) return null;
+      return {
+        left: box.x >= 0,
+        top: box.y >= 0,
+        right: box.x + box.width <= viewport.width + 1,
+        bottom: box.y + box.height <= viewport.height + 1,
+      };
+    };
+    const contained = { left: true, top: true, right: true, bottom: true };
 
-    expect(settingsBox).toBeTruthy();
-    expect(settingsBox!.x).toBeGreaterThanOrEqual(0);
-    expect(settingsBox!.y).toBeGreaterThanOrEqual(0);
-    expect(settingsBox!.x + settingsBox!.width).toBeLessThanOrEqual(viewport!.width + 1);
-    expect(settingsBox!.y + settingsBox!.height).toBeLessThanOrEqual(viewport!.height + 1);
-
+    // Visibility alone doesn't wait for the workbench to finish redistributing
+    // its width, or for the modal's opening animation to settle.
+    await expect.poll(() => bounds(settings), { message: 'Settings tab fits the viewport' }).toEqual(contained);
     const { dialog } = await openAboutOverlay(page);
-    const dialogBox = await dialog.boundingBox();
-    expect(dialogBox).toBeTruthy();
-    expect(dialogBox!.x).toBeGreaterThanOrEqual(0);
-    expect(dialogBox!.y).toBeGreaterThanOrEqual(0);
-    expect(dialogBox!.x + dialogBox!.width).toBeLessThanOrEqual(viewport!.width + 1);
-    expect(dialogBox!.y + dialogBox!.height).toBeLessThanOrEqual(viewport!.height + 1);
+    await expect.poll(() => bounds(dialog), { message: 'About overlay fits the viewport' }).toEqual(contained);
   });
 });
