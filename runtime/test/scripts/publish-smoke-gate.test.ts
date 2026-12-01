@@ -71,7 +71,7 @@ esac
       const result = Bun.spawnSync(["make", "-C", root, "publish-smoke",
         "IMAGE_REF=example/image@sha256:test", "PLATFORM=linux/amd64",
         "EXPECTED_BUN_VERSION=1.4.2", "EXPECTED_RESTIC_VERSION=0.18.1"], {
-        env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, TMPDIR: dir, CALL_LOG: log, SCENARIO: scenario },
+        env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, CI: "true", RUNNER_TEMP: dir, CACHE_TMP_BASE: "", TMPDIR: dir, CALL_LOG: log, SCENARIO: scenario },
         stdout: "pipe", stderr: "pipe", timeout: 40000,
       });
       expect(result.exitCode).toBe(scenario === "pass" ? 0 : 2);
@@ -89,7 +89,7 @@ esac
       }
       if (scenario === "http") expect(result.stderr.toString()).toContain("container exited before serving");
       if (scenario === "supervisor") expect(result.stderr.toString()).toContain("supervisor status check failed");
-      expect(readdirSync(dir).filter((name) => name.startsWith("tmp."))).toEqual([]);
+      expect(readdirSync(join(dir, "piclaw/tests"))).toEqual([]);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
