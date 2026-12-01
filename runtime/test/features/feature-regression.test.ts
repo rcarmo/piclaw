@@ -357,10 +357,4 @@ describe("feature: tool catalog", () => {
     expect(missing, `Missing: ${missing.join(", ")}`).toEqual([]);
     expect(registered.has("exit_process")).toBe(false);
   });
-
-  featureTest("tool registration has no manual activation baseline", async () => {
-    const { AgentToolFactory } = await import("../../src/agent-pool/tool-factory.js");
-    const factory = new AgentToolFactory({ workspaceDir: "/workspace", platform: "linux" });
-    expect("createDefaultTools" in factory).toBe(false);
-  });
 });

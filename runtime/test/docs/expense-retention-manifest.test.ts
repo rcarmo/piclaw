@@ -72,7 +72,16 @@ const scheduledSourceIsolation=JSON.parse(scheduledSourceIsolationBytes.toString
 const classicSessionListPath='docs/development/receipts/classic-session-list-retention-overlay.json';
 const classicSessionListBytes=readFileSync(resolve(root,classicSessionListPath));
 const classicSessionList=JSON.parse(classicSessionListBytes.toString('utf8'));
-const unconfiguredStartup=JSON.parse(readFileSync(resolve(root,'docs/development/receipts/unconfigured-startup-retention-overlay.json'),'utf8'));
+const unconfiguredStartupPath='docs/development/receipts/unconfigured-startup-retention-overlay.json';
+const unconfiguredStartupBytes=readFileSync(resolve(root,unconfiguredStartupPath));
+const unconfiguredStartup=JSON.parse(unconfiguredStartupBytes.toString('utf8'));
+const copilotGeminiPath='docs/development/receipts/copilot-gemini-tool-schema-retention-overlay.json';
+const copilotGeminiBytes=readFileSync(resolve(root,copilotGeminiPath));
+const copilotGemini=JSON.parse(copilotGeminiBytes.toString('utf8'));
+const releasedAddonAdmissionBytes=readFileSync(resolve(root,'docs/development/receipts/released-addon-admission-retention-overlay.json'));
+const releasedAddonAdmission=JSON.parse(releasedAddonAdmissionBytes.toString('utf8'));
+const legacyToolFactoryBytes=readFileSync(resolve(root,'docs/development/receipts/legacy-tool-factory-retention-overlay.json'));
+const legacyToolFactory=JSON.parse(legacyToolFactoryBytes.toString('utf8'));
 const batchImportPath='docs/development/receipts/batch-session-import-retention-overlay.json';
 const batchImport=JSON.parse(readFileSync(resolve(root,batchImportPath),'utf8'));
 const importNamesPath='docs/development/receipts/session-import-names-retention-overlay.json';
@@ -366,6 +375,36 @@ test('removal/retention witness binds every original Core path through explicit 
  expect(unconfiguredStartup.previousOverlay).toBe(classicSessionListPath);
  expect(unconfiguredStartup.previousOverlaySha256).toBe(sha(classicSessionListBytes));
  expect(unconfiguredStartup.rows.map((row:Change)=>row.path)).toEqual([bootstrapPath,defaultRuntimePath]);
+ expect(copilotGemini.sourceParent).toBe('c9c61428175c06d6dd2a3ca01888465004ea7ec5');
+ expect(copilotGemini.baseManifest).toBe(manifestPath);
+ expect(copilotGemini.baseManifestSha256).toBe(sha(manifestBytes));
+ expect(copilotGemini.previousOverlay).toBe(unconfiguredStartupPath);
+ expect(copilotGemini.previousOverlaySha256).toBe(sha(unconfiguredStartupBytes));
+ expect(copilotGemini.rows.map((row:Change)=>row.path)).toEqual(['runtime/durable-engine/src/host-models.ts']);
+ expect(releasedAddonAdmission.sourceParent).toBe('4c87ec346427f89e5509edb77f79c585b79ca65b');
+ expect(releasedAddonAdmission.baseManifest).toBe(manifestPath);
+ expect(releasedAddonAdmission.baseManifestSha256).toBe(sha(manifestBytes));
+ expect(releasedAddonAdmission.previousOverlay).toBe(copilotGeminiPath);
+ expect(releasedAddonAdmission.previousOverlaySha256).toBe(sha(copilotGeminiBytes));
+ expect(sha(copilotGeminiBytes)).toBe('75c011e3cea62112506461b1bfa351b7670629c449692a69ba192b9e17a0086b');
+ expect(releasedAddonAdmission.rows).toEqual([{
+  path:'runtime/durable-engine/src/host-extension-catalog.ts',
+  purpose:'Admit the released Proxmox 0.1.15 and Portainer 0.1.14 successors by exact archive-file fingerprints.',
+  beforeSha256:'2a4241da41e5bddb18764b76bec6327b735d972de5016f77e07be061fe310b12',
+  afterSha256:'334337cf0aa75bb166ddae3c2fc23732f29a71689d565e7ffcdb94c268a7756d',
+ }]);
+ expect(legacyToolFactory.sourceParent).toBe('bbe49ed5f3eb8e639dde0f58a157f2017ba12623');
+ expect(legacyToolFactory.baseManifest).toBe(manifestPath);
+ expect(legacyToolFactory.baseManifestSha256).toBe(sha(manifestBytes));
+ expect(legacyToolFactory.previousOverlay).toBe('docs/development/receipts/released-addon-admission-retention-overlay.json');
+ expect(legacyToolFactory.previousOverlaySha256).toBe(sha(releasedAddonAdmissionBytes));
+ expect(sha(releasedAddonAdmissionBytes)).toBe('daff36383edcc23d50dfccef7cd07bcc0a6666e16b78889341fc1f36ea680ee6');
+ expect(legacyToolFactory.rows).toEqual([{
+  path:'runtime/src/service-effects/tool-preparation/manifest.ts',
+  purpose:'Retire the reviewed legacy tool override factory and attribute surviving built-in tool preparation to the durable host implementation.',
+  beforeSha256:'86ffbb8ec412a70add0c1dad1c7c8ca9611903a0d5441972cf67f52fd1fd56cd',
+  afterSha256:'8f3e97389093cd1cf1112c6f80fa90f41499cf413893a39bad19701a76e0e550',
+ }]);
  expect(batchImport.sourceParent).toBe('c9c61428175c06d6dd2a3ca01888465004ea7ec5');
  expect(batchImport.baseManifest).toBe(manifestPath);
  expect(batchImport.baseManifestSha256).toBe(sha(manifestBytes));
@@ -403,6 +442,9 @@ test('removal/retention witness binds every original Core path through explicit 
  const scheduledSourceIsolationRows=indexRows<Change>(scheduledSourceIsolation);
  const classicSessionListRows=indexRows<Change>(classicSessionList);
  const unconfiguredStartupRows=indexRows<Change>(unconfiguredStartup);
+ const copilotGeminiRows=indexRows<Change>(copilotGemini);
+ const releasedAddonAdmissionRows=indexRows<Change>(releasedAddonAdmission);
+ const legacyToolFactoryRows=indexRows<Change>(legacyToolFactory);
  const batchImportRows=indexRows<Change>(batchImport);
  const importNamesRows=indexRows<Change>(importNames);
  const advance=(path:string,expected:string,layers:ReadonlyMap<string,Change>[])=>{
@@ -419,7 +461,7 @@ test('removal/retention witness binds every original Core path through explicit 
  expect(new Set(manifest.rows.map((r:{repo:string;path:string})=>r.repo+':'+r.path)).size).toBe(105);
  for(const row of manifest.rows){if(row.repo!=='core')continue;const path=resolve(root,row.path);
   if(row.state==='deleted'){
-   expect([...commonLayers,...rssLayers,...a2uiLayers,...delegateLayers,mergeRows,delegateMergeRows,ownedRows,generationContextRows,planRequestRows,erasureRows,terminalProjectionRows,startupDocumentRows,coldStartupRows,goalRevocationRows,toolFilterResetRows,scheduledSourceIsolationRows,classicSessionListRows,unconfiguredStartupRows,batchImportRows,importNamesRows].some(layer=>layer.has(row.path))).toBe(false);
+   expect([...commonLayers,...rssLayers,...a2uiLayers,...delegateLayers,mergeRows,delegateMergeRows,ownedRows,generationContextRows,planRequestRows,erasureRows,terminalProjectionRows,startupDocumentRows,coldStartupRows,goalRevocationRows,toolFilterResetRows,scheduledSourceIsolationRows,classicSessionListRows,unconfiguredStartupRows,copilotGeminiRows,releasedAddonAdmissionRows,legacyToolFactoryRows,batchImportRows,importNamesRows].some(layer=>layer.has(row.path))).toBe(false);
    expect(existsSync(path),row.path).toBe(false);
   }else{
    // Both merge parents start at their stated common tip, not at each other's tip.
@@ -453,7 +495,7 @@ test('removal/retention witness binds every original Core path through explicit 
      expect(delegateResolution.afterSha256,row.path).not.toBe(incomingTip);
     }
    }
-   mergedTip=advance(row.path,mergedTip,[delegateMergeRows,ownedRows,generationContextRows,planRequestRows,erasureRows,terminalProjectionRows,startupDocumentRows,coldStartupRows,goalRevocationRows,toolFilterResetRows,scheduledSourceIsolationRows,classicSessionListRows,unconfiguredStartupRows,batchImportRows,importNamesRows]);
+   mergedTip=advance(row.path,mergedTip,[delegateMergeRows,ownedRows,generationContextRows,planRequestRows,erasureRows,terminalProjectionRows,startupDocumentRows,coldStartupRows,goalRevocationRows,toolFilterResetRows,scheduledSourceIsolationRows,classicSessionListRows,unconfiguredStartupRows,copilotGeminiRows,releasedAddonAdmissionRows,legacyToolFactoryRows,batchImportRows,importNamesRows]);
    expect(sha(readFileSync(path)),row.path).toBe(mergedTip);
    expect(row.currentPurpose.length).toBeGreaterThan(20);
   }

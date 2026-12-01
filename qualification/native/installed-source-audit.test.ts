@@ -33,6 +33,20 @@ test('retired Regrets0.2.3 cannot re-enter legacy execution through the loader',
   }finally{cleanup(f.cwd);}
 });
 
+test('installer preflight admits only the qualified infrastructure successors', async()=>{
+  const {inspectAddonInstall}=await import('../../runtime/durable-engine/src/host-extension-catalog.ts');
+  for(const [name,current,successor,next,label] of [
+    ['@rcarmo/piclaw-addon-proxmox','0.1.14','0.1.15','0.1.16','proxmox'],
+    ['@rcarmo/piclaw-addon-portainer','0.1.13','0.1.14','0.1.15','portainer'],
+  ] as const){
+    expect(inspectAddonInstall(name,successor)).toEqual({supportedVersion:successor});
+    expect(inspectAddonInstall(name,next)).toEqual({
+      supportedVersion:current,
+      problem:expect.stringContaining(`requires ${label} ${current}, ${successor}`),
+    });
+  }
+});
+
 test('installer preflight shares exact native package proof before activation', async()=>{
   const {inspectAddonInstall}=await import('../../runtime/durable-engine/src/host-extension-catalog.ts');
   const f=fixture();

@@ -1,6 +1,10 @@
 #!/usr/bin/env bun
 
 import { spawnSync } from "bun";
+import { lstatSync, realpathSync } from "node:fs";
+import { createRequire } from "node:module";
+import { join, posix, relative } from "node:path";
+import { fileURLToPath } from "node:url";
 
 /** Normalized unused-export policy entries with explicit retention reasons. Keep entries line-number free. */
 const ALLOWED_UNUSED_EXPORTS = new Map<string, string>([
@@ -94,7 +98,6 @@ const ALLOWED_UNUSED_EXPORTS = new Map<string, string>([
   ["src/extensions/ssh-core.ts - setPersistentSshSpawnForTests", "test-only API for focused extensions/ssh-core.ts regression harnesses"],
   ["src/extensions/ssh-core.ts - setSshConnectionResolverForTests", "test-only API for focused extensions/ssh-core.ts regression harnesses"],
   ["src/extensions/ssh.ts - sshTool", "extension entrypoint/runtime-discovered API for ssh.ts packaged integration consumers"],
-  ["src/extensions/structured-tool-response.ts - presentStructuredToolValue", "extension entrypoint/runtime-discovered API for structured-tool-response.ts packaged integration consumers"],
   ["src/remote/identity.ts - exportPublicKey", "remote interop API retained for identity.ts pairing/signature/security workflows"],
   ["src/remote/identity.ts - resetInteropIdentityForTests", "test-only API for focused remote/identity.ts regression harnesses"],
   ["src/remote/service-security.ts - verifyCallbackProof", "remote interop API retained for service-security.ts pairing/signature/security workflows"],
@@ -161,8 +164,180 @@ export function findUnexpectedUnusedExports(entries: string[]): string[] {
     .sort();
 }
 
+const REPO_ROOT = fileURLToPath(new URL("../../", import.meta.url));
+const CONSUMER_ROOTS = [
+  "runtime/test",
+  "runtime/extensions",
+  "runtime/durable-engine/src",
+  "runtime/durable-engine/qualification",
+  "qualification/native",
+  "scripts",
+  "runtime/scripts",
+  "skel",
+] as const;
+
+type TypeScriptCompiler = typeof import("ts-morph").ts;
+type HostExportIndex = ReadonlyMap<string, ReadonlyMap<string, string>>;
+
+let pinnedCompiler: TypeScriptCompiler | undefined;
+
+/** Load ts-morph's compiler from ts-prune's own pinned dependency edge. */
+function loadPinnedTypeScriptCompiler(): TypeScriptCompiler {
+  if (pinnedCompiler) return pinnedCompiler;
+
+  const requireFromScript = createRequire(import.meta.url);
+  const tsPrunePackage = requireFromScript.resolve("ts-prune/package.json");
+  const requireFromTsPrune = createRequire(tsPrunePackage);
+  const tsMorph = requireFromTsPrune("ts-morph") as { ts?: TypeScriptCompiler };
+  if (!tsMorph.ts) throw new Error("ts-prune's ts-morph package does not expose its TypeScript compiler");
+
+  pinnedCompiler = tsMorph.ts;
+  return pinnedCompiler;
+}
+
+function buildHostExportIndex(entries: readonly string[]): HostExportIndex {
+  const index = new Map<string, Map<string, string>>();
+  for (const entry of entries) {
+    const normalized = normalizeUnusedExportEntry(entry);
+    const separator = normalized.indexOf(" - ");
+    if (separator < 1) continue;
+
+    const hostPath = `runtime/${normalized.slice(0, separator)}`;
+    const exportName = normalized.slice(separator + 3);
+    let names = index.get(hostPath);
+    if (!names) index.set(hostPath, (names = new Map()));
+    names.set(exportName, normalized);
+  }
+  return index;
+}
+
+export function resolveExplicitRelativeHostPath(importerPath: string, specifier: string): string | undefined {
+  if (!/^\.\.?\//.test(specifier)) return undefined;
+
+  const basePath = posix.join(posix.dirname(importerPath), specifier);
+  let candidate: string;
+  if (/\.js$/.test(specifier)) {
+    candidate = `${basePath.slice(0, -3)}.ts`;
+  } else if (/\.ts$/.test(specifier)) {
+    candidate = basePath;
+  } else if (!/\.[^/]+$/.test(specifier)) {
+    candidate = `${basePath}.ts`;
+  } else {
+    return undefined;
+  }
+
+  return posix.normalize(candidate);
+}
+
+export function collectExactNamedImportEvidence(
+  source: string,
+  importerPath: string,
+  hostExports: HostExportIndex,
+  resolveTarget: (importer: string, specifier: string) => string | undefined = resolveExplicitRelativeHostPath,
+  compiler: TypeScriptCompiler = loadPinnedTypeScriptCompiler(),
+): Set<string> {
+  const found = new Set<string>();
+  const sourceFile = compiler.createSourceFile(
+    importerPath,
+    source,
+    compiler.ScriptTarget.Latest,
+    false,
+  );
+  // createSourceFile recovers malformed declarations; they are not evidence.
+  const parsed = sourceFile as typeof sourceFile & { parseDiagnostics?: readonly unknown[] };
+  if (!parsed.parseDiagnostics || parsed.parseDiagnostics.length) return found;
+
+  for (const statement of sourceFile.statements) {
+    if (!compiler.isImportDeclaration(statement) || !compiler.isStringLiteral(statement.moduleSpecifier)) continue;
+
+    const targetPath = resolveTarget(importerPath, statement.moduleSpecifier.text);
+    const targetNames = targetPath ? hostExports.get(targetPath) : undefined;
+    const bindings = statement.importClause?.namedBindings;
+    if (!targetNames || !bindings || !compiler.isNamedImports(bindings)) continue;
+
+    for (const binding of bindings.elements) {
+      const importedName = (binding.propertyName ?? binding.name).text;
+      const normalizedEntry = targetNames.get(importedName);
+      if (normalizedEntry) found.add(normalizedEntry);
+    }
+  }
+
+  return found;
+}
+
+export function resolveTrackedHostImport(root: string, importer: string, specifier: string, isExactTrackedFile: (path: string) => boolean): string | undefined {
+  const expected = resolveExplicitRelativeHostPath(importer, specifier);
+  if (!expected || !isExactTrackedFile(expected)) return undefined;
+  // Bun and TypeScript can prefer different siblings. Exclude an exact
+  // JavaScript shadow even if Bun would pick the TypeScript substitution.
+  if (specifier.endsWith('.js')) {
+    try { lstatSync(join(root, posix.dirname(importer), specifier)); return undefined; }
+    catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
+  }
+  // Use the actual Bun resolver. If it picks another target, keep the finding.
+  let actual: string;
+  try { actual = Bun.resolveSync(specifier, join(root, posix.dirname(importer))); }
+  catch { return undefined; }
+  return relative(root, actual) === join(expected) ? expected : undefined;
+}
+
+export function findUnresolvedUnusedExports(
+  entries: readonly string[],
+  exactNamedImportEvidence: ReadonlySet<string>,
+): string[] {
+  return findUnexpectedUnusedExports([...entries]).filter(
+    (entry) => !exactNamedImportEvidence.has(normalizeUnusedExportEntry(entry)),
+  );
+}
+
+async function findConsumerImportEvidence(entries: readonly string[]): Promise<Set<string>> {
+  if (entries.length === 0) return new Set();
+
+  const tracked = spawnSync(["git", "ls-files", "--stage", "-z", "--", "runtime/src", "runtime/public", ...CONSUMER_ROOTS], {
+    cwd: REPO_ROOT,
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  if (tracked.exitCode !== 0) {
+    throw new Error(`[unused-exports] git ls-files failed: ${tracked.stderr.toString().trim()}`);
+  }
+
+  const compiler = loadPinnedTypeScriptCompiler();
+  const hostExports = buildHostExportIndex(entries);
+  const found = new Set<string>();
+  const ignoredPath = /(^|\/)(?:node_modules|vendor|generated|dist|deps)\//;
+  const regular = new Set(tracked.stdout.toString().split("\0").flatMap(row => {
+    const path = /^100(?:644|755) [\da-f]+ 0\t([\s\S]+)$/.exec(row)?.[1];
+    return path && !ignoredPath.test(path) && /\.[cm]?tsx?$/.test(path) ? [path] : [];
+  }));
+  const root = realpathSync(REPO_ROOT);
+  function isExactTrackedFile(path: string) {
+    if (!regular.has(path)) return false;
+    const absolute = join(root, path);
+    try { return lstatSync(absolute).isFile() && realpathSync(absolute) === absolute; }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+      throw error;
+    }
+  }
+  const resolved = (importer: string, specifier: string) => resolveTrackedHostImport(root, importer, specifier,
+    path => hostExports.has(path) && isExactTrackedFile(path));
+  for (const relativePath of regular) {
+    if (!CONSUMER_ROOTS.some(prefix => relativePath.startsWith(`${prefix}/`)) || !isExactTrackedFile(relativePath)) continue;
+    const source = await Bun.file(join(root, relativePath)).text();
+    if (!source.includes("import")) continue;
+    for (const entry of collectExactNamedImportEvidence(source, relativePath, hostExports, resolved, compiler)) {
+      found.add(entry);
+    }
+  }
+
+  return found;
+}
+
 if (import.meta.main) {
-  const proc = spawnSync(["bunx", "ts-prune", "-p", "tsconfig.json"], {
+  const bin = createRequire(import.meta.url).resolve("ts-prune/lib/index.js");
+  const proc = spawnSync([process.execPath, bin, "-p", "tsconfig.json"], {
+    cwd: join(REPO_ROOT, "runtime"),
     stdout: "pipe",
     stderr: "pipe",
   });
@@ -175,14 +350,24 @@ if (import.meta.main) {
 
   const entries = parseUnusedExports(proc.stdout.toString());
   const unexpected = findUnexpectedUnusedExports(entries);
+  let exactNamedImportEvidence: Set<string>;
+  try {
+    exactNamedImportEvidence = await findConsumerImportEvidence(unexpected);
+  } catch (error) {
+    console.error(`[unused-exports] scoped consumer scan failed: ${String(error)}`);
+    process.exit(1);
+  }
 
-  if (unexpected.length > 0) {
+  const unresolved = findUnresolvedUnusedExports(entries, exactNamedImportEvidence);
+  if (unresolved.length > 0) {
     console.error("[unused-exports] unexpected unused exports detected:");
-    for (const entry of unexpected) {
+    for (const entry of unresolved) {
       console.error(` - ${entry}`);
     }
     process.exit(1);
   }
 
-  console.log(`[unused-exports] ok (${entries.length} allowlisted entries)`);
+  console.log(
+    `[unused-exports] ok (${entries.length} findings resolved; ${exactNamedImportEvidence.size} by exact scoped named imports)`,
+  );
 }
