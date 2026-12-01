@@ -11,6 +11,7 @@ import {BACKGROUND_CONTEXT,withAbortSignal} from '../../runtime/durable-engine/q
 import type {ConversationId,TaskId,ToolExecutionApi} from '../../runtime/durable-engine/qualification/durable.js';
 import {createRuntimeBaseServices} from '../../runtime/src/runtime/composition.js';
 import {createTestCredentialStore} from '../../runtime/test/model-services-fixture.js';
+import {PiclawModelRegistry} from '../../runtime/src/agent-pool/model-services.js';
 import {AgentPool} from '../../runtime/src/agent-pool.js';
 import {WebChannel} from '../../runtime/src/channels/web.js';
 import {handleAgentMessage} from '../../runtime/src/channels/web/handlers/agent.js';
@@ -151,3 +152,70 @@ test('default outbound MCP migrates references, preserves script values, fences 
   await backend.close();backend=undefined;expect(await agentTools(chats[1]!)).toEqual(['read','codemode']);
  }finally{await backend?.close();await channel?.stop();await base.queue.shutdown();await pool?.shutdown();await closeDatabase();owner.release();setKeyMaterialProviderForTests(null);globalThis.fetch=originalFetch;}
 },30000);
+
+test('fresh native startup exposes model settings without accepting input until a model is selected', async () => {
+  const workspace = process.env.PICLAW_WORKSPACE!;
+  process.env.PICLAW_DB_IN_MEMORY = '0';
+  initDatabase();
+  const root = getDb();
+  const owner = acquireRuntimeLock({ lockPath: join(workspace, 'unconfigured-owner.lock'), strictOwnership: true, disabled: false });
+  const credentials = createTestCredentialStore({});
+  const modelRuntime = await ModelRuntime.create({ credentials, modelsPath: null,
+    modelsStore: { read: async () => undefined, write: async () => {}, delete: async () => {} },
+    allowModelNetwork: false, refreshOnCreate: false });
+  const modelRegistry = new PiclawModelRegistry(modelRuntime);
+  const services = { credentialStore: credentials, modelRuntime, modelRegistry, agentDir: getPiclawAgentDir() };
+  let backend: Awaited<ReturnType<typeof createDefaultApplicationRuntime>> | undefined;
+  let pool: AgentPool | undefined;
+  let channel: WebChannel | undefined;
+  let modelCalls = 0;
+  try {
+    expect(modelRegistry.getAvailable()).toEqual([]);
+    backend = await createDefaultApplicationRuntime(owner, async () => services);
+    const base = createRuntimeBaseServices({ dataDir: workspace });
+    pool = new AgentPool({ credentialStore: credentials, modelRuntime, modelRegistry, ...backend.sessionOptions } as any);
+    channel = new WebChannel(backend.bind({ queue: base.queue, agentPool: pool }));
+    backend.attachChannel!(channel);
+    const chat = 'web:default';
+    const path = '/agent/default/message';
+    const send = (content: string) => handleAgentMessage(channel!, new Request('https://fixture' + path, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content }),
+    }), path, chat, 'default');
+    const modelState = await pool.getAvailableModels(chat);
+    expect(modelState.current).toBeNull();
+    expect(modelState.models).toEqual([]);
+    const assertRefused = async () => {
+      expect((await send('Must not be accepted before model selection')).status).toBe(503);
+      expect(root.query("SELECT 1 FROM messages WHERE content=?").get('Must not be accepted before model selection')).toBeNull();
+      expect(root.query('SELECT 1 FROM submissions LIMIT 1').get()).toBeNull();
+      expect(modelCalls).toBe(0);
+    };
+    await assertRefused();
+    const model = { provider: 'fixture', id: 'first', name: 'First', api: 'openai-completions' as const, baseUrl: 'https://fixture.invalid',
+      input: ['text' as const], reasoning: false, contextWindow: 128000, maxTokens: 1000, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
+    const stream = () => {
+      modelCalls++;
+      const output = createAssistantMessageEventStream();
+      const message = { role: 'assistant' as const, api: model.api, provider: model.provider, model: model.id, timestamp: Date.now(),
+        content: [{ type: 'text' as const, text: 'First configured reply.' }], stopReason: 'stop' as const,
+        usage: { input: 2, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 3, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } } };
+      queueMicrotask(() => { output.push({ type: 'done', reason: 'stop', message }); output.end(message); });
+      return output;
+    };
+    modelRuntime.registerNativeProvider({ id: 'fixture', name: 'Fixture', getModels: () => [model],
+      auth: { apiKey: { name: 'Synthetic', resolve: async () => ({ auth: {}, source: 'fixture' }) } }, stream, streamSimple: stream });
+    await modelRuntime.refresh({ allowNetwork: false });
+    expect((await pool.getAvailableModels(chat)).models).toContain('fixture/first');
+    await assertRefused();
+    const result = await pool.applyControlCommand(chat, { type: 'model', provider: 'fixture', modelId: 'first', raw: '/model fixture/first' });
+    expect(result.status).toBe('success');
+    expect((await pool.getAvailableModels(chat)).current).toBe('fixture/first');
+    expect((await send('First authorisable turn')).status).toBe(201);
+    for (let i = 0; i < 200 && !root.query('SELECT 1 FROM messages WHERE content=?').get('First configured reply.'); i++) await Bun.sleep(25);
+    expect(root.query('SELECT 1 FROM messages WHERE content=?').get('First configured reply.')).not.toBeNull();
+    expect(modelCalls).toBe(1);
+  } finally {
+    await channel?.stop(); await pool?.shutdown(); await backend?.close();
+    owner.release(); await closeDatabase();
+  }
+}, 40_000);

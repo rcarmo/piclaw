@@ -128,7 +128,7 @@ export interface ApplicationBootstrapOptions {
   resolveScheduledModel?: (label: string) => { provider: string; modelId: string };
   observeSidePrompt?: (sourceId: string, observer: NonNullable<SidePromptOptions["onEvent"]>) => () => void;
   /** Synchronous final admission check on already materialised immutable input. */
-  assertInputAdmission?: (chatJid: string, content: string) => void;
+  assertInputAdmission?: (chatJid: string, content: string, conversationId: number) => void;
   prepareInputText?: NonNullable<WebChannelOpts["prepareInputText"]>;
   createConversation?: (tx: import("@earendil-works/pi-durable").Tx, chatJid: string, branchId: string) => Promise<Manifest[number] & { sessionId: string }>;
   runtime: Pick<HostControllerOptions["runtime"], "incarnation" | "sessionId" | "harnessOptions" | "now" | "codemodeExecute" | "onStorageFailure">;
@@ -485,7 +485,7 @@ export async function createApplicationBootstrapBundle(config: ApplicationBootst
           acceptedAt: message.timestamp, createWakeIntent: false };
         input.effect.requestHash = hashCanonicalRequest(input as unknown as CanonicalJsonValue);
         const checkInput = () => {
-          const result = assertInputAdmission?.(chat, message.content);
+          const result = assertInputAdmission?.(chat, message.content, scope.conversationId);
           if (result !== undefined) {
             void Promise.resolve(result).catch(() => {});
             throw Error("Input admission guard must be synchronous");

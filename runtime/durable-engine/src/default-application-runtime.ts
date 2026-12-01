@@ -837,11 +837,16 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
         supportsImages: physical.input?.includes("image"), reasoning: physical.reasoning, contextWindow: physical.contextWindow, maxOutputTokens: physical.maxTokens }];
     });
   };
-  const selected = provider && modelId ? available().find(model => model.provider === provider && model.id === modelId) : available()[0];
-  if (!selected) throw Error("Durable startup requires an available host default model");
+  const selectDefaultModel = () => {
+    const catalogue = available();
+    return provider && modelId ? catalogue.find(model => model.provider === provider && model.id === modelId) : catalogue[0];
+  };
+  // An unconfigured workspace still needs its authenticated web control plane.
+  const selected = selectDefaultModel();
+  const modelSelectionRequired = new Set<number>();
   // Freeze the broad legacy approvals before recovery can admit Delegate work.
-  // Offline maintenance must never rewrite approval policy.
-  if (!offlineMaintenance) {
+  // Do not convert an old policy against an empty, unconfigured catalogue.
+  if (!offlineMaintenance && available().length > 0) {
     const readDelegateConfig = () => extensionKvGet("delegate", "config", "global");
     const legacy = readDelegateConfig();
     if (legacy && typeof legacy === "object" && Object.hasOwn(legacy, "searchable_providers") && !Object.hasOwn(legacy, "approved_models")) {
@@ -851,7 +856,6 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
       }, assertCoreDelegate, lifetime.signal, undefined, assertCoreDelegate);
     }
   }
-  const ref = { provider: selected.provider, id: selected.id };
   const defaultThinking = (model: any) => getSupportedThinkingLevels(model).includes("medium") ? "medium" as const : getSupportedThinkingLevels(model)[0]!;
   // Allocate/recover the shared namespace before any accepted task or API read.
   codeReview?.addon.reviewService();
@@ -861,6 +865,12 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
     if (!available().some(entry => entry.provider === model.provider && entry.id === model.id)) throw (unavailable?.() ?? Error("Host model not approved"));
     const physical = host.modelRuntime.getPhysicalModel(model.provider, model.id);
     if (!physical || physical.provider !== model.provider || physical.id !== model.id) throw (unavailable?.() ?? Error("Host model no longer available"));
+  };
+  const requireDefaultModel = () => {
+    const model = selected ?? selectDefaultModel();
+    if (!model) throw Error("Configure an available model in Settings before starting work.");
+    check(model, lifetime.signal);
+    return model;
   };
   assertDreamModel = model => {
     check({ provider: model.provider, id: model.modelId }, lifetime.signal);
@@ -886,6 +896,7 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
     for (const doc of docs) {
       const stored = storedDocument(root, doc.id) as { model?: { provider: string; modelId: string }; tools?: unknown; extensions?: unknown; instructions?: string };
       if (doc.scope_kind !== "conversation" || !active.has(doc.owner_id)) continue;
+      if (!stored.model) modelSelectionRequired.add(doc.owner_id);
       // Resume through pi-durable; current source, model and tool fences apply at execution.
       // Array equality cannot prove factory ownership. Every persisted SDK
       // tool/modelTools/extension filter remains authoritative, even an old default.
@@ -1274,14 +1285,15 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
   let backgroundPayloads=new Map<string,NativeBackgroundPayload>();
   // Bootstrap publishes metadata even in explicit offline maintenance. Runtime
   // creation checks execution admission separately, before and after publication.
-  async function publishApplicationBinding(tx: import("@earendil-works/pi-durable").Tx, domain: string, chatJid: string, branchId: string, importedId?: number) {
+  async function publishApplicationBinding(tx: import("@earendil-works/pi-durable").Tx, domain: string, chatJid: string, branchId: string, importedId?: number, model = selected) {
     assert(); lifetime.signal.throwIfAborted();
     const doc = await tx.doc(ApplicationConversations, 1 as ConversationId);
     if (doc.domain !== domain || doc.bindings.some(b => b.chatJid === chatJid || b.branchId === branchId)) throw Error("Application mapping conflict");
     // Only validated, already-native imported history can supply an existing ID.
     const conversation = importedId === undefined ? await tx.createConversation({ ownership: { kind: "ownerless" } }) : { id: importedId as ConversationId };
     const instructions = instructionsFor(chatJid);
-    await configure(tx, conversation.id, { model: { provider: ref.provider, modelId: ref.id }, thinkingLevel: defaultThinking(selected), tools:null, instructions });
+    await configure(tx, conversation.id, { ...(model ? { model: { provider: model.provider, modelId: model.id }, thinkingLevel: defaultThinking(model) } : {}), tools: null, instructions });
+    if (!model && !(await tx.doc(AgentDoc, conversation.id)).model) modelSelectionRequired.add(conversation.id);
     (await tx.doc(HostManagedInstructions, conversation.id)).managedHash = instructionHash(instructions);
     const binding = { chatJid, branchId, conversationId: conversation.id, sessionId: crypto.randomUUID() };
     const identity = { domain, chatJid, branchId, sessionId: binding.sessionId };
@@ -1310,7 +1322,7 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
     const initialBranches = initial ? root.query("SELECT c.jid,b.branch_id FROM chats c JOIN chat_branches b ON b.chat_jid=c.jid WHERE b.archived_at IS NULL ORDER BY c.jid").all() as { jid: string; branch_id: string }[] : [];
     const assertInitial = () => {
       assert(); lifetime.signal.throwIfAborted();
-      if (initial && !offlineMaintenance) check(ref, lifetime.signal);
+      if (initial && selected && !offlineMaintenance) check(selected, lifetime.signal);
       for (const branch of initialBranches) if (!root.query("SELECT 1 FROM chat_branches WHERE chat_jid=? AND branch_id=? AND archived_at IS NULL").get(branch.jid, branch.branch_id)) throw Error("Initial application branch changed");
     };
     const app = await storage.withAdmissionGuard(assertInitial, () => harness!.root(context, { init: async (tx, id) => {
@@ -1319,7 +1331,7 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
       if (doc.domain || doc.bindings.length) throw Error("Application mapping conflict");
       doc.domain = crypto.randomUUID();
       const instructions = instructionsFor();
-      await configure(tx, id, { model: { provider: ref.provider, modelId: ref.id }, thinkingLevel: defaultThinking(selected), tools:null, instructions });
+      await configure(tx, id, { ...(selected ? { model: { provider: selected.provider, modelId: selected.id }, thinkingLevel: defaultThinking(selected) } : {}), tools: null, instructions });
       (await tx.doc(HostManagedInstructions, id)).managedHash = instructionHash(instructions);
       for (const branch of initialBranches) await publishApplicationBinding(tx, doc.domain, branch.jid, branch.branch_id, importedChats.get(branch.jid));
       assertInitial();
@@ -1471,7 +1483,16 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
           }),
         },
         assertAdmission: input => processControls!.assertAdmission(input),
-        assertInputAdmission(chat) { assertAdmission(); ensureLiveWatch(chat); },
+        assertInputAdmission(chat, _content, conversationId) {
+          assertAdmission();
+          if (modelSelectionRequired.has(conversationId)) {
+            const doc = root.query<{id: number}, [number]>(`SELECT id FROM documents WHERE owner_id=? AND scope_kind='conversation' AND kind='"pi.agent"' AND retired_at IS NULL`).get(conversationId);
+            const model = doc && storedDocument(root, doc.id).model;
+            if (!model) throw Error("Select an available model before sending a message.");
+            check({ provider: model.provider, id: model.modelId }, lifetime.signal);
+          }
+          ensureLiveWatch(chat);
+        },
         materializeAnswer: codex ? createHostCodexAnswerMaterializer({ root, cwd: WORKSPACE_DIR, answers, assertOwner: assert }) : undefined,
         async onMessageResult(input,result) {
           assert();
@@ -1560,7 +1581,7 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
     },
     manifest: mapping.bindings.map(({ chatJid, branchId, conversationId }) => ({ chatJid, branchId, conversationId: conversationId as ConversationId })),
     sessions: new Map(mapping.bindings.map(binding => [binding.chatJid, binding.sessionId])),
-    assertConversationAvailable() { assertAdmission(); check(ref, lifetime.signal); },
+    assertConversationAvailable() { assertAdmission(); requireDefaultModel(); },
     resolveScheduledModel(label) {
       const slash = label.indexOf("/");
       const choice = { provider: label.slice(0, slash), id: label.slice(slash + 1) };
@@ -1572,9 +1593,9 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
     },
     historicalBindings: true,
     async createConversation(tx, chatJid, branchId) {
-      check(ref, lifetime.signal);
-      const binding = await publishApplicationBinding(tx, mapping.domain, chatJid, branchId);
-      check(ref, lifetime.signal);
+      const model = requireDefaultModel();
+      const binding = await publishApplicationBinding(tx, mapping.domain, chatJid, branchId, undefined, model);
+      check(model, lifetime.signal);
       return binding;
     },
     runtime: { onStorageFailure: notifyStorageFailure, incarnation: mapping.domain, sessionId: mapping.domain, now: () => new Date().toISOString(), harnessOptions,
@@ -1614,7 +1635,7 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
     remoteDisposers.push(registerChatTransport(remotePorts.chatTransport));
     if (!offlineMaintenance) await remotePorts.start();
   }
-  const delegateSettings = createDelegateSettings({ assertCurrent: assertCoreDelegate, defaultModel: () => `${selected.provider}/${selected.id}`, models: delegateModels });
+  const delegateSettings = createDelegateSettings({ assertCurrent: assertCoreDelegate, defaultModel: () => { const model = selected ?? selectDefaultModel(); return model ? `${model.provider}/${model.id}` : null; }, models: delegateModels });
   for (const [action, handlers] of [["config", { get: () => delegateSettings.get(), set: (patch: unknown) => delegateSettings.set(patch) }],
     ["models", { get: () => delegateSettings.models(), set: () => delegateSettings.models() }]] as const) {
     const registration = registerOwnedAddonConfigApi("delegate", action, handlers, "core:delegate");
@@ -1652,7 +1673,8 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
     assertAdmission();const checkInvocation=request.assertCurrent.bind(request);checkInvocation();
     const invocation=Object.freeze({invocationId:request.invocationId,chatJid:request.chatJid,mode:request.mode,days:request.days,model:request.model,timeoutMs:request.timeoutMs,acceptedAt:request.acceptedAt});
     if(!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(invocation.invocationId)||!invocation.chatJid||!['manual','auto'].includes(invocation.mode)||!Number.isSafeInteger(invocation.days)||invocation.days<1||!Number.isSafeInteger(invocation.timeoutMs)||invocation.timeoutMs<1)throw Error('Invalid Dream invocation');
-    const label=invocation.model?.trim(),choices=available().filter(model=>label?(model.provider+'/'+model.id===label||model.id===label):(model.provider===ref.provider&&model.id===ref.id));
+    const label=invocation.model?.trim();
+    const choices=label ? available().filter(model=>model.provider+'/'+model.id===label||model.id===label) : [requireDefaultModel()];
     if(choices.length!==1)throw Error('Exact approved Dream model required');const choice=choices[0]!;check(choice,lifetime.signal);
     const physical=host.modelRuntime.getPhysicalModel(choice.provider,choice.id)!;
     const allowedTools=['read','edit','write','grep','find','ls','messages','search_workspace'];

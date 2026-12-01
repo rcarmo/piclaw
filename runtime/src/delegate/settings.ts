@@ -6,7 +6,7 @@ import { classifyDelegateModels, isDelegateModelId, normalizeConfig, type Availa
 export function createDelegateSettings(options: {
   assertCurrent(): void;
   models(): AvailableModel[];
-  defaultModel(): string;
+  defaultModel(): string | null;
 }) {
   const read = () => { options.assertCurrent(); return normalizeConfig(getExtensionKvStore().get<DelegateConfig>('delegate', 'config', 'global')); };
   const snapshot = (config: DelegateConfig, models = options.models()) => {
