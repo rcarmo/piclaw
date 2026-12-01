@@ -22,9 +22,9 @@ export async function importSessionHistory(options: { sourceFile: string; destin
 
 export type SessionImportSource = { sourceFile: string; leaves?: readonly string[] };
 const MAX_SOURCES = 32;
-const MAX_BATCH_BYTES = 64 * 1024 * 1024;
+const MAX_BATCH_BYTES = 128 * 1024 * 1024;
 
-function prepareSource(options: SessionImportSource, destination: string, context: Context, remainingBytes: number) {
+function prepareSource(options: SessionImportSource, destination: string, context: Context, remainingBytes: number, historyOnly: boolean) {
   context.abortSignal?.throwIfAborted();
   const sourceFile = realpathSync(options.sourceFile);
   if (sourceFile === destination) throw Error('Session import requires a fresh separate destination');
@@ -45,7 +45,7 @@ function prepareSource(options: SessionImportSource, destination: string, contex
     };
     const bytes = read(), sourceSha256 = createHash('sha256').update(bytes).digest('hex');
     const decoded = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-    const prepared = readOfflineSessionSource(decoded, options.leaves);
+    const prepared = readOfflineSessionSource(decoded, options.leaves, historyOnly);
     const check = () => {
       context.abortSignal?.throwIfAborted();
       const file = statSync(sourceFile), descriptor = fstatSync(source);
@@ -53,7 +53,7 @@ function prepareSource(options: SessionImportSource, destination: string, contex
         || createHash('sha256').update(read()).digest('hex') !== sourceSha256) throw Error('Offline session source changed during import');
     };
     check();
-    return { sourceFile, sourceSha256, prepared, check, size: identity.size, close: () => closeSync(source) };
+    return { sourceFile, sourceSha256, prepared, check, historyOnly, size: identity.size, close: () => closeSync(source) };
   } catch (error) {
     closeSync(source);
     throw error;
@@ -62,7 +62,7 @@ function prepareSource(options: SessionImportSource, destination: string, contex
 
 /** Validate every selection before reserving one destination. The completion
  * marker is shared by the batch and written only after every source commits. */
-export async function importSessionHistories(options: { sources: readonly SessionImportSource[]; destinationFile: string }, context: Context = BACKGROUND_CONTEXT): Promise<SessionHistoryImport[]> {
+export async function importSessionHistories(options: { sources: readonly SessionImportSource[]; destinationFile: string; historyOnly?: boolean }, context: Context = BACKGROUND_CONTEXT): Promise<SessionHistoryImport[]> {
   context.abortSignal?.throwIfAborted();
   if (!options.sources.length || options.sources.length > MAX_SOURCES) throw Error('Session import requires 1–32 sources');
   const target = resolve(options.destinationFile);
@@ -74,7 +74,7 @@ export async function importSessionHistories(options: { sources: readonly Sessio
   const checkAll = () => { for (const source of sources) source.check(); };
   try {
     for (const selection of options.sources) {
-      const source = prepareSource(selection, destination, context, remainingBytes);
+      const source = prepareSource(selection, destination, context, remainingBytes, options.historyOnly ?? false);
       sources.push(source);
       remainingBytes -= source.size;
     }
@@ -103,7 +103,7 @@ export async function importSessionHistories(options: { sources: readonly Sessio
 }
 
 async function appendSource(session: ReturnType<typeof createSession>, source: ReturnType<typeof prepareSource>, context: Context): Promise<SessionHistoryImport> {
-  const { sourceFile, sourceSha256, prepared, check } = source;
+  const { sourceFile, sourceSha256, prepared, check, historyOnly } = source;
   const locations = new Map<string, { conversationId: ConversationId; entryId: EntryId }>();
   const byId = new Map(prepared.entries.map(entry => [entry.id, entry]));
   const entries: ImportedMapping[] = [];
@@ -124,8 +124,8 @@ async function appendSource(session: ReturnType<typeof createSession>, source: R
         context.abortSignal?.throwIfAborted();
         // History/provenance only: no current instructions, model selection,
         // compaction execution, tool receipts, tasks or submissions are created.
-        const record = await tx.appendEntry(conversationId, { kind: 'app.imported-history', data: { sourceEntry: original.original },
-          ...(original.message && original.message.role !== 'system' ? { model: [original.message] } : {}) });
+        const record = await tx.appendEntry(conversationId, { kind: 'app.imported-history', data: { sourceEntry: original.original, ...(historyOnly ? { historyOnly: true } : {}) },
+          ...(!historyOnly && original.message && original.message.role !== 'system' ? { model: [original.message] } : {}) });
         added.push({ sourceEntryId: original.id, conversationId, entryId: record.id });
       }
       check(); return added;

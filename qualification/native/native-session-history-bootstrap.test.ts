@@ -23,16 +23,20 @@ applicationTest('completed native session import binds to Core histories without
   ];
   writeFileSync(source, messages.map(entry => JSON.stringify(entry)).join('\n') + '\n'); const sourceBefore = readFileSync(source);
   const second = join(workspace, 'second.jsonl');
-  const secondMessages = [{ ...messages[0], id: 'second-history' }, messages[1], messages[2]];
+  const secondMessages = [{ ...messages[0], id: 'second-history' }, messages[1], messages[2],
+    { type: 'custom_message', id: 'notice', parentId: 'a', timestamp, customType: 'legacy-notice', display: true, content: 'INERT_NOTICE' },
+    { type: 'context_edit', id: 'edit', parentId: 'notice', timestamp, targetId: 'omitted-by-export', replacement: null },
+  ];
   writeFileSync(second, secondMessages.map(entry => JSON.stringify(entry)).join('\n') + '\n');
   const secondBefore = readFileSync(second);
   process.env.PICLAW_DB_IN_MEMORY = '0';
   const paths = getRuntimeConfigPaths(); mkdirSync(dirname(paths.databasePath), { recursive: true });
-  const imported = await importSessionHistories({ sources: [{ sourceFile: source, leaves: ['a', 'b'] }, { sourceFile: second }], destinationFile: paths.databasePath });
+  const imported = await importSessionHistories({ sources: [{ sourceFile: source, leaves: ['a', 'b'] }, { sourceFile: second }], destinationFile: paths.databasePath, historyOnly: true });
   const owner = acquireRuntimeLock({ lockPath: join(workspace, 'import-native-owner.lock'), strictOwnership: true, disabled: false });
   initDatabase(paths); const root = getDb();
   const historicalRows = root.query("SELECT id,record FROM entries WHERE json_extract(record,'$.kind')='app.imported-history' ORDER BY id").all();
   expect(historicalRows).toHaveLength(imported.reduce((total, item) => total + item.importedEntries, 0));
+  expect(root.query("SELECT COUNT(*) AS count FROM entries WHERE json_extract(record,'$.model') IS NOT NULL").get()).toEqual({ count: 0 });
   let modelCalls = 0;
   const credentials = createTestCredentialStore({}), models = await ModelRuntime.create({ credentials, modelsPath: null, modelsStore: { read: async () => undefined, write: async () => {}, delete: async () => {} }, refreshOnCreate: false, allowModelNetwork: false });
   const model = { provider: 'fixture', id: 'gpt-6.1-sol', name: 'Current native default', api: 'openai-completions', baseUrl: 'https://invalid.invalid', contextWindow: 100000, maxTokens: 1000, input: ['text'], reasoning: false, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } };

@@ -28,11 +28,18 @@ piclaw session-import --destination /new-workspace/.piclaw/store/messages.db \
 
 List only the exports and leaves you want. The command does not discover files
 or look up archive status in the v3 database. A batch accepts up to 32 sources
-and 64 MiB total, in addition to the per-source limits below. Duplicate session
+and 128 MiB total, in addition to the per-source limits below. Duplicate session
 IDs are rejected. Every selection is validated before the destination is created,
 and the destination receives its completion record only after the entire batch
 commits. The JSON result is an array in source order for multiple sources; a
 single source still returns an object.
+
+Use `--history-only` for exported sessions with legacy custom records, context
+edits, dangling historical metadata references, or unfinished tool-call chains.
+It preserves source records for history browsing but supplies **no imported model
+context**, so new turns start without the old transcript in their prompt. The
+importer still validates entry ancestry and known record shapes. It never follows
+external paths or activates imported extension state.
 
 ## Supported source
 
@@ -53,7 +60,7 @@ single source still returns an object.
   malformed parents/IDs and selected unfinished or mismatched tool-call/result chains
   are refused. No unsupported record is silently dropped.
 
-Bounds are 8 MiB, 1,000 source entries and 16 leaves. Whole-input shape and resource
+Bounds are 32 MiB, 4,096 source entries and 16 leaves. Whole-input shape and resource
 checks precede selection or destination creation. A single-leaf source can omit
 `--leaf`; multiple leaves require explicit selection. Selected paths share their
 actual ancestors. Counts report total, imported and excluded entries.

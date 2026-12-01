@@ -28,7 +28,7 @@ Usage:
   piclaw [options]
   piclaw --post <chat_jid> <message>
   piclaw keychain <command> [args]
-  piclaw session-import --source <v3.jsonl> --destination <fresh-v4.sqlite> [--leaf <entry-id>] [--source <v3.jsonl> [--leaf <entry-id>]]
+  piclaw session-import --source <v3.jsonl> --destination <fresh-v4.sqlite> [--leaf <entry-id>] [--source <v3.jsonl> [--leaf <entry-id>]] [--history-only]
 
 Options:
   -h, --help                 Show this help
@@ -237,8 +237,11 @@ async function handleKeychainCommand(args: string[]): Promise<void> {
 async function handleSessionImportCommand(args: string[]): Promise<void> {
   let destinationFile: string | undefined;
   const sources: { sourceFile: string; leaves?: string[] }[] = [];
-  for (let i = 0; i < args.length; i += 2) {
-    const flag = args[i], value = args[i + 1];
+  let historyOnly = false;
+  for (let i = 0; i < args.length;) {
+    const flag = args[i++];
+    if (flag === '--history-only' && !historyOnly) { historyOnly = true; continue; }
+    const value = args[i++];
     if (!value || value.startsWith('--')) throw Error('session-import requires values for --source, --destination and --leaf');
     if (flag === '--source') sources.push({ sourceFile: value });
     else if (flag === '--destination' && destinationFile === undefined) destinationFile = value;
@@ -248,7 +251,7 @@ async function handleSessionImportCommand(args: string[]): Promise<void> {
   if (!sources.length || !destinationFile) throw Error('session-import requires explicit --source and --destination');
   const modulePath = new URL('../durable-engine/src/session-history-import.ts', import.meta.url).href;
   const importer = await import(modulePath);
-  const results = await importer.importSessionHistories({ sources, destinationFile });
+  const results = await importer.importSessionHistories({ sources, destinationFile, historyOnly });
   console.log(JSON.stringify(results.length === 1 ? results[0] : results));
 }
 

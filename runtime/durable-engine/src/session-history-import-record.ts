@@ -1,4 +1,5 @@
 import { defineDoc } from '@earendil-works/pi-durable';
+import { SESSION_IMPORT_LIMITS } from '../../src/session-import/source.js';
 import type { Database } from 'bun:sqlite';
 
 type ImportedMapping = { sourceEntryId: string; conversationId: number; entryId: number };
@@ -35,7 +36,7 @@ export function readCompletedSessionImport(database: Database): SessionHistoryIm
   const lookup = database.query('SELECT record FROM entries WHERE id=? AND conversation_id=?');
   for (const imported of imports) {
     if (!imported || imported.format !== 4 || imported.sourceVersion !== 3 || typeof imported.sourceFile !== 'string' || typeof imported.sourceSessionId !== 'string' || !imported.sourceSessionId || typeof imported.sourceSha256 !== 'string' || !/^[a-f0-9]{64}$/.test(imported.sourceSha256)
-      || !Number.isSafeInteger(imported.sourceEntries) || !Number.isSafeInteger(imported.importedEntries) || imported.importedEntries < 1 || imported.sourceEntries < imported.importedEntries || imported.sourceEntries > 1000
+      || !Number.isSafeInteger(imported.sourceEntries) || !Number.isSafeInteger(imported.importedEntries) || imported.importedEntries < 1 || imported.sourceEntries < imported.importedEntries || imported.sourceEntries > SESSION_IMPORT_LIMITS.entries
       || imported.excludedEntries !== imported.sourceEntries - imported.importedEntries || !Array.isArray(imported.entries) || imported.entries.length !== imported.importedEntries
       || !Array.isArray(imported.leaves) || !imported.leaves.length || imported.leaves.length > 16) return fail();
     if (sourceIds.has(imported.sourceSessionId) || sourceHashes.has(imported.sourceSha256.slice(0, 16))) return fail();
@@ -48,7 +49,7 @@ export function readCompletedSessionImport(database: Database): SessionHistoryIm
       const native = lookup.get(entry.entryId, entry.conversationId) as { record: string } | null;
       if (!native) return fail();
       const record = JSON.parse(native.record);
-      if (record.kind !== 'app.imported-history' || record.byTaskId !== undefined || record.data?.sourceEntry?.id !== entry.sourceEntryId) return fail();
+      if (record.kind !== 'app.imported-history' || record.byTaskId !== undefined || (record.data?.historyOnly === true && record.model?.length) || record.data?.sourceEntry?.id !== entry.sourceEntryId) return fail();
       sourceEntries.set(entry.sourceEntryId, entry.conversationId); entryIds.add(entry.entryId);
       let ids = sourceConversations.get(entry.conversationId);
       if (!ids) sourceConversations.set(entry.conversationId, ids = new Set());
