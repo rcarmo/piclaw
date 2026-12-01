@@ -1098,7 +1098,6 @@
             "scripts/audit-extract-typed-config-objects.sh",
             "scripts/audit-piclaw-env-surface.ts",
             "scripts/audit-session-turn-management-regression.sh",
-            "scripts/integration-test-suite.ts",
             "scripts/native-test-suite.ts"
           ],
           "readerFiles": []

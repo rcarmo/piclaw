@@ -174,6 +174,13 @@ expectEqual(integrationRunner.split(nativeStage).length, 2, "Integration must ru
 expectTrue(integrationRunner.indexOf(nativeStage) < integrationRunner.indexOf("const staticChecks") &&
   integrationRunner.indexOf(nativeStage) < integrationRunner.indexOf("const hasDocker"),
   "Native qualification must run outside advisory static checks and Docker/Playwright skip handling.");
+const hostStage = 'await runStage("test:full", ["bun", "run", "ci:fast:tests"]);';
+expectEqual(integrationRunner.split(hostStage).length, 2, "Integration must run the shared host suite exactly once, with no skip/advisory options.");
+expectTrue(integrationRunner.indexOf(hostStage) < integrationRunner.indexOf("const staticChecks") &&
+  integrationRunner.indexOf(hostStage) < integrationRunner.indexOf("const hasDocker"),
+  "The shared host suite must run outside advisory checks and Docker/Playwright skip handling.");
+expectTrue(/\bbun test\b[^\n]*\s--isolate(?:\s|$)/.test(pkg.scripts["ci:fast:tests"]),
+  "The shared host suite must isolate Bun test files, not just run them serially.");
 
 const publish = workflow("publish.yml");
 checkPublishSmokeGate(publish);

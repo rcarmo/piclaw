@@ -32,7 +32,9 @@ describe('canonical offline native contract', () => {
     const integration = readFileSync(join(ROOT, 'scripts/integration-test-suite.ts'), 'utf8');
     const exclusion = '--path-ignore-patterns=**/channels/web/web-build.test.ts';
     expect(pkg.scripts['ci:fast:tests'].replaceAll("'", "")).toContain(exclusion);
-    expect(integration).toContain(exclusion);
+    expect(pkg.scripts['ci:fast:tests']).toContain('bun test --isolate');
+    expect(pkg.scripts['ci:fast']).toContain('bun run ci:fast:tests');
+    expect(integration).toContain('await runStage("test:full", ["bun", "run", "ci:fast:tests"]);');
     expect(pkg.scripts['ci:fast']).toContain('make build-web');
     expect(integration).toContain('await runStage("build-web", ["make", "build-web"]);');
     const stage = make.split(/^build-web:/m)[1]!.split(/^\S/m)[0];

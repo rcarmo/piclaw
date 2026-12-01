@@ -100,12 +100,9 @@ await runStage("check:structured-logging", ["bun", "run", "check:structured-logg
 
 // ── Stage 2: Full unit/component test suite ───────────────────────────
 
-await runStage("test:full", ["bun", "run", "test:local", "--cwd", "runtime", "--env", "PICLAW_DB_IN_MEMORY=1", "--", "bun", "test", "--max-concurrency=1",
-  "--path-ignore-patterns=**/features/**",
-  "--path-ignore-patterns=**/scripts/**",
-  "--path-ignore-patterns=**/*.optional.test.ts",
-  "--path-ignore-patterns=**/channels/web/web-build.test.ts",
-]);
+// Use the same host inventory and per-file isolation as main CI. Serial
+// execution alone still shares imported modules and the database singleton.
+await runStage("test:full", ["bun", "run", "ci:fast:tests"]);
 
 // ── Stage 2b: Feature regression tests (isolated subprocess) ─────────
 
