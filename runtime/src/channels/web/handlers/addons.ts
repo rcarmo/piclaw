@@ -15,18 +15,18 @@
  * Explicit non-tarball package specs remain available for third-party catalogs.
  */
 
-import { createWriteStream, existsSync, lstatSync, readFileSync, readdirSync, rmSync, mkdirSync, unlinkSync, writeFileSync, renameSync, symlinkSync } from "fs";
+import { createWriteStream, existsSync, lstatSync, readFileSync, readdirSync, rmSync, mkdirSync, unlinkSync, writeFileSync, renameSync, symlinkSync, realpathSync } from "fs";
 import { pipeline } from "node:stream/promises";
-import { join, dirname, extname, resolve } from "path";
+import { join, dirname, extname, resolve, relative } from "path";
 import type { WebChannelLike } from "../core/web-channel-contracts.js";
 import { getWorkspaceDir as getConfiguredWorkspaceDir } from "../../../core/config.js";
 import { requestGracefulShutdown } from "../../../runtime/shutdown-registry.js";
 import { createLogger } from "../../../utils/logger.js";
 import { handleRegisteredAddonConfigApiRequest } from "./addon-config-api.js";
 import {
+  isRetiredCoreAddonEntry,
   listInstalledAddonPackageDirs,
   readInstalledAddonPackage,
-  resolveAddonPackageEntries,
   resolveActiveAddonEntries,
 } from "../../../addons/package-entries.js";
 import {
@@ -838,6 +838,9 @@ export async function handleAddonAssetRequest(
   if (!parsed) return null;
   const packageDir = getInstalledAddonPackageDir(parsed.packageName);
   if (!packageDir) return new Response('Not Found', { status: 404 });
+  if (isRetiredCoreAddonEntry(parsed.packageName, parsed.relativePath)) {
+    return new Response('Not Found', { status: 404 });
+  }
 
   const resolvedPath = resolve(packageDir, parsed.relativePath);
   const packageRoot = resolve(packageDir);
@@ -849,6 +852,13 @@ export async function handleAddonAssetRequest(
     return new Response('Not Found', { status: 404 });
   }
   if (!existsSync(resolvedPath)) {
+    return new Response('Not Found', { status: 404 });
+  }
+  const canonicalPackageRoot = realpathSync(packageDir);
+  const canonicalPath = realpathSync(resolvedPath);
+  const canonicalRelative = relative(canonicalPackageRoot, canonicalPath).replaceAll('\\', '/');
+  if (canonicalRelative === '..' || canonicalRelative.startsWith('../') || canonicalRelative.startsWith('/')
+      || isRetiredCoreAddonEntry(parsed.packageName, canonicalRelative)) {
     return new Response('Not Found', { status: 404 });
   }
 

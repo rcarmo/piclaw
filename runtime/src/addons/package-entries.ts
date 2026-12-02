@@ -5,7 +5,7 @@ import {
   realpathSync,
   statSync,
 } from "node:fs";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { isAbsolute, join, posix, relative, resolve, sep } from "node:path";
 
 export type AddonPackageManifest = {
   name?: string;
@@ -104,15 +104,43 @@ export function resolveAddonPackageEntries(packageDir: string, declared: unknown
   return entries;
 }
 
+const RETIRED_CORE_ADDON_NAMES = new Set([
+  "@rcarmo/piclaw-addon-plan-sidebar",
+  "@rcarmo/piclaw-addon-delegate",
+  "@rcarmo/piclaw-addon-goal",
+]);
+const RETIRED_AGGREGATE_ADDON_SLUGS = ["plan-sidebar", "delegate", "goal"];
+
 export function isRetiredCoreAddon(name: unknown): boolean {
-  return name === "@rcarmo/piclaw-addon-plan-sidebar" || name === "@rcarmo/piclaw-addon-delegate";
+  return typeof name === "string" && RETIRED_CORE_ADDON_NAMES.has(name);
 }
 
-/** Core owns Plan and Delegate. Filter retired entries before evaluation (including old
- * aggregate installs), not after their import-time hooks/API have registered. */
+/** Whether a package-relative asset belongs to an add-on retired into Core. */
+export function isRetiredCoreAddonPackage(manifest: AddonPackageManifest): boolean {
+  if (isRetiredCoreAddon(manifest.name)) return true;
+  if (manifest.name !== "@rcarmo/piclaw-addons" || !manifest.pi || typeof manifest.pi !== "object") return false;
+  const pi = manifest.pi as Record<string, unknown>;
+  const runtime = pi.runtime && typeof pi.runtime === "object" ? pi.runtime as Record<string, unknown> : {};
+  const web = pi.web && typeof pi.web === "object" ? pi.web as Record<string, unknown> : {};
+  const declared = [pi.extensions, runtime.entries, web.entries].flatMap(value => Array.isArray(value) ? value : []);
+  return declared.length > 0 && declared.every(path => typeof path === "string" && isRetiredCoreAddonEntry(manifest.name, path));
+}
+
+export function isRetiredCoreAddonEntry(packageName: unknown, relativePath: string): boolean {
+  if (isRetiredCoreAddon(packageName)) return true;
+  if (packageName !== "@rcarmo/piclaw-addons") return false;
+  const normalized = posix.normalize(relativePath.replaceAll("\\", "/"));
+  return RETIRED_AGGREGATE_ADDON_SLUGS.some(slug =>
+    normalized === `addons/${slug}` || normalized.startsWith(`addons/${slug}/`));
+}
+
+/** Core owns Plan, Delegate and Goal. Filter retired entries before evaluation (including
+ * old aggregate installs), not after their import-time hooks/API have registered. */
 export function resolveActiveAddonEntries(packageDir: string, manifest: AddonPackageManifest, declared: unknown): string[] {
   if (isRetiredCoreAddon(manifest.name)) return [];
-  return resolveAddonPackageEntries(packageDir, declared).filter(entry =>
-    manifest.name !== "@rcarmo/piclaw-addons" || (relative(packageDir, entry).replaceAll("\\", "/").startsWith("addons/")
-      && !["plan-sidebar", "delegate"].some(slug => relative(packageDir, entry).replaceAll("\\", "/").startsWith(`addons/${slug}/`))));
+  return resolveAddonPackageEntries(packageDir, declared).filter(entry => {
+    const relativePath = relative(packageDir, entry).replaceAll("\\", "/");
+    return (manifest.name !== "@rcarmo/piclaw-addons" || relativePath.startsWith("addons/"))
+      && !isRetiredCoreAddonEntry(manifest.name, relativePath);
+  });
 }

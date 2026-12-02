@@ -7,21 +7,19 @@ import { initDatabase, getDb, closeDatabase } from "../../runtime/src/db/connect
 import { registerRootExtensionKvStore } from "../../runtime/src/db/register-extension-kv.js";
 import { extensionKvGet } from "../../runtime/src/db/extension-kv.js";
 import { requireExtensionKvAuthority, withExtensionKvAuthority, resetExtensionKvStoreForTests } from "../../runtime/src/extension-kv-registry.js";
+import { installGoalFixture } from "./goal-fixture.js";
 
 test("actual Goal factory uses scoped shared database KV and denies revoked mutation", async () => {
-  const source = process.env.DURABLE_GOAL_ADDON_ROOT;
-  if (!source) throw Error("DURABLE_GOAL_ADDON_ROOT required for local Goal factory qualification");
   process.env.PICLAW_DB_IN_MEMORY = "1";
   initDatabase();
   const root = getDb();
   registerRootExtensionKvStore(); requireExtensionKvAuthority();
-  const addon = await import(pathToFileURL(join(source, "addons/goal/index.ts")).href);
-  addon.resetGoalAddonForTests();
+  const addon = installGoalFixture();
   let allowed = true;
   const authority = { extensionId: "goal", chatJid: "web:goal-owned", assertCurrent() { if (!allowed) throw Error("Goal owner revoked"); },
     write<T>(body: () => T): T { return root.transaction(() => { this.assertCurrent(); const result = body(); this.assertCurrent(); return result; }).immediate(); } };
   const tools = addon.createGoalTools(() => authority.chatJid, {
-    async run(_name: string, args: unknown, _context: unknown, body: () => Promise<unknown>) {
+    async run<T>(_name: string, args: unknown, _context: unknown, body: () => Promise<T>): Promise<T> {
       if (!args || Object.getPrototypeOf(args) !== Object.prototype) throw Error("Plain Goal args required");
       authority.assertCurrent();
       return withExtensionKvAuthority(authority, body);
@@ -43,12 +41,10 @@ test("actual Goal factory uses scoped shared database KV and denies revoked muta
     expect(extensionKvGet("goal", "thread-goal", "chat", authority.chatJid)).toMatchObject({ status: "complete", completion_summary: "Verified" });
     expect(() => addon.loadThreadGoal(authority.chatJid)).toThrow("Extension KV operation authority required");
     expect(() => withExtensionKvAuthority({ ...authority, chatJid: "web:foreign" }, () => addon.loadThreadGoal(authority.chatJid))).toThrow("Extension KV scope denied");
-  } finally { addon.resetGoalAddonForTests(); resetExtensionKvStoreForTests(); await closeDatabase(); }
+  } finally {  resetExtensionKvStoreForTests(); await closeDatabase(); }
 });
 
 test("Goal host adapter fences mutations to committed operation authority", async () => {
-  const sourceRoot = process.env.DURABLE_GOAL_ADDON_ROOT;
-  if (!sourceRoot) throw Error("DURABLE_GOAL_ADDON_ROOT required");
   const { createHostGoalTools } = await import("../../runtime/durable-engine/src/host-goal-tools.js");
   const { installTerminalSettlementCompositionSchema } = await import("../../runtime/src/service-effects/current-piclaw/terminal-settlement-schema.js");
   const { createCurrentPiclawServiceWorkStore } = await import("../../runtime/src/service-effects/current-piclaw/service-work-store.js");
@@ -56,7 +52,7 @@ test("Goal host adapter fences mutations to committed operation authority", asyn
   const { context } = await import("./src/fixture.js");
   initDatabase(); const db = getDb(); installTerminalSettlementCompositionSchema(db);
   registerRootExtensionKvStore(); requireExtensionKvAuthority();
-  const addon = await import(pathToFileURL(join(sourceRoot, "addons/goal/index.ts")).href); addon.resetGoalAddonForTests();
+  const addon = installGoalFixture();
   const work = value(createCurrentPiclawServiceWorkStore(db, { hitFault: () => false, recordTrace() {} }));
   const chat = "web:goal-operation";
   const source = value(await work.acceptSource(sealed({ effect: effect("goal-accept"), chatJid: chat, sourceId: "goal-source", kind: "message", payloadRef: "goal-payload", targetOperationId: null, parentSourceSeq: null, acceptedAt: at, createWakeIntent: false })));
@@ -79,9 +75,9 @@ test("Goal host adapter fences mutations to committed operation authority", asyn
     expect(extensionKvGet("goal", "thread-goal", "chat", chat)).toMatchObject({ status: "active", objective: "Operation-owned Goal" });
     const scope = <T>(body: () => T) => withExtensionKvAuthority({ extensionId: "goal", chatJid: chat, assertCurrent() {},
       write<T>(run: () => T) { return db.transaction(run).immediate(); } }, body);
-    acceptedText = scope(() => addon.prepareGoalInput("🎯 Continue goal: Operation-owned Goal", chat).decision.text);
+    acceptedText = scope(() => addon.prepareGoalInput("🎯 Continue goal: Operation-owned Goal", chat).decision.text!);
     const complete = addon.createGoalTools(() => chat).find((tool: { name: string }) => tool.name === "goal_complete")!;
-    await scope(() => complete.execute("external-complete", { summary: "External completion", evidence: ["external authority"] }, undefined, undefined, {}));
+    await scope(() => complete.execute("external-complete", { summary: "External completion", evidence: ["external authority"] }, undefined, undefined, {} as never));
     for (const name of ["goal_complete", "goal_stop", "update_goal"]) {
       await expect(invoke(name, { ...(name === "update_goal" ? { status: "complete" } : name === "goal_stop" ? { reason: "other" } : {}),
         summary: "Borrowed completion", evidence: ["stale accepted input"] })).rejects.toThrow("Host tool execution failed");
@@ -93,7 +89,7 @@ test("Goal host adapter fences mutations to committed operation authority", asyn
     await expect(invoke("goal_complete", { summary: "Denied", evidence: ["revoked operation"] })).rejects.toThrow();
     expect(extensionKvGet("goal", "thread-goal", "chat", chat)).toMatchObject({ status: "active" });
     expect(factoryCalls).toBe(1);
-  } finally { addon.resetGoalAddonForTests(); resetExtensionKvStoreForTests(); await closeDatabase(); }
+  } finally {  resetExtensionKvStoreForTests(); await closeDatabase(); }
 });
 
 for (const mode of [false, true, "snapshot-replace", "snapshot-stop", "snapshot-complete", "external", "stop", "external-terminal", "stop-accounting", "complete-accounting", "compacted-accounting", "compacted-foreign-boundary", "update-accounting", "budget-accounting", "persisted-budget", "deadline-checkpoint"] as const) test(`actual Goal tool task captures its live accepted operation; rejected=${mode}`, async () => {
@@ -106,8 +102,6 @@ for (const mode of [false, true, "snapshot-replace", "snapshot-stop", "snapshot-
   const accountingOnly = mode === "stop-accounting" || mode === "complete-accounting" || mode === "compacted-accounting" || mode === "update-accounting";
   const terminalStatus = stopped ? "stopped" : "complete";
   const terminalTool = stopped ? "goal_stop" : mode === "update-accounting" ? "update_goal" : "goal_complete";
-  const sourceRoot = process.env.DURABLE_GOAL_ADDON_ROOT;
-  if (!sourceRoot) throw Error("DURABLE_GOAL_ADDON_ROOT required");
   const { mkdtemp, rm } = await import("node:fs/promises");
   const { hostSourceContractFixture } = await import("./src/host-source-contract-fixture.js");
   const { context } = await import("./src/fixture.js");
@@ -124,8 +118,8 @@ for (const mode of [false, true, "snapshot-replace", "snapshot-stop", "snapshot-
     withPromptContextGuard: async (assertCurrent, body) => { assertCurrent(); return body(); },
     prepareTerminalEffect: input => prepareSettlement?.(input) ?? Promise.resolve(undefined),
   });
-  const addon = await import(pathToFileURL(join(sourceRoot, "addons/goal/index.ts")).href);
-  registerRootExtensionKvStore(); requireExtensionKvAuthority(); addon.resetGoalAddonForTests();
+  const addon = installGoalFixture();
+  registerRootExtensionKvStore(); requireExtensionKvAuthority();
   let captures = 0;
   const tools = createHostGoalTools(addon.createGoalTools, { root: f.db, assertOwner: () => f.owner.assert(), resolveGoalInput: addon.resolveGoalInput, runtime: () => ({ readCapturedInputText: inputs => f.runtime!.readCapturedInputText(inputs), async captureToolSource(conversation, task, call) {
     const proof = await f.runtime!.captureToolSource(conversation, task, call);
@@ -187,7 +181,7 @@ for (const mode of [false, true, "snapshot-replace", "snapshot-stop", "snapshot-
         if (mode === "snapshot-replace") {addon.clearThreadGoal(f.chatJid);addon.createThreadGoal(f.chatJid,"Externally replaced Goal");}
         else {
           const terminal = addon.createGoalTools(()=>f.chatJid).find((tool:{name:string})=>tool.name===(mode==="snapshot-stop"?"goal_stop":"goal_complete"))!;
-          await terminal.execute("concurrent-terminal",mode==="snapshot-stop"?{reason:"user_needed",summary:"Concurrent stop"}:{summary:"Concurrent completion",evidence:["external authority"]},undefined,undefined,{});
+          await terminal.execute("concurrent-terminal",mode==="snapshot-stop"?{reason:"user_needed",summary:"Concurrent stop"}:{summary:"Concurrent completion",evidence:["external authority"]},undefined,undefined,{} as never);
         }
       });
       return f.runtime!.prepareGoalContext(...args);
@@ -203,7 +197,7 @@ for (const mode of [false, true, "snapshot-replace", "snapshot-stop", "snapshot-
       if (externalTerminal) await withExtensionKvAuthority({ extensionId: "goal", chatJid: f.chatJid, assertCurrent() {},
         write<T>(body: () => T) { return f.db.transaction(body).immediate(); } }, () => {
         const complete = addon.createGoalTools(() => f.chatJid).find((tool: { name: string }) => tool.name === "goal_complete")!;
-        return complete.execute("external-complete", { summary: "Externally completed", evidence: ["not this accepted operation"] }, undefined, undefined, {});
+        return complete.execute("external-complete", { summary: "Externally completed", evidence: ["not this accepted operation"] }, undefined, undefined, {} as never);
       });
       // Ordinary later input does not use the Goal accounting/proof hooks.
       // Retain its explicit public-reader negative controls here.
@@ -423,19 +417,17 @@ for (const mode of [false, true, "snapshot-replace", "snapshot-stop", "snapshot-
         details: { goal: { goalId: completedGoal.goal_id, lifecycleGeneration: completedGoal.lifecycle_generation, status: terminalStatus,
           ...(stopped ? { stopSummary: "Verified live transition" } : { completionSummary: "Verified live transition" }) } } });
     } finally { await reader.close(context); }
-  } finally { addon.resetGoalAddonForTests(); resetExtensionKvStoreForTests(); await f.close(); await rm(dir, { recursive: true, force: true }); }
+  } finally {  resetExtensionKvStoreForTests(); await f.close(); await rm(dir, { recursive: true, force: true }); }
 }, 30_000); // File-backed harness/receipt integration under bounded CI resources.
 
 test("prepared Goal text and accepted source commit together; stale lifecycle rolls admission back", async () => {
-  const sourceRoot = process.env.DURABLE_GOAL_ADDON_ROOT;
-  if (!sourceRoot) throw Error("DURABLE_GOAL_ADDON_ROOT required");
   const { createCurrentPiclawServiceWorkStore } = await import("../../runtime/src/service-effects/current-piclaw/service-work-store.js");
   const { installServiceWorkSchema } = await import("../../runtime/src/service-effects/current-piclaw/service-work-schema.js");
   const { value, sealed, effect, at } = await import("./src/host-handoff.js");
   const { hashCanonicalRequest } = await import("../../runtime/src/service-effects/contracts/common.js");
   initDatabase(); const db = getDb(); installServiceWorkSchema(db);
   registerRootExtensionKvStore(); requireExtensionKvAuthority();
-  const addon = await import(pathToFileURL(join(sourceRoot, "addons/goal/index.ts")).href); addon.resetGoalAddonForTests();
+  const addon = installGoalFixture();
   const chatJid = "web:goal-admission";
   const work = value(createCurrentPiclawServiceWorkStore(db, { hitFault: () => false, recordTrace() {}, validateAcceptance: () => true }));
   const authority = { extensionId: "goal", chatJid, assertCurrent() {}, write<T>(body: () => T) { return db.transaction(body).immediate(); } };
@@ -474,12 +466,10 @@ test("prepared Goal text and accepted source commit together; stale lifecycle ro
     })).toThrow("Goal input lifecycle changed");
     expect(["messages", "service_effect_s01_sources", "service_effect_s01_decisions"].map(table => db.query(`SELECT * FROM ${table}`).all())).toEqual(before);
     expect(extensionKvGet("goal", "thread-goal", "chat", chatJid)).toMatchObject({ objective: "Accepted current Goal" });
-  } finally { addon.resetGoalAddonForTests(); resetExtensionKvStoreForTests(); await closeDatabase(); }
+  } finally {  resetExtensionKvStoreForTests(); await closeDatabase(); }
 });
 
 test("actual web message admission runs Goal lifecycle guard inside its owned transaction", async () => {
-  const sourceRoot = process.env.DURABLE_GOAL_ADDON_ROOT;
-  if (!sourceRoot) throw Error("DURABLE_GOAL_ADDON_ROOT required");
   const { mkdirSync } = await import("node:fs");
   const { createApplicationBootstrapBundle, applicationOwnership } = await import("../../runtime/durable-engine/src/application-bootstrap.js");
   const { acquireRuntimeLock } = await import("../../runtime/src/runtime/single-instance.js");
@@ -498,7 +488,7 @@ test("actual web message admission runs Goal lifecycle guard inside its owned tr
   const fixture = await openFixture({ acquired: true }, () => {}, () => SqliteStorage.open(new BunSqliteDatabase(path, { root, assertOwner: () => lock.assertCurrentOwner() })));
   const conversation = fixture.root.id; await fixture.close();
   registerRootExtensionKvStore(); requireExtensionKvAuthority();
-  const addon = await import(pathToFileURL(join(sourceRoot, "addons/goal/index.ts")).href); addon.resetGoalAddonForTests();
+  const addon = installGoalFixture();
   const chat = "web:goal-real-web";
   storeChatMetadata(chat, new Date().toISOString());
   const authority = { extensionId: "goal", chatJid: chat, assertCurrent() { lock.assertCurrentOwner(); }, write<T>(body: () => T) { return root.transaction(body).immediate(); } };
@@ -518,7 +508,7 @@ test("actual web message admission runs Goal lifecycle guard inside its owned tr
     prepareInputText,
     assertInputAdmission(chatJid, content) {
       if (routeOnly) return;
-      expect(root.inTransaction).toBe(true); expect(chatJid).toBe(chat); expect(content).toBe(prepared.decision.text);
+      expect(root.inTransaction).toBe(true); expect(chatJid).toBe(chat); expect(content).toBe(prepared.decision.text!);
       if (asyncGuard) return Promise.reject(Error("private asynchronous guard failure")) as never;
       guardCalls++;
       scoped(() => {
@@ -530,7 +520,7 @@ test("actual web message admission runs Goal lifecycle guard inside its owned tr
   try {
     const bound = bundle.bind({ queue: { enqueue() {} }, agentPool: { setSessionBinder() {}, isStreaming: () => false, isActive: () => false } } as any);
     const acceptSource = bound.getInputSourceAdmission!(chat)!;
-    const input = { chatJid: chat, content: prepared.decision.text, isBot: false, mediaIds: [], agentId: "default", agentName: "Fixture" };
+    const input = { chatJid: chat, content: prepared.decision.text!, isBot: false, mediaIds: [], agentId: "default", agentName: "Fixture" };
     const channel = { broadcastEvent() {}, pendingLinkPreviews: new Set<number>() };
     await admitWebMessage(channel, input, { acceptSource }, () => {}, new AbortController().signal);
     expect(guardCalls).toBe(2);
@@ -567,7 +557,7 @@ test("actual web message admission runs Goal lifecycle guard inside its owned tr
     expect(reconstructed(chat, routed.content).text).toBe(routed.content);
     const legacy = scoped(() => addon.prepareGoalInput("🎯 Continue goal: Actual web source fence", chat).decision);
     expect(legacy.text).toContain("Continue working toward the active thread goal");
-    expect(reconstructed(chat, legacy.text).text).toBe(legacy.text);
+    expect(reconstructed(chat, legacy.text!).text).toBe(legacy.text!);
     await admitSqliteWrite(root, () => scoped(() => { addon.clearThreadGoal(chat); addon.createThreadGoal(chat, "Actual web source fence"); }), () => lock.assertCurrentOwner());
     expect(() => reconstructed(chat, routed.content)).toThrow("Goal input is no longer executable");
     await admitSqliteWrite(root, () => scoped(() => addon.clearThreadGoal(chat)), () => lock.assertCurrentOwner());
@@ -578,5 +568,5 @@ test("actual web message admission runs Goal lifecycle guard inside its owned tr
     }));
     expect(denied.status).toBe(503);
     expect(root.query("SELECT id FROM messages WHERE chat_jid=?").all(chat)).toEqual(beforeRejected);
-  } finally { await bundle.close(); lock.release(); addon.resetGoalAddonForTests(); resetExtensionKvStoreForTests(); await closeDatabase(); }
+  } finally { await bundle.close(); lock.release();  resetExtensionKvStoreForTests(); await closeDatabase(); }
 });

@@ -27,10 +27,11 @@ export function getNativeControlCapabilities(port: DurableSessionPositionPort): 
 
 export function getNativeCommandCatalogue(port: DurableSessionPositionPort) {
   const capabilities = getNativeControlCapabilities(port);
-  return CONTROL_COMMAND_DEFINITIONS.map(definition => {
+  const native = CONTROL_COMMAND_DEFINITIONS.map(definition => {
     const type = parseControlCommand(definition.name)?.type ?? null;
     const status: NativeControlStatus = type ? capabilities[type]
       : ["/theme", "/settings"].includes(definition.name) ? "web UI" : "unavailable";
     return { ...definition, type, status };
   });
+  return [...native, { name: "/goal", description: "Set, inspect, pause, resume, edit, or clear the current thread goal", aliases: [], type: null, status: "native" as const }];
 }

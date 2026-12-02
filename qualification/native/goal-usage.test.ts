@@ -7,13 +7,11 @@ import { registerRootExtensionKvStore } from "../../runtime/src/db/register-exte
 import { extensionKvGet } from "../../runtime/src/db/extension-kv.js";
 import { withExtensionKvAuthority, requireExtensionKvAuthority, resetExtensionKvStoreForTests } from "../../runtime/src/extension-kv-registry.js";
 import { accountCommittedGoalEntry, accountCommittedGoalBatch, isGoalBudgetWrapup } from "../../runtime/durable-engine/src/host-goal-usage.js";
+import { installGoalFixture } from "./goal-fixture.js";
 
 test("committed Goal usage and cursor are atomic, replay safe and lifecycle scoped", async () => {
-  const source = process.env.DURABLE_GOAL_ADDON_ROOT;
-  if (!source) throw Error("DURABLE_GOAL_ADDON_ROOT required");
   initDatabase(); const db = getDb(); registerRootExtensionKvStore(); requireExtensionKvAuthority();
-  const addon = await import(pathToFileURL(join(source, "addons/goal/index.ts")).href);
-  addon.resetGoalAddonForTests();
+  const addon = installGoalFixture();
   let allowed = true, failAfterWrite = false;
   const authority = { extensionId: "goal", chatJid: "web:committed-goal-usage", assertCurrent() { if (!allowed) throw Error("revoked"); },
     write<T>(body: () => T): T { return db.transaction(() => { this.assertCurrent(); const result = body(); if (failAfterWrite) throw Error("lost before commit"); this.assertCurrent(); return result; }).immediate(); } };
@@ -151,5 +149,5 @@ test("committed Goal usage and cursor are atomic, replay safe and lifecycle scop
       scoped(() => addon.accountGoalProgress(authority.chatJid, 3));
       expect(load().tokens_used).toBe(9); // Legacy callers still ignore terminal Goals.
     }
-  } finally { addon.resetGoalAddonForTests(); resetExtensionKvStoreForTests(); await closeDatabase(); }
+  } finally {  resetExtensionKvStoreForTests(); await closeDatabase(); }
 });

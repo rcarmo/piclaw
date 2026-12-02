@@ -97,8 +97,14 @@ export async function handleAgentCommandsRequest(
         const names = (entries: typeof catalogue) => entries.flatMap(entry => [entry.name, ...(entry.aliases ?? [])]);
         const available = new Set(names(catalogue.filter(entry =>
           ["native", "web input", "web UI"].includes(entry.status))).map(name => name.toLowerCase()));
+        const commands = buildCommandList(null).filter(command => available.has(command.name.toLowerCase()));
+        for (const entry of catalogue) {
+          if (!available.has(entry.name.toLowerCase()) || commands.some(command => command.name === entry.name)) continue;
+          commands.push({ name: entry.name, description: entry.description, source: "core" });
+        }
+        commands.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
         return options.json({
-          commands: buildCommandList(null).filter(command => available.has(command.name.toLowerCase())),
+          commands,
           backend: "durable",
           unavailable: ["legacy-extension-commands", "prompt-templates", "skills"],
           unavailable_commands: [...new Set(names(catalogue.filter(entry => entry.status === "unavailable")))].sort(),

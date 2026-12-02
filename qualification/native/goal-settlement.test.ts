@@ -19,6 +19,7 @@ import { BACKGROUND_CONTEXT as context } from "../../runtime/durable-engine/qual
 import { getExtensionKvStore } from "../../runtime/src/extension-kv-registry.js";
 import { hashCanonicalRequest } from "../../runtime/src/service-effects/contracts/common.js";
 import { value, effect, sealed, at } from "./src/host-handoff.js";
+import { installGoalFixture } from "./goal-fixture.js";
 
 // Component-only admission witness. The real S01 store accepts the source;
 // this SQL probe records its input in the same transaction. It owns no queue,
@@ -38,12 +39,10 @@ function admissionProbe(db: ReturnType<typeof getDb>, work: import("../../runtim
 }
 
 test("native Goal commands commit state and accepted continuation atomically", async () => {
-  const sourceRoot = process.env.DURABLE_GOAL_ADDON_ROOT;
-  if (!sourceRoot) throw Error("DURABLE_GOAL_ADDON_ROOT required");
   process.env.PICLAW_DB_IN_MEMORY = "1";
   initDatabase(); const db = getDb(); installTerminalSettlementCompositionSchema(db);
   registerRootExtensionKvStore(); requireExtensionKvAuthority();
-  const addon = await import(pathToFileURL(join(sourceRoot, "addons/goal/index.ts")).href); addon.resetGoalAddonForTests();
+  const addon = installGoalFixture();
   const work = value(createCurrentPiclawServiceWorkStore(db, { hitFault: () => false, recordTrace() {} }));
   const admissions = admissionProbe(db, work), chatJid = "web:native-goal-command";
   let fail = true, admitted = 0;
@@ -69,7 +68,7 @@ test("native Goal commands commit state and accepted continuation atomically", a
     expect(await command(chatJid, "/goal resume")).toMatchObject({ status: "success", message: "Goal resumed — continuation queued" });
     expect(admissions.read(chatJid)).toHaveLength(2);
     expect(await command(chatJid, "/unknown")).toMatchObject({ status: "error" });
-  } finally { addon.resetGoalAddonForTests(); resetExtensionKvStoreForTests(); await closeDatabase(); }
+  } finally {  resetExtensionKvStoreForTests(); await closeDatabase(); }
 });
 
 for (const mode of ["continue", "human", "human-pending", "human-error", "human-paused", "ordinary", "ordinary-empty", "ordinary-budget", "pending", "error", "stalled", "finalize", "budget", "budget-pending"] as const) test(`actual Goal terminal continuation is atomic and policy scoped: ${mode}`, async () => {
@@ -77,12 +76,10 @@ for (const mode of ["continue", "human", "human-pending", "human-error", "human-
   const budget = mode === "budget" || mode === "budget-pending" || mode === "ordinary-budget";
   const human = mode.startsWith("human");
   const tokens = mode === "ordinary-empty" || human ? 0 : 7;
-  const sourceRoot = process.env.DURABLE_GOAL_ADDON_ROOT;
-  if (!sourceRoot) throw Error("DURABLE_GOAL_ADDON_ROOT required");
   process.env.PICLAW_DB_IN_MEMORY = "1";
   initDatabase(); const db = getDb(); installTerminalSettlementCompositionSchema(db);
   registerRootExtensionKvStore(); requireExtensionKvAuthority();
-  const addon = await import(pathToFileURL(join(sourceRoot, "addons/goal/index.ts")).href); addon.resetGoalAddonForTests();
+  const addon = installGoalFixture();
   const chatJid = "web:goal-settlement";
   const setup = { extensionId: "goal", chatJid, assertCurrent() {}, write<T>(run: () => T) { return db.transaction(run).immediate(); } };
   const text = withExtensionKvAuthority(setup, () => { addon.createThreadGoal(chatJid, "Terminal usage", budget ? 5 : undefined);
@@ -223,5 +220,5 @@ for (const mode of ["continue", "human", "human-pending", "human-error", "human-
     }
     expect(() => retained!()).toThrow("scope ended");
     expect(() => db.transaction(() => retained!()).immediate()).toThrow("scope ended");
-  } finally { await session.close(context); addon.resetGoalAddonForTests(); resetExtensionKvStoreForTests(); await closeDatabase(); }
+  } finally { await session.close(context);  resetExtensionKvStoreForTests(); await closeDatabase(); }
 });

@@ -5,6 +5,7 @@ import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { isRetiredCoreAddon } from "../../runtime/src/addons/package-entries.js";
 
 const root = resolve(import.meta.dir, "../..");
 const lockPath = join(root, "release/core-addons.lock.json");
@@ -20,7 +21,7 @@ type CatalogEntry = { slug: string; name: string; version: string; tags: string[
 
 export function coreCatalogEntries(catalog: { addons?: CatalogEntry[] }): CatalogEntry[] {
   if (!Array.isArray(catalog.addons)) throw new Error("Invalid add-on catalog");
-  const entries = catalog.addons.filter((entry) => !["@rcarmo/piclaw-addon-plan-sidebar", "@rcarmo/piclaw-addon-delegate"].includes(entry.name) && Array.isArray(entry.tags) && entry.tags.includes("core"));
+  const entries = catalog.addons.filter((entry) => !isRetiredCoreAddon(entry.name) && Array.isArray(entry.tags) && entry.tags.includes("core"));
   if (!entries.length) throw new Error("Add-on catalog has no core entries");
   return entries.sort((a, b) => a.slug.localeCompare(b.slug));
 }

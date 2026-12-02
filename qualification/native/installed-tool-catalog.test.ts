@@ -52,7 +52,7 @@ test('installed binding receipts require the original qualified source and catal
     const qualified = (await qualifyInstalledAddon(catalog, cwd, 'yolo-vibe'))!;
     const empty = { tools: [], lifecycle: {}, commands: {} };
     const assertSupported = (receipts: readonly InstalledAddonBindingReceipt[], target = catalog!) =>
-      assertApplicationExtensionCatalogSupported(target, undefined, undefined, undefined, undefined, undefined, undefined, undefined, receipts);
+      assertApplicationExtensionCatalogSupported(target, undefined, undefined, undefined, undefined, undefined, undefined, receipts);
     expect(() => assertSupported([])).not.toThrow(); // The static profile needs no native effects.
     expect(() => bindInstalledAddon({ ...qualified }, empty)).toThrow('Qualified installed add-on identity required');
     expect(() => bindInstalledAddon(qualified, { ...empty, lifecycle: { extra() {} } })).toThrow('Incomplete native capability binding');
