@@ -665,17 +665,23 @@ for (const engine of ['chromium', 'webkit']) {
     }, 30000);
   }
 
-  for (const [width, height] of [[1440, 900], [820, 1100]]) {
-    browserTest(`${engine} ${width}px: context sits after the model stats and the model picker opens from the status bar`, async () => {
-      const { page, errors } = await open(engine, width, height);
+  for (const [width, height] of [[1440, 900], [820, 1100], [390, 844]]) {
+    browserTest(`${engine} ${width}px: context sits next to the model stats in the status bar`, async () => {
+      const { page, errors } = await open(engine, width, height, '?usage');
       try {
         await page.waitForSelector('.workbench-statusbar .compose-context-pie', { timeout: 5000 });
         const box = async (s: string) => (await page.locator(s).first().boundingBox())!;
         const hint = await box('.workbench-statusbar .compose-model-hint');
-        const stats = await page.locator('.workbench-statusbar .compose-model-usage-hint').count() ? await box('.workbench-statusbar .compose-model-usage-hint') : hint;
+        const stats = await box('.workbench-statusbar .compose-model-usage-hint');
         const pie = await box('.workbench-statusbar .compose-context-pie');
-        // Model, then its usage, then the context indicator.
-        expect(pie.x).toBeGreaterThanOrEqual(Math.max(hint.x + hint.width, stats.x + stats.width) - 1);
+        const gap = pie.x - Math.max(hint.x + hint.width, stats.x + stats.width);
+        expect(gap).toBeGreaterThanOrEqual(-1);
+        expect(gap).toBeLessThanOrEqual(9);
+        if (width < 640) {
+          expect(pie.x + pie.width).toBeLessThanOrEqual(width);
+          expect(errors).toEqual([]);
+          return;
+        }
         await page.locator('.workbench-statusbar .compose-model-hint').click();
         await page.waitForSelector('.compose-model-catalogue');
         const popup = await box('.compose-model-catalogue'), bar = await box('.workbench-statusbar');
