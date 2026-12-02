@@ -11,13 +11,6 @@
       "sha256": "472307d31ad5ae8e6e44008e9591c4cb07ca76b566ce2b1f113b3a7555a5a9f1"
     },
     {
-      "slug": "goal",
-      "name": "@rcarmo/piclaw-addon-goal",
-      "version": "0.1.52",
-      "url": "https://rcarmo.github.io/piclaw-addons/packages/piclaw-addon-goal-0.1.52.tgz",
-      "sha256": "75011163e3a7e25570c447e67fdd001bc0ab9fc3d5280d5ac257576cfaa298f1"
-    },
-    {
       "slug": "observability",
       "name": "@rcarmo/piclaw-addon-observability",
       "version": "0.1.26",

@@ -25,6 +25,7 @@ import { createHostDurableBindings, initializeHostDurableBindings } from "../../
 import { estimateContextTokens } from "../../runtime/durable-engine/qualification/ai.ts";
 import { projectTurnActivity } from "../../runtime/src/channels/web/agent/turn-activity.js";
 import { InMemoryEffectPayloadResolver } from "../../runtime/src/service-effects/testing/in-memory-payload-resolver.js";
+import { installGoalFixture } from "./goal-fixture.js";
 
 // Same known-row fixture as terminal-settlement-test-support.seedSqliteMedia, against
 // this test's copied root DB. Image bytes/metadata are stored in the existing media table.
@@ -273,11 +274,11 @@ test("runtime: final usage receipt survives settlement and remains bound to orig
     } finally { await reopened.close(); }
 }));
 
-test.skipIf(!process.env.DURABLE_GOAL_ADDON_ROOT)("runtime: actual Goal accounts public SDK final receipt atomically with terminal", () => fixture(async f => {
+test("runtime: actual Goal accounts public SDK final receipt atomically with terminal", () => fixture(async f => {
   const { pathToFileURL } = await import("node:url");
   const { withExtensionKvAuthority, registerExtensionKvStore, getExtensionKvStore, requireExtensionKvAuthority, resetExtensionKvStoreForTests } = await import("../../runtime/src/extension-kv-registry.js");
   const { createHostGoalSettlement } = await import("../../runtime/durable-engine/src/host-goal-settlement.js");
-  const addon = await import(pathToFileURL(join(process.env.DURABLE_GOAL_ADDON_ROOT!, "addons/goal/index.ts")).href);
+  const addon = installGoalFixture();
   // This fixture owns a copied host DB, not the global runtime connection.
   const extensionKvGet = <T = unknown>(extensionId: string, key: string, scope = "chat", scopeKey = ""): T | null => {
     const row = f.db.query("SELECT value FROM extension_kv WHERE extension_id=? AND key=? AND scope=? AND scope_key=?").get(extensionId, key, scope, scopeKey) as { value: string } | null;
@@ -291,7 +292,7 @@ test.skipIf(!process.env.DURABLE_GOAL_ADDON_ROOT)("runtime: actual Goal accounts
   });
   const interop = (globalThis as any).__piclawRuntimeInterop;
   (globalThis as any).__piclawRuntimeInterop = { ...interop, getExtensionKvStore };
-  requireExtensionKvAuthority(); addon.resetGoalAddonForTests();
+  requireExtensionKvAuthority();
   let reopened: HostConversationRuntime | undefined;
   try {
     const chatJid = "web:runtime";
@@ -332,7 +333,7 @@ test.skipIf(!process.env.DURABLE_GOAL_ADDON_ROOT)("runtime: actual Goal accounts
     expect(extensionKvGet("goal", "thread-goal", "chat", chatJid)).toMatchObject({ tokens_used: 7 });
     expect(await reopened.settle(input)).not.toBeNull();
     expect(calls).toBe(2);
-  } finally { await reopened?.close(); addon.resetGoalAddonForTests(); resetExtensionKvStoreForTests(); (globalThis as any).__piclawRuntimeInterop = interop; }
+  } finally { await reopened?.close();  resetExtensionKvStoreForTests(); (globalThis as any).__piclawRuntimeInterop = interop; }
 }));
 
 test("runtime: close aborts unresolved observation before cooperative model cleanup and releases owner", () => fixture(async f => {

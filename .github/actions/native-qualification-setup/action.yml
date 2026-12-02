@@ -22,10 +22,10 @@ runs:
           }
           const roots = {
             DURABLE_ADDONS_ROOT: "native", DURABLE_CORE_ADDONS_ROOT: "native",
-            DURABLE_GOAL_ADDON_ROOT: "native", DURABLE_CONTRACT_ADDONS_ROOT: "contract",
+            DURABLE_CONTRACT_ADDONS_ROOT: "contract",
             DURABLE_AUTORESEARCH_ROOT: "autoresearch"
           };
-          if (Object.keys(contract.roots).length !== 5 ||
+          if (Object.keys(contract.roots).length !== 4 ||
               Object.entries(roots).some(([key, value]) => contract.roots[key] !== value) ||
               contract.catalogDependencies !== "qualification/native/node_modules" ||
               JSON.stringify(contract.typeProjects) !== JSON.stringify([

@@ -84,10 +84,9 @@ expectEqual(nativeContract.version, 1, "Native setup must consume contract versi
 expectEqual(nativeContract.roots, {
   DURABLE_ADDONS_ROOT: "native",
   DURABLE_CORE_ADDONS_ROOT: "native",
-  DURABLE_GOAL_ADDON_ROOT: "native",
   DURABLE_CONTRACT_ADDONS_ROOT: "contract",
   DURABLE_AUTORESEARCH_ROOT: "autoresearch",
-}, "ADDONS/CORE/GOAL must share the native checkout; historical contracts and Autoresearch use their own checkouts.");
+}, "ADDONS/CORE must share the native checkout; historical contracts and Autoresearch use their own checkouts.");
 expectEqual(nativeContract.catalogDependencies, "qualification/native/node_modules",
   "Catalogue dependencies must use frozen qualification tooling, never a live profile.");
 expectEqual(nativeContract.typeProjects, ["runtime/durable-engine", "qualification/native"],

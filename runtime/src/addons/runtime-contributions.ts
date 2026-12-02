@@ -25,7 +25,7 @@ import { resetRuntimeStreamSessionsForTests, runtimeStreamSessions } from "./run
 import {
   listInstalledAddonPackageDirs,
   readInstalledAddonPackage,
-  resolveAddonPackageEntries,
+  resolveActiveAddonEntries,
 } from "./package-entries.js";
 import {
   freezeExternalAddonRoutes,
@@ -222,7 +222,7 @@ export function getInstalledAddonRuntimeEntries(workspaceDir = getWorkspaceDir()
     if (!addonPackage) continue;
     const manifest = addonPackage.manifest as RuntimeAddonPackageManifest;
     const load: AddonRuntimeEntryLoad = manifest.pi?.runtime?.load === "startup" ? "startup" : "lazy";
-    for (const entryPath of resolveAddonPackageEntries(packageDir, manifest.pi?.runtime?.entries)) {
+    for (const entryPath of resolveActiveAddonEntries(packageDir, manifest, manifest.pi?.runtime?.entries)) {
       runtimeEntries.push({
         packageName: typeof manifest.name === "string" && manifest.name.trim() ? manifest.name.trim() : packageDir.split(/[\\/]/).pop() || "unknown",
         path: entryPath,

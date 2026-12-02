@@ -20,7 +20,7 @@ const { createAssistantMessageEventStream, getCurrentTools } = await import(impo
 
 applicationTest("all approved profiles installed: explicit offline maintenance preserves enabled services without starting transports", async () => {
   const workspace = process.env.PICLAW_WORKSPACE!;
-  expect(Object.keys(applicationAddonSourceProfiles)).toHaveLength(22);
+  expect(Object.keys(applicationAddonSourceProfiles)).toHaveLength(21);
   const installed = installApprovedAddonsFixture(workspace);
   writeFileSync(join(workspace, "all-installed-inventory.json"), JSON.stringify(installed,null,2));
   let peerStarts = 0;

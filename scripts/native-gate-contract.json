@@ -18,7 +18,6 @@
   "roots": {
     "DURABLE_ADDONS_ROOT": "native",
     "DURABLE_CORE_ADDONS_ROOT": "native",
-    "DURABLE_GOAL_ADDON_ROOT": "native",
     "DURABLE_CONTRACT_ADDONS_ROOT": "contract",
     "DURABLE_AUTORESEARCH_ROOT": "autoresearch"
   },

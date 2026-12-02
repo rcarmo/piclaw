@@ -89,7 +89,6 @@ test('reclaim an archived native Piclaw session and reopen the same compacted st
     }
     // Replace only our closed disposable fixture, then open the real factory.
     copyFileSync(output,f.dbPath);
-    unlinkSync(join(process.env.PICLAW_WORKSPACE!, '.pi/extensions/node_modules/@rcarmo/piclaw-addon-goal/node_modules'));
     const reopened = await nativeGoalFixture();
     try {
       expect(reopened.calls()).toBe(0);

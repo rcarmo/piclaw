@@ -78,6 +78,10 @@ const LAZY_EXTENSION_PANES: Array<{ id: string; label: string; icon: unknown; or
         const url = classicBundleUrl('delegate-settings');
         return import(url).then(module => module.registerDelegateSettings({ html, useState, useEffect, useCallback, registerSettingsPane, notifySettingsPanesChanged }));
     } },
+    { id: 'goal', label: 'Goal', icon: html`<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>`, order: 34, load: () => {
+        const url = classicBundleUrl('goal-settings');
+        return import(url).then(module => module.registerGoalSettings({ html, useState, useEffect, useCallback, useRef, registerSettingsPane, notifySettingsPanesChanged }));
+    } },
     { id: 'developer', label: 'Developer', icon: iconDeveloperPane, order: 900, load: () => import('./settings/developer-settings.js') },
 ];
 const lazyExtensionPaneLoads = new Map<string, Promise<unknown>>();

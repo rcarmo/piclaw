@@ -17,6 +17,7 @@ export function createHostGoalTools(factory: GoalFactory, options: {
   runtime(): Pick<HostConversationRuntime, "captureToolSource" | "readCapturedInputText">;
   resolveGoalInput(text: string, chat: string): { action: string };
   assertOwner(): void;
+  changed?(chatJid: string, name: string, goal: unknown): void;
 }) {
   const chatScope = new AsyncLocalStorage<string>();
   const writes = new AsyncLocalStorage<{ assertCurrent(): void; signal?: AbortSignal }>();
@@ -50,6 +51,7 @@ export function createHostGoalTools(factory: GoalFactory, options: {
           throw Error("Goal tool input lifecycle changed");
         const result = await invocation.execute(invocation.toolCallId, cloned as never, invocation.signal, undefined, undefined as never);
         authority.assertCurrent();
+        try { if (declaration.name !== "get_goal") options.changed?.(chatJid, declaration.name, (result as { details?: { goal?: unknown } })?.details?.goal); } catch { /* UI refresh is best-effort after the committed Goal mutation. */ }
         return result as unknown as { content: never; details: JsonValue };
       })));
     },

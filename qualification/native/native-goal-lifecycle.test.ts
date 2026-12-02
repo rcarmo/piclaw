@@ -3,6 +3,7 @@ import {expect,spyOn} from 'bun:test';
 import {HostConversationRuntime} from '../../runtime/durable-engine/src/host-runtime.js';
 import {isolatedApplicationTest} from './src/isolated-application-test.js';
 import {nativeGoalFixture as fixture} from './src/native-goal-default-fixture.js';
+import { installGoalFixture } from "./goal-fixture.js";
 const applicationTest=isolatedApplicationTest(import.meta.url);
 
 for(const transition of ['stop','pause','replace','clear'] as const)applicationTest(`native SDK Goal queue: ${transition} revokes an accepted continuation without retiring its history or replaying unrelated work`,async()=>{
@@ -11,11 +12,11 @@ for(const transition of ['stop','pause','replace','clear'] as const)applicationT
     const primary=await f.send('Unrelated ordinary primary');await f.entered.promise;
     expect(await f.command('/goal Original queued objective')).toMatchObject({status:'success'});
     await f.until(async()=> (await f.queue()).length===1);
-    const queued=(await f.queue())[0]!,original=f.state();
+    const queued=(await f.queue())[0]!,original=f.state()!;
     const userRows=f.root.query('SELECT rowid,id,content FROM messages WHERE is_bot_message=0 ORDER BY rowid').all();
     expect(userRows).toHaveLength(2);expect(queued.content).toContain('<piclaw_goal_input>');expect(f.calls()).toBe(1);
     if(transition==='stop')await f.stop();else await f.command(transition==='replace'?'/goal Fresh replacement objective':'/goal '+transition);
-    if(transition==='replace')expect(f.state().goal_id).not.toBe(original.goal_id);
+    if(transition==='replace')expect(f.state()!.goal_id).not.toBe(original.goal_id);
     else if(transition==='clear')expect(f.state()).toBeNull();
     else expect(f.state()).toMatchObject({status:transition==='stop'?'stopped':'paused',lifecycle_generation:2});
     f.held.release();await f.until(()=>f.status(queued.row_id)==='unanswered');
@@ -116,9 +117,9 @@ applicationTest('native SDK Goal completion withdraws an older queued Goal comma
     await f.command('/goal Already completed objective');await f.until(async()=> (await f.queue()).length===1);
     const queued=(await f.queue())[0]!;
     const original=f.root.query('SELECT id,content FROM messages WHERE is_bot_message=0 ORDER BY rowid').all();
-    const addon=await import(pathToFileURL(join(process.env.PICLAW_WORKSPACE!,'.pi/extensions/node_modules/@rcarmo/piclaw-addon-goal/index.ts')).href);
-    const complete=addon.createGoalTools(()=> 'web:default').find((tool:any)=>tool.name==='goal_complete');
-    await f.scope(()=>complete.execute('external-completion',{summary:'Verified complete before queued command ran',evidence:['Authorized completion while an ordinary turn was active']},undefined,undefined,{}));
+    const addon=installGoalFixture();
+    const complete=addon.createGoalTools(()=> 'web:default').find((tool:any)=>tool.name==='goal_complete')!;
+    await f.scope(()=>complete.execute('external-completion',{summary:'Verified complete before queued command ran',evidence:['Authorized completion while an ordinary turn was active']},undefined,undefined,{} as never));
     expect(f.state()).toMatchObject({status:'complete',lifecycle_generation:2});
     const human=await f.send('Keep this human follow-up','queue');
     f.held.release();
