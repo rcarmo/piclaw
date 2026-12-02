@@ -317,6 +317,18 @@ function sanitizeHtml(html, options: MarkdownOptions = {}) {
  */
 export function decodeEntities(text) {
     if (!text) return text;
+    if (!/[&\r]|^\s/.test(text)) return text;
+    if (!/&(?!(?:amp|lt|gt|quot|#39|#x27);)|\r|^\s/.test(text)) {
+        const entityMap = {
+            amp: '&',
+            lt: '<',
+            gt: '>',
+            quot: '"',
+            '#39': "'",
+            '#x27': "'",
+        };
+        return text.replace(/&(amp|lt|gt|quot|#39|#x27);/g, (_match, entity) => entityMap[entity]);
+    }
     // Escape literal angle brackets so DOMParser doesn't treat them as tags
     const safe = text.replace(/</g, '&lt;').replace(/>/g, '&gt;');
     const doc = new DOMParser().parseFromString(safe, 'text/html');
@@ -551,6 +563,7 @@ const ADMONITION_LABELS: Record<string, string> = {
 };
 
 function transformAdmonitions(html: string): string {
+    if (!html || !/<blockquote/i.test(html)) return html;
     // Match blockquotes whose first <p> starts with [!TYPE]
     return html.replace(
         /<blockquote>\s*<p>\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*(?:<br>\s*)?(\n)?/gi,
@@ -590,7 +603,9 @@ function renderMarkdownBody(text: string, options: MarkdownOptions): string {
     html_content = renderMath(html_content);
 
     // Process hashtags without breaking links
-    html_content = linkifyHashtagsInHtml(html_content, options.projectRepository);
+    if (html_content.includes('#') || /&(?:#|num\b)/i.test(html_content)) {
+        html_content = linkifyHashtagsInHtml(html_content, options.projectRepository);
+    }
 
     // Transform GitHub-style admonitions (> [!NOTE], > [!TIP], etc.)
     html_content = transformAdmonitions(html_content);

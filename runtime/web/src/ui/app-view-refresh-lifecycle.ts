@@ -114,6 +114,7 @@ export function useViewRefreshLifecycle(options: UseViewRefreshLifecycleOptions)
 
   useEffect(() => {
     let cancelled = false;
+    let hydrateTimer: ReturnType<typeof setTimeout> | null = null;
     const traceId = ensureAppPerfTrace('thread-switch', currentChatJid, {
       currentRootChatJid,
       currentHashtag: currentHashtag || null,
@@ -144,12 +145,22 @@ export function useViewRefreshLifecycle(options: UseViewRefreshLifecycleOptions)
         markAppPerfTrace(traceId, 'timeline-data-ready', detail || null);
       },
       onTimelineFirstPaint: (detail) => {
+        if (cancelled) return;
+        if (hydrateTimer !== null) {
+          clearTimeout(hydrateTimer);
+          hydrateTimer = null;
+        }
         markAppPerfTrace(traceId, 'timeline-first-paint', detail || null);
         completeAppPerfTraceIfReady(traceId, ['runtime-hydration-ready', 'timeline-first-paint'], 'settled', detail || null);
-        hydrateThreadStateAfterTimelineLoad({
-          refreshAgentStatus,
-          refreshPostPaintThreadState,
-        });
+        if (typeof window !== 'undefined') {
+          hydrateTimer = setTimeout(() => {
+            hydrateTimer = null;
+            if (cancelled) return;
+            hydrateThreadStateAfterTimelineLoad({ refreshAgentStatus, refreshPostPaintThreadState });
+          }, 80);
+        } else {
+          hydrateThreadStateAfterTimelineLoad({ refreshAgentStatus, refreshPostPaintThreadState });
+        }
       },
       onTimelineError: (error, detail) => {
         failAppPerfTrace(traceId, error, 'timeline-load-failed', detail || null);
@@ -162,6 +173,7 @@ export function useViewRefreshLifecycle(options: UseViewRefreshLifecycleOptions)
 
     return () => {
       cancelled = true;
+      if (hydrateTimer) clearTimeout(hydrateTimer);
       cancelAppPerfTrace(traceId, 'route-effect-cancelled', {
         currentChatJid,
       });

@@ -291,11 +291,12 @@ export function SystemMetersHud({ mode = 'overlay' }) {
             }
         };
 
-        void refresh();
+        const initRefreshTimer = setTimeout(() => { void refresh(); }, 140);
         const stopVisibleInterval = createVisibleInterval(() => { void refresh(); }, SYSTEM_METERS_POLL_MS);
 
         return () => {
             cancelled = true;
+            clearTimeout(initRefreshTimer);
             stopVisibleInterval();
         };
     }, [isActiveInstance]);

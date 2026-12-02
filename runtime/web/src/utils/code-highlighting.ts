@@ -224,64 +224,15 @@ const LANGUAGE_LABEL_ALIASES: Record<string, string> = {
   xquery: 'XQuery',
 };
 
-const LEGACY_SHELL_PARSER = StreamLanguage.define(shell).parser;
-const LEGACY_POWERSHELL_PARSER = StreamLanguage.define(powerShell).parser;
-const LEGACY_DOCKERFILE_PARSER = StreamLanguage.define(dockerFile).parser;
-const LEGACY_RUBY_PARSER = StreamLanguage.define(ruby).parser;
-const LEGACY_SWIFT_PARSER = StreamLanguage.define(swift).parser;
-const LEGACY_TOML_PARSER = StreamLanguage.define(toml).parser;
-const LEGACY_CLOJURE_PARSER = StreamLanguage.define(clojure).parser;
-const LEGACY_CMAKE_PARSER = StreamLanguage.define(cmake).parser;
-const LEGACY_COFFEESCRIPT_PARSER = StreamLanguage.define(coffeeScript).parser;
-const LEGACY_CRYSTAL_PARSER = StreamLanguage.define(crystal).parser;
-const LEGACY_CYPHER_PARSER = StreamLanguage.define(cypher).parser;
-const LEGACY_D_PARSER = StreamLanguage.define(d).parser;
-const LEGACY_DIFF_PARSER = StreamLanguage.define(diff).parser;
-const LEGACY_EIFFEL_PARSER = StreamLanguage.define(eiffel).parser;
-const LEGACY_ELM_PARSER = StreamLanguage.define(elm).parser;
-const LEGACY_ERLANG_PARSER = StreamLanguage.define(erlang).parser;
-const LEGACY_FACTOR_PARSER = StreamLanguage.define(factor).parser;
-const LEGACY_FORTH_PARSER = StreamLanguage.define(forth).parser;
-const LEGACY_FORTRAN_PARSER = StreamLanguage.define(fortran).parser;
-const LEGACY_GAS_PARSER = StreamLanguage.define(gas).parser;
-const LEGACY_GHERKIN_PARSER = StreamLanguage.define(gherkin).parser;
-const LEGACY_GROOVY_PARSER = StreamLanguage.define(groovy).parser;
-const LEGACY_HASKELL_PARSER = StreamLanguage.define(haskell).parser;
-const LEGACY_HAXE_PARSER = StreamLanguage.define(haxe).parser;
-const LEGACY_HTTP_PARSER = StreamLanguage.define(http).parser;
-const LEGACY_JINJA2_PARSER = StreamLanguage.define(jinja2).parser;
-const LEGACY_JULIA_PARSER = StreamLanguage.define(julia).parser;
-const LEGACY_LIVESCRIPT_PARSER = StreamLanguage.define(liveScript).parser;
-const LEGACY_LUA_PARSER = StreamLanguage.define(lua).parser;
-const LEGACY_MATHEMATICA_PARSER = StreamLanguage.define(mathematica).parser;
-const LEGACY_MLLIKE_PARSER = StreamLanguage.define(fSharp).parser;
-const LEGACY_NGINX_PARSER = StreamLanguage.define(nginx).parser;
-const LEGACY_OCTAVE_PARSER = StreamLanguage.define(octave).parser;
-const LEGACY_OZ_PARSER = StreamLanguage.define(oz).parser;
-const LEGACY_PASCAL_PARSER = StreamLanguage.define(pascal).parser;
-const LEGACY_PERL_PARSER = StreamLanguage.define(perl).parser;
-const LEGACY_PROPERTIES_PARSER = StreamLanguage.define(properties).parser;
-const LEGACY_PROTOBUF_PARSER = StreamLanguage.define(protobuf).parser;
-const LEGACY_PUG_PARSER = StreamLanguage.define(pug).parser;
-const LEGACY_PUPPET_PARSER = StreamLanguage.define(puppet).parser;
-const LEGACY_R_PARSER = StreamLanguage.define(r).parser;
-const LEGACY_SAS_PARSER = StreamLanguage.define(sas).parser;
-const LEGACY_SASS_PARSER = StreamLanguage.define(sass).parser;
-const LEGACY_SCHEME_PARSER = StreamLanguage.define(scheme).parser;
-const LEGACY_SMALLTALK_PARSER = StreamLanguage.define(smalltalk).parser;
-const LEGACY_SOLR_PARSER = StreamLanguage.define(solr).parser;
-const LEGACY_SPARQL_PARSER = StreamLanguage.define(sparql).parser;
-const LEGACY_STEX_PARSER = StreamLanguage.define(stex).parser;
-const LEGACY_STYLUS_PARSER = StreamLanguage.define(stylus).parser;
-const LEGACY_TCL_PARSER = StreamLanguage.define(tcl).parser;
-const LEGACY_TEXTILE_PARSER = StreamLanguage.define(textile).parser;
-const LEGACY_TURTLE_PARSER = StreamLanguage.define(turtle).parser;
-const LEGACY_VB_PARSER = StreamLanguage.define(vb).parser;
-const LEGACY_VERILOG_PARSER = StreamLanguage.define(verilog).parser;
-const LEGACY_VHDL_PARSER = StreamLanguage.define(vhdl).parser;
-const LEGACY_WAST_PARSER = StreamLanguage.define(wast).parser;
-const LEGACY_WEBIDL_PARSER = StreamLanguage.define(webIDL).parser;
-const LEGACY_XQUERY_PARSER = StreamLanguage.define(xQuery).parser;
+const legacyParserCache = new WeakMap<object, { parse: (input: string) => any }>();
+function getLegacyParser(mode: object) {
+  let parser = legacyParserCache.get(mode);
+  if (!parser) {
+    parser = StreamLanguage.define(mode as any).parser;
+    legacyParserCache.set(mode, parser);
+  }
+  return parser;
+}
 
 export function normalizeCodeLanguageLabel(lang: string): string {
   const raw = String(lang || '').trim().toLowerCase();
@@ -337,204 +288,204 @@ export function parserForCodeFenceLanguage(lang: string): { parse: (input: strin
     case 'bash':
     case 'shell':
     case 'zsh':
-      return LEGACY_SHELL_PARSER;
+      return getLegacyParser(shell);
     case 'ps1':
     case 'powershell':
-      return LEGACY_POWERSHELL_PARSER;
+      return getLegacyParser(powerShell);
     case 'dockerfile':
-      return LEGACY_DOCKERFILE_PARSER;
+      return getLegacyParser(dockerFile);
     case 'rb':
     case 'ruby':
-      return LEGACY_RUBY_PARSER;
+      return getLegacyParser(ruby);
     case 'rs':
     case 'rust':
       return rustLanguage.parser;
     case 'swift':
-      return LEGACY_SWIFT_PARSER;
+      return getLegacyParser(swift);
     case 'toml':
-      return LEGACY_TOML_PARSER;
+      return getLegacyParser(toml);
     case 'asm':
-      return LEGACY_GAS_PARSER;
+      return getLegacyParser(gas);
     case 'clj':
-      return LEGACY_CLOJURE_PARSER;
+      return getLegacyParser(clojure);
     case 'clojure':
-      return LEGACY_CLOJURE_PARSER;
+      return getLegacyParser(clojure);
     case 'cmake':
-      return LEGACY_CMAKE_PARSER;
+      return getLegacyParser(cmake);
     case 'coffee':
-      return LEGACY_COFFEESCRIPT_PARSER;
+      return getLegacyParser(coffeeScript);
     case 'coffeescript':
-      return LEGACY_COFFEESCRIPT_PARSER;
+      return getLegacyParser(coffeeScript);
     case 'cr':
-      return LEGACY_CRYSTAL_PARSER;
+      return getLegacyParser(crystal);
     case 'crystal':
-      return LEGACY_CRYSTAL_PARSER;
+      return getLegacyParser(crystal);
     case 'cypher':
-      return LEGACY_CYPHER_PARSER;
+      return getLegacyParser(cypher);
     case 'd':
-      return LEGACY_D_PARSER;
+      return getLegacyParser(d);
     case 'diff':
-      return LEGACY_DIFF_PARSER;
+      return getLegacyParser(diff);
     case 'eiffel':
-      return LEGACY_EIFFEL_PARSER;
+      return getLegacyParser(eiffel);
     case 'elm':
-      return LEGACY_ELM_PARSER;
+      return getLegacyParser(elm);
     case 'erl':
-      return LEGACY_ERLANG_PARSER;
+      return getLegacyParser(erlang);
     case 'erlang':
-      return LEGACY_ERLANG_PARSER;
+      return getLegacyParser(erlang);
     case 'f90':
-      return LEGACY_FORTRAN_PARSER;
+      return getLegacyParser(fortran);
     case 'f95':
-      return LEGACY_FORTRAN_PARSER;
+      return getLegacyParser(fortran);
     case 'factor':
-      return LEGACY_FACTOR_PARSER;
+      return getLegacyParser(factor);
     case 'feature':
-      return LEGACY_GHERKIN_PARSER;
+      return getLegacyParser(gherkin);
     case 'forth':
-      return LEGACY_FORTH_PARSER;
+      return getLegacyParser(forth);
     case 'fortran':
-      return LEGACY_FORTRAN_PARSER;
+      return getLegacyParser(fortran);
     case 'fsharp':
-      return LEGACY_MLLIKE_PARSER;
+      return getLegacyParser(fSharp);
     case 'gas':
-      return LEGACY_GAS_PARSER;
+      return getLegacyParser(gas);
     case 'gherkin':
-      return LEGACY_GHERKIN_PARSER;
+      return getLegacyParser(gherkin);
     case 'groovy':
-      return LEGACY_GROOVY_PARSER;
+      return getLegacyParser(groovy);
     case 'haskell':
-      return LEGACY_HASKELL_PARSER;
+      return getLegacyParser(haskell);
     case 'haxe':
-      return LEGACY_HAXE_PARSER;
+      return getLegacyParser(haxe);
     case 'hs':
-      return LEGACY_HASKELL_PARSER;
+      return getLegacyParser(haskell);
     case 'http':
-      return LEGACY_HTTP_PARSER;
+      return getLegacyParser(http);
     case 'hx':
-      return LEGACY_HAXE_PARSER;
+      return getLegacyParser(haxe);
     case 'ini':
-      return LEGACY_PROPERTIES_PARSER;
+      return getLegacyParser(properties);
     case 'jade':
-      return LEGACY_PUG_PARSER;
+      return getLegacyParser(pug);
     case 'jinja':
-      return LEGACY_JINJA2_PARSER;
+      return getLegacyParser(jinja2);
     case 'jinja2':
-      return LEGACY_JINJA2_PARSER;
+      return getLegacyParser(jinja2);
     case 'jl':
-      return LEGACY_JULIA_PARSER;
+      return getLegacyParser(julia);
     case 'julia':
-      return LEGACY_JULIA_PARSER;
+      return getLegacyParser(julia);
     case 'latex':
-      return LEGACY_STEX_PARSER;
+      return getLegacyParser(stex);
     case 'livescript':
-      return LEGACY_LIVESCRIPT_PARSER;
+      return getLegacyParser(liveScript);
     case 'ls':
-      return LEGACY_LIVESCRIPT_PARSER;
+      return getLegacyParser(liveScript);
     case 'lua':
-      return LEGACY_LUA_PARSER;
+      return getLegacyParser(lua);
     case 'mathematica':
-      return LEGACY_MATHEMATICA_PARSER;
+      return getLegacyParser(mathematica);
     case 'matlab':
-      return LEGACY_OCTAVE_PARSER;
+      return getLegacyParser(octave);
     case 'ml':
-      return LEGACY_MLLIKE_PARSER;
+      return getLegacyParser(fSharp);
     case 'mllike':
-      return LEGACY_MLLIKE_PARSER;
+      return getLegacyParser(fSharp);
     case 'nginx':
-      return LEGACY_NGINX_PARSER;
+      return getLegacyParser(nginx);
     case 'ocaml':
-      return LEGACY_MLLIKE_PARSER;
+      return getLegacyParser(fSharp);
     case 'octave':
-      return LEGACY_OCTAVE_PARSER;
+      return getLegacyParser(octave);
     case 'oz':
-      return LEGACY_OZ_PARSER;
+      return getLegacyParser(oz);
     case 'pas':
-      return LEGACY_PASCAL_PARSER;
+      return getLegacyParser(pascal);
     case 'pascal':
-      return LEGACY_PASCAL_PARSER;
+      return getLegacyParser(pascal);
     case 'patch':
-      return LEGACY_DIFF_PARSER;
+      return getLegacyParser(diff);
     case 'perl':
-      return LEGACY_PERL_PARSER;
+      return getLegacyParser(perl);
     case 'pl':
-      return LEGACY_PERL_PARSER;
+      return getLegacyParser(perl);
     case 'pm':
-      return LEGACY_PERL_PARSER;
+      return getLegacyParser(perl);
     case 'pp':
-      return LEGACY_PUPPET_PARSER;
+      return getLegacyParser(puppet);
     case 'properties':
-      return LEGACY_PROPERTIES_PARSER;
+      return getLegacyParser(properties);
     case 'proto':
-      return LEGACY_PROTOBUF_PARSER;
+      return getLegacyParser(protobuf);
     case 'protobuf':
-      return LEGACY_PROTOBUF_PARSER;
+      return getLegacyParser(protobuf);
     case 'pug':
-      return LEGACY_PUG_PARSER;
+      return getLegacyParser(pug);
     case 'puppet':
-      return LEGACY_PUPPET_PARSER;
+      return getLegacyParser(puppet);
     case 'r':
-      return LEGACY_R_PARSER;
+      return getLegacyParser(r);
     case 'rq':
-      return LEGACY_SPARQL_PARSER;
+      return getLegacyParser(sparql);
     case 's':
-      return LEGACY_GAS_PARSER;
+      return getLegacyParser(gas);
     case 'sas':
-      return LEGACY_SAS_PARSER;
+      return getLegacyParser(sas);
     case 'sass':
-      return LEGACY_SASS_PARSER;
+      return getLegacyParser(sass);
     case 'scheme':
-      return LEGACY_SCHEME_PARSER;
+      return getLegacyParser(scheme);
     case 'scm':
-      return LEGACY_SCHEME_PARSER;
+      return getLegacyParser(scheme);
     case 'scss':
-      return LEGACY_SASS_PARSER;
+      return getLegacyParser(sass);
     case 'smalltalk':
-      return LEGACY_SMALLTALK_PARSER;
+      return getLegacyParser(smalltalk);
     case 'sml':
-      return LEGACY_MLLIKE_PARSER;
+      return getLegacyParser(fSharp);
     case 'solr':
-      return LEGACY_SOLR_PARSER;
+      return getLegacyParser(solr);
     case 'sparql':
-      return LEGACY_SPARQL_PARSER;
+      return getLegacyParser(sparql);
     case 'st':
-      return LEGACY_SMALLTALK_PARSER;
+      return getLegacyParser(smalltalk);
     case 'stex':
-      return LEGACY_STEX_PARSER;
+      return getLegacyParser(stex);
     case 'styl':
-      return LEGACY_STYLUS_PARSER;
+      return getLegacyParser(stylus);
     case 'stylus':
-      return LEGACY_STYLUS_PARSER;
+      return getLegacyParser(stylus);
     case 'sv':
-      return LEGACY_VERILOG_PARSER;
+      return getLegacyParser(verilog);
     case 'tcl':
-      return LEGACY_TCL_PARSER;
+      return getLegacyParser(tcl);
     case 'tex':
-      return LEGACY_STEX_PARSER;
+      return getLegacyParser(stex);
     case 'textile':
-      return LEGACY_TEXTILE_PARSER;
+      return getLegacyParser(textile);
     case 'ttl':
-      return LEGACY_TURTLE_PARSER;
+      return getLegacyParser(turtle);
     case 'turtle':
-      return LEGACY_TURTLE_PARSER;
+      return getLegacyParser(turtle);
     case 'vb':
-      return LEGACY_VB_PARSER;
+      return getLegacyParser(vb);
     case 'verilog':
-      return LEGACY_VERILOG_PARSER;
+      return getLegacyParser(verilog);
     case 'vhdl':
-      return LEGACY_VHDL_PARSER;
+      return getLegacyParser(vhdl);
     case 'wasm':
-      return LEGACY_WAST_PARSER;
+      return getLegacyParser(wast);
     case 'wast':
-      return LEGACY_WAST_PARSER;
+      return getLegacyParser(wast);
     case 'webidl':
-      return LEGACY_WEBIDL_PARSER;
+      return getLegacyParser(webIDL);
     case 'wl':
-      return LEGACY_MATHEMATICA_PARSER;
+      return getLegacyParser(mathematica);
     case 'xq':
-      return LEGACY_XQUERY_PARSER;
+      return getLegacyParser(xQuery);
     case 'xquery':
-      return LEGACY_XQUERY_PARSER;
+      return getLegacyParser(xQuery);
     default:
       return null;
   }

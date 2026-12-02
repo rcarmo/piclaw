@@ -1,4 +1,5 @@
 import * as api from '../api.js';
+import * as preactHtm from '../vendor/preact-htm.js';
 import {
   paneRegistry,
   editorPaneExtension,
@@ -26,7 +27,8 @@ interface AppApiSurface {
   [key: string]: any;
 }
 
-let initialized = false;
+let initPromise: Promise<void> | null = null;
+let addonsLoadPromise: Promise<void> | null = null;
 let browserNoiseFilterInstalled = false;
 let serviceWorkerRegistrationStarted = false;
 
@@ -68,7 +70,9 @@ export function registerAppPaneExtensions(): void {
   paneRegistry.register(cdpPaneExtension);
   paneRegistry.register(planPaneExtension);
   paneRegistry.register(createSettingsPane(() => import('../components/settings-dialog.js').then((mod) => mod.SettingsDialogContent)));
-  preloadEditorBundle();
+  if (typeof window !== 'undefined') {
+    setTimeout(() => preloadEditorBundle(), 2500);
+  }
   paneRegistry.register(terminalPaneExtension);
   paneRegistry.register(terminalTabPaneExtension);
 }
@@ -83,27 +87,28 @@ export function registerAppServiceWorker(runtimeWindow: (Window & typeof globalT
   });
 }
 
-export async function initializeAppShellRuntime(): Promise<void> {
-  if (initialized) return;
-  const runtimeWindow = typeof window !== 'undefined' ? window : null;
-  const markedInstance = runtimeWindow
-    ? (runtimeWindow as any)?.marked
-    : null;
-  configureMarked(markedInstance);
-  installBrowserNoiseFilters(runtimeWindow);
-  installAddonWebApi(runtimeWindow);
-  // Expose preact/htm globals for addon web entries (they can't import from the bundle)
-  if (runtimeWindow) {
-    try {
-      const preactHtm = await import('../vendor/preact-htm.js');
-      (runtimeWindow as any).__piclawPreactHtm = preactHtm;
-      (runtimeWindow as any).__piclawPreact = preactHtm;
-    } catch (e) { void e; /* best effort */ }
+export async function initializeAppShellRuntime({ awaitAddons = true }: { awaitAddons?: boolean } = {}): Promise<void> {
+  if (!initPromise) {
+    initPromise = (async () => {
+      const runtimeWindow = typeof window !== 'undefined' ? window : null;
+      const markedInstance = runtimeWindow
+        ? (runtimeWindow as any)?.marked
+        : null;
+      configureMarked(markedInstance);
+      installBrowserNoiseFilters(runtimeWindow);
+      installAddonWebApi(runtimeWindow);
+      // Expose preact/htm globals for addon web entries (they can't import from the bundle)
+      if (runtimeWindow) {
+        (runtimeWindow as any).__piclawPreactHtm = preactHtm;
+        (runtimeWindow as any).__piclawPreact = preactHtm;
+      }
+      registerAppPaneExtensions();
+      addonsLoadPromise = loadInstalledAddonWebEntries(runtimeWindow);
+      registerAppServiceWorker(runtimeWindow);
+    })();
   }
-  registerAppPaneExtensions();
-  await loadInstalledAddonWebEntries(runtimeWindow);
-  registerAppServiceWorker(runtimeWindow);
-  initialized = true;
+  await initPromise;
+  if (awaitAddons && addonsLoadPromise) await addonsLoadPromise;
 }
 
 export function resolveAppApiSurface(apiNamespace: Record<string, any> = api): AppApiSurface {

@@ -196,18 +196,20 @@ export function useChatRefreshLifecycle(options: UseChatRefreshLifecycleOptions)
   }, [applyBranding, getAgents, setAgents, setUserProfile]);
 
   useEffect(() => {
-    loadAgents();
     applyStoredSidebarWidth({
       readStoredNumber,
       sidebarWidthRef,
       shellElement: appShellRef.current,
       maxWidth: clampSidebarWidth(Number.POSITIVE_INFINITY),
     });
+    const timer = setTimeout(() => { void loadAgents(); }, 90);
+    return () => clearTimeout(timer);
   }, [appShellRef, loadAgents, readStoredNumber, sidebarWidthRef]);
 
   const modelStateRef = useRef<{ chatJid: string; payload: any; revision: number }>({ chatJid: currentChatJid, payload: null, revision: 0 });
   const activatedChatRef = useRef<string | null>(null);
   const mountedRef = useRef(true);
+  const prewarmTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const explicitModelRefreshSequenceRef = useRef(0);
   const periodicScopeRef = useRef(0);
 
@@ -220,9 +222,20 @@ export function useChatRefreshLifecycle(options: UseChatRefreshLifecycleOptions)
     return () => {
       mountedRef.current = false;
       periodicScopeRef.current++;
+      if (prewarmTimerRef.current !== null) {
+        clearTimeout(prewarmTimerRef.current);
+        prewarmTimerRef.current = null;
+      }
       document.removeEventListener('visibilitychange', visibilityChanged);
     };
   }, []);
+
+  useEffect(() => {
+    if (prewarmTimerRef.current !== null) {
+      clearTimeout(prewarmTimerRef.current);
+      prewarmTimerRef.current = null;
+    }
+  }, [currentChatJid]);
   const applyModelState = useCallback((payload: any) => {
     if (!payload || activeChatJidRef.current !== currentChatJid) return;
     const previous = modelStateRef.current.chatJid === currentChatJid ? modelStateRef.current.payload : null;
@@ -275,6 +288,7 @@ export function useChatRefreshLifecycle(options: UseChatRefreshLifecycleOptions)
         const expectedSessionGeneration = getContextSessionGeneration(targetChatJid);
         const expectedRevision = getContextUsageRevision(targetChatJid);
         try {
+          const contextPromise = getAgentContext(targetChatJid, periodic ? { isPeriodicCurrent } : undefined).catch(() => null);
           const [modelPayload, contextPayloadRaw] = await Promise.all([
             (async () => {
               const activeTraceId = traceId || getThreadSwitchTraceId();
@@ -291,7 +305,7 @@ export function useChatRefreshLifecycle(options: UseChatRefreshLifecycleOptions)
               }
               return payload;
             })(),
-            getAgentContext(targetChatJid, periodic ? { isPeriodicCurrent } : undefined).catch(() => null),
+            contextPromise,
           ]);
 
           if (!mountedRef.current) return null;
@@ -423,12 +437,16 @@ export function useChatRefreshLifecycle(options: UseChatRefreshLifecycleOptions)
           activeChatJidRef,
           setActiveChatAgents,
         });
-        if (prewarmRecent) {
-          prewarmRecentTimelineChats({
-            chats: mergedChats,
-            currentChatJid,
-            prewarmLimit,
-          });
+        if (prewarmRecent && isCurrent()) {
+          if (prewarmTimerRef.current !== null) {
+            clearTimeout(prewarmTimerRef.current);
+          }
+          prewarmTimerRef.current = setTimeout(() => {
+            prewarmTimerRef.current = null;
+            if (mountedRef.current && activeChatJidRef.current === currentChatJid) {
+              prewarmRecentTimelineChats({ chats: mergedChats, currentChatJid, prewarmLimit });
+            }
+          }, 200);
         }
         return null;
       },

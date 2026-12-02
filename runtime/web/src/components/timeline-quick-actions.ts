@@ -126,35 +126,79 @@ export function TimelineQuickActions({
     const [settings, setSettings] = useState({ workspaceCommands: null, slashCommands: null });
     const rootRef = useRef(null);
     const inputRef = useRef(null);
+    const mountedRef = useRef(true);
+    useEffect(() => () => {
+        mountedRef.current = false;
+    }, []);
+    const settingsLoadedRef = useRef(false);
+    const settingsLoadingRef = useRef(false);
+    const loadedCommandsForChatRef = useRef<string | null>(null);
+    const loadingCommandsChatJidsRef = useRef(new Set<string>());
+    const currentChatJidRef = useRef(currentChatJid);
+    currentChatJidRef.current = currentChatJid;
 
     const loadSettings = useCallback(async () => {
+        if (settingsLoadingRef.current) return;
+        settingsLoadingRef.current = true;
         try {
             const payload = await getQuickActionsSettings();
             setSettings(normalizeTimelineQuickActionsSettingsData(payload?.settings));
         } catch {
             setSettings({ workspaceCommands: null, slashCommands: null });
+        } finally {
+            settingsLoadedRef.current = true;
+            settingsLoadingRef.current = false;
         }
     }, []);
 
     useEffect(() => {
-        void loadSettings();
-    }, [loadSettings]);
+        if (settingsLoadedRef.current) return undefined;
+        if (open) {
+            void loadSettings();
+            return undefined;
+        }
+        const timer = setTimeout(() => void loadSettings(), 1200);
+        return () => clearTimeout(timer);
+    }, [loadSettings, open]);
 
     useEffect(() => {
-        let cancelled = false;
-        void getAgentCommands(currentChatJid)
-            .then((payload) => {
-                if (cancelled) return;
-                setSlashCommands(Array.isArray(payload?.commands) ? payload.commands : []);
-            })
-            .catch(() => {
-                if (cancelled) return;
-                setSlashCommands([]);
-            });
-        return () => {
-            cancelled = true;
-        };
+        if (currentChatJid !== loadedCommandsForChatRef.current) {
+            setSlashCommands([]);
+            loadedCommandsForChatRef.current = null;
+        }
     }, [currentChatJid]);
+
+    useEffect(() => {
+        const chatJid = currentChatJid;
+        if (loadedCommandsForChatRef.current === chatJid) return undefined;
+        const loadCommands = () => {
+            if (
+                loadedCommandsForChatRef.current === chatJid
+                || loadingCommandsChatJidsRef.current.has(chatJid)
+            ) return;
+            loadingCommandsChatJidsRef.current.add(chatJid);
+            void getAgentCommands(chatJid)
+                .then((payload) => {
+                    if (!mountedRef.current || currentChatJidRef.current !== chatJid) return;
+                    setSlashCommands(Array.isArray(payload?.commands) ? payload.commands : []);
+                })
+                .catch(() => {
+                    if (!mountedRef.current || currentChatJidRef.current !== chatJid) return;
+                    setSlashCommands([]);
+                })
+                .finally(() => {
+                    loadingCommandsChatJidsRef.current.delete(chatJid);
+                    if (!mountedRef.current || currentChatJidRef.current !== chatJid) return;
+                    loadedCommandsForChatRef.current = chatJid;
+                });
+        };
+        if (open) {
+            loadCommands();
+            return undefined;
+        }
+        const timer = setTimeout(loadCommands, 1200);
+        return () => clearTimeout(timer);
+    }, [currentChatJid, open]);
 
     const workspaceCommands = useMemo(() => buildWorkspaceCommands({
         workspaceOpen,

@@ -614,11 +614,12 @@ export function WorkbenchSidebar({
       // A slow session must not hold back the other rows.
       for (const jid of targets) if (!inFlight.has(jid)) void refresh(jid);
     };
-    poll();
+    const initialTimer = setTimeout(() => { if (!cancelled) void poll(); }, 800);
     const timer = setInterval(poll, SESSIONS_PREVIEW_INTERVAL_MS);
     document.addEventListener('visibilitychange', poll);
     return () => {
       cancelled = true;
+      clearTimeout(initialTimer);
       clearInterval(timer);
       document.removeEventListener('visibilitychange', poll);
     };
@@ -668,10 +669,11 @@ export function WorkbenchSidebar({
         inFlight = false;
       }
     };
-    void poll();
+    const initialTimer = setTimeout(() => { if (!cancelled) void poll(); }, 800);
     const timer = setInterval(() => void poll(), SESSIONS_CONTEXT_INTERVAL_MS);
     return () => {
       cancelled = true;
+      clearTimeout(initialTimer);
       clearInterval(timer);
     };
   }, [contextTargetsKey, currentChatJid, isShown, loadSessionContext, sessionsVisible]);
