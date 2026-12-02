@@ -753,13 +753,14 @@ html[data-iphone-standalone-compose-inset="1"] .app-shell:has(> .workbench-statu
 
     /* Two lines on phones: the model summary on one, the meter values on the
        next. Each line truncates rather than wrapping. */
-    .workbench-statusbar .compose-meta-row,
-    .workbench-statusbar .compose-model-meta {
+    .workbench-statusbar .compose-meta-row {
         flex: 1 1 auto;
         min-width: 0;
     }
 
     .workbench-statusbar .compose-model-meta {
+        /* Shrink when needed, but leave spare space after the context meter. */
+        flex: 0 1 auto;
         flex-wrap: nowrap;
         gap: 0 8px;
     }
