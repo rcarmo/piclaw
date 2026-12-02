@@ -17,7 +17,7 @@ for(const terminal of [false,true])for(const kind of ['goal','ordinary'] as cons
   try{
     await f.command('/goal Native source-prefix accounting');await f.entered.promise;
     const primary=f.root.query('SELECT rowid,content FROM messages WHERE is_bot_message=0 ORDER BY rowid LIMIT 1').get() as {rowid:number;content:string};
-    const initial=f.state(),steerText=kind==='goal'?primary.content:'Explicit ordinary human steering input';
+    const initial=f.state()!,steerText=kind==='goal'?primary.content:'Explicit ordinary human steering input';
     const steering=await f.send(steerText,'steer');expect(steering.queued).toBe('steer');
     const accepted=f.root.query('SELECT rowid,id,content FROM messages WHERE is_bot_message=0 ORDER BY rowid').all();expect(accepted).toHaveLength(2);
     const [primaryId,source]=[...inputs].find(([,item])=>Number(item.input.payloadRef.slice(12))===primary.rowid)!;

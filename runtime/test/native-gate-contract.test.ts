@@ -84,7 +84,7 @@ describe('canonical offline native contract', () => {
       }
       const ref = new TextDecoder().decode(Bun.spawnSync(['git', '-C', root, 'rev-parse', 'HEAD']).stdout).trim();
       const prepared = { ...contract, fixtures: { ...contract.fixtures, native: { ...contract.fixtures.native, ref }, contract: { ...contract.fixtures.contract, ref }, autoresearch: { ...contract.fixtures.autoresearch, ref } } };
-      const env = { DURABLE_ADDONS_ROOT: root, DURABLE_CORE_ADDONS_ROOT: root, DURABLE_GOAL_ADDON_ROOT: root, DURABLE_CONTRACT_ADDONS_ROOT: root, DURABLE_AUTORESEARCH_ROOT: root };
+      const env = { DURABLE_ADDONS_ROOT: root, DURABLE_CORE_ADDONS_ROOT: root, DURABLE_CONTRACT_ADDONS_ROOT: root, DURABLE_AUTORESEARCH_ROOT: root };
       const problems = () => nativePreflight(prepared, env).then(() => '', error => String(error));
       expect(await problems()).toContain('addons/code-review/node_modules');
       mkdirSync(join(root, 'addons/code-review/node_modules'), { recursive: true });

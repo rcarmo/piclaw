@@ -20,7 +20,7 @@ import { createAssistantMessageEventStream } from "../../node_modules/@earendil-
 
 const applicationTest=isolatedApplicationTest(import.meta.url);
 for(const {continuation,fault} of [{continuation:false,fault:"none"},{continuation:true,fault:"none"},{continuation:false,fault:"rollback"},{continuation:false,fault:"postcommit"},{continuation:false,fault:"tokens"}]) applicationTest(`actual native Goal ${continuation?"atomic continuation then completion":"completion"}/${fault} retains tokens without host turn/financial settlement`,async()=>{
-  const workspace=process.env.PICLAW_WORKSPACE!;const goalPackage=installGoalFixture(workspace);
+  const workspace=process.env.PICLAW_WORKSPACE!;
   process.env.PICLAW_DB_IN_MEMORY="0";initDatabase();const database=getDb();
   const financial=()=>historicalExpenseRows(database,["budget_caps","budget_work","budget_request_reservations","budget_usage_events"]);
   const before=financial();
@@ -28,7 +28,7 @@ for(const {continuation,fault} of [{continuation:false,fault:"none"},{continuati
   const credentials=createTestCredentialStore({});
   const model:any={provider:"fixture",id:"goal",name:"Fixture",api:"openai-completions",baseUrl:"https://fixture.invalid",input:["text"],reasoning:false,contextWindow:100000,maxTokens:1000,cost:{input:0,output:0,cacheRead:0,cacheWrite:0}};
   const host=await ModelRuntime.create({credentials,modelsPath:null,modelsStore:{read:async()=>undefined,write:async()=>{},delete:async()=>{}},allowModelNetwork:false,refreshOnCreate:false});
-  let calls=0,faultPrepared=false,projectionFailures=0;let goalAddon:any;
+  let calls=0,faultPrepared=false,projectionFailures=0;const goalAddon=installGoalFixture();
   const logSink=(record:LogRecord)=>{if(record.operation==="application.message_projection_pending")projectionFailures++;};addLogSink(logSink);
   const run=(physical:any,transcript:any)=>{
     const out=createAssistantMessageEventStream();const attempt=++calls;
@@ -51,7 +51,6 @@ for(const {continuation,fault} of [{continuation:false,fault:"none"},{continuati
   const base=createRuntimeBaseServices({dataDir:workspace});
   try{
     backend=await createDefaultApplicationRuntime(lock,async()=>services);
-    goalAddon=await import(pathToFileURL(join(goalPackage,"index.ts")).href);
     pool=new AgentPool({credentialStore:credentials,modelRuntime:host,modelRegistry:services.modelRegistry,...backend.sessionOptions} as any);
     const bound=backend.bind({queue:base.queue,agentPool:pool});channel=new WebChannel(bound);
     if(fault==="postcommit"){

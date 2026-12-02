@@ -3,7 +3,7 @@ import { readToolCallSummary, type ToolCallSummary } from "../../src/tool-call-s
 import { InstalledAddonSourceChanged } from "./host-model-failure.js";
 import { installedAddonProfiles, type InstalledAddonProfile } from "./host-installed-addon-profiles.js";
 import { DefaultResourceLoader, type LoadExtensionsResult, type SettingsManager, type ToolDefinition, type RegisteredCommand } from "../../src/durable-legacy-sdk.js";
-import { getInstalledAddonExtensionPaths, resolveAddonPackageEntries, isRetiredCoreAddon, listInstalledAddonPackageDirs, readInstalledAddonPackage } from "../../src/addons/package-entries.js";
+import { getInstalledAddonExtensionPaths, resolveAddonPackageEntries, isRetiredCoreAddonPackage, listInstalledAddonPackageDirs, readInstalledAddonPackage } from "../../src/addons/package-entries.js";
 import { join, resolve, relative, isAbsolute, posix } from "node:path";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -64,14 +64,6 @@ const approvedDrawioFiles = Object.freeze({
   "summary.ts": "55a20f6767ba224e3b2b22a357c86b1d96438b6305e310d8e63bc8e5d52c1678",
   "tool.ts": "cd80bb436521d90f5d5b602f4ae58a56c778841c65fb09ecb4a4d77001b14920"
 });
-const approvedGoalFiles = Object.freeze({
-  "compat/chat-context.ts": "90e20fa38d72915a7cbf4eea4e4134788271e6eb52dfbcb813df05b6d60c3c44",
-  "compat/extension-kv.ts": "04240517e9e8664cae2d2badb99f382100a7af3e12679cfce97087870881551c",
-  "compat/tool-call-summary.ts": "a3b717a0538e5fae5e8572b02e289d5b799574ba9bff51b63a6bb29ff5772051",
-  "deadline-checkpoint.ts": "e94f7cb065f321b06de33bfd7963011f03714c73437eedab634bce69f199c1db",
-  "index.ts": "f4e2f2cb4c640e626063dc363e741d30f92987d7c562823a050f6230f35254c0",
-  "summary.ts": "4f3b3c80faecff868c7df9a7a3a79f1b8ae19216dbb1a6ffc94ea68afb2a6d31"
-});
 const approvedObservabilityFiles = Object.freeze({
   "compaction-telemetry.ts": "232f9fd4d9db73405502495ff8a9887248cc34b6cb4b1ba45d014b4c91a73417",
   "compat/config.ts": "b6b5f488fc7c537185d0144de8fa58029a56c8de33ab2972683556eb989e0768",
@@ -111,9 +103,6 @@ const profiles = {
     events: ["resources_discover", "session_start", "before_agent_start"] },
   restic: { label: "Restic", name: "@rcarmo/piclaw-addon-restic", version: "0.1.6", files: approvedResticFiles,
     shadows: backendSourceShadows(approvedResticFiles), events: [] as readonly string[] },
-  goal: { label: "Goal", name: "@rcarmo/piclaw-addon-goal", version: "0.1.52", files: approvedGoalFiles,
-    shadows: backendSourceShadows(approvedGoalFiles),
-    events: ["before_agent_start", "tool_execution_end", "session_compact", "input", "message_end", "agent_end"] },
   open_drawio_editor: { label: "Draw.io", name: "@rcarmo/piclaw-addon-drawio-editor", version: "31.4.5", files: approvedDrawioFiles, shadows: backendSourceShadows(approvedDrawioFiles), events: [] as readonly string[] },
   open_office_viewer: { label: "Office Viewer", name: "@rcarmo/piclaw-addon-office-viewer", version: "0.1.4", files: approvedOfficeViewerFiles, shadows: backendSourceShadows(approvedOfficeViewerFiles), events: [] as readonly string[] },
   editable_table: { label: "Editable Table", name: "@rcarmo/piclaw-addon-editable-table", version: "0.1.5", files: approvedEditableTableFiles, shadows: backendSourceShadows(approvedEditableTableFiles), events: ["resources_discover"] },
@@ -242,6 +231,7 @@ function captureApprovedPackage(workspace: string, packageDir: string, installed
 export function inspectAddonInstall(name: string, version?: string, directory?: string): { supportedVersion: string; problem?: string } | undefined {
   if (name === "@rcarmo/piclaw-addon-plan-sidebar") return { supportedVersion: "built-in", problem: "Plan is built into Core. The retired Plan Sidebar add-on is not loaded and need not be installed." };
   if (name === "@rcarmo/piclaw-addon-delegate") return { supportedVersion: "built-in", problem: "Delegate is built into Core. The retired add-on is not loaded and need not be installed." };
+  if (name === "@rcarmo/piclaw-addon-goal") return { supportedVersion: "built-in", problem: "Goal is built into Core. The retired Goal add-on is not loaded and need not be installed." };
   const match = Object.entries(sourceProfiles).find(([, profile]) => profile.name === name);
   if (!match) return;
   const [key, profile] = match, kind = key as SourceProfile;
@@ -274,14 +264,14 @@ function qualifyInstalled(catalog: LoadExtensionsResult, cwd: string, kind: Prof
   const assertCurrent = () => {
     if (!catalog.extensions.includes(extension) || resolve(extension.resolvedPath) !== source.entry ||
       !sameSource(source, captureApprovedSource(cwd, getInstalledAddonExtensionPaths(cwd), kind))) throw new InstalledAddonSourceChanged(profile.label, source.version);
-    const names = kind === "observability" ? [] : kind === "goal" ? ["get_goal", "create_goal", "goal_complete", "goal_stop", "update_goal"] : [kind];
+    const names = kind === "observability" ? [] : [kind];
     if (definition?.name !== names[0] || extension.tools.size !== names.length || tools.length !== names.length ||
       names.some(name => !tools.some(prior => prior.name === name && extension.tools.get(name)?.definition === prior.definition && prior.definition.execute === prior.execute && readToolCallSummary(prior.definition) === prior.summary && JSON.stringify(prior.definition) === prior.declaration)) ||
       definition?.execute !== execute || JSON.stringify(definition) !== declaration || extension.handlers !== handlerMap ||
       extension.handlers.size !== profile.events.length || (profile.events as readonly string[]).some(event => {
         const current = extension.handlers.get(event) ?? [], prior = handlers.get(event) ?? [];
         return !prior.length || current.length !== prior.length || current.some((handler, i) => handler !== prior[i]);
-      }) || (kind === "goal" ? commands.length !== 1 || commands[0]?.name !== "goal" || extension.commands.size !== 1 || extension.commands.get("goal") !== commands[0].command || commands[0].command.handler !== commands[0].handler || commands[0].command.getArgumentCompletions !== commands[0].completions || JSON.stringify(commands[0].command) !== commands[0].declaration : extension.commands.size !== 0) || extension.shortcuts.size) throw Error(`Unqualified ${profile.label} capabilities`);
+      }) || extension.commands.size !== 0 || commands.length !== 0 || extension.shortcuts.size) throw Error(`Unqualified ${profile.label} capabilities`);
   };
   assertCurrent();
   return Object.freeze({ extension, source, definition, assertCurrent });
@@ -291,36 +281,6 @@ function qualifyInstalledTool(catalog: LoadExtensionsResult, cwd: string, kind: 
   if (!qualified) return undefined;
   if (!qualified.definition) throw Error("Installed native tool declaration required");
   return Object.freeze({ ...qualified, definition: qualified.definition });
-}
-export type GoalNativeExports = Parameters<typeof import("./host-goal-config.js").createHostGoalConfig>[0]
-  & Parameters<typeof import("./host-goal-input.js").createHostGoalInput>[0]
-  & Parameters<typeof import("./host-goal-prompt.js").createHostGoalPrompt>[0]
-  & Parameters<typeof import("./host-goal-settlement.js").createHostGoalSettlement>[0]
-  & { summarizeGoalPlan(items: unknown): { available: boolean; total: number; allCompleted: boolean; fingerprint: string; plan: { step: string; status: string }[] } }
-  & Parameters<typeof import("./host-goal-command.js").createHostGoalCommand>[0]
-  & Parameters<typeof import("./host-goal-progress.js").createHostGoalProgressReader>[0]
-  & NonNullable<Parameters<typeof import("./host-goal-settlement.js").createNativeGoalProjection>[1]["continuation"]>["addon"]
-  & { createGoalTools: Parameters<typeof import("./host-goal-tools.js").createHostGoalTools>[0]; decideGoalPlanProgress: (...args: any[]) => unknown };
-/** Exact source and declaration qualification; application installs native lifecycle. */
-export async function qualifyInstalledGoal(catalog: LoadExtensionsResult, cwd: string) {
-  const qualified = qualifyInstalledTool(catalog, cwd, "goal");
-  if (!qualified) return undefined;
-  const exports = await import(pathToFileURL(qualified.source.entry).href);
-  const names = ["createGoalTools", "loadThreadGoal", "buildGoalSystemPrompt", "buildGoalFinalizationPrompt", "buildGoalBudgetLimitPrompt", "buildVisibleGoalPrompt", "claimGoalBudgetWrapup", "isGoalBudgetInput", "prepareGoalInput", "goalInputIdentity", "resolveGoalInput", "accountGoalProgress", "accountTerminalGoalProgress", "shouldContinueGoalAfterMessage", "decideGoalPlanProgress", "applyGoalPlanProgress", "summarizeGoalPlan", "isGoalProgressTool", "applyGoalCommand", "applyGoalConfig", "goalResponse"] as const;
-  qualified.assertCurrent();
-  if (names.some(name => typeof exports[name] !== "function")) throw Error("Goal public native exports required");
-  const addon = Object.freeze(Object.fromEntries(names.map(name => [name, exports[name]]))) as unknown as GoalNativeExports;
-  // The native collector must expose the same declarations as this exact loaded
-  // registration. Collecting tools does not execute them or run legacy hooks.
-  const native = addon.createGoalTools(() => { throw Error("Invocation-local Goal scope required"); }) as ToolDefinition[];
-  if (native.length !== qualified.extension.tools.size || new Set(native.map(tool => tool.name)).size !== native.length || native.some(tool => {
-    const loaded = qualified.extension.tools.get(tool.name)?.definition;
-    return !loaded || typeof tool.execute !== "function" || !readToolCallSummary(tool) || JSON.stringify(tool) !== JSON.stringify(loaded);
-  })) throw Error("Goal native/legacy declarations differ");
-  return Object.freeze({ ...qualified, addon, assertCurrent() {
-    qualified.assertCurrent();
-    if (names.some(name => exports[name] !== addon[name])) throw Error("Goal public exports changed");
-  } });
 }
 export async function qualifyInstalledCodeReview(catalog: LoadExtensionsResult, cwd: string) {
   const qualified = qualifyInstalledTool(catalog, cwd, "code_review");
@@ -392,7 +352,7 @@ function assertApprovedApplicationSources(cwd: string, {installedEntries,snapsho
   const approvedPackages = new Set(snapshots.flatMap(snapshot => snapshot.before ? [snapshot.before.packageDir] : []));
   for (const packageDir of listInstalledAddonPackageDirs(join(cwd, ".pi/extensions/node_modules"))) {
     const manifest = readInstalledAddonPackage(packageDir)?.manifest;
-    if (isRetiredCoreAddon(manifest?.name)) continue;
+    if (manifest && isRetiredCoreAddonPackage(manifest)) continue;
     if ((manifest?.name?.includes("piclaw-addon-") || manifest?.pi) && !approvedPackages.has(packageDir))
       throw Error(`Unqualified installed add-on package before evaluation: ${packageDir}`);
   }
@@ -453,7 +413,7 @@ export async function loadApplicationExtensionCatalog(options: {
   const sources = new Map<Extension, InstalledRegistration>();
   for (const { kind, before } of snapshots) if (before && verified.has(kind)) {
     for (const extension of catalog.extensions) {
-      const definition = extension.tools.get(kind === "goal" ? "get_goal" : kind)?.definition;
+      const definition = extension.tools.get(kind)?.definition;
       if (resolve(extension.resolvedPath) === before.entry && (definition || kind === "observability" || kind in installedAddonProfiles)) sources.set(extension, Object.freeze({
         source: before, definition, execute: definition?.execute, declaration: JSON.stringify(definition), handlerMap: extension.handlers,
         tools: [...extension.tools].map(([name, { definition }]) => {
@@ -503,9 +463,9 @@ export async function qualifyInstalledObservability(catalog: LoadExtensionsResul
  * hooks through a fabricated AgentSession context. Keep all diagnostics so a
  * successful startup can never silently mean missing installed capabilities.
  */
-export function assertApplicationExtensionCatalogSupported(catalog: LoadExtensionsResult, codeReview?: Awaited<ReturnType<typeof qualifyInstalledCodeReview>>, editableTable?: Awaited<ReturnType<typeof qualifyInstalledEditableTable>>, officeViewer?: ReturnType<typeof qualifyInstalledOfficeViewer>, drawio?: Awaited<ReturnType<typeof qualifyInstalledDrawio>>, goal?: Awaited<ReturnType<typeof qualifyInstalledGoal>>, observability?: Awaited<ReturnType<typeof qualifyInstalledObservability>>, restic?: Awaited<ReturnType<typeof qualifyInstalledRestic>>, receipts: readonly InstalledAddonBindingReceipt[] = []): void {
+export function assertApplicationExtensionCatalogSupported(catalog: LoadExtensionsResult, codeReview?: Awaited<ReturnType<typeof qualifyInstalledCodeReview>>, editableTable?: Awaited<ReturnType<typeof qualifyInstalledEditableTable>>, officeViewer?: ReturnType<typeof qualifyInstalledOfficeViewer>, drawio?: Awaited<ReturnType<typeof qualifyInstalledDrawio>>, observability?: Awaited<ReturnType<typeof qualifyInstalledObservability>>, restic?: Awaited<ReturnType<typeof qualifyInstalledRestic>>, receipts: readonly InstalledAddonBindingReceipt[] = []): void {
   const bindings = receipts.map(receipt => validateInstalledAddonReceipt(catalog, receipt));
-  observability?.assertCurrent(); restic?.assertCurrent(); goal?.assertCurrent(); codeReview?.assertCurrent(); editableTable?.assertCurrent(); officeViewer?.assertCurrent(); drawio?.assertCurrent();
+  observability?.assertCurrent(); restic?.assertCurrent(); codeReview?.assertCurrent(); editableTable?.assertCurrent(); officeViewer?.assertCurrent(); drawio?.assertCurrent();
   const blocked: string[] = catalog.errors.map(error => `${error.path}: extension load failed`);
   for (const [kind, source] of loadedProfileSources.get(catalog) ?? []) {
     if (!sameSource(source, captureApprovedSource(source.cwd, getInstalledAddonExtensionPaths(source.cwd), kind)))
@@ -517,7 +477,6 @@ export function assertApplicationExtensionCatalogSupported(catalog: LoadExtensio
     for (const { definition } of extension.tools.values()) {
       if (bindings.some(binding => binding.qualified.extension === extension && binding.qualified.capabilities.tools.includes(definition.name))) continue;
       if (extension === restic?.extension && definition === restic.definition) continue;
-      if (extension === goal?.extension && extension.tools.get(definition.name)?.definition === definition) continue;
       if (extension === codeReview?.extension && definition === codeReview.definition) continue;
       if (extension === editableTable?.extension && definition === editableTable.definition) continue;
       if (extension === officeViewer?.extension && definition === officeViewer.definition) continue;
@@ -527,13 +486,12 @@ export function assertApplicationExtensionCatalogSupported(catalog: LoadExtensio
     for (const event of extension.handlers.keys()) {
       if (bindings.some(binding => binding.qualified.extension === extension && binding.qualified.capabilities.events.includes(event))) continue;
       if (extension === observability?.extension && (profiles.observability.events as readonly string[]).includes(event)) continue; // Native request hook, process startup and static skill metadata.
-      if (extension === goal?.extension) continue; // Replaced by native request/terminal hooks, not invoked.
       // Static skill discovery only: no session lifecycle or fabricated context.
       if (extension === codeReview?.extension && event === "resources_discover") continue;
       if (extension === editableTable?.extension && event === "resources_discover") continue;
       blocked.push(`${extension.path}: ${event} lifecycle not bound to durable host`);
     }
-    if ((extension.commands.size || extension.shortcuts.size) && extension !== goal?.extension && !bindings.some(binding => binding.qualified.extension === extension && !extension.shortcuts.size)) {
+    if ((extension.commands.size || extension.shortcuts.size) && !bindings.some(binding => binding.qualified.extension === extension && !extension.shortcuts.size)) {
       blocked.push(`${extension.path}: session commands/shortcuts not bound to durable host`);
     }
   }

@@ -74,7 +74,8 @@ import { createHostKeychainTool } from "./host-keychain-tool.js";
 import { keychainInstructions } from "../../src/secure/keychain-inventory.js";
 import { createHostCommandPolicy } from "./host-command-policy.js";
 import { createHostProcessControls, nativeProcessInstructions } from "./host-process-controls.js";
-import { inspectAddonInstall, loadApplicationExtensionCatalog, qualifyInstalledAddon, bindInstalledAddon, qualifyInstalledCodeReview, qualifyInstalledEditableTable, qualifyInstalledOfficeViewer, qualifyInstalledDrawio, qualifyInstalledGoal, qualifyInstalledObservability, qualifyInstalledRestic, assertApplicationExtensionCatalogSupported } from "./host-extension-catalog.js";
+import { inspectAddonInstall, loadApplicationExtensionCatalog, qualifyInstalledAddon, bindInstalledAddon, qualifyInstalledCodeReview, qualifyInstalledEditableTable, qualifyInstalledOfficeViewer, qualifyInstalledDrawio, qualifyInstalledObservability, qualifyInstalledRestic, assertApplicationExtensionCatalogSupported } from "./host-extension-catalog.js";
+import * as coreGoal from "./host-goal-service.js";
 import { createHostDelegateTool } from "./host-delegate-tool.js";
 import { buildModelCandidates, isDelegateModelId, migrateLegacyDelegateConfig, type DelegateConfig } from "../../src/delegate/policy.js";
 import { createDelegateSettings, delegateInstructions } from "../../src/delegate/settings.js";
@@ -309,7 +310,7 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
   const codeReview = await qualifyInstalledCodeReview(catalog, WORKSPACE_DIR);
   const editableTable = await qualifyInstalledEditableTable(catalog, WORKSPACE_DIR);
   const officeViewer = qualifyInstalledOfficeViewer(catalog, WORKSPACE_DIR);
-  const drawio = await qualifyInstalledDrawio(catalog, WORKSPACE_DIR), goal = await qualifyInstalledGoal(catalog, WORKSPACE_DIR);
+  const drawio = await qualifyInstalledDrawio(catalog, WORKSPACE_DIR);
   const lifetime = new AbortController(), terminalLifetime = new AbortController();
   const assertCoreDelegate = () => { assert(); lifetime.signal.throwIfAborted();
     if (getDb() !== root || readAccessConfig().mode !== "single-user") throw Error("Core Delegate owner unavailable"); };
@@ -472,6 +473,9 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
     liveWatches.clear();
   };
   const wakeGoalFollowups = (chat: string) => { assert(); if(!lifetime.signal.aborted)drainPending(chat); };
+  const wakeGoalFollowupsSafely = (chat: string) => {
+    try { wakeGoalFollowups(chat); } catch { /* Never turn a committed result into a failed admission. */ }
+  };
   const runtime = () => {
     assert(); lifetime.signal.throwIfAborted();
     if (!captureRuntime) throw Error("Host capture runtime unavailable");
@@ -747,7 +751,7 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
     tools: autoresearchHost.tools, lifecycle: { before_agent_start: autoresearchHost.prompt, session_start: autoresearchHost.attach }, commands: {},
   }));
   try {
-    assert(); assertApplicationExtensionCatalogSupported(catalog, codeReview, editableTable, officeViewer, drawio, goal, observability, restic, [...receipts, ...resourceReceipts, ...(remoteReceipt ? [remoteReceipt] : []), ...(regretsReceipt ? [regretsReceipt] : []), ...(codexReceipt ? [codexReceipt] : [])]);
+    assert(); assertApplicationExtensionCatalogSupported(catalog, codeReview, editableTable, officeViewer, drawio, observability, restic, [...receipts, ...resourceReceipts, ...(remoteReceipt ? [remoteReceipt] : []), ...(regretsReceipt ? [regretsReceipt] : []), ...(codexReceipt ? [codexReceipt] : [])]);
   } catch (error) { closeResources(); throw error; } finally { catalog.runtime.invalidate("Application extension preflight ended"); }
   let infrastructureClosed = false;
   const closeInfrastructure = () => { if (infrastructureClosed) return; infrastructureClosed = true; for (const qualified of infrastructure) if (qualified.kind === "imap") (qualified.nativeExports["index.ts"]!.disposeImapPool as () => void)(); };
@@ -765,7 +769,7 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
     // Native consumers are qualified separately from generic installed add-ons.
     // Keep their exact namespaces and source assertions after legacy preflight ends.
     const nativeConfigOwners = new Map<string, { assertCurrent(): void } | undefined>([
-      ["goal", goal], ["observability", observability],
+      ["goal", { assertCurrent() { assert(); lifetime.signal.throwIfAborted(); } }], ["observability", observability],
       ["delegate", { assertCurrent: assertCoreDelegate }], ["code-review", codeReview],
     ]);
     releaseAdminKv = registerAddonConfigKvAuthority((extensionId, chatJid, request) => {
@@ -990,19 +994,19 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
         const captured = await runtime().captureRunSource(scope.conversationId, scope.taskId);
         requestSources.set(scope.signal, captured);
         let assertGoalInput:(()=>void)|undefined;
-        if(goal){
+        {
           const authority=createHostOperationAuthority(root,captured,assertGoal,true);
           const inGoal=<T>(body:()=>T)=>withExtensionKvAuthority({extensionId:"goal",chatJid:captured.operation.chatJid,
             assertCurrent:authority.assertCurrent,write:authority.write},body);
           const texts=await runtime().readCapturedInputText(captured.inputs);
-          const inputGoal:import("./host-goal-input.js").GoalInputAddon=goal.addon;
+          const inputGoal:import("./host-goal-input.js").GoalInputAddon=coreGoal;
           const prepared=inGoal(()=>texts.map(text=>inputGoal.prepareGoalInput(text,captured.operation.chatJid)));
-          if(prepared.some(input=>input.decision.action==="handled")&&!inGoal(()=>isGoalBudgetWrapup(goal.addon,captured.operation.chatJid,texts,
+          if(prepared.some(input=>input.decision.action==="handled")&&!inGoal(()=>isGoalBudgetWrapup(coreGoal,captured.operation.chatJid,texts,
               {operationId:captured.operation.operationId,conversationId:captured.inputs[0]!.conversationId}))){
             // Do not renew a stale Goal by capturing its already-revoked state
             // after the prompt hook. Only this SDK round's terminal proof may
             // finish its own Goal; an unrelated stop is never that proof.
-            const promptGoal:Parameters<typeof createHostGoalPrompt>[0]=goal.addon;
+            const promptGoal:Parameters<typeof createHostGoalPrompt>[0]=coreGoal;
             const current=inGoal(()=>promptGoal.loadThreadGoal(captured.operation.chatJid));
             if(!current||(current.status!=="complete"&&current.status!=="stopped")||
                 !await runtime().hasGoalTerminalResult(scope.conversationId,scope.taskId,
@@ -1013,8 +1017,8 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
           assertGoalInput=()=>inGoal(()=>{for(const input of prepared){
             try { input.assertCurrent(); }
             catch (error) {
-              // The pinned Goal add-on reports this revocation as a plain Error.
-              // Only its qualified assertion may turn that error into a local denial.
+              // The Core Goal input guard reports revocation as a plain Error.
+              // Translate only that exact lifecycle denial into a local request denial.
               if (error instanceof Error && error.message === "Goal input lifecycle changed")
                 throw new GoalRequestDenied(error.message);
               throw error;
@@ -1115,7 +1119,10 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
   const registry = createRegistry();
   // Preserve old persisted extension names without depending on their hook selection.
   registry.install(defineExtension({ name: "app.host-scheduled-source" }));
-  const assertGoal = () => { assert(); lifetime.signal.throwIfAborted(); goal?.assertCurrent(); };
+  const assertGoal = () => { assert(); lifetime.signal.throwIfAborted(); };
+  const readGoalState = (chat: string) => withExtensionKvAuthority({ extensionId: "goal", chatJid: chat,
+    assertCurrent: assertGoal, write<T>(_body: () => T): T { throw Error("Goal projection read cannot write"); } },
+    () => coreGoal.loadThreadGoal(chat));
   const tools = createHostBuiltinTools({ cwd: WORKSPACE_DIR,
     captureSourceGuard: captureSource,
     authority: { assertAllowed() {
@@ -1177,7 +1184,12 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
 
   if (restic) tools.push(createHostResticTool(restic.addon, { root, runtime,
     assertOwner() { assert(); lifetime.signal.throwIfAborted(); restic.assertCurrent(); } }));
-  if (goal) tools.push(...createHostGoalTools(goal.addon.createGoalTools, { root, runtime, assertOwner: assertGoal, resolveGoalInput: goal.addon.resolveGoalInput }));
+  const notifyGoal = (chatJid: string, source: "tool" | "api" | "command" | "runtime", action: string) => {
+    try { terminalBroadcast?.("extension_ui_status", { key: "goal.thread-goal-updated", addon: "core", chat_jid: chatJid, source, action }); }
+    catch { /* UI invalidation must not change committed Goal state. */ }
+  };
+  tools.push(...createHostGoalTools(coreGoal.createGoalTools, { root, runtime, assertOwner: assertGoal, resolveGoalInput: coreGoal.resolveGoalInput,
+    changed(chatJid, name) { notifyGoal(chatJid, "tool", name); } }));
   const notifyPlan = (plan: SessionPlan, source: "tool" | "api", action: string) => {
     terminalBroadcast?.("extension_ui_status", { key: "plan.changes", addon: "core", chat_jid: plan.chat_jid, updated_at: plan.updated_at, source, action });
   };
@@ -1263,13 +1275,13 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
   // Goal and Plan retain immutable context before request-only system hooks.
   // Their shared materializer repairs only source-owned trailing snapshots at
   // the SDK pinned cutoff; neither prompt moves across later tool results.
-  if (goal) registry.install(createHostGoalPrompt(goal.addon, { root, runtime, assertOwner: assertGoal, failClosed: failPromptClosed }));
+  registry.install(createHostGoalPrompt(coreGoal, { root, runtime, assertOwner: assertGoal, failClosed: failPromptClosed }));
   registry.install(createHostPlanPrompt({ root, runtime,
     assertOwner() { assert(); lifetime.signal.throwIfAborted(); }, failClosed: failPromptClosed }));
   if (regretsPrompt) registry.install(regretsPrompt);
   if (observability) registry.install(createHostObservabilityPrompt(observability.addon, { root, runtime,
     assertOwner() { assert(); lifetime.signal.throwIfAborted(); observability.assertCurrent(); }, failClosed: failPromptClosed }));
-  if (goal) registry.install(createHostGoalTerminalFence(goal.addon, { root, runtime, assertOwner: assertGoal }));
+  registry.install(createHostGoalTerminalFence(coreGoal, { root, runtime, assertOwner: assertGoal }));
   features=createApplicationMcp({root,workspaceRoot:WORKSPACE_DIR,registry,harness:()=>runtime().coreExtensionHarness(),async bindings(harness){const mapping=await harness.snapshot(ApplicationConversations,1 as ConversationId,context);if(!mapping)throw Error("Application namespace is absent");return mapping.bindings;},assertOwner:assertCoreDelegate,assertCleanupOwner:assert,captureSource:api=>captureSource({conversationId:api.conversationId,taskId:api.taskId,toolCallId:api.callId}),offlineMaintenance});
   await features.prepare();
   const commandPolicy = createHostCommandPolicy(root, () => { assert(); if (readAccessConfig().mode !== "single-user") throw Error("Native controls require single-user policy"); });
@@ -1466,14 +1478,14 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
       // Routes can be created after startup. The bundle publishes the persisted
       // SDK mapping atomically; the preparation-time mapping is only a snapshot.
       const goalAdmission = (chat: string) => { assertAdmission(); assertGoal(); if (!bundle.sessionTargets.list().some(binding => binding.chatJid === chat)) throw Error("Unbound Goal chat"); };
-      const goalInput = goal ? createHostGoalInput(goal.addon, goalAdmission) : undefined;
-      const goalCommand = goal ? createHostGoalCommand(goal.addon, { root, assertAdmission: goalAdmission, admit: input => bundle.admitHostFollowup(input) }) : undefined;
-      const goalProjectionOptions:Parameters<typeof createNativeGoalProjection>[1]|undefined=goal?{root,runtime,assertOwner:assertGoal,continuation:{
-        addon:goal.addon,prepare:createHostGoalProgressReader(goal.addon,{runtime,assertOwner:assertGoal}),
-        admit:input=>bundle.admitHostFollowup(input),
-      }}:undefined;
-      const goalSettlement=goal&&goalProjectionOptions?createHostGoalSettlement(goal.addon,{root,runtime,assertOwner:assertGoal}):undefined;
-      const nativeGoalProjection=goal&&goalProjectionOptions?createNativeGoalProjection(goal.addon,goalProjectionOptions):undefined;
+      const goalInput = createHostGoalInput(coreGoal, goalAdmission);
+      const goalCommand = createHostGoalCommand(coreGoal, { root, assertAdmission: goalAdmission, admit: input => bundle.admitHostFollowup(input) });
+      const goalProjectionOptions: Parameters<typeof createNativeGoalProjection>[1] = { root, runtime, assertOwner: assertGoal, continuation: {
+        addon: coreGoal, prepare: createHostGoalProgressReader(coreGoal, { runtime, assertOwner: assertGoal }),
+        admit: input => bundle.admitHostFollowup(input),
+      }};
+      const goalSettlement = createHostGoalSettlement(coreGoal, { root, runtime, assertOwner: assertGoal });
+      const nativeGoalProjection = createNativeGoalProjection(coreGoal, goalProjectionOptions);
       bundle = await createApplicationBootstrapBundle({ root, path, ownership, offlineInitialize: true, answers, a2uiRendererRpc, contentionSignal: lifetime.signal,
         background:{contexts:backgroundContexts,payloads:backgroundPayloads,
           assertCurrent(payload){check({provider:payload.policy.model.provider,id:payload.policy.model.modelId},lifetime.signal);assertBackgroundCurrent(payload);
@@ -1529,7 +1541,7 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
           const failure = status.status === "unanswered" ? parseModelFailure(status.detail) : undefined;
           const offerRecovery = failure?.phase === "provider" && ["timeout", "transport", "unavailable", "rate_limit"].includes(failure.category);
           const applyGoal=status.status==="done"&&!result.answer?.processExit&&nativeGoalProjection?await nativeGoalProjection(primary,result):undefined;
-          const publish = (plan?: ReturnType<NonNullable<typeof goal>["addon"]["summarizeGoalPlan"]>) => admitSqliteWrite(root,()=>{
+          const publish = (plan?: ReturnType<typeof coreGoal.summarizeGoalPlan>) => admitSqliteWrite(root,()=>{
             assert();if(getDb()!==root)throw Error("Native reply database binding changed");
             const threadId=resolveAcceptedMessageThread(root,primary);
             const prior=root.query("SELECT rowid,thread_id,is_bot_message,is_terminal_agent_reply FROM messages WHERE chat_jid=? AND id=?").get(input.chatJid,messageId) as {rowid:number;thread_id:number|null;is_bot_message:number;is_terminal_agent_reply:number}|null;
@@ -1552,12 +1564,14 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
             return rowId;
           },assert,terminalLifetime.signal);
           const rowId = applyGoal ? await runtime().withPlanSnapshot(input.chatJid, () => readLegacyPlan(root, input.chatJid), assertGoal,
-            plan => publish(goal!.addon.summarizeGoalPlan(parsePlanMarkdown(plan.markdown).plan))) : await publish();
+            plan => publish(coreGoal.summarizeGoalPlan(parsePlanMarkdown(plan.markdown).plan))) : await publish();
           codexServices?.releaseTurn(result.runId);
           processControls!.onMessagePublished(primary,rowId,result.answer?.processExit);
           const interaction=getMessageByRowId(input.chatJid,rowId);
           if(interaction)terminalBroadcast?.("new_post",interaction as unknown as Record<string,unknown>);
-          if(goal&&!result.answer?.processExit)wakeGoalFollowups(input.chatJid);
+          if (!result.answer?.processExit && readGoalState(input.chatJid)) {
+            wakeGoalFollowupsSafely(input.chatJid); notifyGoal(input.chatJid, "runtime", "settled");
+          }
         },
     onExecutionSettled(workId) { codexServices?.releaseTurn(workId); assert(); },
     async onOperationSettled(operationId, processExit) {
@@ -1570,7 +1584,10 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
       }
       publishTerminal(operationId);
       const row = root.query("SELECT chat_jid FROM service_effect_s01_operations WHERE operation_id=?").get(operationId) as { chat_jid: string } | null;
-      if (row) { if (goal) wakeGoalFollowups(row.chat_jid); drainPending(row.chat_jid); }
+      if (row) {
+        if (readGoalState(row.chat_jid)) { wakeGoalFollowupsSafely(row.chat_jid); notifyGoal(row.chat_jid, "runtime", "settled"); }
+        drainPending(row.chat_jid);
+      }
     },
     async onRuntime(value) { captureRuntime = value; await features!.attach(); },
         prepareInputText: goalInput, prepareTerminalEffect: goalSettlement,
@@ -1578,11 +1595,16 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
         setExecutionPolicy: commandPolicy.set,
         prepareInterruptedScheduledHarness: identity => runtime().captureInterruptedScheduledHarness(identity),
         requestProcessExit: reason => processControls!.requestCommandExit(reason),
-        dispatchHostCommand: (regrets || goalCommand) ? async (chat, text) => {
+        dispatchHostCommand: async (chat, text) => {
           if (regrets && /^\/regrets(?:\s|$)/.test(text.trim())) { await regretsCommand(chat); return { status: "success", message: "Regrets input queued" }; }
-          if (goalCommand) { const result = await goalCommand(chat, text); wakeGoalFollowups(chat); return result; }
+          if (/^\/goal(?:\s|$)/.test(text.trim())) {
+            const args = text.trim().replace(/^\/goal(?:\s+|$)/i, "").trim().toLowerCase();
+            const result = await goalCommand(chat, text);
+            if (!["", "help", "?", "commands", "status", "edit"].includes(args)) { wakeGoalFollowupsSafely(chat); notifyGoal(chat, "command", "update"); }
+            return result;
+          }
           return { status: "error", message: "Unknown host command" };
-        } : undefined,
+        },
     observeSidePrompt(sourceId, observer) {
       assert();
       if (sideObservers.has(sourceId)) throw Error("Side prompt observer already registered");
@@ -1660,22 +1682,24 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
     registerAddonConfigApi("late-night-regrets", "config", { get: () => settings.getConfig(), set: patch => settings.setConfig(patch) }, regrets.source.packageDir);
     registerAddonConfigApi("late-night-regrets", "models", { get: () => settings.getModels() }, regrets.source.packageDir);
   }
-  if (goal) {
-    const config = createHostGoalConfig(goal.addon, { assertAdmission: goalAdmission, admit: input => bundle.admitHostFollowup(input) });
+  {
+    const config = createHostGoalConfig(coreGoal, { assertAdmission: goalAdmission, admit: input => bundle.admitHostFollowup(input) });
     const chatFrom = (payload: unknown, request: Request) => {
       const body = payload && typeof payload === "object" ? payload as Record<string, unknown> : {};
       const chat = new URL(request.url).searchParams.get("chat_jid") || body.chat_jid;
       if (typeof chat !== "string" || !chat.trim()) throw Error("Explicit Goal Settings chat required");
       return chat.trim();
     };
-    registerAddonConfigApi("goal", "goal", {
+    const registration = registerOwnedAddonConfigApi("goal", "goal", {
       get(payload, request) { return config.get(chatFrom(payload, request)); },
       async set(payload, request) {
         const chat = chatFrom(payload, request);
         const result = await config.set(chat, payload && typeof payload === "object" ? payload as Record<string, unknown> : {});
-        wakeGoalFollowups(chat); return result;
+        wakeGoalFollowupsSafely(chat); notifyGoal(chat, "api", "update");
+        return result;
       },
-    }, goal.source.packageDir);
+    }, "core:goal");
+    resourceDisposers.push(registration.dispose);
   }
   if (!offlineMaintenance) await bundle.retryRecoveredWork();
   const dispatchDreamOperation=async(request:NativeDreamRequest):Promise<AgentOutput>=>{

@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "sourceParent": "6859b3e6a53b8a0f13f362ad169041f3318d1643",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/session-import-names-retention-overlay.json",
+  "previousOverlaySha256": "11d13b0f4e59cf8eb7f52d59fe97962946ea211f34b1ee225d115d51badc3e5f",
+  "scope": "Goal migration into Core; historical retirement evidence, accounting and persisted Goal state remain unchanged.",
+  "rows": [
+    {
+      "path": "runtime/durable-engine/src/default-application-runtime.ts",
+      "beforeSha256": "b0224ca87d7afcec60250252a97b979e61340c1a8ebf52c4be6db44b880bc91d",
+      "afterSha256": "063a3017d25ed46fc01687943fb28e02ba8fe252d47b38e1f62af8f35c22e92f",
+      "purpose": "Bind the Core-owned Goal state, native tools, command, Settings and lifecycle adapters without qualifying or executing an installed Goal add-on."
+    },
+    {
+      "path": "runtime/web/src/components/settings-dialog.ts",
+      "beforeSha256": "12a02306761145fb80fc6f2656b223d2995fd8207eb3c58a4b4f0c50e9749b9d",
+      "afterSha256": "eed03a214042f6efa57d8c7681a9ab8fcddcc9ef36eff94a6bfe735b8f81dceb",
+      "purpose": "Register the Core Goal Settings pane beside the existing native Delegate and Plan controls."
+    },
+    {
+      "path": "runtime/src/addons/runtime-contributions.ts",
+      "beforeSha256": "593f062dec09320141abf9a99f6d1167937974109eca8e4275cc868e9402a075",
+      "afterSha256": "192dbcedfc900ac1d5f647b56873c6010c6246a58b20cd74da04e18ede2f06da",
+      "purpose": "Filter retired aggregate Goal runtime entries before module import, using the same active-entry policy as extensions."
+    },
+    {
+      "path": "runtime/durable-engine/src/host-extension-catalog.ts",
+      "beforeSha256": "334337cf0aa75bb166ddae3c2fc23732f29a71689d565e7ffcdb94c268a7756d",
+      "afterSha256": "b9ef85ba6eaa155c83ab7cdb03ea82f7ba271422294ae8684438ed432f49653d",
+      "purpose": "Remove the installed Goal source profile and native qualifier now that Goal policy is owned by Core."
+    }
+  ]
+}

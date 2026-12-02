@@ -1,8 +1,6 @@
 import './test-guard.js';
 import {expect} from 'bun:test';
-import {cpSync,symlinkSync} from 'node:fs';
 import {join} from 'node:path';
-import {pathToFileURL} from 'node:url';
 import {installGoalFixture} from '../goal-fixture.js';
 import {initDatabase,getDb,closeDatabase} from '../../../runtime/src/db/connection.js';
 import {acquireRuntimeLock} from '../../../runtime/src/runtime/single-instance.js';
@@ -18,7 +16,7 @@ import {createAssistantMessageEventStream} from '../../../node_modules/@earendil
 
 const barrier=()=>{let release!:()=>void;const promise=new Promise<void>(resolve=>{release=resolve;});return {promise,release};};
 export async function nativeGoalFixture(completeReplacement=false,holdGoalAuth=false,program?:(attempt:number,transcript:any)=>any[],beforeAttach?:(channel:WebChannel)=>void,onAuth?:()=>void|Promise<void>){
-  const workspace=process.env.PICLAW_WORKSPACE!,pkg=installGoalFixture(workspace);
+  const workspace=process.env.PICLAW_WORKSPACE!;
   process.env.PICLAW_DB_IN_MEMORY='0';initDatabase();const root=getDb();
   const owner=acquireRuntimeLock({lockPath:join(workspace,'native-goal-lifecycle.lock'),strictOwnership:true,disabled:false});
   const credentials=createTestCredentialStore({});
@@ -45,7 +43,7 @@ export async function nativeGoalFixture(completeReplacement=false,holdGoalAuth=f
     channel=new WebChannel(backend.bind({queue:base.queue,agentPool:pool}));beforeAttach?.(channel);backend.attachChannel!(channel);
     channel.queue.isLaneBusy=()=>{throw Error('Host queue cannot own native Goal input');};
   };bind();
-  const addon=await import(pathToFileURL(join(pkg,'index.ts')).href);
+  const addon=installGoalFixture();
   const scope=<T>(body:()=>T)=>withExtensionKvAuthority({extensionId:'goal',chatJid:'web:default',assertCurrent:()=>owner.assertCurrentOwner(),write<U>(run:()=>U):U{return root.transaction(run).immediate();}},body);
   const state=()=>scope(()=>addon.loadThreadGoal('web:default'));
   const command=(text:string)=>pool.applySlashCommand('web:default',text);
@@ -53,7 +51,7 @@ export async function nativeGoalFixture(completeReplacement=false,holdGoalAuth=f
   const queue=async()=>{const response=await channel.handleAgentQueueState(new Request('https://fixture/agent/queue-state?chat_jid=web:default'));expect(response.status).toBe(200);return (await response.json() as any).items as {row_id:number;content:string}[];};
   const until=async(check:()=>boolean|Promise<boolean>)=>{const deadline=Date.now()+5000;while(Date.now()<deadline){if(await check())return;await Bun.sleep(10);}throw Error('Native Goal lifecycle boundary not reached');};
   const status=(id:number)=>(root.query('SELECT status FROM submissions WHERE id=?').get(id) as {status:string}|null)?.status;
-  const stop=async()=>{const tool=addon.createGoalTools(()=> 'web:default',{async run(_name:string,_args:unknown,_ctx:unknown,body:()=>Promise<unknown>){return scope(body);}}).find((tool:any)=>tool.name==='goal_stop');return tool.execute('operator-stop',{reason:'user_needed',summary:'Stop the queued autonomous control'},undefined,undefined,{get sessionManager(){throw Error('Legacy Goal session forbidden');}});};
+  const stop=async()=>{const tool=addon.createGoalTools(()=> 'web:default',{async run<T>(_name:string,_args:unknown,_ctx:unknown,body:()=>Promise<T>):Promise<T>{return scope(body);}}).find((tool:any)=>tool.name==='goal_stop')!;return tool.execute('operator-stop',{reason:'user_needed',summary:'Stop the queued autonomous control'},undefined,undefined,{} as never);};
   return {root,owner,modelRuntime:host,model,get backend(){return backend;},get channel(){return channel;},get pool(){return pool;},entered,held,authEntered,authReleased,scope,state,command,send,queue,until,status,stop,calls:()=>calls,
     async reopen(){await backend.close();await channel.stop();await base.queue.shutdown();await pool.shutdown();backend=await createDefaultApplicationRuntime(owner,async()=>services);base=createRuntimeBaseServices({dataDir:workspace});bind();},
     async close(){held.release();authReleased.release();await backend.close();await channel.stop();await base.queue.shutdown();await pool.shutdown();await closeDatabase();owner.release();},

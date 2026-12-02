@@ -1,5 +1,5 @@
 import { afterEach, expect, spyOn, test } from 'bun:test';
-import { lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { lstatSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import pathModule, { dirname, join } from 'node:path';
 
 import '../helpers.js';
@@ -545,6 +545,26 @@ test('handleAddonAssetRequest streams built JavaScript unchanged and HEAD opens 
       expect(await get?.text()).toBe(source);
       expect(file).toHaveBeenCalledWith(path);
     } finally { file.mockRestore(); }
+  });
+});
+
+test('handleAddonAssetRequest rejects canonical retired aliases without hiding unrelated aggregate assets', async () => {
+  await withTempWorkspaceEnv('piclaw-addon-retired-alias-', {}, async (workspace) => {
+    const addonDir = join(workspace.workspace, '.pi/extensions/node_modules/@rcarmo/piclaw-addons');
+    mkdirSync(join(addonDir, 'addons/goal'), { recursive: true });
+    mkdirSync(join(addonDir, 'addons/sample'), { recursive: true });
+    mkdirSync(join(addonDir, 'web'), { recursive: true });
+    writeFileSync(join(addonDir, 'addons/goal/index.js'), 'throw Error("retired")');
+    writeFileSync(join(addonDir, 'addons/sample/index.js'), 'export const active = true');
+    symlinkSync(join(addonDir, 'addons/goal/index.js'), join(addonDir, 'web/goal-alias.js'));
+    symlinkSync(join(addonDir, 'addons/sample/index.js'), join(addonDir, 'web/sample-alias.js'));
+
+    const retiredRoute = '/agent/addons/assets/%40rcarmo%2Fpiclaw-addons/web/goal-alias.js';
+    const activeRoute = '/agent/addons/assets/%40rcarmo%2Fpiclaw-addons/web/sample-alias.js';
+    expect((await handleAddonAssetRequest(new Request('http://localhost' + retiredRoute), retiredRoute))?.status).toBe(404);
+    const active = await handleAddonAssetRequest(new Request('http://localhost' + activeRoute), activeRoute);
+    expect(active?.status).toBe(200);
+    expect(await active?.text()).toContain('active = true');
   });
 });
 
