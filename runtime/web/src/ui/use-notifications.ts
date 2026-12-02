@@ -191,7 +191,15 @@ export function useNotifications(options = {}) {
     const handleStateChange = () => publishPresence(true);
     const handlePageHide = () => publishPresence(false, 'beacon');
 
-    publishPresence(true);
+    const initialSnapshot = createLocalNotificationPresenceSnapshot({
+      chatJid: currentChatJid,
+      runtimeWindow: window,
+      runtimeDocument: document,
+      deviceId,
+      clientId,
+    });
+    publishLocalNotificationPresence(initialSnapshot, window);
+    const initPresenceTimer = setTimeout(() => publishPresence(true), 160);
     const interval = setInterval(() => publishPresence(true), 15000);
     document.addEventListener('visibilitychange', handleStateChange);
     window.addEventListener('focus', handleStateChange);
@@ -201,6 +209,7 @@ export function useNotifications(options = {}) {
     window.addEventListener('beforeunload', handlePageHide);
 
     return () => {
+      clearTimeout(initPresenceTimer);
       clearInterval(interval);
       document.removeEventListener('visibilitychange', handleStateChange);
       window.removeEventListener('focus', handleStateChange);

@@ -125,8 +125,8 @@
             } catch(e) {}
         })();
     </script>
-    <link rel="stylesheet" href="/static/classic/dist/app.bundle.css?v=f1efc74b8a90">
-    <link id="dynamic-manifest" rel="manifest" href="/manifest.json?v=f1efc74b8a90">
+    <link rel="stylesheet" href="/static/classic/dist/app.bundle.css?v=d60279132068">
+    <link id="dynamic-manifest" rel="manifest" href="/manifest.json?v=d60279132068">
     <link id="dynamic-favicon" rel="icon" href="/favicon.ico">
     <link id="dynamic-apple-touch-icon" rel="apple-touch-icon" href="/apple-touch-icon.png">
     <link id="dynamic-apple-touch-icon-180" rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon-180x180.png">
@@ -185,6 +185,75 @@
         }, { once: true });
       }
     </script>
+    <script>
+      (function () {
+        try {
+          var standalone = Boolean(navigator.standalone) || (window.matchMedia && (window.matchMedia('(display-mode: standalone)').matches || window.matchMedia('(display-mode: fullscreen)').matches || window.matchMedia('(display-mode: minimal-ui)').matches));
+          if (standalone) return;
+          var params = new URL(window.location.href).searchParams;
+          if (params.has('popout') || params.has('pane_popout') || params.has('branch_loader') || params.has('hashtag') || params.has('q')) return;
+          var chatJid = (params.get('chat_jid') || '').trim() || 'web:default';
+          var entry = { chatJid: chatJid, data: null, settled: false, promise: null };
+          entry.promise = fetch('/timeline?limit=50&chat_jid=' + encodeURIComponent(chatJid), { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) { entry.data = d; entry.settled = true; return d; }).catch(function () { entry.settled = true; return null; });
+          window.__PICLAW_INITIAL_TIMELINE__ = entry;
+          setTimeout(function () {
+            try {
+              if (window.__PICLAW_INITIAL_SSE_DISABLED__) return;
+              if (typeof window.EventSource !== 'function') return;
+              var sseUrl = '/sse/stream?chat_jid=' + encodeURIComponent(chatJid);
+              var es = new window.EventSource(sseUrl);
+              var temporaryListeners = [];
+              var safetyTimeout = null;
+              var detached = false;
+              var detach = function () {
+                if (detached) return;
+                detached = true;
+                if (safetyTimeout !== null) clearTimeout(safetyTimeout);
+                temporaryListeners.forEach(function (listener) { es.removeEventListener(listener.type, listener.handler); });
+                temporaryListeners = [];
+              };
+              var early = {
+                chatJid: chatJid,
+                url: sseUrl,
+                source: es,
+                opened: false,
+                failed: false,
+                events: [],
+                cleanup: function () { detach(); es.close(); },
+                detach: detach,
+              };
+              var onOpen = function () { early.opened = true; };
+              var onError = function () { early.failed = true; es.close(); };
+              es.addEventListener('open', onOpen);
+              es.addEventListener('error', onError);
+              temporaryListeners.push({ type: 'open', handler: onOpen }, { type: 'error', handler: onError });
+              [
+                'connected', 'heartbeat', 'new_post', 'new_reply', 'agent_response', 'interaction_updated',
+                'interaction_deleted', 'agent_status', 'agent_steer_queued', 'agent_followup_queued',
+                'agent_followup_consumed', 'agent_followup_removed', 'agent_followup_reordered', 'workspace_update',
+                'agent_draft', 'agent_draft_delta', 'agent_thought', 'agent_thought_delta',
+                'agent_preview_consumed', 'model_changed', 'profile_update', 'picker_pins_changed', 'ui_theme',
+                'ui_meters', 'models_refreshed', 'extension_ui_request', 'extension_ui_timeout',
+                'extension_ui_notify', 'extension_ui_status', 'extension_ui_working',
+                'extension_ui_working_indicator', 'extension_ui_working_visible', 'extension_ui_widget',
+                'extension_ui_title', 'extension_ui_editor_text', 'extension_ui_error',
+              ].forEach(function (type) {
+                var handler = function (event) { early.events.push({ type: type, data: event.data }); };
+                es.addEventListener(type, handler);
+                temporaryListeners.push({ type: type, handler: handler });
+              });
+              window.__PICLAW_INITIAL_SSE__ = early;
+              safetyTimeout = setTimeout(function () {
+                if (window.__PICLAW_INITIAL_SSE__ === early) {
+                  early.cleanup();
+                  delete window.__PICLAW_INITIAL_SSE__;
+                }
+              }, 10000);
+            } catch (e) {}
+          }, 5);
+        } catch (e) {}
+      })();
+    </script>
     <script type="importmap">
     {
       "imports": {
@@ -192,6 +261,7 @@
       }
     }
     </script>
-    <script type="module" src="/static/classic/dist/app.bundle.js?v=f1efc74b8a90"></script>
+    <link rel="modulepreload" href="/editor-vendor/codemirror.js?v=cc0aa902e599">
+    <script type="module" src="/static/classic/dist/app.bundle.js?v=d60279132068"></script>
 </body>
 </html>

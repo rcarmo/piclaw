@@ -5,7 +5,7 @@ import { html, render, useRef, useState, useEffect, useLayoutEffect, useCallback
 import { STATUSBAR_COMPOSE_SLOT_EVENT, findStatusbarComposeSlot } from './workbench-statusbar-slot.js';
 import { useTranslation } from '../utils/i18n.js';
 import { isPopupTypeaheadKey, resolvePopupTypeaheadMatch, updatePopupTypeaheadBuffer } from '../ui/popup-typeahead.js';
-import { getAgentModels, sendAgentMessage } from '../api.js';
+import { getAgentCommands, getAgentModels, sendAgentMessage } from '../api.js';
 import { SubmissionFeedback, type SubmissionFeedbackState } from '../ui/submission-feedback.js';
 import { isComposeSteerShortcut, requireComposeAcknowledgement, getComposeDeliveryNotice } from '../ui/compose-submission.js';
 import { uploadFileBatch, uploadChatAttachment } from '../ui/upload-transfers.js';
@@ -1214,7 +1214,7 @@ export function ComposeBox({
     const sendMessage = composeServices.sendAgentMessage ?? sendAgentMessage;
     const loadModels = composeServices.getAgentModels ?? getAgentModels;
     const uploadOne = composeServices.uploadMedia ?? uploadChatAttachment;
-    const fetchCommands = composeServices.fetchCommands ?? ((chatJid) => fetch(`/agent/commands?chat_jid=${encodeURIComponent(chatJid)}`).then(r => r.ok ? r.json() : null));
+    const fetchCommands = composeServices.fetchCommands ?? ((chatJid) => getAgentCommands(chatJid));
     const composeStorage = composeServices.browserStorage && typeof composeServices.browserStorage === 'object'
         ? composeServices.browserStorage
         : { getItem: getLocalStorageItem, setItem: setLocalStorageItem };
@@ -1252,6 +1252,8 @@ export function ComposeBox({
     const [slashIndex, setSlashIndex] = useState(0);
     const [showSlash, setShowSlash] = useState(false);
     const dynamicCommandsRef = useRef(null);
+    const dynamicCommandsChatJidRef = useRef<string | null>(null);
+    const [dynamicCommandsRev, setDynamicCommandsRev] = useState(0);
     const [mentionMatches, setMentionMatches] = useState([]);
     const [mentionIndex, setMentionIndex] = useState(0);
     const [showMention, setShowMention] = useState(false);
@@ -1264,12 +1266,12 @@ export function ComposeBox({
     const [pendingPruneChatJid, setPendingPruneChatJid] = useState(null);
     const [hiddenSessionChatJids, setHiddenSessionChatJids] = useState(() => new Set());
     const deletingSessionChatJidsRef = useRef(new Set());
-    const currentChatJidRef = useRef(currentChatJid);
+    const currentChatJidRef = useRef(currentChatJid || 'web:default');
     // Model state the app last pushed in; a picker read that started earlier is stale.
     const agentModelsPayloadRef = useRef(agentModelsPayload);
     const modelCommandGenerationRef = useRef(0);
     const modelListGenerationRef = useRef(0);
-    currentChatJidRef.current = currentChatJid;
+    currentChatJidRef.current = currentChatJid || 'web:default';
     agentModelsPayloadRef.current = agentModelsPayload;
     const [modelOptions, setModelOptions] = useState([]);
     useEffect(() => {
@@ -1442,24 +1444,47 @@ export function ComposeBox({
     }, [searchMode]);
 
     // Fetch dynamic commands from the server for autocomplete
+    const slashCommandInput = content.startsWith('/');
+    useLayoutEffect(() => {
+        dynamicCommandsRef.current = null;
+        dynamicCommandsChatJidRef.current = null;
+        setShowSlash(false);
+        setSlashMatches([]);
+    }, [currentChatJid, allowCommands]);
     useEffect(() => {
         let cancelled = false;
-        if (!allowCommands) { dynamicCommandsRef.current = []; return () => { cancelled = true; }; }
+        if (!allowCommands) {
+            dynamicCommandsRef.current = null;
+            dynamicCommandsChatJidRef.current = null;
+            return () => { cancelled = true; };
+        }
         const chatJid = currentChatJid || 'web:default';
-        Promise.resolve(fetchCommands(chatJid))
-            .then(data => {
-                if (cancelled || !data?.commands) return;
-                dynamicCommandsRef.current = data.commands.map(c => ({
-                    name: c.name,
-                    description: c.description || '',
-                }));
-            })
-            .catch((e) => {
-                // keep hardcoded fallback — dynamic commands are optional
-                console.debug("[compose] failed to fetch dynamic commands", e);
-            });
-        return () => { cancelled = true; };
-    }, [currentChatJid, allowCommands]);
+        const runFetch = () => {
+            Promise.resolve(fetchCommands(chatJid))
+                .then(data => {
+                    if (cancelled || currentChatJidRef.current !== chatJid) return;
+                    dynamicCommandsRef.current = (Array.isArray(data?.commands) ? data.commands : []).map(c => ({
+                        name: c.name,
+                        description: c.description || '',
+                    }));
+                    dynamicCommandsChatJidRef.current = chatJid;
+                    setDynamicCommandsRev((value) => value + 1);
+                })
+                .catch((e) => {
+                    // keep hardcoded fallback — dynamic commands are optional
+                    console.debug("[compose] failed to fetch dynamic commands", e);
+                });
+        };
+        if (composeServices.fetchCommands || (slashCommandInput && dynamicCommandsChatJidRef.current !== chatJid)) {
+            runFetch();
+            return () => { cancelled = true; };
+        }
+        const timer = setTimeout(runFetch, 1500);
+        return () => {
+            cancelled = true;
+            clearTimeout(timer);
+        };
+    }, [currentChatJid, allowCommands, slashCommandInput, composeServices.fetchCommands]);
 
     useEffect(() => {
         const resolved = resolveComposePrefillRequest(prefillRequest, lastPrefillTokenRef.current, searchMode);
@@ -1715,6 +1740,13 @@ export function ComposeBox({
             setSlashMatches([]);
         }
     };
+
+    useEffect(() => {
+        if (!allowCommands) return;
+        if (showSlash || content.trimStart().startsWith('/')) {
+            updateSlashAutocomplete(content);
+        }
+    }, [dynamicCommandsRev, allowCommands]);
 
     /** Accept the currently highlighted slash command. */
     const acceptSlashCommand = (cmd) => {

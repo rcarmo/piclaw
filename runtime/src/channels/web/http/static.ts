@@ -8,14 +8,17 @@
  * Consumers: web/http/response-service.ts and web/request-router.ts.
  */
 
-import { extname, resolve } from "path";
-import { readFileSync, statSync } from "fs";
+import { createHash } from "node:crypto";
+import { extname, relative, resolve } from "node:path";
+import { readFileSync, realpathSync, statSync } from "node:fs";
 
 import { createLogger, debugSuppressedError } from "../../../utils/logger.js";
 import { APP_ASSET_VERSION_REL_PATHS, computeAssetContentVersion } from "../../../utils/asset-content-version.js";
 import { WEB_RUNTIME_CONFIG } from "../../../core/config.js";
 import { isPublicWidgetAssetPath } from "./route-flags.js";
 import { CLASSIC_CONTENT_SECURITY_POLICY } from "./security.js";
+import { negotiateEncoding, type NegotiableEncoding } from "./content-encoding.js";
+import { isPathWithin, isRealPathWithin } from "../../../utils/path-safety.js";
 
 const RUNTIME_DIR = resolve(import.meta.dir, "..", "..", "..", "..");
 const STATIC_DIR = resolve(
@@ -46,7 +49,17 @@ const LOGIN_ASSET_VERSION_PLACEHOLDER = "__LOGIN_ASSET_VERSION__";
 const NOTIFICATION_SOURCE_LABELS_PLACEHOLDER = "__PICLAW_NOTIFICATION_SOURCE_LABELS_FLAG__";
 const SANITIZE_SVG_FENCES_PLACEHOLDER = "__PICLAW_SANITIZE_SVG_FENCES_FLAG__";
 const LOGIN_VERSION_FILES = ["common/dist/login.bundle.js", "common/dist/login.bundle.css"];
+const LOGIN_VERSION_SET = new Set<string>(LOGIN_VERSION_FILES);
+const APP_VERSION_SET = new Set<string>(APP_ASSET_VERSION_REL_PATHS);
 const TEXT_ASSET_CACHE = new Map<string, { mtimeMs: number; text: string }>();
+const CONTENT_ETAG_CACHE = new Map<string, {
+  dev: number;
+  ino: number;
+  ctimeMs: number;
+  mtimeMs: number;
+  size: number;
+  sha256: string;
+}>();
 
 const SKIP_COMPRESSION_EXTS = new Set([
   ".avif",
@@ -115,25 +128,38 @@ function renderHtmlTemplate(relPath: string, html: string): string {
   return renderedWithSharedFlags;
 }
 
-function parseAcceptedEncodings(req?: Request): Set<string> {
-  const header = req?.headers.get("Accept-Encoding") || "";
-  const accepted = new Set<string>();
-  for (const rawPart of header.split(",")) {
-    const [rawEncoding, ...rawParams] = rawPart.trim().split(";");
-    const encoding = rawEncoding.trim().toLowerCase();
-    if (!encoding) continue;
-    const disabled = rawParams.some((param) => {
-      const [key, value] = param.trim().split("=");
-      return key?.trim().toLowerCase() === "q" && Number(value) === 0;
-    });
-    if (!disabled) accepted.add(encoding);
+function contentEtag(filePath: string, stats: {
+  dev: number | bigint;
+  ino: number | bigint;
+  ctimeMs: number | bigint;
+  mtimeMs: number | bigint;
+  size: number | bigint;
+}, tag: "br" | "gz" | "id"): string {
+  const dev = Number(stats.dev);
+  const ino = Number(stats.ino);
+  const ctimeMs = Number(stats.ctimeMs);
+  const mtimeMs = Number(stats.mtimeMs);
+  const size = Number(stats.size);
+  const cached = CONTENT_ETAG_CACHE.get(filePath);
+  let sha256: string;
+  if (cached?.dev === dev && cached.ino === ino && cached.ctimeMs === ctimeMs && cached.mtimeMs === mtimeMs && cached.size === size) {
+    sha256 = cached.sha256;
+  } else {
+    sha256 = createHash("sha256").update(readFileSync(filePath)).digest("hex");
+    CONTENT_ETAG_CACHE.set(filePath, { dev, ino, ctimeMs, size, mtimeMs, sha256 });
   }
-  return accepted;
+  return `"${sha256.slice(0, 24)}-${tag}"`;
 }
 
-function getAcceptedCompressionEncodings(req: Request | undefined, ext: string): Set<string> {
-  if (SKIP_COMPRESSION_EXTS.has(ext.toLowerCase())) return new Set();
-  return parseAcceptedEncodings(req);
+function matchesIfNoneMatch(req: Request | undefined, etag: string): boolean {
+  if (!req || (req.method !== "GET" && req.method !== "HEAD")) return false;
+  const value = req.headers.get("If-None-Match") || "";
+  if (/^\s*\*\s*$/.test(value)) return true;
+  for (const match of value.matchAll(/(?:W\/)?"[^"]*"/g)) {
+    const token = match[0];
+    if (token.replace(/^W\//, "") === etag.replace(/^W\//, "")) return true;
+  }
+  return false;
 }
 
 function buildCompressedHeaders(contentType: string, cacheControl: string, encoding: "br" | "gzip"): Record<string, string> {
@@ -160,8 +186,6 @@ function readRenderedTextAsset(filePath: string): string {
   return text;
 }
 
-import { isPathWithin } from "../../../utils/path-safety.js";
-
 /**
  * Serve a file from the web static asset directory.
  * @param relPath Relative path inside `web/static`.
@@ -173,7 +197,8 @@ export async function serveStatic(relPath: string, notFound: () => Response, req
   const filePath = resolve(STATIC_DIR, relPath);
   if (!isPathWithin(STATIC_DIR, filePath)) return notFound();
 
-  if (!statSync(filePath, { throwIfNoEntry: false })?.isFile()) return notFound();
+  const rawStat = statSync(filePath, { throwIfNoEntry: false });
+  if (!rawStat?.isFile()) return notFound();
   const head = req?.method === "HEAD";
 
   // Use the resolved path for the same narrow public-asset policy as auth routing.
@@ -184,64 +209,105 @@ export async function serveStatic(relPath: string, notFound: () => Response, req
     ? "application/manifest+json; charset=utf-8"
     : MIME_TYPES[ext] || "application/octet-stream";
 
-  // HTML and app dist bundles should not be cached across deploys, otherwise
-  // the SPA can keep running stale UI code after a backend reload.
+  const isDistAsset = relPath === "dist" || relPath.startsWith("dist/") || relPath.includes("/dist/");
+  let isVersionPinnedDistAsset = false;
+  if (isDistAsset && /-[a-z0-9]{8}\.(?:js|mjs|css|ttf|woff2?)$/i.test(relPath)) {
+    isVersionPinnedDistAsset = true;
+  } else if (isDistAsset && req) {
+    const requestedVersion = new URL(req.url).searchParams.get("v");
+    if (requestedVersion !== null) {
+      const normalizedRel = relative(STATIC_DIR, filePath).replaceAll("\\", "/");
+      isVersionPinnedDistAsset = LOGIN_VERSION_SET.has(normalizedRel)
+        ? requestedVersion === getLoginAssetVersion()
+        : APP_VERSION_SET.has(normalizedRel)
+          ? requestedVersion === getAppAssetVersion()
+          : false;
+    }
+  }
+
+  // HTML and service workers are never retained. Authenticated app bundles
+  // revalidate on each navigation unless their dist URL is version-pinned.
   // Everything else (fonts, icons, vendor libs): 1 hour cache.
   const cacheControl =
     ext === ".html"
       ? "no-cache, no-store, must-revalidate"
       : relPath === "sw.js"
         ? "no-cache, no-store, must-revalidate"
-        : (relPath === "dist" || relPath.startsWith("dist/") || relPath.includes("/dist/"))
-          ? "no-cache, no-store, must-revalidate"
+        : isDistAsset
+          ? isVersionPinnedDistAsset
+            ? "private, max-age=31536000, immutable"
+            : "no-cache, no-store, must-revalidate"
           : "public, max-age=3600";
 
-  const acceptedEncodings = getAcceptedCompressionEncodings(req, ext);
-  const acceptsGzip = acceptedEncodings.has("gzip");
-  const sidecarEncodingPreference: Array<"br" | "gzip"> = [
-    ...(acceptedEncodings.has("br") ? ["br" as const] : []),
-    ...(acceptedEncodings.has("gzip") ? ["gzip" as const] : []),
-  ];
-
+  const compressible = !SKIP_COMPRESSION_EXTS.has(ext.toLowerCase());
   if (ext === ".html" || relPath === "sw.js") {
+    const encoding = negotiateEncoding(req, ["gzip", "identity"]);
+    const acceptsGzip = encoding === "gzip";
     const responseHeaders: Record<string, string> = {
       "Content-Type": contentType,
       "Cache-Control": cacheControl,
+      "Vary": "Accept-Encoding",
     };
-    if (filePath === resolve(STATIC_DIR, 'classic/index.html')) responseHeaders['Content-Security-Policy'] = CLASSIC_CONTENT_SECURITY_POLICY;
-    if (relPath === "sw.js") {
-      responseHeaders["Service-Worker-Allowed"] = "/";
-    }
-    if (acceptedEncodings.size > 0) responseHeaders["Vary"] = "Accept-Encoding";
+    if (filePath === resolve(STATIC_DIR, "classic/index.html")) responseHeaders["Content-Security-Policy"] = CLASSIC_CONTENT_SECURITY_POLICY;
+    if (relPath === "sw.js") responseHeaders["Service-Worker-Allowed"] = "/";
     if (acceptsGzip) responseHeaders["Content-Encoding"] = "gzip";
     const rendered = head ? null : renderHtmlTemplate(relPath, readRenderedTextAsset(filePath));
     return new Response(rendered !== null && acceptsGzip ? Bun.gzipSync(new TextEncoder().encode(rendered)) : rendered, { headers: responseHeaders });
   }
 
-  for (const encoding of sidecarEncodingPreference) {
-    const sidecarExt = encoding === "br" ? ".br" : ".gz";
-    const sidecarPath = `${filePath}${sidecarExt}`;
-    if (statSync(sidecarPath, { throwIfNoEntry: false })?.isFile()) {
-      return new Response(head ? null : Bun.file(sidecarPath), {
-        headers: { ...buildCompressedHeaders(contentType, cacheControl, encoding), ...corsHeaders },
-      });
+  const sidecars = new Map<NegotiableEncoding, { path: string; stats: NonNullable<ReturnType<typeof statSync>> }>();
+  if (compressible) {
+    const realStaticDir = realpathSync(STATIC_DIR);
+    for (const encoding of ["br", "gzip"] as const) {
+      const sidecarPath = `${filePath}${encoding === "br" ? ".br" : ".gz"}`;
+      let sidecarRealPath: string;
+      try {
+        sidecarRealPath = realpathSync(sidecarPath);
+      } catch {
+        continue;
+      }
+      if (!isRealPathWithin(realStaticDir, sidecarRealPath)) continue;
+      const sidecarStat = statSync(sidecarRealPath, { throwIfNoEntry: false });
+      if (sidecarStat?.isFile()) sidecars.set(encoding, { path: sidecarRealPath, stats: sidecarStat });
     }
   }
+  const availableEncodings: NegotiableEncoding[] = [
+    ...(["br", "gzip"] as const).filter((encoding) => sidecars.has(encoding)),
+    "identity",
+  ];
+  const encoding = negotiateEncoding(req, availableEncodings) ?? "identity";
+  const selectedSidecar = sidecars.get(encoding);
+  if (selectedSidecar && (encoding === "br" || encoding === "gzip")) {
+    const etag = contentEtag(selectedSidecar.path, selectedSidecar.stats, encoding === "br" ? "br" : "gz");
+    if (matchesIfNoneMatch(req, etag)) {
+      return new Response(null, {
+        status: 304,
+        headers: { "Cache-Control": cacheControl, "ETag": etag, "Vary": "Accept-Encoding", ...corsHeaders },
+      });
+    }
+    return new Response(head ? null : Bun.file(selectedSidecar.path), {
+      headers: { ...buildCompressedHeaders(contentType, cacheControl, encoding), "ETag": etag, ...corsHeaders },
+    });
+  }
 
-  // Static compression belongs to the build. With no accepted sidecar, serve
+  // Static compression belongs to the build. With no selected sidecar, serve
   // the original file rather than spending CPU or memory on each request.
+  const targetStat = rawStat;
+  const etag = contentEtag(filePath, targetStat, "id");
   const responseHeaders: Record<string, string> = {
     "Content-Type": contentType,
     "Cache-Control": cacheControl,
+    "ETag": etag,
     ...corsHeaders,
   };
-  if (!SKIP_COMPRESSION_EXTS.has(ext.toLowerCase())) {
-    responseHeaders["Vary"] = "Accept-Encoding";
+  if (compressible) responseHeaders["Vary"] = "Accept-Encoding";
+  if (matchesIfNoneMatch(req, etag)) {
+    const notModifiedHeaders: Record<string, string> = { "Cache-Control": cacheControl, "ETag": etag, ...corsHeaders };
+    if (compressible) notModifiedHeaders["Vary"] = "Accept-Encoding";
+    return new Response(null, { status: 304, headers: notModifiedHeaders });
   }
 
-  return new Response(head ? null : Bun.file(filePath), {
-    headers: responseHeaders,
-  });
+  return new Response(head ? null : Bun.file(filePath), { headers: responseHeaders });
 }
 
 /**

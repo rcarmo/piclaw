@@ -1295,7 +1295,7 @@ export function WorkspaceExplorer({
     }, [refreshIntervalMs, visible]);
 
     useEffect(() => {
-        updateVisibility();
+        const initVisibilityTimer = setTimeout(() => updateVisibility(), 140);
 
         const media = window.matchMedia('(min-width: 1024px) and (orientation: landscape)');
         const onVisibilityChange = () => scheduleVisibilityUpdate();
@@ -1307,6 +1307,7 @@ export function WorkspaceExplorer({
         document.addEventListener('visibilitychange', onVisibilityChange);
 
         return () => {
+            clearTimeout(initVisibilityTimer);
             if (rafRef.current) { cancelAnimationFrame(rafRef.current); rafRef.current = 0; }
             if (media.removeEventListener) {
                 media.removeEventListener('change', onVisibilityChange);

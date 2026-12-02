@@ -1794,14 +1794,37 @@ export function Post({ post, onClick, onHashtagClick, onMessageRef, onScrollToMe
     // Render mermaid diagrams and enhance code blocks after content is mounted
     useEffect(() => {
         if (!contentRef.current) return undefined;
-        renderMermaidDiagrams(contentRef.current, { rewriteImageSrc });
-        return enhanceCodeBlocks(contentRef.current);
+        if (renderedHtml.includes('mermaid-container')) {
+            renderMermaidDiagrams(contentRef.current, { rewriteImageSrc });
+        }
+        return renderedHtml.includes('<pre')
+            ? enhanceCodeBlocks(contentRef.current)
+            : undefined;
     }, [renderedHtml, rewriteImageSrc]);
 
     // Re-apply saved text highlights and asides after content renders. Family
     // can display persisted annotations while mutation gestures remain disabled.
+    const hadRenderedAnnotationsRef = useRef(false);
     useEffect(() => {
-        if (!allowAnnotations || !contentRef.current) return;
+        if (!contentRef.current) return;
+        const annotations = Array.isArray(data.annotations) ? data.annotations : [];
+        if (!allowAnnotations) {
+            if (hadRenderedAnnotationsRef.current) {
+                contentRef.current.querySelectorAll('.post-aside-pill, .post-aside-content, mark.post-highlight').forEach((el) => {
+                    if (el.tagName === 'MARK') {
+                        const parent = el.parentNode;
+                        while (el.firstChild) parent?.insertBefore(el.firstChild, el);
+                        el.remove();
+                    } else {
+                        el.remove();
+                    }
+                });
+                contentRef.current.normalize();
+                hadRenderedAnnotationsRef.current = false;
+            }
+            return;
+        }
+        if (annotations.length === 0 && !hadRenderedAnnotationsRef.current) return;
         // Remove any previously inserted pills/asides/marks before re-applying
         contentRef.current.querySelectorAll('.post-aside-pill, .post-aside-content, mark.post-highlight').forEach((el) => {
             // Unwrap marks back to text
@@ -1815,12 +1838,18 @@ export function Post({ post, onClick, onHashtagClick, onMessageRef, onScrollToMe
         });
         // Normalize text nodes after unwrapping
         contentRef.current.normalize();
+        hadRenderedAnnotationsRef.current = false;
 
-        const annotations = Array.isArray(data.annotations) ? data.annotations : [];
         const highlights = extractHighlightsFromAnnotations(annotations);
-        if (highlights.length > 0) applyHighlightsToElement(contentRef.current, highlights);
+        if (highlights.length > 0) {
+            applyHighlightsToElement(contentRef.current, highlights);
+            hadRenderedAnnotationsRef.current = true;
+        }
         const asides = extractAsidesFromAnnotations(annotations);
-        if (asides.length > 0) applyAsidesToElement(contentRef.current, asides);
+        if (asides.length > 0) {
+            applyAsidesToElement(contentRef.current, asides);
+            hadRenderedAnnotationsRef.current = true;
+        }
 
         // Add click-to-remove only when the adapter authorizes annotation writes.
         const marks = allowAnnotationActions

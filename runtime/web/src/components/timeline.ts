@@ -8,6 +8,9 @@ export const TIMELINE_WINDOW_THRESHOLD = 100;
 export const TIMELINE_REVEAL_EVENT = 'piclaw:reveal-timeline-post';
 export const TIMELINE_JUMP_LATEST_EVENT = 'piclaw:jump-timeline-latest';
 
+const EMPTY_POSTS = [];
+const EMPTY_THREAD_INFO = [];
+
 export function haveSameTimelineProps(currentProps, nextProps) {
     if (currentProps === nextProps) return true;
     const currentKeys = Object.keys(currentProps || {});
@@ -86,6 +89,8 @@ class TimelinePost extends Component {
 }
 
 function resolveThreadInfo(displayPosts) {
+    if (!displayPosts.some((p) => p?.data?.thread_id !== null && p?.data?.thread_id !== undefined && p?.data?.thread_id !== '')) return EMPTY_THREAD_INFO;
+
     const resolveThreadRootId = (post) => {
         const raw = post?.data?.thread_id;
         if (raw === null || raw === undefined || raw === '') return null;
@@ -139,12 +144,40 @@ function TimelineView({ posts, hasMore, onLoadMore, onPostClick, onHashtagClick,
     const timelineContentRef = useRef(null);
     const previousPostsRef = useRef([]);
     const measuredHeightsRef = useRef(new Map());
+    const heightCacheScopeRef = useRef<string | null>(null);
+    const previousRawPostsRef = useRef<any[] | null>(null);
+    const loadingMoreInFlightRef = useRef(false);
+    if (!posts) loadingMoreInFlightRef.current = false;
     const hasIntersectionObserver = typeof IntersectionObserver !== 'undefined';
-    const displayPosts = useMemo(
-        () => Array.isArray(posts) ? posts.slice().sort((a, b) => a.id - b.id) : [],
-        [posts],
-    );
+    const displayPosts = useMemo(() => {
+        if (!Array.isArray(posts) || posts.length === 0) return EMPTY_POSTS;
+        let ordered = true;
+        for (let index = 1; index < posts.length; index += 1) {
+            if (!(posts[index]?.id - posts[index - 1]?.id >= 0)) {
+                ordered = false;
+                break;
+            }
+        }
+        return ordered ? posts : posts.slice().sort((a, b) => a.id - b.id);
+    }, [posts]);
     const shouldWindow = reverse && hasIntersectionObserver && displayPosts.length > TIMELINE_WINDOW_THRESHOLD;
+    const shouldWindowRef = useRef(false);
+    shouldWindowRef.current = shouldWindow;
+    const scopeKey = displayPosts.length > 0 ? String(displayPosts[0]?.chat_jid || timelineId || '') : null;
+    const previousRawPosts = previousRawPostsRef.current;
+    if (
+        !posts
+        || displayPosts.length === 0
+        || (scopeKey !== null && heightCacheScopeRef.current !== null && scopeKey !== heightCacheScopeRef.current)
+        || (previousRawPosts
+            && previousRawPosts.length > 0
+            && displayPosts.length > 0
+            && !displayPosts.some((post) => post.id === previousRawPosts[0]?.id || post.id === previousRawPosts[previousRawPosts.length - 1]?.id))
+    ) {
+        measuredHeightsRef.current.clear();
+    }
+    heightCacheScopeRef.current = scopeKey;
+    previousRawPostsRef.current = displayPosts;
     const threadInfoByIndex = useMemo(() => resolveThreadInfo(displayPosts), [displayPosts]);
     const virtualHeights = useMemo(() => {
         const prefix = [0];
@@ -153,10 +186,11 @@ function TimelineView({ posts, hasMore, onLoadMore, onPostClick, onHashtagClick,
             prefix.push(prefix[prefix.length - 1] + (measured ?? estimateTimelinePostHeight(post)));
         }
         return prefix;
-    }, [displayPosts, heightRevision]);
+    }, [displayPosts, heightRevision, shouldWindow, scopeKey]);
 
     const triggerLoadMore = useCallback(async (retry = false) => {
-        if (!onLoadMore || !hasMore || loadingMore || (loadMoreFailed && !retry)) return;
+        if (!onLoadMore || !hasMore || loadingMore || loadingMoreInFlightRef.current || (loadMoreFailed && !retry)) return;
+        loadingMoreInFlightRef.current = true;
         setLoadingMore(true);
         setLoadMoreFailed(false);
         try {
@@ -164,6 +198,7 @@ function TimelineView({ posts, hasMore, onLoadMore, onPostClick, onHashtagClick,
         } catch {
             setLoadMoreFailed(true);
         } finally {
+            loadingMoreInFlightRef.current = false;
             setLoadingMore(false);
         }
     }, [hasMore, loadingMore, loadMoreFailed, onLoadMore]);
@@ -220,6 +255,12 @@ function TimelineView({ posts, hasMore, onLoadMore, onPostClick, onHashtagClick,
             const wasAtNewest = (timelineRef?.current?.scrollTop ?? 0) >= -2;
             if (wasAtNewest) return getTimelineViewportWindow(virtualHeights, 0, timelineRef?.current?.clientHeight || 0, true);
 
+            if (timelineRef?.current?.clientHeight > 0) {
+                const root = timelineRef.current;
+                const offset = Math.max(0, virtualHeights[displayPosts.length] - root.clientHeight + root.scrollTop);
+                return getTimelineViewportWindow(virtualHeights, offset, root.clientHeight, wasAtNewest);
+            }
+
             const firstVisibleId = previousPosts[current.start]?.id;
             const preservedStart = displayPosts.findIndex((post) => post.id === firstVisibleId);
             return preservedStart >= 0
@@ -239,7 +280,7 @@ function TimelineView({ posts, hasMore, onLoadMore, onPostClick, onHashtagClick,
     }, [displayPosts.length, shouldWindow, timelineRef, windowRange.end]);
 
     useEffect(() => {
-        if (!shouldWindow || typeof ResizeObserver === 'undefined') return;
+        if (typeof ResizeObserver === 'undefined') return;
         const content = timelineContentRef.current;
         if (!content) return;
         let updateFrame = 0;
@@ -255,7 +296,7 @@ function TimelineView({ posts, hasMore, onLoadMore, onPostClick, onHashtagClick,
                     changed = true;
                 }
             }
-            if (changed && !updateFrame) {
+            if (changed && shouldWindowRef.current && !updateFrame) {
                 updateFrame = requestAnimationFrame(() => {
                     updateFrame = 0;
                     setHeightRevision((value) => value + 1);
@@ -312,12 +353,24 @@ function TimelineView({ posts, hasMore, onLoadMore, onPostClick, onHashtagClick,
 
     useEffect(() => {
         if (!timelineRef?.current || !hasMore || loadingMore) return;
+        if (hasIntersectionObserver) {
+            const frame = requestAnimationFrame(() => {
+                const el = timelineRef.current;
+                if (!el || loadingMore || loadingMoreInFlightRef.current) return;
+                const { scrollTop, scrollHeight, clientHeight } = el;
+                const distanceFromTop = reverse ? (scrollHeight - clientHeight + scrollTop) : scrollTop;
+                if (scrollHeight <= clientHeight + 1 || distanceFromTop < Math.max(300, clientHeight)) {
+                    triggerLoadMoreRef.current?.();
+                }
+            });
+            return () => cancelAnimationFrame(frame);
+        }
         const { scrollTop, scrollHeight, clientHeight } = timelineRef.current;
         const distanceFromTop = reverse ? (scrollHeight - clientHeight + scrollTop) : scrollTop;
         if (scrollHeight <= clientHeight + 1 || distanceFromTop < Math.max(300, clientHeight)) {
             triggerLoadMoreRef.current?.();
         }
-    }, [posts, hasMore, loadingMore, reverse, timelineRef]);
+    }, [hasIntersectionObserver, posts, hasMore, loadingMore, reverse, timelineRef]);
 
     if (!posts) {
         return html`<div class="loading"><div class="spinner"></div></div>`;

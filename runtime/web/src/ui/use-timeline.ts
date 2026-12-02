@@ -64,11 +64,12 @@ export function useTimeline({ preserveTimelineScroll, preserveTimelineScrollTop,
   const [hasMore, setHasMoreState] = useState(false);
   const hasMoreRef = useRef(false);
   const loadMoreRef = useRef(null);
-  const loadingMoreRef = useRef(false);
-  const lastBeforeIdRef = useRef(null);
   const postsRef = useRef(null);
   const contiguousThroughIdRef = useRef(0);
+  const loadingMoreRef = useRef(false);
+  const lastBeforeIdRef = useRef(null);
   const chatTokenRef = useRef(0);
+  const prevChatJidRef = useRef(chatJid);
   const mutationVersionRef = useRef(0);
   const refreshRequestRef = useRef(0);
   const refreshFlightRef = useRef<{ token: number; requestId: number; run: Promise<void> } | null>(null);
@@ -91,6 +92,8 @@ export function useTimeline({ preserveTimelineScroll, preserveTimelineScrollTop,
   }, [shouldCacheCurrentView]);
 
   useEffect(() => {
+    if (prevChatJidRef.current === chatJid) return;
+    prevChatJidRef.current = chatJid;
     chatTokenRef.current += 1;
     // Clear stale posts immediately when switching sessions so
     // refreshTimeline (merge-based) never mixes posts from two
@@ -147,6 +150,20 @@ export function useTimeline({ preserveTimelineScroll, preserveTimelineScrollTop,
         contiguousThroughIdRef.current = Math.max(0, ...nextPosts.map(post => Number(post.id) || 0));
         setTimelineState(nextPosts, nextHasMore);
       };
+
+      if (typeof window !== 'undefined' && (window as any).__PICLAW_INITIAL_TIMELINE__) {
+        const early = (window as any).__PICLAW_INITIAL_TIMELINE__;
+        delete (window as any).__PICLAW_INITIAL_TIMELINE__;
+        const targetJid = String(chatJid || 'web:default').trim() || 'web:default';
+        if (early.chatJid === targetJid) {
+          const prefetched = early.settled ? early.data : await early.promise;
+          if (token !== chatTokenRef.current || mutationVersion !== mutationVersionRef.current || requestId !== refreshRequestRef.current) return;
+          if (prefetched && Array.isArray(prefetched.posts)) {
+            applyFreshPayload(prefetched);
+            return;
+          }
+        }
+      }
 
       const cached = getCachedTimelineSnapshot(chatJid);
       if (cached) {
@@ -233,8 +250,11 @@ export function useTimeline({ preserveTimelineScroll, preserveTimelineScrollTop,
       if (preserveMode === 'top') preserveTimelineScrollTop(fn);
       else preserveTimelineScroll(fn);
     };
-    const sortedPosts = currentPosts.slice().sort((a, b) => a.id - b.id);
-    const oldestId = sortedPosts[0]?.id;
+    let oldestId = Infinity;
+    for (let index = 0; index < currentPosts.length; index += 1) {
+      const postId = Number(currentPosts[index]?.id);
+      if (Number.isFinite(postId) && postId < oldestId) oldestId = postId;
+    }
     if (!Number.isFinite(oldestId)) return;
     if (!allowRepeat && lastBeforeIdRef.current === oldestId) return;
 

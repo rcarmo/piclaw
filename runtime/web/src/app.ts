@@ -70,7 +70,13 @@ const CURRENT_APP_ASSET_VERSION = getCurrentAppAssetVersion();
 const resolveRegisteredPane = (context) => paneRegistry.resolve(context);
 
 installPwaDisplayScaleSync();
-await initializeAppShellRuntime();
+if (typeof window !== 'undefined') {
+    const bootUrl = new URL(window.location.href);
+    const bootModes = readAppLocationModes(bootUrl.searchParams);
+    await initializeAppShellRuntime({ awaitAddons: Boolean(bootModes.panePopoutMode) });
+} else {
+    await initializeAppShellRuntime();
+}
 
 const {
     searchPosts,
@@ -594,7 +600,16 @@ function MainApp({ locationParams, navigate }) {
         };
     }, [branchPaneActions.handlePopOutPane, currentChatJid, interaction.composeReferenceActions.showIntentToast, pane.editorState.openEditor]);
 
-    useEffect(() => { const sync = startPickerPinSync({onError: message => interaction.composeReferenceActions.showIntentToast("Pins not saved", message, "error")}); return () => sync.stop(); }, []);
+    useEffect(() => {
+        let sync: { stop: () => void } | null = null;
+        const timer = setTimeout(() => {
+            sync = startPickerPinSync({onError: message => interaction.composeReferenceActions.showIntentToast("Pins not saved", message, "error")});
+        }, 150);
+        return () => {
+            clearTimeout(timer);
+            sync?.stop();
+        };
+    }, []);
     return renderResolvedAppShell(composeRenderedMainAppOptions({
         routeState: {
             branchLoaderMode,
