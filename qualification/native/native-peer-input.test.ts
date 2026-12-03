@@ -41,7 +41,7 @@ applicationTest('pi-durable exposes chat and executes one accepted cross-session
     expect(submissions).toHaveLength(2);
     expect(f.root.query("SELECT 1 FROM entries WHERE json_extract(record,'$.kind')='host.accepted' AND json_extract(record,'$.data.sourceId')=?").get(row.id)).not.toBeNull();
     for(const name of ['chat','messages','search_workspace','list_tools']) expect(firstTools).toContain(name);
-    expect(firstTools).not.toContain('attach_file'); // Separate, unqualified #2169 change.
+    expect(firstTools).toContain('attach_file');
     expect(f.calls()).toBe(3);
     setChatToolRelayFn(undefined);
     await f.reopen();

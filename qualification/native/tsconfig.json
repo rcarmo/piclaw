@@ -117,6 +117,7 @@
     "native-passive-usage-fault.test.ts",
     "native-view-close.test.ts",
     "native-admission-close.test.ts",
+    "native-answer-attachments.test.ts",
     "native-source-cursor-ack.test.ts",
     "native-provider-authority.test.ts",
     "native-peer-input.test.ts",

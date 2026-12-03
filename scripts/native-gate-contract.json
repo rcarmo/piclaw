@@ -119,6 +119,7 @@
     "native-a2a-history.test.ts",
     "native-admission-boundary.test.ts",
     "native-admission-close.test.ts",
+    "native-answer-attachments.test.ts",
     "native-autoresearch-a2ui.test.ts",
     "native-compaction-settings.test.ts",
     "native-config-request.test.ts",

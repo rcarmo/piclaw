@@ -284,6 +284,26 @@ function createSchema(database: Database): void {
     );
     CREATE INDEX IF NOT EXISTS idx_message_media_media_id ON message_media(media_id);
 
+    -- Bytes staged for an exact SDK input, not visible through /media.
+    CREATE TABLE IF NOT EXISTS native_answer_attachments (
+      chat_jid TEXT NOT NULL,
+      source_id TEXT NOT NULL,
+      incarnation TEXT NOT NULL,
+      conversation_id INTEGER NOT NULL,
+      submission_id INTEGER NOT NULL,
+      invocation TEXT NOT NULL,
+      filename TEXT NOT NULL,
+      content_type TEXT NOT NULL,
+      sha256 TEXT NOT NULL,
+      data BLOB NOT NULL,
+      PRIMARY KEY (chat_jid, source_id, incarnation, conversation_id, submission_id, invocation),
+      FOREIGN KEY (source_id, chat_jid) REFERENCES messages(id, chat_jid)
+    );
+    -- Root can have foreign_keys disabled. Deletion must clean staging either way.
+    CREATE TRIGGER IF NOT EXISTS messages_native_answer_attachments_ad BEFORE DELETE ON messages BEGIN
+      DELETE FROM native_answer_attachments WHERE chat_jid=old.chat_jid AND source_id=old.id;
+    END;
+
     CREATE TABLE IF NOT EXISTS thinking_content (
       message_id TEXT PRIMARY KEY,
       text TEXT NOT NULL,

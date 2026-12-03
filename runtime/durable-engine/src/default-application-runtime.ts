@@ -2,6 +2,7 @@ import { buildRecoverySurface } from "../../src/channels/web/a2ui/recovery.js";
 import { resolveAcceptedMessageThread } from "./host-message-thread.js";
 import { modelFailureNotice, parseModelFailure, GoalRequestDenied, ScheduledSourceLost } from "./host-model-failure.js";
 import { storeMessageInDatabase } from "../../src/db/messages.js";
+import { attachMediaToMessageInDatabase } from "../../src/db/media.js";
 import { getIdentityConfig } from "../../src/core/config.js";
 import { recordMessageUsage } from "../../src/agent-pool/usage.js";
 import { admitSqliteWrite, type SyncSqliteOperation, isSqliteContention } from "../../src/db/sqlite-async-admission.js";
@@ -67,6 +68,7 @@ import { createHostFetch } from "./host-fetch.js";
 import { taskModelRequestScope, taskModelHookScope, taskModelToolScope, type TaskModelRequestScope } from "./task-model-boundary-shim.js";
 import { createHostA2uiTool } from "./host-a2ui-tool.js";
 import { createHostChatTool, nativeChatInstructions } from "./host-chat-tool.js";
+import { createHostAttachFileTool, hasNativeAnswerAttachments, takeNativeAnswerAttachments } from "./host-attach-file-tool.js";
 import { readForegroundMessages, searchForegroundWorkspace } from "./host-workspace-search-tool.js";
 import { createHostListToolsTool } from "./host-list-tools-tool.js";
 import { createHostA2uiRendererTool } from './host-a2ui-renderer-tool.js';
@@ -1144,6 +1146,10 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
   }));
   tools.push(createHostA2uiRendererTool({ root, runtime, assertOwner:assertA2uiOwner, renderer:a2uiRendererRpc }));
   tools.push(createHostChatTool({ root, runtime, assertOwner: assert }));
+  tools.push(createHostAttachFileTool({ root, cwd: WORKSPACE_DIR, runtime, assertOwner() {
+    assert(); lifetime.signal.throwIfAborted();
+    if (getDb() !== root) throw Error("Native attachment database binding changed");
+  } }));
   processControls = createHostProcessControls({ root, runtime,
     assertOwner() { assert(); if (readAccessConfig().mode !== "single-user") throw Error("Native process control requires single-user policy"); },
     assertHostIdle(input) {
@@ -1526,13 +1532,19 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
         async onMessageResult(input,result) {
           assert();
           const status=result.status;
-          if (status.type!=="input" || (status.status!=="done" && !(status.status==="unanswered" && status.reason==="model_error"))) return;
-          // Cold attach must still publish a potentially live reply.
-          if (status.status === "done" && !terminalBroadcast) firstUnannouncedNativeAnswer = Math.min(firstUnannouncedNativeAnswer, status.answer);
+          if (status.type!=="input" || (status.status!=="done" && status.status!=="unanswered")) return;
           const primary=result.inputs[0];
           if (!primary || primary.chatJid!==input.chatJid || primary.conversationId!==input.conversationId) throw Error("Native reply source conflict");
+          const assertReplyOwner = () => { assert(); if (getDb()!==root) throw Error("Native reply database binding changed"); };
+          assertReplyOwner();
+          const staged = hasNativeAnswerAttachments(root, primary);
+          if (status.status==="unanswered" && status.reason!=="model_error") {
+            if (staged) await admitSqliteWrite(root, () => { takeNativeAnswerAttachments(root, primary, false); }, assertReplyOwner, terminalLifetime.signal);
+            return;
+          }
+          // Cold attach must still publish a potentially live reply.
+          if (status.status === "done" && !terminalBroadcast) firstUnannouncedNativeAnswer = Math.min(firstUnannouncedNativeAnswer, status.answer);
           const messageId=`native-answer:${mapping.domain}:${input.conversationId}:${status.status==="done"?status.answer:"failed-"+status.id}`;
-          if(getDb()!==root)throw Error("Native reply database binding changed");
           const existing=root.query("SELECT rowid,thread_id,is_bot_message,is_terminal_agent_reply FROM messages WHERE chat_jid=? AND id=?").get(input.chatJid,messageId) as {rowid:number;thread_id:number|null;is_bot_message:number;is_terminal_agent_reply:number}|null;
           if(existing){
             if(existing.is_bot_message!==1||existing.is_terminal_agent_reply!==1||existing.thread_id!==resolveAcceptedMessageThread(root,primary))throw Error("Native reply identity conflict");
@@ -1544,21 +1556,29 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
           }
           const content=result.answer ? codex ? await renderCodexAnswer(root,WORKSPACE_DIR,input.chatJid,result.runId,result.answer.text,assert) : result.answer.text
             :modelFailureNotice(status.status==="unanswered"?status.detail:undefined,status.id);
-          if(!content.trim())return; // A tool-only turn without its verified exit receipt is not a timeline reply.
+          if(!content.trim() && !staged)return; // A tool-only turn needs a verified exit receipt or staged attachments.
           const failure = status.status === "unanswered" ? parseModelFailure(status.detail) : undefined;
           const offerRecovery = failure?.phase === "provider" && ["timeout", "transport", "unavailable", "rate_limit"].includes(failure.category);
           const applyGoal=status.status==="done"&&!result.answer?.processExit&&nativeGoalProjection?await nativeGoalProjection(primary,result):undefined;
           const publish = (plan?: ReturnType<typeof coreGoal.summarizeGoalPlan>) => admitSqliteWrite(root,()=>{
-            assert();if(getDb()!==root)throw Error("Native reply database binding changed");
+            assertReplyOwner();
             const threadId=resolveAcceptedMessageThread(root,primary);
             const prior=root.query("SELECT rowid,thread_id,is_bot_message,is_terminal_agent_reply FROM messages WHERE chat_jid=? AND id=?").get(input.chatJid,messageId) as {rowid:number;thread_id:number|null;is_bot_message:number;is_terminal_agent_reply:number}|null;
             if(prior){
               if(prior.is_bot_message!==1||prior.is_terminal_agent_reply!==1||prior.thread_id!==threadId)throw Error("Native reply identity conflict");
               return prior.rowid; // Preserve original/user-edited history; no record rewrite on ACK repair.
             }
+            const singleUser = readAccessConfig().mode === "single-user";
+            const attach = staged && singleUser && status.status==="done" && !result.answer?.processExit;
+            if (attach) runtime().assertCapturedSourceCurrent([primary]);
+            const attachments = staged ? takeNativeAnswerAttachments(root, primary, attach) : undefined;
+            if (!content.trim() && !attachments?.mediaIds.length) return null;
+            const blocks = offerRecovery && threadId && singleUser && input.chatJid.startsWith("web:")
+              ? [buildRecoverySurface()] : attachments?.blocks;
             const rowId=storeMessageInDatabase(root,{id:messageId,chat_jid:input.chatJid,sender:"assistant",sender_name:getIdentityConfig().assistantName,
               content,timestamp:new Date().toISOString(),is_from_me:true,is_bot_message:true,is_terminal_agent_reply:true,thread_id:threadId,
-              ...(offerRecovery && threadId && readAccessConfig().mode === "single-user" && input.chatJid.startsWith("web:") ? { content_blocks: [buildRecoverySurface()] } : {}) });
+              ...(blocks?.length ? { content_blocks: blocks } : {}) });
+            if (attachments?.mediaIds.length) attachMediaToMessageInDatabase(root, rowId, attachments.mediaIds, { index: false });
             if(applyGoal){
               const check=()=>{
                 assertGoal();if(!root.inTransaction||getDb()!==root)throw Error("Native Goal publication transaction required");
@@ -1569,10 +1589,11 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
               withExtensionKvAuthority(authority,()=>applyGoal(authority,new Date().toISOString(),plan));
             }
             return rowId;
-          },assert,terminalLifetime.signal);
+          },assertReplyOwner,terminalLifetime.signal);
           const rowId = applyGoal ? await runtime().withPlanSnapshot(input.chatJid, () => readLegacyPlan(root, input.chatJid), assertGoal,
             plan => publish(coreGoal.summarizeGoalPlan(parsePlanMarkdown(plan.markdown).plan))) : await publish();
           codexServices?.releaseTurn(result.runId);
+          if (rowId === null) return;
           processControls!.onMessagePublished(primary,rowId,result.answer?.processExit);
           const interaction=getMessageByRowId(input.chatJid,rowId);
           if(interaction)terminalBroadcast?.("new_post",interaction as unknown as Record<string,unknown>);

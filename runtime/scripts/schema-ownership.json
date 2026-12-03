@@ -281,6 +281,18 @@
         "runtime/src/db/connection.ts"
       ]
     },
+    "core:native-answer-attachments": {
+      "category": "core",
+      "initializer": "runtime/src/db/connection.ts#createSchema",
+      "writers": [
+        "runtime/durable-engine/src/host-attach-file-tool.ts",
+        "runtime/durable-engine/src/default-application-runtime.ts",
+        "runtime/src/db/connection.ts"
+      ],
+      "sourceOfTruth": "Bounded file snapshots staged by exact native web tool calls; not yet downloadable media.",
+      "replayRetention": "Promote to message media with the exact terminal answer or discard on unsuccessful completion. Delete with the accepted source message; never replay a tool to rebuild bytes.",
+      "references": ["runtime/src/db/connection.ts", "runtime/durable-engine/src/host-attach-file-tool.ts"]
+    },
     "core:message_inline_media": {
       "category": "core",
       "initializer": "runtime/src/db/message-inline-media.ts#initializeMessageInlineMediaSchema",
@@ -2590,6 +2602,12 @@
       ],
       "derivedIndexes": []
     },
+    "table:native_answer_attachments": {
+      "owner": "core:native-answer-attachments",
+      "fingerprints": ["bc2cbe17cc630933efac57d3b553298a864e49550b52f376b2bde6fcf284df4d"],
+      "requiredIn": ["core", "native", "native-addons"],
+      "derivedIndexes": ["e14afcf1334cd3e3831077eea0ec9cd16d2e0bb32935d12e10a30887291f5095"]
+    },
     "table:owned_fork_operations": {
       "owner": "core:owned_fork_operations",
       "fingerprints": [
@@ -3448,6 +3466,12 @@
         "native",
         "native-addons"
       ],
+      "table": "messages"
+    },
+    "trigger:messages_native_answer_attachments_ad": {
+      "owner": "core:native-answer-attachments",
+      "fingerprints": ["8d7d6f3577ae4434808b7f632ba562f43225479f141fdac1bd1972928d418249"],
+      "requiredIn": ["core", "native", "native-addons"],
       "table": "messages"
     },
     "trigger:messages_ai": {

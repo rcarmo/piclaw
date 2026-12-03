@@ -10,6 +10,12 @@ Accepted dispatch advances the cursor only after confirmed settlement. Pending o
 
 SDK tasks/submissions and host accepted-source/terminal records own execution and publication. Historical `agent_timing`/outcome blocks remain readable by the UI; deleting their legacy producer does not delete or reinterpret stored posts. Native SSE publication continues through the existing native event/turn-view adapters. No frontend interaction change is introduced.
 
+## Reply attachments
+
+In single-user Classic turns, `attach_file` stages a snapshot of a regular workspace file for the exact accepted SDK input. It accepts a workspace path and an optional download name. It cannot bind an existing media ID, target another chat or create a separate post. Delegate, Dream and scheduled work cannot stage files through this tool.
+
+The configured upload limit applies, up to 32 MiB for one file. A reply can carry up to eight files and 32 MiB in total. Staged bytes are private to the Root database until terminal publication. The successful reply, file blocks, media and associations commit together; a failed write leaves the snapshot for publication recovery without rerunning the tool. Unanswered turns and process-exit replies discard staging. Deleting the accepted source removes any remaining staged bytes.
+
 ## Root metadata and routing ownership
 
 Creating a root chat is host metadata registration. The live native owner allocates its SDK context later through input-source preparation. Native root registration requires the existing routing owner, checks it inside the same immediate SQL transaction and skips legacy session warmup. Missing, revoked or closed ownership rejects creation; a failed branch insert rolls back chat metadata too.
