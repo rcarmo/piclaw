@@ -116,7 +116,24 @@ export function shouldShowVram(metrics) {
 /** Aggregate NVML memory plus optional busiest-device activity. */
 export function resolveGpuMeterSnapshots(metrics) {
     const devices = Array.isArray(metrics?.gpus) ? metrics.gpus : [];
-    if (!shouldShowVram(metrics) || devices.some(gpu => gpu?.provider === metrics.gpu_provider)) return devices;
+    if (devices.some(gpu => gpu?.provider === metrics.gpu_provider)) return devices;
+    if (metrics?.gpu_sampling_state && ['nvml', 'nvml-v1'].includes(metrics.gpu_provider) && Number(metrics.vram_total_bytes) > 0) {
+        const times = metrics.gpu_sample_times ?? [];
+        const busy = metrics.gpu_busy_series ?? [], resident = metrics.gpu_resident_series ?? [];
+        // Slice complete observations, never one metric independently of its timestamps.
+        const history = times.length === busy.length && times.length === resident.length
+            ? times.map((timestamp_ms, index) => ({ timestamp_ms, busy_percent: optionalPercent(busy[index]), resident_bytes: optionalBytes(resident[index]) })).slice(-30)
+            : [];
+        const current = ['fresh', 'refreshing'].includes(metrics.gpu_sampling_state) && shouldShowVram(metrics);
+        return [...devices, { id: `memory-${metrics.gpu_provider}`, name: 'GPU', provider: metrics.gpu_provider,
+            status: current ? 'ok' : metrics.gpu_sampling_state === 'stale' ? 'stale' : 'unavailable',
+            busy_percent: current ? optionalPercent(metrics.gpu_busy_percent) : null,
+            sample_time_ms: history.findLast(row => row.resident_bytes !== null)?.timestamp_ms,
+            memory: { used_bytes: current ? optionalBytes(metrics.vram_used_bytes) : null, total_bytes: Number(metrics.vram_total_bytes) },
+            reasons: current ? [] : ['Current GPU sample unavailable.'],
+            history, authoritative_history: true }];
+    }
+    if (!shouldShowVram(metrics)) return devices;
     return [...devices, { id: `memory-${metrics.gpu_provider || 'gpu'}`, name: 'GPU', provider: metrics.gpu_provider || 'device-memory', status: 'ok',
         busy_percent: optionalPercent(metrics.gpu_busy_percent),
         sample_time_ms: metrics.gpu_sample_times?.at(-1),
@@ -253,6 +270,7 @@ export function SystemMetersHud({ mode = 'overlay' }) {
                     io_pressure_some_series: Array.isArray(next?.io_pressure_some_series) ? next.io_pressure_some_series.slice(-30) : [],
                     io_pressure_full_series: Array.isArray(next?.io_pressure_full_series) ? next.io_pressure_full_series.slice(-30) : [],
                     gpu_busy_percent: optionalPercent(next?.gpu_busy_percent),
+                    gpu_sampling_state: next?.gpu_sampling_state ?? null,
                     gpu_busy_series: Array.isArray(next?.gpu_busy_series) ? next.gpu_busy_series.slice(-30).map(optionalPercent) : [],
                     vram_percent: next?.vram_percent !== null && next?.vram_percent !== undefined && Number.isFinite(Number(next.vram_percent)) ? Number(next.vram_percent) : null,
                     cpu_series: clampPercentSeries(next?.cpu_series),
@@ -261,8 +279,8 @@ export function SystemMetersHud({ mode = 'overlay' }) {
                     vram_series: Array.isArray(next?.vram_series) ? next.vram_series.slice(-30).map(optionalPercent) : [],
                     vram_total_bytes: optionalBytes(next?.vram_total_bytes),
                     vram_used_bytes: optionalBytes(next?.vram_used_bytes),
-                    gpu_sample_times: Array.isArray(next?.gpu_sample_times) ? next.gpu_sample_times : [],
-                    gpu_resident_series: Array.isArray(next?.gpu_resident_series) ? next.gpu_resident_series : [],
+                    gpu_sample_times: Array.isArray(next?.gpu_sample_times) ? next.gpu_sample_times.slice(-30) : [],
+                    gpu_resident_series: Array.isArray(next?.gpu_resident_series) ? next.gpu_resident_series.slice(-30) : [],
                     gpu_provider: typeof next?.gpu_provider === 'string' && next.gpu_provider.trim() ? next.gpu_provider.trim() : null,
                     gpus: Array.isArray(next?.gpus) ? next.gpus : [],
                     buffer_cache_bytes: Number.isFinite(Number(next?.buffer_cache_bytes)) ? Number(next?.buffer_cache_bytes) : null,
