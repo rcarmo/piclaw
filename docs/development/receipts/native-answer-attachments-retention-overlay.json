@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "sourceParent": "edcb15b556c7f9bf82a50a76d10673f10c64a38f",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/classic-missing-model-retention-overlay.json",
+  "previousOverlaySha256": "ba10349afe01f5344a0e5de538d2e700839b3c0804bca7c2a05d96d6ea8325ac",
+  "scope": "Bounded workspace attachments staged for exact native foreground inputs, promoted only with a successful terminal reply.",
+  "rows": [
+    {
+      "path": "runtime/durable-engine/src/default-application-runtime.ts",
+      "beforeSha256": "e6a88006f9d219d48bfbbe078c85664ad24887b7605e97b8bab0e91f82121846",
+      "afterSha256": "9080e645a64c213ea3c91daa0af57b23ee618a862a4b8d0d10799b2ddf929c32",
+      "purpose": "Register native attachment staging and publish the exact staged media with the terminal SDK reply in its Root writer transaction."
+    },
+    {
+      "path": "runtime/scripts/schema-ownership.json",
+      "beforeSha256": "ccc43ae1e6c0889848443c361d2b22c19c6a40a53aaa2bde7cbeed8eec3cb4f5",
+      "afterSha256": "1d86e93f2fc192fe11950a36ba2e36d43b48118cf6dc5f1c0cc1383d946148b3",
+      "purpose": "Record staging table and deletion trigger shapes as authoritative bounded native answer attachment state."
+    },
+    {
+      "path": "runtime/src/db/connection.ts",
+      "beforeSha256": "b7642a16971962c1d34e0c43b728091c59b3615ce8f4afb10999250edf4a89b7",
+      "afterSha256": "b80696da9899181e17aade8f1d2abb2bb2ed383200f9b1dc440bac4dd5d7e6da",
+      "purpose": "Create bounded native attachment staging and couple source deletion to staging removal regardless of Root foreign-key policy."
+    }
+  ]
+}

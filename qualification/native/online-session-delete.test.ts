@@ -83,6 +83,13 @@ test("online Delete permanently erases only the selected branch, keeps fork hist
   const removedRow = message(targetChat, "target-row", eraseText), retainedRow = message(childChat, "retained-row", keep);
   const media = db.query("INSERT INTO media(filename,content_type,data) VALUES ('shared','application/octet-stream',x'01') RETURNING id").get() as { id: number };
   for (const row of [removedRow, retainedRow]) db.query("INSERT INTO message_media VALUES (?,?)").run(row, media.id);
+  const stage = db.query(`INSERT INTO native_answer_attachments
+    (chat_jid,source_id,incarnation,conversation_id,submission_id,invocation,filename,content_type,sha256,data)
+    VALUES (?,?,?,?,?,'fixture','staged.txt','text/plain',?,?)`);
+  for (const [chat, source, conversation, submission] of [[targetChat, 'target-row', target.id, deletedRun.id], [childChat, 'retained-row', child.id, 1]] as const) {
+    const bytes = Buffer.from(`Staged ${source}`);
+    stage.run(chat, source, domain, conversation, submission, createHash('sha256').update(bytes).digest('hex'), bytes);
+  }
   const creds = createTestCredentialStore({});
   const modelRuntime = await ModelRuntime.create({ credentials: creds, modelsPath: null, modelsStore: { read: async () => undefined, write: async () => {}, delete: async () => {} },
     allowModelNetwork: false, refreshOnCreate: false });
@@ -188,6 +195,7 @@ test("online Delete permanently erases only the selected branch, keeps fork hist
     expect(db.query("SELECT rowid FROM messages_fts WHERE messages_fts MATCH ?").get(eraseText)).toBeNull();
     expect(db.query("SELECT rowid FROM messages WHERE chat_jid=?").get(childChat)).toEqual({ rowid: retainedRow });
     expect(db.query("SELECT media_id FROM message_media WHERE message_rowid=?").get(retainedRow)).toEqual({ media_id: media.id });
+    expect(db.query("SELECT chat_jid,CAST(data AS TEXT) AS data FROM native_answer_attachments").all()).toEqual([{ chat_jid: childChat, data: 'Staged retained-row' }]);
     expect(db.query("SELECT root_chat_jid,parent_branch_id FROM chat_branches WHERE chat_jid=?").get(childChat)).toEqual({ root_chat_jid: childChat, parent_branch_id: null });
     expect(db.query("SELECT content FROM document_revisions WHERE instr(content,?)>0").get(targetChat)).toBeNull();
     expect((await purge(emptyChat)).status).toBe(200);
@@ -211,6 +219,7 @@ test("online Delete permanently erases only the selected branch, keeps fork hist
     expect(db.query("SELECT 1 FROM conversations WHERE id IN (?,?)").get(target.id, child.id)).toBeNull();
     expect(db.query("SELECT 1 FROM entries WHERE conversation_id=?").get(target.id)).toBeNull();
     expect(db.query("SELECT 1 FROM media WHERE id=?").get(media.id)).toBeNull();
+    expect(db.query("SELECT 1 FROM native_answer_attachments").all()).toEqual([]);
     expect(db.query("PRAGMA foreign_key_check").all()).toEqual([]);
     assertNativeApplicationHistory(db);
   } finally {
