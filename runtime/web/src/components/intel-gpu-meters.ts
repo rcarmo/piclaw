@@ -70,7 +70,7 @@ export function sanitizeNullableSeries(input, maxPoints = 30) {
     return series.length > maxPoints ? series.slice(series.length - maxPoints) : series;
 }
 
-export function buildNullableSparklinePath(series, width = 56, height = 16, options = {}) {
+export function buildNullableSparklinePath(series, width = 56, height = 16, options: { min?: number; max?: number; timestamps?: number[] } = {}) {
     const points = sanitizeNullableSeries(series);
     const finitePoints = points.filter((value) => Number.isFinite(value));
     if (finitePoints.length === 0) return '';
@@ -83,9 +83,14 @@ export function buildNullableSparklinePath(series, width = 56, height = 16, opti
     const sampleY = (value) => maxValue > minValue
         ? (height - padding - Math.max(0, Math.min(1, (value - minValue) / (maxValue - minValue))) * (height - 2 * padding)).toFixed(2)
         : singleValueY;
-    if (points.length === 1) return `M 0 ${sampleY(points[0])} L ${width} ${sampleY(points[0])}`;
+    if (points.length === 1) {
+        const y = sampleY(points[0]);
+        return options.timestamps ? `M ${width.toFixed(2)} ${y} L ${(width - 0.01).toFixed(2)} ${y}` : `M 0 ${y} L ${width} ${y}`;
+    }
     const path = [];
 
+    const times = options.timestamps;
+    const timeSpan = times?.length === points.length ? times[times.length - 1] - times[0] : 0;
     let previousIndex = -2;
     let segmentCount = 0;
     for (let index = 0; index < points.length; index += 1) {
@@ -94,7 +99,7 @@ export function buildNullableSparklinePath(series, width = 56, height = 16, opti
             previousIndex = -2;
             continue;
         }
-        const x = points.length === 1 ? width / 2 : (index / (points.length - 1 || 1)) * width;
+        const x = (times && timeSpan > 0 ? (times[index] - times[0]) / timeSpan : index / (points.length - 1)) * width;
         const y = sampleY(value);
         const isContinuation = previousIndex === index - 1;
         path.push(`${isContinuation ? 'L' : 'M'} ${x.toFixed(2)} ${y}`);
@@ -259,6 +264,8 @@ export function normalizeGpuSnapshots(input, options = {}) {
                 gpuLabel: snapshots.length === 1 ? 'GPU' : `GPU${index}`,
                 gmemLabel: snapshots.length === 1 ? (observedClients ? 'GMEM' : 'VRAM') : `${observedClients ? 'GMEM' : 'VRAM'}${index}`,
                 busyPercent,
+                busyRemembered: false,
+                memoryRemembered: false,
                 busyText: formatOptionalPercent(busyPercent),
                 busySparkPath: unavailable ? '' : buildNullableSparklinePath(busySeries.length ? busySeries : [busyPercent], 56, 16, { min: 0, max: 100 }),
                 busyTitle: observedClients && busiestEngineLabel
@@ -287,7 +294,7 @@ export const normalizeIntelGpuSnapshots = normalizeGpuSnapshots;
 
 /** Per-HUD capability memory. Never persist readings or invent idle samples. */
 export class GpuMeterHistory {
-    constructor() { this.devices = new Map(); }
+    devices = new Map();
     clear() { this.devices.clear(); }
     update(snapshots, options = {}) {
         const meters = normalizeGpuSnapshots(snapshots, options);
@@ -299,6 +306,24 @@ export class GpuMeterHistory {
             const previous = this.devices.get(key);
             const state = previous?.identity === identity ? previous : { identity, busy: false, memory: false, busySeries: [], memorySeries: [], sample: null, freshness: null, historyTime: -Infinity };
             const snapshot = snapshots.find(row => String(row?.id) === meter.id && row.provider === meter.provider);
+            if (snapshot?.authoritative_history) {
+                // The native sampler owns these gaps; a stale HTTP response
+                // changes the live label, never the recorded chart points.
+                const history = snapshot.history.slice(-30);
+                const timestamps = history.map(row => toFiniteNumber(row.timestamp_ms));
+                const axis = timestamps.every((time, index) => time !== null && (!index || time > timestamps[index - 1])) ? timestamps : undefined;
+                const busy = history.map(row => clampPercent(row.busy_percent));
+                const memory = history.map(row => {
+                    const bytes = toFiniteNumber(row.resident_bytes);
+                    return bytes === null || bytes < 0 || !meter.memory.totalBytes ? null : clampPercent(bytes / meter.memory.totalBytes * 100);
+                });
+                meter.rows.busyRemembered = busy.some(value => value !== null);
+                meter.rows.memoryRemembered = memory.some(value => value !== null);
+                meter.rows.busySparkPath = buildNullableSparklinePath(busy, 56, 16, { min: 0, max: 100, timestamps: axis });
+                meter.rows.residentSparkPath = buildNullableSparklinePath(memory, 56, 16, { min: 0, max: 100, timestamps: axis });
+                this.devices.delete(key);
+                return meter;
+            }
             const sample = meter.effectiveStatus === 'stale' && options.pollId !== undefined
                 ? `stale:${options.pollId}`
                 : snapshot?.sample_time_ms ?? options.pollId ?? options.lastSuccessAtMs ?? options.nowMs;

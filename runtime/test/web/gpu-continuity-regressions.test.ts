@@ -2,6 +2,36 @@ import { expect, test } from 'bun:test';
 import { GpuMeterHistory, getGpuMeterRows } from '../../web/src/components/intel-gpu-meters.js';
 import { GpuSnapshotTracker } from '../../web/src/components/system-meters-hud.js';
 const gpu = (patch: any = {}) => ({ id: 'device', name: 'Fixture GPU', provider: 'intel-drm-fdinfo', sample_time_ms: 1000, status: 'ok', busy_percent: 20, memory: { resident_bytes: 100 }, history: [{ timestamp_ms: 1000, busy_percent: 20, resident_bytes: 100 }], ...patch });
+test('NVML history keeps the same time axis for activity and memory without HTTP gaps', () => {
+  const tracker = new GpuSnapshotTracker(), history = new GpuMeterHistory();
+  const payload = { gpus: [], gpu_provider: 'nvml', gpu_sampling_state: 'refreshing',
+    vram_percent: 50, vram_total_bytes: 1000, vram_used_bytes: 500, gpu_busy_percent: 0,
+    gpu_sample_times: [1000, 2000, 3000, 9000], gpu_resident_series: [250, 300, null, 500],
+    gpu_busy_series: [20, 40, null, 0], vram_series: [25, 30, null, 50] };
+  const resolved = tracker.resolve(payload);
+  expect(resolved[0].history).toEqual([
+    { timestamp_ms: 1000, busy_percent: 20, resident_bytes: 250 },
+    { timestamp_ms: 2000, busy_percent: 40, resident_bytes: 300 },
+    { timestamp_ms: 3000, busy_percent: null, resident_bytes: null },
+    { timestamp_ms: 9000, busy_percent: 0, resident_bytes: 500 },
+  ]);
+  const [fresh] = history.update(resolved, { nowMs: 9001 });
+  expect(fresh.rows.busyText).toBe('0%');
+  for (const path of [fresh.rows.busySparkPath, fresh.rows.residentSparkPath]) {
+    expect(path).toContain('L 7.00 '); // 1s out of the 8s span, not one array slot.
+    expect(path).toContain('M 56.00 ');
+    expect(path.match(/M /g)).toHaveLength(2);
+  }
+  const stale = tracker.resolve({ ...payload, gpu_sampling_state: 'stale', vram_percent: null, vram_used_bytes: null });
+  expect(stale[0].memory.total_bytes).toBe(1000);
+  for (let pollId = 0; pollId < 40; pollId++) {
+    const [meter] = history.update(stale, { nowMs: 16000, pollId });
+    expect(getGpuMeterRows(meter).map(row => row.value)).toEqual(['—', '—']);
+    expect(meter.rows.busySparkPath).toBe(fresh.rows.busySparkPath);
+    expect(meter.rows.residentSparkPath).toBe(fresh.rows.residentSparkPath);
+  }
+});
+
 test('new objects containing the same sample cannot append duplicate null gaps', () => {
   const history = new GpuMeterHistory(); history.update([gpu()], { nowMs: 1001 });
   const missing = gpu({ sample_time_ms: 2000, status: 'unavailable', busy_percent: null, memory: { resident_bytes: null }, history: [] });

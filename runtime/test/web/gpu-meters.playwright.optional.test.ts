@@ -84,8 +84,11 @@ run('HUD polling keeps asynchronous GPU telemetry and a continuous VRAM sparklin
   expect(pollingResponses.length).toBeGreaterThanOrEqual(5);
   expect(pollingResponses[0].vram_percent).toBeNull();
   for (let i = 1; i < pollingResponses.length; i += 1) {
-   expect(pollingResponses[i].gpu_provider).toBe('nvml');
-   expect(pollingResponses[i].vram_series).toHaveLength(i);
+   const response = pollingResponses[i];
+   expect(response.gpu_provider).toBe('nvml');
+   expect(response.gpu_resident_series).toEqual(response.gpu_sample_times.map(() => 2048));
+   expect(response.vram_series).toEqual(response.gpu_sample_times.map(() => 50));
+   expect(response.gpu_busy_series).toEqual(response.gpu_sample_times.map(() => null));
    expect(pollingTimes[i] - pollingTimes[i - 1]).toBeLessThan(4500);
   }
   expect(await page.locator('.intel-gmem').innerText()).toContain('50%');

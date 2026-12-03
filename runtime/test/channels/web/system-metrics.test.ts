@@ -1,11 +1,24 @@
 import { expect, test } from "bun:test";
 import { parseLinuxRamMeminfo, parseLinuxSwapMeminfo, readSystemMetricsSnapshot, SystemMetricsSampler } from "../../../src/channels/web/agent/system-metrics.js";
 
+import type { GpuObservation, GpuVramUsageSnapshot } from "../../../src/channels/web/agent/gpu-metrics-cache.js";
+
+function sampleReader(read: () => (GpuVramUsageSnapshot & { sampleTimeMs?: number }) | null) {
+  const history: GpuObservation[] = [];
+  return () => {
+    const sample = read();
+    if (!sample) return null;
+    const timestampMs = sample.sampleTimeMs ?? history.length + 1;
+    if (history.at(-1)?.timestampMs !== timestampMs) history.push({ timestampMs, snapshot: { ...sample } });
+    return { state: "fresh" as const, device: { provider: sample.provider, totalBytes: sample.totalBytes }, current: sample, history };
+  };
+}
+
 test("system metrics reads shared GPU cache but can opt out for general UI polling", () => {
   let reads = 0;
   const gpu = { read: () => { reads++; return []; } };
   let nvmlReads = 0;
-  const sampler = new SystemMetricsSampler(2, 2000, () => { nvmlReads++; return { usedBytes: 25, totalBytes: 100, percent: 25, provider: "nvml" }; });
+  const sampler = new SystemMetricsSampler(2, 2000, sampleReader(() => { nvmlReads++; return { usedBytes: 25, totalBytes: 100, percent: 25, provider: "nvml" }; }));
   const a = readSystemMetricsSnapshot(sampler, gpu);
   expect(a.gpus).toEqual([]);
   expect(reads).toBe(1);
@@ -118,7 +131,7 @@ test("SystemMetricsSampler includes optional bounded VRAM payloads when GPU tele
     { usedBytes: 2 * 1024 * 1024 * 1024, totalBytes: 4 * 1024 * 1024 * 1024, percent: 50, provider: "nvml" },
     { usedBytes: 3 * 1024 * 1024 * 1024, totalBytes: 4 * 1024 * 1024 * 1024, percent: 75, provider: "nvml" },
   ];
-  const sampler = new SystemMetricsSampler(2, 1500, () => samples.shift() ?? null);
+  const sampler = new SystemMetricsSampler(2, 1500, sampleReader(() => samples.shift() ?? null));
 
   sampler.readSnapshot();
   const second = sampler.readSnapshot();
@@ -160,7 +173,7 @@ test("readSystemMetricsSnapshot cannot revive retired resident counters", () => 
 
 test('optional GPU activity has nullable history and survives memory-only telemetry',()=>{
  let value:any={totalBytes:100,usedBytes:25,percent:25,provider:'nvml',busyPercent:0,sampleTimeMs:1};
- const sampler=new SystemMetricsSampler(3,2000,()=>value);
+ const sampler=new SystemMetricsSampler(3,2000,sampleReader(()=>value));
  expect(sampler.readSnapshot()).toMatchObject({gpu_busy_percent:0,gpu_busy_series:[0],vram_percent:25});
  value.sampleTimeMs=2;value.busyPercent=60;expect(sampler.readSnapshot().gpu_busy_series).toEqual([0,60]);
  value.sampleTimeMs=3;value.busyPercent=null;expect(sampler.readSnapshot()).toMatchObject({gpu_busy_percent:null,gpu_busy_series:[0,60,null],vram_percent:25});
@@ -169,7 +182,7 @@ test('optional GPU activity has nullable history and survives memory-only teleme
 });
 
 test('GPU activity samples once per shared observation and carries gap identities',()=>{
- let value:any={totalBytes:100,usedBytes:25,percent:25,provider:'nvml',busyPercent:20,sampleTimeMs:10000};const sampler=new SystemMetricsSampler(30,2000,()=>value);
+ let value:any={totalBytes:100,usedBytes:25,percent:25,provider:'nvml',busyPercent:20,sampleTimeMs:10000};const sampler=new SystemMetricsSampler(30,2000,sampleReader(()=>value));
  for(let i=0;i<40;i++)sampler.readSnapshot();expect(sampler.readSnapshot().gpu_busy_series).toEqual([20]);
  value={...value,busyPercent:null,sampleTimeMs:12000};sampler.readSnapshot();value={...value,busyPercent:50,sampleTimeMs:14000};const next=sampler.readSnapshot();expect(next.gpu_busy_series).toEqual([20,null,50]);expect(next.gpu_sample_times).toEqual([10000,12000,14000]);
 });
