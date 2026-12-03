@@ -37,6 +37,8 @@ Options:
   -p, --port <number>        Web UI port (default: 8080)
       --host <addr>          Web UI host (default: 0.0.0.0)
       --idle-timeout <secs>  Web idle timeout in seconds (default: 0 = disabled)
+      --post                 Write a timeline entry as web-agent, using the target's last agent display name
+                             (or Smith). Does not wake the session or perform a cross-session hand-off.
 
 Keychain commands:
   piclaw keychain set <name> --secret <value> [--type token|password|basic|secret] [--username <value>]

@@ -413,6 +413,22 @@ export async function createApplicationBootstrapBundle(config: ApplicationBootst
       void admission.finally(()=>hostControls.delete(admission)).catch(()=>{});
       return admission;
     };
+    const readAcceptedInputReceipt: NonNullable<WebChannelOpts['readAcceptedInputReceipt']> = async (chat, messageId, rowId) => {
+      assertLive();
+      const scope = routeIndex.get(chat);
+      if (!scope || lookup(chat, scope.branchId) !== scope) throw Error('Unbound native message conversation');
+      const source = work.getAcceptedSource(chat, messageId);
+      const row = root.query<{content:string}, [number,string,string]>('SELECT content FROM messages WHERE rowid=? AND chat_jid=? AND id=? AND is_bot_message=0').get(rowId, chat, messageId);
+      if (!source || source.kind !== 'message' || source.payloadRef !== `message-row:${rowId}` || !row) throw Error('Native relay source changed');
+      const { input } = nativeMessageInput(chat, scope, source, rowId, row.content);
+      const record = await runtime.messageSubmissionStatus(input);
+      assertLive();
+      if (lookup(chat, scope.branchId) !== scope) throw Error('Native relay route changed');
+      if (!record) return undefined;
+      bindings.assertSourceCurrent?.(input);
+      if (record.type !== 'input' || record.conversationId !== scope.conversationId) throw Error('Native relay receipt changed');
+      return { submission_id: record.id, queued: record.status === 'queued' };
+    };
     const filterNativeTimeline:NonNullable<WebChannelOpts["filterNativeTimeline"]>=async(chat,ids)=>{
       assertLive();if(!ids.length)return [];
       const rows=root.query(`SELECT m.rowid,b.conversation_id,b.submission_id,b.source_seq FROM messages m
@@ -1060,7 +1076,7 @@ export async function createApplicationBootstrapBundle(config: ApplicationBootst
         bound = true;
         return Object.freeze({ ...options, prepareInputSourceAdmission, getInputSourceAdmission, a2uiRpcScope,
           prepareInputText: prepareInputText ? (chat: string, text: string) => { assertLive(); if (!routeIndex.has(chat)) throw Error("Unbound input preparation"); return prepareInputText(chat, text); } : undefined,
-          dispatchAcceptedInput: dispatch, filterNativeTimeline, readNativeQueue, controlNativeQueue, reorderNativeQueue });
+          dispatchAcceptedInput: dispatch, readAcceptedInputReceipt, filterNativeTimeline, readNativeQueue, controlNativeQueue, reorderNativeQueue });
       },
       /** Continue the existing command worker's same-task settlement; no queue replay. */
       reconcileMaintenance(chatJid: string): Promise<void> {

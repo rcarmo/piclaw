@@ -38,7 +38,8 @@ import { admitServerUiState } from "../ui-state.js";
 import { getDb, setChatCursor, type InteractionRow } from "../../../db.js";
 import { formatOutbound } from "../../../router.js";
 import { isSqliteContention } from '../../../db/sqlite-async-admission.js';
-import { bindInputRequestAuthority, readInputRequestAuthority, releaseInputRequestAuthority, captureInputTarget, type ValidateInputAuthority } from '../messaging/input-request-authority.js';
+import { bindInputRequestAuthority, readInputRequestAuthority, releaseInputRequestAuthority, captureInputTarget, type NativeRelayIdentity, type ValidateInputAuthority } from '../messaging/input-request-authority.js';
+
 import { createAgentProfileBuilder } from "../agent/agent-utils.js";
 import { buildGeneralSettingsProfileUpdate, getGeneralSettingsData } from "./general-settings.js";
 import { resolveAvatarUrl } from "../media/avatar-service.js";
@@ -50,6 +51,28 @@ import { resolveThreadId } from "../runtime/threading.js";
 import { createUuid } from "../../../utils/ids.js";
 import { createLogger, debugSuppressedError } from "../../../utils/logger.js";
 
+class NativeRelayConflict extends Error {}
+class NativeRelayAlreadyAccepted extends Error {
+  constructor(readonly rowId: number, readonly threadId: number) { super('Native relay already accepted'); }
+}
+
+/** Runs only inside the same writer transaction, before the timeline upsert. */
+function assertNewNativeRelay(relay: NativeRelayIdentity, chatJid: string, provenance: string): void {
+  const db = getDb();
+  if (!db.inTransaction) throw Error('Native relay requires the Root admission transaction');
+  const row = db.query(`SELECT d.method, s.kind, s.chat_jid, s.source_id, s.provenance_ref, s.payload_ref, m.rowid, m.thread_id
+    FROM service_effect_s01_decisions d
+    LEFT JOIN service_effect_s01_sources s ON s.chat_jid=json_extract(d.result_json,'$.chatJid') AND s.source_seq=json_extract(d.result_json,'$.sourceSeq')
+    LEFT JOIN messages m ON m.chat_jid=s.chat_jid AND m.id=s.source_id AND m.is_bot_message=0
+    WHERE d.idempotency_key=?`).get(relay.id) as { method: string; kind: string | null; chat_jid: string | null; source_id: string | null; provenance_ref: string | null; payload_ref: string | null; rowid: number | null; thread_id: number | null } | null;
+  if (row) {
+    if (row.method !== 'acceptSource' || row.kind !== 'message' || row.chat_jid !== chatJid || row.source_id !== relay.id || row.provenance_ref !== provenance ||
+      !row.rowid || row.payload_ref !== `message-row:${row.rowid}`) throw new NativeRelayConflict();
+    throw new NativeRelayAlreadyAccepted(row.rowid, row.thread_id ?? row.rowid);
+  }
+  if (db.query(`SELECT 1 FROM messages WHERE chat_jid=?1 AND id=?2
+    UNION ALL SELECT 1 FROM service_effect_s01_sources WHERE chat_jid=?1 AND source_id=?2 LIMIT 1`).get(chatJid, relay.id)) throw new NativeRelayConflict();
+}
 const log = createLogger("web.handlers.agent");
 export type BrowserObservabilityContext = {
   userId?: string;
@@ -190,7 +213,10 @@ export async function handleAgentMessage(
     return channel.json({ error: "Missing 'content' field" }, 400);
   }
 
+  const relay = internalAuthority?.relay;
   let command = parseControlCommand(content, getRoutingConfig().triggerPattern);
+  if (relay && (command || mention || post || capabilities || isSlashCommandInvocation(content)))
+    return channel.json({ error: 'Native relay must be ordinary text input.' }, 400);
   if (command?.type === 'login' && command.provider?.startsWith('__step')) {
     return channel.json({ error: 'Open provider actions from /login.' }, 400);
   }
@@ -217,6 +243,8 @@ export async function handleAgentMessage(
   const themeCommand = handleUiThemeCommand(trimmed);
   const isSettingsCommand = /^\/settings\s*$/i.test(trimmed);
   const ordinaryInput = !command && !themeCommand && !isSettingsCommand && !isSlashCommandInvocation(content);
+  const relayProvenance = relay && `application:pi-durable:chat:${relay.requestHash}`;
+  if (relay && !ordinaryInput) return channel.json({ error: 'Native relay must be ordinary text input.' }, 400);
   if (ordinaryInput && (!lookupAdmission || !admitUserInput || !dispatchNative)) {
     return channel.json({ error: "Native input admission is unavailable." }, 503);
   }
@@ -225,7 +253,7 @@ export async function handleAgentMessage(
       revalidateInputAuthority('verify');
       await prepareAdmission?.(chatJid);
       revalidateInputAuthority('verify');
-      acceptSource = lookupAdmission?.(chatJid);
+      acceptSource = relayProvenance ? lookupAdmission?.(chatJid, relayProvenance) : lookupAdmission?.(chatJid);
     } catch { return channel.json({ error: 'Input admission could not be confirmed.' }, 503); }
   }
   if (prepareInputText && ordinaryInput) {
@@ -266,15 +294,31 @@ export async function handleAgentMessage(
       if (draftSurface) revalidateInputAuthority('verify');
       interaction = await admitUserInput(chatJid,content,false,normalized.mediaIds,{
         contentBlocks:normalized.contentBlocks,linkPreviews:normalized.linkPreviews,threadId:normalized.threadId??undefined,
-        screenHint:normalized.screenHint,acceptSource: stored => {
+        screenHint:normalized.screenHint,...(relay ? { nativeRelayId: relay.id } : {}),acceptSource: stored => {
           const result = acceptSource!(stored, { ...post?.a2uiSubmission, capabilities, draftSurface,
             peer: post?.a2uiSubmission?.peer ?? (capabilities ? bindRendererOffer(channel,req,chatJid,parsed.payload!.renderer_peer,parsed.payload!.metadata) : undefined),
           });
           if (result !== undefined) return result;
           return post?.onAccepted?.(stored);
         },isSteeringMessage:requestMode==="steer",
-      },revalidateInputAuthority,req.signal);
+      }, phase => {
+        revalidateInputAuthority(phase);
+        if (phase === 'before' && relay && relayProvenance) assertNewNativeRelay(relay, chatJid, relayProvenance);
+      },req.signal);
     } catch (error) {
+      if (relay && error instanceof NativeRelayConflict) return channel.json({ error: 'Native hand-off identity conflict.' }, 409);
+      if (relay && error instanceof NativeRelayAlreadyAccepted) {
+        try {
+          revalidateInputAuthority('verify');
+          const receipt = await channel.readAcceptedInputReceipt?.(chatJid, relay.id, error.rowId);
+          revalidateInputAuthority('verify');
+          if (receipt && Number.isSafeInteger(receipt.submission_id) && receipt.submission_id > 0) return channel.json({ thread_id:error.threadId,row_id:error.rowId,created:false,submission_id:receipt.submission_id,
+            ...(receipt.queued ? { queued:requestMode==='steer'?'steer':'followup' } : {}) },200);
+        } catch {
+          log.debug('Saved native hand-off receipt not confirmed.', { operation: 'handle_agent_message.relay_placement_unconfirmed' });
+        }
+        return channel.json({error:"Input saved; SDK admission could not be confirmed.",thread_id:error.threadId,accepted:true},503);
+      }
       if (req.signal.aborted) return channel.json({error:"Input submission was cancelled before acceptance."},400);
       if (error instanceof InvalidA2uiDraftError || error instanceof InvalidA2uiCapabilitiesError) return channel.json({error:error.message},400);
       return channel.json({error:"Message admission could not be confirmed."},503);
@@ -284,6 +328,7 @@ export async function handleAgentMessage(
     if (!stored) return channel.json({error:"Accepted input source is unavailable."},503);
     let receipt: Awaited<ReturnType<NonNullable<WebChannelLike['dispatchAcceptedInput']>>>;
     try {
+      if (relay) revalidateInputAuthority('verify');
       receipt = await dispatchNative!(chatJid,stored.id,interaction.id,requestMode==="steer"?"steer":"followUp");
       if (!receipt || !Number.isSafeInteger(receipt.submission_id) || receipt.submission_id <= 0 || typeof receipt.queued !== 'boolean')
         throw Error('Native SDK admission receipt required');

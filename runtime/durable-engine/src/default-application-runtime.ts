@@ -65,6 +65,9 @@ import { createRetainedOutputReader, createRetainedOutputTools } from "./retaine
 import { createHostFetch } from "./host-fetch.js";
 import { taskModelRequestScope, taskModelHookScope, taskModelToolScope, type TaskModelRequestScope } from "./task-model-boundary-shim.js";
 import { createHostA2uiTool } from "./host-a2ui-tool.js";
+import { createHostChatTool, nativeChatInstructions } from "./host-chat-tool.js";
+import { readForegroundMessages, searchForegroundWorkspace } from "./host-workspace-search-tool.js";
+import { createHostListToolsTool } from "./host-list-tools-tool.js";
 import { createHostA2uiRendererTool } from './host-a2ui-renderer-tool.js';
 import { RendererRpcBroker } from '../../src/channels/web/a2ui/renderer-rpc.js';
 import { createHostAutoresearch, type AutoresearchNativeExports } from "./host-autoresearch-tool.js";
@@ -884,7 +887,7 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
   };
   const instructionsFor = (chatJid?: string) => loadHostInstructions({ cwd: WORKSPACE_DIR, agentDir: getPiclawAgentDir(),
     projectTrusted: true, additionalSkillPaths: [...settings.getSkillPaths(), ...infrastructure.flatMap(item => [...item.skillPaths]), ...resourceQualifications.flatMap(item => [...item.skillPaths]), ...(regrets?.skillPaths ?? []), ...(autoresearch?.skillPaths ?? [])],
-    channelAppendix: [nativeToolInstructions, nativeProcessInstructions, keychainInstructions, delegateInstructions, chatJid ? buildChannelSystemPromptAppendix(detectChannel(chatJid), chatJid) ?? "" : "", ...infrastructure.map(infrastructurePrompt), chatJid?.startsWith("web:") ? autoresearchHost?.prompt() : ""].filter(Boolean).join("\n\n") });
+    channelAppendix: [nativeToolInstructions, nativeProcessInstructions, keychainInstructions, delegateInstructions, nativeChatInstructions, chatJid ? buildChannelSystemPromptAppendix(detectChannel(chatJid), chatJid) ?? "" : "", ...infrastructure.map(infrastructurePrompt), chatJid?.startsWith("web:") ? autoresearchHost?.prompt() : ""].filter(Boolean).join("\n\n") });
   const instructionUpgrades = new Map<number, string>();
   // Validate stored choices without opening/writing SDK documents or bundle ports.
   if (root.query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='documents'").get()) {
@@ -1139,6 +1142,7 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
     broadcast(event, post) { terminalBroadcast?.(event, post); },
   }));
   tools.push(createHostA2uiRendererTool({ root, runtime, assertOwner:assertA2uiOwner, renderer:a2uiRendererRpc }));
+  tools.push(createHostChatTool({ root, runtime, assertOwner: assert }));
   processControls = createHostProcessControls({ root, runtime,
     assertOwner() { assert(); if (readAccessConfig().mode !== "single-user") throw Error("Native process control requires single-user policy"); },
     assertHostIdle(input) {
@@ -1257,16 +1261,17 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
     assertCurrent();
     return result;
   } }));
-  const dreamTools=createHostDreamTools({assertOwner(){assert();lifetime.signal.throwIfAborted();if(readAccessConfig().mode!=='single-user')throw Error('Dream requires single-user authority');},async capture(call){
+  const queryAuthority={runtime,assertOwner(){assert();lifetime.signal.throwIfAborted();}};
+  const dreamTools=createHostDreamTools({assertOwner(){queryAuthority.assertOwner();if(readAccessConfig().mode!=='single-user')throw Error('Native local query requires single-user authority');},async capture(call){
     const source=await captureDreamSource({conversationId:call.conversationId,taskId:call.taskId,taskKind:'pi.tool',callId:call.toolCallId,signal:taskModelToolScope(call)?.signal});
-    if(!source)throw Error('Exact SDK Dream source required');
-    return{chatJid:source.context.chatJid,assertCurrent:source.assertCurrent};
-  }});
+    if(source)return{chatJid:source.context.chatJid,assertCurrent:source.assertCurrent};
+  },foreground:{messages:readForegroundMessages(queryAuthority),search:searchForegroundWorkspace(queryAuthority)}});
   const retainedOutputTools = createRetainedOutputTools(createRetainedOutputReader(applicationRetainedDatabase(root,assertCoreDelegate)),async id=>{
     const owner=await features!.identity(id);assertCoreDelegate();if(!owner||owner.readOnly)return null;
     const lineage=await conversationLineage(runtime().coreExtensionHarness(),id,context);assertCoreDelegate();
     return {owner:JSON.stringify([features!.workspaceId,features!.environmentRevision,owner.binding.chatJid]),lineage};
   });
+  tools.push(createHostListToolsTool({ runtime, assertOwner: assert }));
   registry.install(defineExtension({ name: "app.host-builtins", tools:[...tools,...dreamTools,...retainedOutputTools], hooks: processControls.extension.hooks }));
   const backgroundExtension=defineExtension({name:'app.host-background-policy',hooks:[{task:'pi.tool',handlers:{beforeTool:async(call:Parameters<ToolHooks['beforeTool']>[0],api:Parameters<ToolHooks['beforeTool']>[1])=>{
     await captureDreamSource({conversationId:api.conversationId,taskId:api.taskId,taskKind:'pi.tool',callId:call.id});

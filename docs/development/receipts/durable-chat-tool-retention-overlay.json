@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "sourceParent": "75dda71be636d2ea72f29cd4149702644539f7ec",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/goal-core-retention-overlay.json",
+  "previousOverlaySha256": "8052e28feacb1ce0d96e9ab9d3d760405d58a13b11b290c89ab5a8fc71835a2d",
+  "scope": "Native chat admission and read-only receipt reconciliation; separate foreground from Dream query authority.",
+  "rows": [
+    {
+      "path": "runtime/durable-engine/src/application-bootstrap.ts",
+      "beforeSha256": "1df40fe3e59ebabf146b6f683bfdfb1dea7178e5451873082edf20f25ad502cb",
+      "afterSha256": "516bb5ea76d42fb8f3999278b86ff6857a84fb86401b88db91a377cb4fa9785d",
+      "purpose": "Read an exact accepted SDK input receipt for relay reconciliation without dispatch, cursor advancement, or publication."
+    },
+    {
+      "path": "runtime/durable-engine/src/default-application-runtime.ts",
+      "beforeSha256": "063a3017d25ed46fc01687943fb28e02ba8fe252d47b38e1f62af8f35c22e92f",
+      "afterSha256": "39b5989561b6fa3bcdf701dc39e4e00cfcd38c30a3f3720f9d9024302bbb9a7d",
+      "purpose": "Install foreground chat and scoped discovery, and separate foreground query authority from the existing Dream execution authority without changing terminal settlement."
+    },
+    {
+      "path": "runtime/src/channels/web/core/web-channel-contracts.ts",
+      "beforeSha256": "cd6dbf46ac7ffaf29abb9527b3c295fe08d761669119527e00ceec50192a0595",
+      "afterSha256": "fcbb01aadecdb075a23bd787064b18ec23f7eec8eb0e9d45cfab8425b5e32ff7",
+      "purpose": "Expose only the existing host source admission and read-only receipt ports required by the internal relay."
+    }
+  ]
+}

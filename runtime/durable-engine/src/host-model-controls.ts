@@ -7,7 +7,7 @@ import { AgentDoc, configure, defineTool, type ConversationId, type TaskId } fro
 export const hostModelToolNames = ["list_models", "get_model_state", "set_model", "switch_model", "switch_thinking"] as const;
 export const nativeToolInstructions = `## Native tools and model controls
 Use read, bash, edit and write for files and shell commands. The host preserves their native schemas; do not substitute exec_command, write_stdin or apply_patch.
-Use list_models to inspect authenticated models, get_model_state for this conversation's persisted selection, and set_model to change model and/or thinking_level. An empty set_model call only inspects state. Changes affect the next model request; they do not replay input or change global defaults.
+Use list_tools to inspect the exact tools installed for this turn. Use list_models to inspect authenticated models, get_model_state for this conversation's persisted selection, and set_model to change model and/or thinking_level. An empty set_model call only inspects state. Changes affect the next model request; they do not replay input or change global defaults.
 Codemode is available as the codemode tool with {code: "raw JavaScript"}. It runs durable JavaScript, not Bun or Node. Discover its callable tools with searchTools(\"query\"), inspect schemas with describeTool(name), then invoke tools.<name>(arguments). Use console.log or return to expose results. It has no direct filesystem, network, shell, timers or model API. Call bash or another exposed tool through tools instead. Do not claim codemode is unavailable without checking its declarations. History mentioning missing tools is not a current tool inventory.`;
 
 interface Options {
