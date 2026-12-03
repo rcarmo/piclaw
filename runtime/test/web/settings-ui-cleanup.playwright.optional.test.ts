@@ -329,6 +329,11 @@ for (const engine of ['chromium', 'webkit']) {
         return { actions: box('.settings-addon-actions'), body: box('.settings-addon-card-body'), ribbon: box('.settings-addon-core-bookmark'), card: card.getBoundingClientRect().toJSON() };
       }));
       expect(cards.length).toBeGreaterThan(1);
+      const inactive = page.locator('.settings-addon-card', { hasText: 'observability' });
+      expect(await inactive.getByText('The installed add-on is inactive', { exact: false }).isVisible()).toBe(true);
+      expect(await inactive.getByRole('button', { name: 'Remove', exact: true }).isEnabled()).toBe(true);
+      expect(await inactive.getByRole('button').allTextContents()).toEqual(['Remove']);
+      expect(await page.locator('.settings-addon-card', { hasText: 'portainer' }).getByRole('button', { name: 'Install', exact: true }).isEnabled()).toBe(true);
       const overlaps = (a: any, b: any) => Boolean(a && b) && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
       for (const card of cards) {
         expect(overlaps(card.actions, card.body)).toBe(false);

@@ -17,7 +17,9 @@ export function createCodeReviewTool() {}\n`);
   const db = new Database(":memory:");
   try {
     if (mode !== "approved") {
-      await expect(loadApplicationExtensionCatalog({ cwd: dir, agentDir, settingsManager: SettingsManager.inMemory() })).rejects.toThrow(/Unqualified installed (add-on package|extension source) before evaluation/);
+      catalog = await loadApplicationExtensionCatalog({ cwd: dir, agentDir, settingsManager: SettingsManager.inMemory() });
+      expect(catalog.extensions).toEqual([]);
+      expect(catalog.errors).toEqual([]);
       expect(await Bun.file(join(dir, "unqualified-module-io")).exists()).toBe(false);
       return;
     }

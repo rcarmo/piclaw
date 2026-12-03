@@ -132,7 +132,9 @@ const mockAddonsPayload = {
   failed_sources: [],
   addons: [
     { slug: 'goal', name: 'Goal', description: 'Persisted thread goals and bounded autonomous continuation.', tags: ['automation', 'core'], installed: true, enabled: true, version: '0.1.46', installedVersion: '0.1.46', bundled: false },
-    { slug: 'observability', name: 'Observability', description: 'Local metrics and tracing panels.', tags: ['metrics'], installed: true, enabled: true, version: '0.2.0', installedVersion: '0.2.0', bundled: false },
+    { slug: 'observability', name: 'Observability', description: 'Local metrics and tracing panels.', tags: ['metrics'], installed: true, enabled: false, version: '0.2.1', installedVersion: '0.2.0', bundled: false, hasUpdate: false,
+      installedProblem: 'The installed add-on is inactive because its version or source is not approved by this Core release.',
+      installProblem: 'Update Core to a release supporting the requested add-on before installing it.' },
     { slug: 'portainer', name: 'Portainer', description: 'Container management add-on.', installed: false, enabled: false, version: '0.3.0', bundled: false },
     { slug: 'proxmox', name: 'Proxmox', description: 'Proxmox inventory and workflow add-on.', installed: true, enabled: false, version: '0.4.0', installedVersion: '0.4.0', bundled: false },
   ],

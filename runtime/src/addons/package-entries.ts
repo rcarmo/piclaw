@@ -17,6 +17,19 @@ export interface InstalledAddonPackage {
   manifest: AddonPackageManifest;
 }
 
+// The native backend lends its qualified startup selection to secondary
+// discovery. Raw discovery remains available to the release/source audit.
+let admission: ((packageDir: string, executable?: string) => boolean) | null | undefined;
+export function bindInstalledAddonDiscovery(check: NonNullable<typeof admission>): () => void {
+  if (admission) throw Error("Installed add-on discovery is already bound");
+  admission = check;
+  // Closing a native owner never re-enables legacy discovery between backends.
+  return () => { if (admission === check) admission = null; };
+}
+export function isInstalledAddonAdmitted(packageDir: string, executable?: string): boolean {
+  return admission === undefined || (admission?.(packageDir, executable) ?? false);
+}
+
 function isInside(root: string, candidate: string): boolean {
   const path = relative(root, candidate);
   return path === "" || (!isAbsolute(path) && path !== ".." && !path.startsWith(`..${sep}`));

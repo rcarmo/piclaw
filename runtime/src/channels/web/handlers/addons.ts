@@ -24,6 +24,7 @@ import { requestGracefulShutdown } from "../../../runtime/shutdown-registry.js";
 import { createLogger } from "../../../utils/logger.js";
 import { handleRegisteredAddonConfigApiRequest } from "./addon-config-api.js";
 import {
+  isInstalledAddonAdmitted,
   isRetiredCoreAddonEntry,
   listInstalledAddonPackageDirs,
   readInstalledAddonPackage,
@@ -224,6 +225,7 @@ export function getInstalledAddonWebEntries(workspaceDir = getWorkspaceDir()): I
   const addonsNodeModulesDir = join(workspaceDir, '.pi', 'extensions', 'node_modules');
   const entries: InstalledAddonWebEntry[] = [];
   for (const packageDir of listInstalledAddonPackageDirs(addonsNodeModulesDir)) {
+    if (!isInstalledAddonAdmitted(packageDir)) continue;
     const addonPackage = readInstalledAddonPackage(packageDir);
     if (!addonPackage) continue;
     const manifest = addonPackage.manifest as AddonPackageManifest;
@@ -345,12 +347,10 @@ export function mergeCatalogs(catalogs: CatalogData[]): CatalogData | null {
     const source = typeof catalog.source === "string" ? catalog.source.trim() : "";
     if (source && !sources.includes(source)) sources.push(source);
     for (const addon of catalog.addons) {
-      const slugKey = typeof addon?.slug === "string" && addon.slug.trim() ? `slug:${addon.slug.trim()}` : "";
-      const nameKey = typeof addon?.name === "string" && addon.name.trim() ? `name:${addon.name.trim()}` : "";
-      const dedupeKey = slugKey || nameKey;
-      if (!dedupeKey || seenKeys.has(dedupeKey)) continue;
-      if (slugKey) seenKeys.add(slugKey);
-      if (nameKey) seenKeys.add(nameKey);
+      if (typeof addon?.slug !== "string" || !addon.slug.trim() || typeof addon.name !== "string" || !addon.name.trim()) continue;
+      const slug = addon.slug.trim();
+      if (seenKeys.has(slug)) continue;
+      seenKeys.add(slug);
       addons.push(addon);
     }
   }
@@ -380,12 +380,13 @@ async function fetchMergedCatalog(catalogUrls: string[]): Promise<{ catalog: Cat
 }
 
 export function resolveAddonInstallSpec(addon: Pick<CatalogAddon, "name" | "version" | "install">): { kind: string; spec: string; piSource?: string } {
-  const explicitSpec = addon.install?.spec?.trim();
+  const install = addon.install;
+  const explicitSpec = typeof install?.spec === 'string' ? install.spec.trim() : '';
   if (explicitSpec) {
     return {
-      kind: addon.install?.kind?.trim() || "tarball",
+      kind: (typeof install?.kind === 'string' && install.kind.trim()) || "tarball",
       spec: explicitSpec,
-      piSource: addon.install?.piSource?.trim() || undefined,
+      piSource: (typeof install?.piSource === 'string' && install.piSource.trim()) || undefined,
     };
   }
   // Catalogs should provide an explicit install spec. If they do not, surface the
@@ -586,16 +587,28 @@ async function extractTarballToDir(archivePath: string, destDir: string): Promis
 class AddonInstallCompatibilityError extends Error {
   constructor(message: string, readonly status: 409 | 503 = 409) { super(message); }
 }
-function checkAddonInstall(inspect: WebChannelLike["inspectAddonInstall"], name: string, version?: string, directory?: string) {
-  let result: ReturnType<NonNullable<typeof inspect>>;
-  try { result = inspect?.(name, version, directory); }
-  catch (error) {
+function readAddonInstallCompatibility(inspect: WebChannelLike["inspectAddonInstall"], name: string, version?: string, directory?: string) {
+  if (!inspect) return undefined;
+  try {
+    const result = inspect(name, version, directory);
+    if (!result || (!result.supportedVersion && !result.problem)) throw Error('Native add-on compatibility check returned no decision');
+    return result;
+  } catch (error) {
     addonLog.warn("Native add-on compatibility check unavailable", { operation: "addons.install.compatibility_unavailable", addon: name, err: error });
     throw new AddonInstallCompatibilityError("Add-on compatibility could not be verified. Wait for the native runtime to be available, then try again. The installed add-on has not been changed.", 503);
   }
+}
+
+function checkAddonInstall(inspect: WebChannelLike["inspectAddonInstall"], name: string, version?: string, directory?: string) {
+  const result = readAddonInstallCompatibility(inspect, name, version, directory);
   if (result?.problem) throw new AddonInstallCompatibilityError(result.problem);
   return result;
 }
+
+function isPublicTarball(plan: ReturnType<typeof resolveAddonInstallSpec>): boolean {
+  return plan.kind === 'tarball' && /^https?:\/\//.test(plan.spec) && URL.canParse(plan.spec);
+}
+const nativeTarballRequired = "This native add-on requires a verified public tarball. The installed add-on has not been changed.";
 
 async function installAddonFromTarball(
   addonsDir: string,
@@ -623,6 +636,7 @@ async function installAddonFromTarball(
     }
 
     checkAddonInstall(inspect, manifest.name, manifest.version, installRoot);
+    if (addon.version && manifest.version !== addon.version) throw new AddonInstallCompatibilityError("Downloaded add-on version does not match the catalog. The installed add-on has not been changed.");
     const peerOnly = !hasAddonRuntimeDependencies(manifest);
     if (!peerOnly) {
       const nestedInstall = await (addonInstallTestHooks?.runBunCommand || runBunCommand)(["bun", "install", "--force", "--omit=peer"], installRoot);
@@ -656,16 +670,38 @@ async function installAddonFromTarball(
 export async function handleGetAddons(
   json: (body: unknown, status?: number) => Response,
   url?: URL,
+  inspect?: WebChannelLike["inspectAddonInstall"],
 ): Promise<Response> {
   const { catalog, urls, failedUrls } = await fetchMergedCatalog(resolveRequestedCatalogUrls(url));
   if (!catalog || !Array.isArray(catalog.addons)) {
     return json({ error: "Failed to fetch add-on catalog" }, 502);
   }
 
-  const addons = catalog.addons.map((addon) => {
+  const addons = catalog.addons.flatMap((addon) => {
     const installedVersion = getInstalledVersion(addon.name);
-    const hasUpdate = installedVersion && addon.version && installedVersion !== addon.version;
-    return {
+    const plan = resolveAddonInstallSpec(addon);
+    let installProblem: string | undefined, installedProblem: string | undefined;
+    try {
+      const compatibility = readAddonInstallCompatibility(inspect, addon.name, addon.version);
+      installProblem = compatibility?.problem || (compatibility && !isPublicTarball(plan) ? nativeTarballRequired : undefined);
+    } catch (error) {
+      if (!(error instanceof AddonInstallCompatibilityError)) throw error;
+      installProblem = error.message;
+    }
+    if (inspect && installedVersion) {
+      const directory = getInstalledAddonPackageDir(addon.name);
+      if (directory) try {
+        if (readAddonInstallCompatibility(inspect, addon.name, installedVersion, directory)?.problem) {
+          installedProblem = "The installed add-on is inactive because its version or source is not approved by this Core release.";
+        }
+      } catch (error) {
+        if (!(error instanceof AddonInstallCompatibilityError)) throw error;
+        installedProblem = "The installed add-on's compatibility could not be verified.";
+      }
+    }
+    if (installProblem && !installedVersion) return [];
+    const hasUpdate = !installProblem && installedVersion && addon.version && installedVersion !== addon.version;
+    return [{
       slug: addon.slug,
       name: addon.name,
       version: addon.version || null,
@@ -678,8 +714,10 @@ export async function handleGetAddons(
       installed: Boolean(installedVersion),
       installedVersion: installedVersion || null,
       hasUpdate: Boolean(hasUpdate),
-      installKind: resolveAddonInstallSpec(addon).kind,
-    };
+      installKind: plan.kind,
+      ...(installProblem ? { installProblem } : {}),
+      ...(installedProblem ? { installedProblem } : {}),
+    }];
   });
 
   return json({ addons, source: catalog.source || "", sources: urls, failed_sources: failedUrls });
@@ -837,7 +875,7 @@ export async function handleAddonAssetRequest(
   const parsed = parseAddonAssetRequestPath(pathname);
   if (!parsed) return null;
   const packageDir = getInstalledAddonPackageDir(parsed.packageName);
-  if (!packageDir) return new Response('Not Found', { status: 404 });
+  if (!packageDir || !isInstalledAddonAdmitted(packageDir)) return new Response('Not Found', { status: 404 });
   if (isRetiredCoreAddonEntry(parsed.packageName, parsed.relativePath)) {
     return new Response('Not Found', { status: 404 });
   }
@@ -899,12 +937,12 @@ export async function handleInstallAddon(
   if (!addon) return json({ error: `Add-on "${slug}" not found in catalog` }, 404);
 
   const installPlan = resolveAddonInstallSpec(addon);
-  const installPlanIsTarballUrl = installPlan.kind === 'tarball' && /^https?:\/\//.test(installPlan.spec);
+  const installPlanIsTarballUrl = isPublicTarball(installPlan);
 
   try {
     const compatibility = checkAddonInstall(inspect, addon.name, addon.version);
     if (compatibility && !installPlanIsTarballUrl)
-      throw new AddonInstallCompatibilityError("This native add-on requires a verified public tarball. The installed add-on has not been changed.");
+      throw new AddonInstallCompatibilityError(nativeTarballRequired);
     const addonsDir = ensureAddonsDir();
     const destDir = join(addonsDir, "node_modules", addon.name);
     if (installPlanIsTarballUrl) {

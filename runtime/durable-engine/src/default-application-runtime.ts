@@ -80,7 +80,8 @@ import { createHostKeychainTool } from "./host-keychain-tool.js";
 import { keychainInstructions } from "../../src/secure/keychain-inventory.js";
 import { createHostCommandPolicy } from "./host-command-policy.js";
 import { createHostProcessControls, nativeProcessInstructions } from "./host-process-controls.js";
-import { inspectAddonInstall, loadApplicationExtensionCatalog, qualifyInstalledAddon, bindInstalledAddon, qualifyInstalledCodeReview, qualifyInstalledEditableTable, qualifyInstalledOfficeViewer, qualifyInstalledDrawio, qualifyInstalledObservability, qualifyInstalledRestic, assertApplicationExtensionCatalogSupported } from "./host-extension-catalog.js";
+import { bindInstalledAddonDiscovery } from "../../src/addons/package-entries.js";
+import { applicationAddonDiscovery, inspectAddonInstall, loadApplicationExtensionCatalog, qualifyInstalledAddon, bindInstalledAddon, qualifyInstalledCodeReview, qualifyInstalledEditableTable, qualifyInstalledOfficeViewer, qualifyInstalledDrawio, qualifyInstalledObservability, qualifyInstalledRestic, assertApplicationExtensionCatalogSupported } from "./host-extension-catalog.js";
 import * as coreGoal from "./host-goal-service.js";
 import { createHostDelegateTool } from "./host-delegate-tool.js";
 import { buildModelCandidates, isDelegateModelId, migrateLegacyDelegateConfig, type DelegateConfig } from "../../src/delegate/policy.js";
@@ -299,7 +300,7 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
   requireExtensionKvAuthority();
   const settings = SettingsManager.create(WORKSPACE_DIR, getPiclawAgentDir());
   // Public registration happens before model construction, AgentPool, or SDK
-  // writes. Never silently start with seven tools when installed tools exist.
+  // writes. Unsupported optional packages stay installed but inactive.
   const catalog = await loadApplicationExtensionCatalog({ cwd: WORKSPACE_DIR, agentDir: getPiclawAgentDir(), settingsManager: settings });
   // Loading retains the static source gate before any extension evaluation.
   // Source qualification alone is never a native binding/provider receipt.
@@ -1763,6 +1764,8 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
     finally{codexServices?.releaseTurn(payload.policy.sourceId);dreamOwners.delete(payload.policy.sourceId);}
   };
   let closing: Promise<void> | undefined;
+  const releaseAddonDiscovery = bindInstalledAddonDiscovery(applicationAddonDiscovery(catalog, assert));
+  resourceDisposers.push(releaseAddonDiscovery);
   const backend: RuntimeBackend = { storageFailure, sessionOptions: offlineMaintenance ? { getDurableSession(chat) {
       const position = bundle.sessionOptions.getDurableSession?.(chat);
       return position && { ...position, compact: async () => { throw Error("Offline maintenance cannot admit compaction"); } };

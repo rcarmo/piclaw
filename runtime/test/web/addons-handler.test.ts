@@ -1115,7 +1115,8 @@ test('handleAddonConfigApiRequest returns JSON 404 when no handler or command pa
   });
 });
 
-for (const unavailable of [false, true]) test(`native install compatibility rejects before any mutation; unavailable=${unavailable}`, async () => {
+for (const mode of ['incompatible', 'throws', 'no decision'] as const) test(`native install compatibility rejects before any mutation; ${mode}`, async () => {
+  const unavailable = mode !== 'incompatible';
   await withTempWorkspaceEnv('piclaw-addon-native-compat-', {}, async (workspace) => {
     const originalFetch = globalThis.fetch;
     const dir = join(workspace.workspace, '.pi/extensions');
@@ -1128,8 +1129,13 @@ for (const unavailable of [false, true]) test(`native install compatibility reje
     setAddonInstallTestHooksForTests({ async downloadUrlToFile() { downloads++; }, async runBunCommand() { installs++; throw Error('Must not install'); } });
     try {
       const response = await handleInstallAddon(new Request('https://example.test/agent/addons/install', { method: 'POST', body: JSON.stringify({ slug: 'observability' }) }),
-        (body, status = 200) => Response.json(body, { status }), new URL(`https://example.test/?catalog_url=https://example.test/native-compat-${unavailable}.json`),
-        (name, version) => { expect(name).toBe('@rcarmo/piclaw-addon-observability'); expect(version).toBe('0.1.23'); if (unavailable) throw Error('PRIVATE RUNTIME DETAIL'); return { supportedVersion: '0.1.22', problem: 'This Core release requires Observability 0.1.22. Update Core before installing this add-on.' }; });
+        (body, status = 200) => Response.json(body, { status }), new URL(`https://example.test/?catalog_url=https://example.test/native-compat-${encodeURIComponent(mode)}.json`),
+        (name, version) => {
+          expect(name).toBe('@rcarmo/piclaw-addon-observability'); expect(version).toBe('0.1.23');
+          if (mode === 'throws') throw Error('PRIVATE RUNTIME DETAIL');
+          if (mode === 'no decision') return undefined;
+          return { supportedVersion: '0.1.22', problem: 'This Core release requires Observability 0.1.22. Update Core before installing this add-on.' };
+        });
       expect(response.status).toBe(unavailable ? 503 : 409);
       const body = await response.json();
       expect(body.code).toBe(unavailable ? 'addon_compatibility_unavailable' : 'addon_incompatible');
@@ -1162,6 +1168,55 @@ for (const afterDependencies of [false, true]) test(`native candidate source rej
       expect(dependencies).toBe(afterDependencies ? 1 : 0);
       expect(readFileSync(join(installed, 'index.ts'), 'utf8')).toBe('APPROVED ORIGINAL');
       expect(readFileSync(join(dir, 'package.json'), 'utf8')).toBe(declaration);
+    } finally { globalThis.fetch = originalFetch; setAddonInstallTestHooksForTests(null); }
+  });
+});
+
+test('an unverifiable installed copy does not hide a compatible upgrade', async () => {
+  await withTempWorkspaceEnv('piclaw-addon-installed-check-', {}, async (workspace) => {
+    const originalFetch = globalThis.fetch;
+    const name = '@rcarmo/piclaw-addon-fixture-upgrade', slug = 'fixture-upgrade';
+    const installed = join(workspace.workspace, '.pi/extensions/node_modules', name);
+    mkdirSync(installed, { recursive: true });
+    writeFileSync(join(installed, 'package.json'), JSON.stringify({ name, version: '0.1.25' }));
+    const catalogue = 'https://fixture.invalid/fixture-upgrade.json';
+    globalThis.fetch = (async (input) => Response.json({ addons: String(input) === catalogue ? [{ slug, name, version: '0.1.26', install: { kind: 'tarball', spec: 'https://fixture.invalid/fixture-upgrade.tgz' } }] : [] })) as typeof fetch;
+    try {
+      const response = await handleGetAddons((body, status) => Response.json(body, { status }), new URL(`https://fixture.invalid/agent/addons?catalog_url=${catalogue}`), (candidate, version, directory) => {
+        if (candidate !== name) return { supportedVersion: null, problem: 'Not a fixture offer' };
+        if (directory) throw Error('fixture installed source unavailable');
+        expect(version).toBe('0.1.26');
+        return { supportedVersion: '0.1.26' };
+      });
+      expect(response.status).toBe(200);
+      const data = await response.json();
+      expect(data.addons).toEqual([expect.objectContaining({ slug, installed: true, hasUpdate: true, installedProblem: expect.stringContaining('could not be verified') })]);
+      expect(data.addons[0]).not.toHaveProperty('installProblem');
+    } finally { globalThis.fetch = originalFetch; }
+  });
+});
+
+test('tarball version must match the advertised version even without native compatibility', async () => {
+  await withTempWorkspaceEnv('piclaw-addon-different-version-', {}, async (workspace) => {
+    const originalFetch = globalThis.fetch;
+    const name = '@rcarmo/piclaw-addon-observability';
+    const installed = join(workspace.workspace, '.pi/extensions/node_modules', name);
+    mkdirSync(installed, { recursive: true });
+    const current = JSON.stringify({ name, version: '0.1.25' });
+    writeFileSync(join(installed, 'package.json'), current);
+    const archive = createAddonTarball(workspace.workspace, 'different-version.tgz', {
+      'package.json': JSON.stringify({ name, version: '0.1.27' }),
+    });
+    const catalogue = 'https://fixture.invalid/fixture-different-version.json';
+    globalThis.fetch = (async (input) => Response.json({ addons: String(input) === catalogue ? [{ slug: 'fixture-different-version', name, version: '0.1.26', install: { kind: 'tarball', spec: 'https://fixture.invalid/different-version.tgz' } }] : [] })) as typeof fetch;
+    setAddonInstallTestHooksForTests({ async downloadUrlToFile(_url, target) { writeFileSync(target, readFileSync(archive)); } });
+    try {
+      const url = new URL(`https://fixture.invalid/agent/addons/install?catalog_url=${catalogue}`);
+      const req = new Request(url, { method: 'POST', body: JSON.stringify({ slug: 'fixture-different-version' }) });
+      const response = await handleInstallAddon(req, (body, status) => Response.json(body, { status }), url);
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({ error: expect.stringContaining('version does not match the catalog') });
+      expect(readFileSync(join(installed, 'package.json'), 'utf8')).toBe(current);
     } finally { globalThis.fetch = originalFetch; setAddonInstallTestHooksForTests(null); }
   });
 });
