@@ -94,7 +94,10 @@ const durableChat=JSON.parse(readFileSync(resolve(root,'docs/development/receipt
 const classicMissingModelPath='docs/development/receipts/classic-missing-model-retention-overlay.json';
 const classicMissingModelBytes=readFileSync(resolve(root,classicMissingModelPath));
 const classicMissingModel=JSON.parse(classicMissingModelBytes.toString('utf8'));
-const nativeAnswerAttachments=JSON.parse(readFileSync(resolve(root,'docs/development/receipts/native-answer-attachments-retention-overlay.json'),'utf8'));
+const nativeAnswerAttachmentsPath='docs/development/receipts/native-answer-attachments-retention-overlay.json';
+const nativeAnswerAttachmentsBytes=readFileSync(resolve(root,nativeAnswerAttachmentsPath));
+const nativeAnswerAttachments=JSON.parse(nativeAnswerAttachmentsBytes.toString('utf8'));
+const classicAttachmentPills=JSON.parse(readFileSync(resolve(root,'docs/development/receipts/classic-attachment-pills-retention-overlay.json'),'utf8'));
 const sha=(bytes:Uint8Array)=>createHash('sha256').update(bytes).digest('hex');
 type Change={path:string;beforeSha256:string;afterSha256:string;purpose:string};
 test('removal/retention witness binds every original Core path through explicit later source transformations',()=>{
@@ -472,6 +475,11 @@ test('removal/retention witness binds every original Core path through explicit 
  expect(nativeAnswerAttachments.previousOverlay).toBe(classicMissingModelPath);
  expect(nativeAnswerAttachments.previousOverlaySha256).toBe(sha(classicMissingModelBytes));
  expect(nativeAnswerAttachments.baseManifestSha256).toBe(sha(manifestBytes));
+ const classicAttachmentPillRows=indexRows<Change>(classicAttachmentPills);
+ expect(classicAttachmentPills.sourceParent).toBe('51f6558dc66edba761cc3c05fa9f786e63cee1d7');
+ expect(classicAttachmentPills.previousOverlay).toBe(nativeAnswerAttachmentsPath);
+ expect(classicAttachmentPills.previousOverlaySha256).toBe(sha(nativeAnswerAttachmentsBytes));
+ expect(classicAttachmentPills.baseManifestSha256).toBe(sha(manifestBytes));
  expect(goalCore.sourceParent).toBe('6859b3e6a53b8a0f13f362ad169041f3318d1643');
  expect(goalCore.previousOverlay).toBe(importNamesPath);
  expect(goalCore.previousOverlaySha256).toBe(sha(importNamesBytes));
@@ -524,7 +532,7 @@ test('removal/retention witness binds every original Core path through explicit 
      expect(delegateResolution.afterSha256,row.path).not.toBe(incomingTip);
     }
    }
-   mergedTip=advance(row.path,mergedTip,[delegateMergeRows,ownedRows,generationContextRows,planRequestRows,erasureRows,terminalProjectionRows,startupDocumentRows,coldStartupRows,goalRevocationRows,toolFilterResetRows,scheduledSourceIsolationRows,classicSessionListRows,unconfiguredStartupRows,copilotGeminiRows,releasedAddonAdmissionRows,legacyToolFactoryRows,batchImportRows,importNamesRows,goalCoreRows,durableChatRows,classicMissingModelRows,nativeAnswerAttachmentRows]);
+   mergedTip=advance(row.path,mergedTip,[delegateMergeRows,ownedRows,generationContextRows,planRequestRows,erasureRows,terminalProjectionRows,startupDocumentRows,coldStartupRows,goalRevocationRows,toolFilterResetRows,scheduledSourceIsolationRows,classicSessionListRows,unconfiguredStartupRows,copilotGeminiRows,releasedAddonAdmissionRows,legacyToolFactoryRows,batchImportRows,importNamesRows,goalCoreRows,durableChatRows,classicMissingModelRows,nativeAnswerAttachmentRows,classicAttachmentPillRows]);
    expect(sha(readFileSync(path)),row.path).toBe(mergedTip);
    expect(row.currentPurpose.length).toBeGreaterThan(20);
   }
