@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { createReply, getAgents, getChatBranches, sendAgentMessage } from '../../web/src/api.ts';
+import { createReply, getAgents, getChatBranches, isModelSelectionRequiredApiError, sendAgentMessage } from '../../web/src/api.ts';
 
 test('web API client uses preferred roster and reply paths', async () => {
   const originalFetch = globalThis.fetch;
@@ -52,6 +52,14 @@ test('only message submission preserves an exact committed-input error receipt; 
     }
     expect(calls).toBe(4);
   }finally{globalThis.fetch=originalFetch;}
+});
+
+test('only an explicitly unaccepted missing-model 409 is actionable by the model picker', () => {
+  const required = Object.assign(new Error('Select a model before sending a message.'), { status: 409, payload: { code: 'model_selection_required', accepted: false } });
+  expect(isModelSelectionRequiredApiError(required)).toBe(true);
+  for (const patch of [{ status: 503 }, { payload: { ...required.payload, accepted: true } }, { payload: { code: 'other', accepted: false } }]) {
+    expect(isModelSelectionRequiredApiError(Object.assign(new Error('Rejected'), required, patch))).toBe(false);
+  }
 });
 
 test('a fresh branch inventory GET replaces an older in-flight response', async () => {

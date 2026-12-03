@@ -6,6 +6,7 @@ import { getIdentityConfig } from "../../src/core/config.js";
 import { recordMessageUsage } from "../../src/agent-pool/usage.js";
 import { admitSqliteWrite, type SyncSqliteOperation, isSqliteContention } from "../../src/db/sqlite-async-admission.js";
 import { RuntimePreparationError } from "../../src/runtime/preparation-error.js";
+import { ModelSelectionRequiredError } from "../../src/runtime/model-selection-required.js";
 import { HostEffectError } from "./host-effects.js";
 import { getSupportedThinkingLevels } from "@earendil-works/pi-ai";
 import { createNativeTurnView, type NativeTurnViewChannel } from "../../src/channels/web/agent/native-turn-view.js";
@@ -1514,8 +1515,9 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
           assertAdmission();
           if (modelSelectionRequired.has(conversationId)) {
             const doc = root.query<{id: number}, [number]>(`SELECT id FROM documents WHERE owner_id=? AND scope_kind='conversation' AND kind='"pi.agent"' AND retired_at IS NULL`).get(conversationId);
-            const model = doc && storedDocument(root, doc.id).model;
-            if (!model) throw Error("Select an available model before sending a message.");
+            if (!doc) throw Error("Missing persisted Agent document during model admission");
+            const model = storedDocument(root, doc.id).model;
+            if (!model) throw new ModelSelectionRequiredError();
             check({ provider: model.provider, id: model.modelId }, lifetime.signal);
           }
           ensureLiveWatch(chat);

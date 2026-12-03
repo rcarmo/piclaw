@@ -22,6 +22,14 @@ const API_BASE = '';
 type ApiOptions = Record<string, any>;
 type ApiError = Error & { status?: number; code?: string; payload?: unknown };
 
+export function isModelSelectionRequiredApiError(error: unknown): boolean {
+    const apiError = error as ApiError | null;
+    const payload = apiError?.payload as { code?: unknown; accepted?: unknown } | null;
+    return apiError?.status === 409
+        && payload?.code === 'model_selection_required'
+        && payload?.accepted === false;
+}
+
 // ── In-flight GET deduplication ───────────────────────────────────────
 // When multiple components request the same GET URL before the first
 // response arrives, reuse the same in-flight promise instead of firing

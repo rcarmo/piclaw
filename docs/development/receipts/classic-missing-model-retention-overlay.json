@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "sourceParent": "4527213b5189d8dea78e3fdc8f623bbbf9474959",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/durable-chat-tool-retention-overlay.json",
+  "previousOverlaySha256": "9fc29a8fd61b6aaa2dc0bdb33b3b32e5b70345ebd2079e4e915eb886db4846ae",
+  "scope": "Classic missing-model admission is classified before durable acceptance and recovers through the existing model picker; unrelated retained production paths are unchanged.",
+  "rows": [
+    {
+      "path": "runtime/durable-engine/src/default-application-runtime.ts",
+      "beforeSha256": "39b5989561b6fa3bcdf701dc39e4e00cfcd38c30a3f3720f9d9024302bbb9a7d",
+      "afterSha256": "e6a88006f9d219d48bfbbe078c85664ad24887b7605e97b8bab0e91f82121846",
+      "purpose": "Classify an explicitly unset persisted Agent model as a rollback-safe admission rejection while retaining strict document and availability checks."
+    },
+    {
+      "path": "runtime/web/src/api.ts",
+      "beforeSha256": "74cc45cee1f807e754e8ff0c92fe888d0218ca7dcaf29cd1ce14acde016bc7a8",
+      "afterSha256": "2dff7afc0fca3432112062f5a1983fbfb3c93509131c54c5b3768044085e3e09",
+      "purpose": "Recognise only the explicit unaccepted missing-model response for narrowly scoped Classic picker recovery."
+    }
+  ]
+}
