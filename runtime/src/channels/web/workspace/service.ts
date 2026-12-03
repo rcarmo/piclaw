@@ -18,9 +18,10 @@ export class WorkspaceService {
   private treeCache = new WorkspaceTreeCache();
   private fileService = new WorkspaceFileService();
 
-  private async markIndexStale(paths: Array<string | null | undefined>) {
+  private async recordMutation(paths: Array<string | null | undefined>) {
     const affected = paths.filter((entry): entry is string => typeof entry === "string" && entry.trim().length > 0);
     if (affected.length === 0) return;
+    this.treeCache.invalidate();
     await markWorkspaceIndexStale({ paths: affected });
   }
 
@@ -70,7 +71,7 @@ export class WorkspaceService {
     const result = await this.fileService.uploadFile(pathParam, file, overwrite);
     if (result.status === 200) {
       const body = result.body as { path?: string } | undefined;
-      await this.markIndexStale([body?.path]);
+      await this.recordMutation([body?.path]);
     }
     return result;
   }
@@ -80,7 +81,7 @@ export class WorkspaceService {
     if (result.status === 200) {
       const body = result.body as { path?: string; complete?: boolean } | undefined;
       if (body?.complete) {
-        await this.markIndexStale([body?.path]);
+        await this.recordMutation([body?.path]);
       }
     }
     return result;
@@ -90,7 +91,7 @@ export class WorkspaceService {
     const result = this.fileService.createFile(pathParam, nameParam, content);
     if (result.status === 200) {
       const body = result.body as { path?: string } | undefined;
-      await this.markIndexStale([body?.path]);
+      await this.recordMutation([body?.path]);
     }
     return result;
   }
@@ -99,7 +100,7 @@ export class WorkspaceService {
     const result = this.fileService.renameFile(pathParam, nameParam);
     if (result.status === 200) {
       const body = result.body as { path?: string; old_path?: string } | undefined;
-      await this.markIndexStale([body?.old_path, body?.path]);
+      await this.recordMutation([body?.old_path, body?.path]);
     }
     return result;
   }
@@ -108,7 +109,7 @@ export class WorkspaceService {
     const result = this.fileService.moveEntry(pathParam, targetParam);
     if (result.status === 200) {
       const body = result.body as { path?: string; old_path?: string; target?: string } | undefined;
-      await this.markIndexStale([body?.old_path, body?.path, body?.target]);
+      await this.recordMutation([body?.old_path, body?.path, body?.target]);
     }
     return result;
   }
@@ -117,7 +118,7 @@ export class WorkspaceService {
     const result = this.fileService.updateFile(pathParam, content);
     if (result.status === 200) {
       const body = result.body as { path?: string } | undefined;
-      await this.markIndexStale([body?.path]);
+      await this.recordMutation([body?.path]);
     }
     return result;
   }
@@ -126,7 +127,7 @@ export class WorkspaceService {
     const result = this.fileService.deleteFile(pathParam);
     if (result.status === 200) {
       const body = result.body as { path?: string } | undefined;
-      await this.markIndexStale([body?.path]);
+      await this.recordMutation([body?.path]);
     }
     return result;
   }

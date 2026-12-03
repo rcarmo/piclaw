@@ -51,6 +51,40 @@ test("workspace tree cache reuses responses briefly", async () => {
   }
 });
 
+test("committed creates refresh root and nested cached trees without a watcher or TTL expiry", async () => {
+  const { WorkspaceService } = await import("../../../src/channels/web/workspace/service.js");
+  const { WORKSPACE_DIR } = await import("../../../src/core/config.js");
+  const { initDatabase } = await import("../../../src/db.js");
+  initDatabase();
+  const folder = "workspace-create-fixture";
+  const files = ["create-first.md", "create-second.md"];
+  await fs.mkdir(path.join(WORKSPACE_DIR, folder), { recursive: true });
+  cleanupWorkspace = () => {
+    rmSync(path.join(WORKSPACE_DIR, folder), { recursive: true, force: true });
+    for (const file of files) rmSync(path.join(WORKSPACE_DIR, file), { force: true });
+  };
+  const service = new WorkspaceService();
+  const children = (data: unknown): string[] => (data as { root: { children: { path: string }[] } }).root.children.map(child => child.path);
+  const originalNow = Date.now;
+  try {
+    Date.now = () => 1_000_000;
+    for (const parent of [".", folder]) {
+      for (const name of files) {
+        const read = () => service.getTree(parent, "1", false);
+        const before = read();
+        const expected = parent === "." ? name : `${parent}/${name}`;
+        expect(children(before.body)).not.toContain(expected);
+        expect((await service.createFile(parent, name, "")).status).toBe(200);
+        const refreshed = read();
+        expect(refreshed.status).toBe(200);
+        expect(children(refreshed.body)).toContain(expected);
+        expect((await service.createFile(parent, name, "already exists")).status).toBe(409);
+        expect(read().body).toBe(refreshed.body);
+      }
+    }
+  } finally { Date.now = originalNow; }
+});
+
 test("workspace update throttle delays bursts", async () => {
   const { createWorkspaceUpdateThrottle } = await import(
     "../../../src/channels/web/workspace/watcher.js"

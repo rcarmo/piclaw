@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { chromium } from 'playwright';
+import { chromium, webkit } from 'playwright';
 
 // Touch drag-to-move in the Pierre-based Explorer tree: long-press a file, drag it onto a folder.
 const browserTest = process.env.PICLAW_RUN_OPTIONAL_BROWSER_TESTS === '1' ? test : test.skip;
@@ -127,3 +127,116 @@ browserTest('the Explorer draws folder icons across the full width, with one New
     await rm(root, { recursive: true, force: true });
   }
 }, 60000);
+
+for (const [engine, browserType] of Object.entries({ chromium, webkit })) {
+  browserTest(`${engine}: committed root and nested creates refresh and select the file while an old root read is held`, async () => {
+    const root = await mkdtemp(join(tmpdir(), 'workspace-tree-create-'));
+    const web = resolve(import.meta.dir, '../../web/src');
+    const entry = join(root, 'fixture.ts');
+    const oldRoot = Promise.withResolvers<void>();
+    const oldRootStarted = Promise.withResolvers<void>();
+    let holdRoot = false;
+    let failCreate = false;
+    const files = new Set<string>(['docs/existing.md']);
+    const treeReads: string[] = [];
+    const previews: string[] = [];
+    const file = (path: string) => ({ name: path.split('/').at(-1), path, type: 'file', size: 0 });
+    let server: ReturnType<typeof Bun.serve> | undefined;
+    let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
+    try {
+      await writeFile(entry, `
+        import { html, render } from '${web}/vendor/preact-htm.js';
+        import { WorkspaceExplorer } from '${web}/components/workspace-explorer.ts';
+        render(html\`<\${WorkspaceExplorer} />\`, document.getElementById('explorer'));
+      `);
+      const built = await Bun.build({ entrypoints: [entry], outdir: root, target: 'browser', naming: 'fixture.js' });
+      if (!built.success) throw Error(String(built.logs));
+      server = Bun.serve({ hostname: '127.0.0.1', port: 0, async fetch(req) {
+        const url = new URL(req.url);
+        if (url.pathname === '/') return new Response('<!doctype html><link rel="stylesheet" href="/static/classic/dist/app.bundle.css"><div id="explorer" class="workbench-view workbench-view-explorer" style="height:620px;width:460px;display:flex"></div><script type="module" src="/fixture.js"></script>', { headers: { 'content-type': 'text/html' } });
+        if (url.pathname === '/fixture.js') return new Response(Bun.file(join(root, 'fixture.js')), { headers: { 'content-type': 'text/javascript' } });
+        if (url.pathname.startsWith('/static/')) return new Response(Bun.file(join(import.meta.dir, '../../web', url.pathname)));
+        if (url.pathname === '/workspace/tree') {
+          const path = url.searchParams.get('path') ?? '';
+          treeReads.push(path);
+          const nested = [...files].filter(path => path.startsWith('docs/'));
+          const docs = { name: 'docs', path: 'docs', type: 'dir', child_count: nested.length, children: nested.map(file) };
+          if (path === 'docs') return Response.json({ root: docs });
+          const children = [...[...files].filter(path => !path.includes('/')).map(file), { ...docs, children: undefined }];
+          if (holdRoot) {
+            holdRoot = false;
+            children.push(file('stale-only.md'));
+            oldRootStarted.resolve();
+            await oldRoot.promise;
+          }
+          return Response.json({ root: { name: '.', path: '.', type: 'dir', children } });
+        }
+        if (url.pathname === '/workspace/file') {
+          if (req.method === 'POST') {
+            const { path, name } = await req.json() as { path: string; name: string };
+            if (failCreate) return Response.json({ error: 'Fixture creation denied' }, { status: 403 });
+            const next = path === '.' ? name : `${path}/${name}`;
+            if (files.has(next)) return Response.json({ code: 'file_exists' }, { status: 409 });
+            files.add(next);
+            return Response.json(file(next));
+          }
+          const path = url.searchParams.get('path') ?? '';
+          previews.push(path);
+          return Response.json({ ...file(path), content: '' });
+        }
+        return Response.json({});
+      } });
+      browser = await browserType.launch({ headless: true });
+      const page = await browser.newPage({ viewport: { width: 800, height: 720 } });
+      page.setDefaultTimeout(7_500);
+      const errors: string[] = [];
+      page.on('pageerror', error => errors.push(error.message));
+      const origin = server.url.origin;
+      await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+      await page.goto(server.url.href);
+      const row = (path: string) => page.locator(`[data-item-path="${path}"]`);
+      const create = page.getByTitle('New file', { exact: true });
+      await row('docs/').waitFor();
+      // A truncated watcher update starts an old root read; no watcher update
+      // or periodic load will publish any of the created files in this fixture.
+      holdRoot = true;
+      await page.evaluate(() => window.dispatchEvent(new CustomEvent('workspace-update', { detail: { updates: [{ path: '.', truncated: true }] } })));
+      await oldRootStarted.promise;
+      const assertCreated = async (path: string, parent: string) => {
+        const readCount = treeReads.length;
+        const previewed = page.waitForResponse(response => {
+          const url = new URL(response.url());
+          return response.request().method() === 'GET' && url.pathname === '/workspace/file' && url.searchParams.get('path') === path;
+        });
+        await create.click();
+        expect((await previewed).status()).toBe(200);
+        await page.locator(`[data-item-path="${path}"][aria-selected="true"]`).waitFor();
+        expect(treeReads.slice(readCount)).toContain(parent);
+        expect(previews).toContain(path);
+      };
+      await assertCreated('untitled.md', '');
+      const staleResponse = page.waitForResponse(response => new URL(response.url()).pathname === '/workspace/tree');
+      oldRoot.resolve();
+      await (await staleResponse).finished();
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      expect(await row('stale-only.md').count()).toBe(0);
+      expect(await row('untitled.md').isVisible()).toBe(true);
+      await assertCreated('untitled-1.md', '');
+      await row('docs/').click();
+      await assertCreated('docs/untitled.md', 'docs');
+      await assertCreated('docs/untitled-1.md', 'docs');
+      const beforeFailure = treeReads.length;
+      failCreate = true;
+      await create.click();
+      await page.getByText('Fixture creation denied', { exact: true }).waitFor();
+      expect(treeReads).toHaveLength(beforeFailure);
+      expect(await row('docs/untitled-1.md').getAttribute('aria-selected')).toBe('true');
+      expect(errors).toEqual([]);
+    } finally {
+      oldRoot.resolve();
+      await browser?.close();
+      server?.stop(true);
+      await rm(root, { recursive: true, force: true });
+    }
+  }, 45_000);
+}

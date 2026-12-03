@@ -1,5 +1,0 @@
-import{c,ge}from"./app-31m46vyg.js";var Ge="piclaw:workspace-client-settings-updated",Qe="workspaceRefreshIntervalSec",Ye="workspaceFolderPreviewDepth",n=60,o=3;function i(r,t=n){let e=Number(r);if(!Number.isFinite(e))return t;return Math.min(300,Math.max(15,Math.round(e)))}function s(r,t=o){let e=Number(r);if(!Number.isFinite(e))return t;return Math.min(8,Math.max(0,Math.round(e)))}function te(){return{refreshIntervalSec:i(ge(Qe,n),n),folderPreviewDepth:s(ge(Ye,o),o)}}function xn(r={}){let t=te(),e={refreshIntervalSec:i(Object.prototype.hasOwnProperty.call(r,"refreshIntervalSec")?r.refreshIntervalSec:t.refreshIntervalSec,t.refreshIntervalSec),folderPreviewDepth:s(Object.prototype.hasOwnProperty.call(r,"folderPreviewDepth")?r.folderPreviewDepth:t.folderPreviewDepth,t.folderPreviewDepth)};if(c(Qe,String(e.refreshIntervalSec)),c(Ye,String(e.folderPreviewDepth)),typeof window<"u")window.dispatchEvent(new CustomEvent(Ge,{detail:{settings:e}}));return e}
-export{Ge,Qe,Ye,te,xn};
-
-//# debugId=D222891DD3B40C3364756E2164756E21
-//# sourceMappingURL=app-ry7kmrq7.js.map
