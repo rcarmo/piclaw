@@ -59,6 +59,7 @@
     "goal-usage.test.ts",
     "host-addon-resources.test.ts",
     "host-builtins.test.ts",
+    "host-chat-tool.test.ts",
     "host-code-review-write-admission.test.ts",
     "host-codex-artifacts.test.ts",
     "host-codex-model-services.test.ts",

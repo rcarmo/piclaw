@@ -20,7 +20,7 @@ import {
 import { getToolCapability, type ToolCapability } from "./tool-capabilities.js";
 import type { ToolJDoc } from "./discovery-jdoc.js";
 
-const InternalToolsSchema = Type.Object({
+export const InternalToolsSchema = Type.Object({
   query: Type.Optional(Type.String({ description: "Filter by tool name/description substring." })),
   intent: Type.Optional(Type.String({ description: "Short natural-language goal for compact tool recommendations." })),
   limit: Type.Optional(Type.Integer({ description: "Max tools to return (1-200).", minimum: 1, maximum: 200 })),

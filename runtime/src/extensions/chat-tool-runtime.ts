@@ -7,10 +7,11 @@
  * chat with a structured reply-to descriptor.
  */
 import type { AgentPool } from "../agent-pool.js";
+import { createHash } from "node:crypto";
 import { readAccessConfig } from "../core/config-access.js";
 import { ChatAccessDenied } from "../db/session-ownership.js";
 import { getIdentityConfig } from "../core/config.js";
-import { createMedia, getChatBranchByAgentName, getChatBranchByChatJid } from "../db.js";
+import { createMedia, getChatBranchByAgentName, getChatBranchByChatJid, getDb } from "../db.js";
 import { createLogger, debugSuppressedError } from "../utils/logger.js";
 import type { ChatRelayRequest, ChatRelayResult } from "./chat-tool.js";
 import { bindInputRequestAuthority, releaseInputRequestAuthority } from '../channels/web/messaging/input-request-authority.js';
@@ -232,6 +233,7 @@ export function createDirectChatToolRelayHandler(
     // Direct callers must not bypass the registry's durable-delivery gate.
     if (readAccessConfig().mode !== "single-user") throw new ChatAccessDenied();
     request.signal?.throwIfAborted();
+    request.assertSourceCurrent?.();
     const origin = getExecutionIdentity();
     if (origin && origin.mode !== 'single-user') throw new ChatAccessDenied();
     const displayName = getRuntimeAgentDisplayName(options);
@@ -248,8 +250,17 @@ export function createDirectChatToolRelayHandler(
         : `Unknown target chat: ${request.target_chat_jid || ""}`);
     }
     if (source.chat_jid === target.chat_jid) throw new Error("source_chat_jid and target chat must differ");
+    const assertNativeTarget = () => {
+      if (!request.assertSourceCurrent) return;
+      request.assertSourceCurrent();
+      if (!target.chat_jid.startsWith("web:") || !target.branch_id || !getDb().query(`SELECT 1 FROM chat_branches
+          WHERE chat_jid=? AND branch_id=? AND handle_owner_id='' AND archived_at IS NULL`).get(target.chat_jid, target.branch_id))
+        throw new ChatAccessDenied();
+    };
+    assertNativeTarget();
 
     const content = request.content.trim();
+    if (request.nativeRelayId && (!request.assertSourceCurrent || request.attachments?.length)) throw new ChatAccessDenied();
     const mediaIds = (request.attachments || []).map((attachment) => attachment.source_media_id || createMedia(
       attachment.filename,
       attachment.content_type,
@@ -282,12 +293,15 @@ export function createDirectChatToolRelayHandler(
       },
     );
     const identityKey = (value: ChatIdentity | null) => JSON.stringify(value && [value.chat_jid, value.branch_id, value.agent_name]);
+    const relay = request.nativeRelayId ? { id: request.nativeRelayId,
+      requestHash: createHash('sha256').update(JSON.stringify([identityKey(source), identityKey(target), body])).digest('hex') } : undefined;
     bindInputRequestAuthority(forwardReq, target.chat_jid, body, () => {
       request.signal?.throwIfAborted();
+      assertNativeTarget();
       if (readAccessConfig().mode !== 'single-user' || getExecutionIdentity() !== origin
         || identityKey(resolveChatIdentity(agentPool, source.chat_jid, displayName, { allowDerivedFallback: true, getChatBranchByChatJid: options.getChatBranchByChatJid })) !== identityKey(source)
         || identityKey(resolveTargetIdentity(agentPool, request, displayName, options)) !== identityKey(target)) throw new ChatAccessDenied();
-    });
+    }, relay);
     let forwardRes: Response | undefined;
     try {
       forwardRes = typeof web.handleAgentMessage === "function"
@@ -297,11 +311,14 @@ export function createDirectChatToolRelayHandler(
     if (!forwardRes) throw new Error("Cross-session chat relay is unavailable in this runtime.");
     if (!forwardRes.ok) {
       const body = await forwardRes.json().catch(() => ({} as Record<string, unknown>));
+      if (request.assertSourceCurrent && forwardRes.status === 503 && body.accepted === true && Number.isSafeInteger(body.thread_id) && Number(body.thread_id) > 0)
+        return { status: "placement_unconfirmed", relayed: false, source_chat_jid: source.chat_jid, target_chat_jid: target.chat_jid, thread_id: Number(body.thread_id) };
       const message = typeof body.error === "string" ? body.error : `Cross-session chat relay failed (${forwardRes.status}).`;
       throw new Error(message);
     }
 
     const responseBody = await forwardRes.json().catch(() => ({} as Record<string, unknown>));
+    request.assertSourceCurrent?.();
     const rowId = readForwardedMessageRowId(responseBody);
     const created = readForwardedCreated(responseBody);
     return {

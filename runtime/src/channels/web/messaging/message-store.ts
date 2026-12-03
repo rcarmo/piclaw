@@ -30,6 +30,8 @@ const log = createLogger('web.message-store');
 
 /** Options for storing a web channel message (content, media, thread). */
 export interface StoreWebMessageOptions {
+  /** Reserved identity of a trusted native relay; never copied from HTTP JSON. */
+  nativeRelayId?: string;
   contentBlocks?: unknown[];
   linkPreviews?: unknown[];
   threadId?: number | null;
@@ -79,7 +81,7 @@ interface CommittedWebMessage {
 
 /** No DB or preview side effects. Identity and spill bytes remain stable on retry. */
 function prepareWebMessage(params: StoreWebMessageParams, options: StoreWebMessageOptions): PreparedWebMessage {
-  const messageId = createUuid("web");
+  const messageId = options.nativeRelayId ?? createUuid("web");
   return {
     params: { ...params, mediaIds: [...params.mediaIds] },
     options: { ...options, contentBlocks: options.contentBlocks ? structuredClone(options.contentBlocks) : undefined,

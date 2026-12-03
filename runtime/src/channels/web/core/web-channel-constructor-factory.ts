@@ -90,6 +90,7 @@ export interface WebChannelConstructorFactoryRuntimeOpts {
   controlNativeQueue?: WebChannelLike["controlNativeQueue"];
   reorderNativeQueue?: WebChannelLike["reorderNativeQueue"];
   dispatchAcceptedInput?: WebChannelLike["dispatchAcceptedInput"];
+  readAcceptedInputReceipt?: WebChannelLike["readAcceptedInputReceipt"];
   resumeNativeInputs?: WebChannelLike["resumeNativeInputs"];
   handlePlanRequest?: WebChannelLike["handlePlanRequest"];
 }

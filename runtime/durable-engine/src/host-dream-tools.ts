@@ -1,23 +1,33 @@
-import { defineTool,type ConversationId,type TaskId } from '@earendil-works/pi-durable';
+import { defineTool,type ConversationId,type TaskId,type ToolRegistration } from '@earendil-works/pi-durable';
 import type { JsonValue } from "@earendil-works/chord/json";
 import { MessagesSchema,admitRegisteredMessagesTool } from '../../src/extensions/messages-crud.js';
 import { WorkspaceSearchSchema } from '../../src/extensions/workspace-search.js';
 import { searchWorkspace } from '../../src/workspace-search.js';
 import { withWorkspaceIndexAuthority } from '../../src/core/workspace-index-access.js';
 
-/** Private Dream registrations. The caller must capture the real accepted
- * Dream source; neither a tool name nor a model-supplied chat grants authority. */
+/** Resolve authority from the SDK source, not a model parameter. A genuine
+ * Dream source that fails validation must never fall back to foreground. */
 export function createHostDreamTools(options:{
   assertOwner():void;
-  capture(call:{conversationId:ConversationId;taskId:TaskId;toolCallId:string}):Promise<{chatJid:string;assertCurrent():void}>;
+  capture(call:{conversationId:ConversationId;taskId:TaskId;toolCallId:string}):Promise<{chatJid:string;assertCurrent():void}|undefined>;
+  foreground?: {
+    messages: ToolRegistration<typeof MessagesSchema>['execute'];
+    search: ToolRegistration<typeof WorkspaceSearchSchema>['execute'];
+  };
 }){
-  const owner=options.assertOwner.bind(options),capture=options.capture.bind(options);
+  const owner=options.assertOwner.bind(options),capture=options.capture.bind(options),foreground=options.foreground;
   return [
-    defineTool({name:'messages',description:'Search, retrieve, grep, extract, diff, add, post, move, or delete messages via shared store.',parameters:MessagesSchema,replay:'unsafe',callers:['model'],
+    defineTool({name:'messages',description:'Search, retrieve, grep, extract or diff messages in the current chat. Dream has a separate maintenance authority.',parameters:MessagesSchema,replay:'unsafe',callers:['model'],
       async execute(args,api,context){
         try{
         owner();context.abortSignal?.throwIfAborted();
         const source=await capture({conversationId:api.conversationId,taskId:api.taskId,toolCallId:api.callId});
+        if(!source){
+          if(!foreground)throw Error('Missing Dream source');
+          return foreground.messages(args,api,context).catch(()=>{
+            context.abortSignal?.throwIfAborted();throw Error('Native foreground message query failed');
+          });
+        }
         const assert=()=>{owner();context.abortSignal?.throwIfAborted();source.assertCurrent();};
         const result=await admitRegisteredMessagesTool(args,source.chatJid,assert,context.abortSignal);assert();
         return{output:result.content,details:result.details as JsonValue,isError:result.isError};
@@ -28,6 +38,12 @@ export function createHostDreamTools(options:{
         try{
         owner();context.abortSignal?.throwIfAborted();
         const source=await capture({conversationId:api.conversationId,taskId:api.taskId,toolCallId:api.callId});
+        if(!source){
+          if(!foreground)throw Error('Missing Dream source');
+          return foreground.search(args,api,context).catch(()=>{
+            context.abortSignal?.throwIfAborted();throw Error('Native foreground workspace search failed');
+          });
+        }
         const assert=()=>{owner();context.abortSignal?.throwIfAborted();source.assertCurrent();};
         // An invocation owns any stale-index refresh. Do not launch an escaped
         // background writer that could outlive Dream's descriptor lease.

@@ -1,12 +1,164 @@
 import {historicalExpenseRows} from '../../runtime/test/fixtures/historical-expense.js';
 import './src/test-guard.js';
 import {expect} from 'bun:test';
-import {writeFileSync} from 'node:fs';
+import {mkdirSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {isolatedApplicationTest} from './src/isolated-application-test.js';
 import {nativeGoalFixture} from './src/native-goal-default-fixture.js';
 import {createDirectChatToolRelayHandler} from '../../runtime/src/extensions/chat-tool-runtime.js';
+import {setChatToolRelayFn} from '../../runtime/src/extensions/chat-tool.js';
+import {assertNativeBranchPolicyIdle} from '../../runtime/src/db/native-routing-policy.js';
+import {getCurrentTools} from '../../node_modules/@earendil-works/pi-ai';
 const applicationTest=isolatedApplicationTest(import.meta.url);
+
+applicationTest('pi-durable exposes chat and executes one accepted cross-session handoff',async()=>{
+  let issued=false;
+  let firstTools:string[]=[];
+  const f=await nativeGoalFixture(false,false,(_attempt,transcript)=>{
+    if(!issued){
+      issued=true;
+      firstTools=transcript.messages.flatMap((message:any)=>(message.toolsAdded??[]).map((tool:{name:string})=>tool.name));
+      return [{type:'toolCall',id:'native-chat-handoff',name:'chat',arguments:{target_agent_name:'@target',content:'Native durable handoff',mode:'steer'}}];
+    }
+    const chatResult=transcript.messages.find((entry:any)=>entry.role==='toolResult'&&entry.toolName==='chat');
+    return [{type:'text',text:chatResult ? (chatResult.isError ? 'Native handoff failed' : 'Native handoff acknowledged') : 'Target handled handoff'}];
+  });
+  try{
+    const target=await f.pool.createRootChatSession('target');
+    expect(target.agent_name).toBe('target');
+    setChatToolRelayFn(createDirectChatToolRelayHandler(f.pool,{handleAgentMessage:f.channel.handleAgentMessage.bind(f.channel)},{getAgentDisplayName:()=> 'Fixture'}));
+    await f.send('Delegate the work');
+    await f.entered.promise;f.held.release();
+    await f.until(()=>f.root.query("SELECT 1 FROM messages WHERE chat_jid=? AND is_bot_message=1 AND content=?").get('web:default','Native handoff acknowledged')!==null);
+    await f.until(()=>f.root.query("SELECT 1 FROM messages WHERE chat_jid=? AND is_bot_message=1 AND content=?").get(target.chat_jid,'Target handled handoff')!==null);
+    const rows=f.root.query("SELECT rowid,id,content_blocks FROM messages WHERE chat_jid=? AND is_bot_message=0 AND content LIKE '%Native durable handoff%'").all(target.chat_jid) as {rowid:number;id:string;content_blocks:string}[];
+    expect(rows).toHaveLength(1);
+    const row=rows[0]!;
+    expect(row).toBeTruthy();
+    const block=JSON.parse(row.content_blocks)[0];
+    expect(block).toMatchObject({type:'peer_message',relay:'chat_tool',source_chat_jid:'web:default',target_chat_jid:target.chat_jid,body:'Native durable handoff'});
+    const submissions=f.root.query("SELECT * FROM submissions WHERE json_extract(record,'$.type')='input' ORDER BY id").all();
+    expect(submissions).toHaveLength(2);
+    expect(f.root.query("SELECT 1 FROM entries WHERE json_extract(record,'$.kind')='host.accepted' AND json_extract(record,'$.data.sourceId')=?").get(row.id)).not.toBeNull();
+    for(const name of ['chat','messages','search_workspace','list_tools']) expect(firstTools).toContain(name);
+    expect(firstTools).not.toContain('attach_file'); // Separate, unqualified #2169 change.
+    expect(f.calls()).toBe(3);
+    setChatToolRelayFn(undefined);
+    await f.reopen();
+    expect(f.calls()).toBe(3);
+    expect(f.root.query("SELECT * FROM submissions WHERE json_extract(record,'$.type')='input' ORDER BY id").all()).toEqual(submissions);
+  }finally{setChatToolRelayFn(undefined);await f.close();}
+},10000);
+
+applicationTest('native handoff identity is atomic and exact across retries and reopen',async()=>{
+  const f=await nativeGoalFixture(false,false,()=>[{type:'text',text:'Target settled the single handoff'}]);
+  const direct=()=>createDirectChatToolRelayHandler(f.pool,{handleAgentMessage:f.channel.handleAgentMessage.bind(f.channel)},{getAgentDisplayName:()=> 'Fixture'});
+  try{
+    const sender=await f.pool.createRootChatSession('handoff-sender');
+    const target=await f.pool.createRootChatSession('handoff-target');
+    const other=await f.pool.createRootChatSession('handoff-other');
+    const request={source_chat_jid:sender.chat_jid,target_chat_jid:target.chat_jid,mode:'queue' as const,
+      content:'Exact duplicate handoff',nativeRelayId:`native-chat:${'a'.repeat(64)}`,assertSourceCurrent:()=>f.owner.assertCurrentOwner()};
+    const relay=direct();
+    const receipts=await Promise.all([relay(request),relay(request)]);
+    expect(receipts.filter(item=>item.created===true)).toHaveLength(1);
+    const first=receipts.find(item=>item.created===true)!;
+    expect(first.submission_id).toBeGreaterThan(0);
+    const duplicate=await relay(request);
+    expect(duplicate).toMatchObject({created:false,row_id:first.row_id,submission_id:first.submission_id});
+    await expect(relay({...request,content:'Changed payload'})).rejects.toThrow('identity conflict');
+    await expect(relay({...request,mode:'steer'})).rejects.toThrow('identity conflict');
+    await expect(relay({...request,target_chat_jid:other.chat_jid})).rejects.toThrow('identity conflict');
+    expect(f.root.query('SELECT chat_jid,content FROM messages WHERE id=?').all(request.nativeRelayId)).toEqual([
+      {chat_jid:target.chat_jid,content:expect.stringContaining(request.content)},
+    ]);
+    f.held.release();
+    await f.until(()=>f.status(first.submission_id!)==='done' && f.root.query('SELECT 1 FROM messages WHERE chat_jid=? AND content=? AND is_terminal_agent_reply=1').get(target.chat_jid,'Target settled the single handoff')!==null);
+    await f.reopen();
+    // Reattach can be reconciling existing input/publication without a model run.
+    // Wait for the real archive guard before exercising the policy mutation.
+    await f.until(()=>{
+      try {
+        f.root.transaction(()=>assertNativeBranchPolicyIdle(f.root,target.branch_id)).immediate();
+        return true;
+      } catch(error) {
+        if(error instanceof Error && ['Native branch has active native controls','Native branch has accepted, queued or uncertain work','Native branch has live SDK work'].includes(error.message)) return false;
+        throw error;
+      }
+    });
+    const readOnlyChannel=f.channel;
+    readOnlyChannel.dispatchAcceptedInput=async()=>{throw Error('An exact hand-off retry must not dispatch')};
+    expect(await direct()(request)).toMatchObject({created:false,row_id:first.row_id,submission_id:first.submission_id});
+    expect(f.calls()).toBe(1);
+    expect(f.root.query("SELECT id FROM submissions WHERE json_extract(record,'$.type')='input'").all()).toEqual([{id:first.submission_id}]);
+    const archived=await f.pool.pruneChatBranch(target.chat_jid);
+    expect(archived.archived_at).toBeTruthy();
+    await expect(direct()(request)).rejects.toThrow('Unknown target chat');
+    expect(f.root.query('SELECT chat_jid FROM messages WHERE id=?').all(request.nativeRelayId)).toEqual([{chat_jid:target.chat_jid}]);
+  }finally{await f.close();}
+},15000);
+
+applicationTest('saved handoff with uncertain SDK placement never dispatches on retry',async()=>{
+  const f=await nativeGoalFixture();
+  try{
+    const sender=await f.pool.createRootChatSession('lost-ack-sender');
+    const target=await f.pool.createRootChatSession('lost-ack-target');
+    let dispatches=0;
+    f.channel.dispatchAcceptedInput=async()=>{ dispatches++; throw Error('Fixture SDK placement unavailable'); };
+    const relay=createDirectChatToolRelayHandler(f.pool,{handleAgentMessage:f.channel.handleAgentMessage.bind(f.channel)});
+    const request={source_chat_jid:sender.chat_jid,target_chat_jid:target.chat_jid,mode:'steer' as const,
+      content:'Saved before SDK placement',nativeRelayId:`native-chat:${'b'.repeat(64)}`,assertSourceCurrent:()=>f.owner.assertCurrentOwner()};
+    const first=await relay(request);
+    expect(first).toMatchObject({status:'placement_unconfirmed',relayed:false,thread_id:expect.any(Number)});
+    expect(await relay(request)).toEqual(first);
+    expect(dispatches).toBe(1);
+    expect(f.root.query('SELECT chat_jid FROM messages WHERE id=?').all(request.nativeRelayId)).toEqual([{chat_jid:target.chat_jid}]);
+    expect(f.root.query('SELECT id FROM submissions').all()).toEqual([]);
+    expect(f.calls()).toBe(0);
+  }finally{await f.close();}
+},10000);
+
+applicationTest('the default SDK offers and executes foreground history, workspace and discovery tools',async()=>{
+  const replies: any[]=[];
+  let offered: string[]=[];
+  const f=await nativeGoalFixture(false,false,(attempt,transcript)=>{
+    if(attempt===1){
+      offered=getCurrentTools(transcript.messages).map(tool=>tool.name).sort();
+      return [
+        {type:'toolCall',id:'foreground-history',name:'messages',arguments:{query:'ForegroundHistorySentinel',limit:1}},
+        {type:'toolCall',id:'foreground-cross-chat',name:'messages',arguments:{action:'search',query:'ForegroundHistorySentinel',chat_jid:'*'}},
+        {type:'toolCall',id:'foreground-mutation',name:'messages',arguments:{action:'post',content:'Unapproved post fixture'}},
+        {type:'toolCall',id:'foreground-index',name:'search_workspace',arguments:{query:'ForegroundIndexSentinel',scope:'notes',limit:1}},
+        {type:'toolCall',id:'foreground-discovery',name:'list_tools',arguments:{}},
+      ];
+    }
+    replies.push(...transcript.messages.filter((entry:any)=>entry.role==='toolResult'));
+    return [{type:'text',text:'Finished the foreground tool checks'}];
+  });
+  try{
+    const notes=join(process.env.PICLAW_WORKSPACE!,'notes');
+    mkdirSync(notes,{recursive:true});
+    writeFileSync(join(notes,'foreground-index.md'),'ForegroundIndexSentinel');
+    await f.send('ForegroundHistorySentinel');
+    await f.entered.promise;
+    f.held.release();
+    await f.until(()=>f.root.query('SELECT 1 FROM messages WHERE content=?').get('Finished the foreground tool checks')!==null);
+    for(const [name,expected] of [['messages','ForegroundHistorySentinel'],['search_workspace','notes/foreground-index.md']]){
+      const reply=replies.find(result=>result.toolName===name && !result.isError);
+      expect(reply?.isError).toBe(false);
+      expect(JSON.stringify(reply?.content)).toContain(expected!);
+    }
+    const denied=replies.filter(result=>result.toolName==='messages' && result.isError);
+    expect(denied).toHaveLength(2);
+    for(const result of denied) expect(JSON.stringify(result.content)).toContain('read-only access to the current chat');
+    expect(f.root.query("SELECT 1 FROM messages WHERE content='Unapproved post fixture'").get()).toBeNull();
+    const discovery=replies.find(result=>result.toolName==='list_tools');
+    expect(discovery?.isError).toBe(false);
+    const text=discovery.content.filter((part: {type:string})=>part.type==='text').map((part: {text:string})=>part.text).join('\n');
+    expect([...text.matchAll(/^• (\S+) — /gm)].map(match=>match[1]).sort()).toEqual(offered);
+    expect(offered).toContain('chat');
+  }finally{await f.close();}
+},15000);
 
 for(const ingress of ['peer-http','chat-tool','runtime-message'] as const)for(const busy of [false,true])applicationTest(`actual ${ingress} input preserves SDK receipt and metadata with stale activity: busy=${busy}`,async()=>{
   const proof=join(process.env.PICLAW_WORKSPACE!,'native-peer-proof.txt');writeFileSync(proof,'Native relay tool source proof');

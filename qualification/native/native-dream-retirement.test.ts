@@ -2,11 +2,12 @@ import {installHistoricalExpenseFixture} from '../../runtime/test/fixtures/histo
 import {historicalExpenseRows} from '../../runtime/test/fixtures/historical-expense.js';
 import './src/test-guard.js';
 import { expect, spyOn } from 'bun:test';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isolatedApplicationTest } from './src/isolated-application-test.js';
 import { nativeGoalFixture } from './src/native-goal-default-fixture.js';
 import type { NativeDreamRequest } from '../../runtime/src/agent-pool/contracts.js';
+import { storeChatMetadata, storeMessage } from '../../runtime/src/db.js';
 import { HostConversationRuntime } from '../../runtime/durable-engine/src/host-runtime.js';
 import { Harness, type SubmissionDraft } from '../../runtime/durable-engine/qualification/durable.ts';
 import type { Context } from '../../runtime/durable-engine/qualification/context.ts';
@@ -14,13 +15,27 @@ const applicationTest = isolatedApplicationTest(import.meta.url);
 const barrier = () => { const p = Promise.withResolvers<void>(); return { promise: p.promise, release: () => p.resolve() }; };
 
 applicationTest('actual Dream retains source-bound tools, private history and no-replay after A2A retirement', async () => {
-  const proof = join(process.env.PICLAW_WORKSPACE!, 'dream-private-proof.md');
-  const f = await nativeGoalFixture(false, false, attempt => attempt === 1
-    ? [{ type: 'toolCall', id: 'dream-proof-write', name: 'write', arguments: { path: proof, content: 'Private Dream source proof' } }]
-    : [{ type: 'text', text: 'Private Dream completed' }]);
+  const workspace = process.env.PICLAW_WORKSPACE!;
+  const proof = join(workspace, 'dream-private-proof.md');
+  const replies: { toolName: string; isError: boolean; content: unknown }[] = [];
+  const f = await nativeGoalFixture(false, false, (attempt, transcript) => {
+    if (attempt === 1) return [
+      { type: 'toolCall', id: 'dream-proof-write', name: 'write', arguments: { path: proof, content: 'Private Dream source proof' } },
+      { type: 'toolCall', id: 'dream-history', name: 'messages', arguments: { query: 'DreamHistorySentinel', chat_jid: 'web:dream-fixture-history', limit: 1 } },
+      { type: 'toolCall', id: 'dream-search', name: 'search_workspace', arguments: { query: 'DreamWorkspaceSentinel', scope: 'notes', limit: 1 } },
+    ];
+    replies.push(...transcript.messages.filter((entry: { role: string }) => entry.role === 'toolResult'));
+    return [{ type: 'text', text: 'Private Dream completed' }];
+  });
   const legacy = (['submit', 'wait', 'settle', 'reconcile'] as const).map(method => spyOn(HostConversationRuntime.prototype, method).mockImplementation(() => { throw Error('Dream must not use host lifecycle: ' + method); }));
   try {
     installHistoricalExpenseFixture(f.root);
+    const historyChat = 'web:dream-fixture-history';
+    const timestamp = new Date().toISOString();
+    storeChatMetadata(historyChat, timestamp, 'Dream history fixture');
+    storeMessage({ id: 'dream-fixture-message', chat_jid: historyChat, sender: 'user', sender_name: 'User', content: 'DreamHistorySentinel', is_from_me: false, is_bot_message: false, timestamp });
+    mkdirSync(join(workspace, 'notes'), { recursive: true });
+    writeFileSync(join(workspace, 'notes', 'dream-index.md'), 'DreamWorkspaceSentinel');
     f.root.query("INSERT INTO budget_work(id,chat_jid,execution_kind,status,created_at,updated_at) VALUES('retired-a2a-finance','operation:retired','background','paused','2026-01-01','2026-01-01')").run();
     f.root.query("INSERT INTO budget_caps(id,scope,metric,amount,work_id,created_at,updated_at) VALUES('retired-a2a-cap','task','api_usd_micros',0,'retired-a2a-finance','2026-01-01','2026-01-01')").run();
     f.root.query("INSERT INTO budget_request_reservations(id,work_id,chat_jid,provider_id,model_id,account_ref,binding_sha256,state,created_at,updated_at) VALUES('retired-a2a-hold','retired-a2a-finance','operation:retired','fixture','unpriced','opaque-old-account',?,'unresolved','2026-01-01','2026-01-01')").run('a'.repeat(64));
@@ -42,6 +57,11 @@ applicationTest('actual Dream retains source-bound tools, private history and no
     f.held.release(); const result = await running;
     expect(result.error).toBeNull(); expect(result.value).toMatchObject({ status: 'success', result: 'Private Dream completed' });
     expect(readFileSync(proof, 'utf8')).toBe('Private Dream source proof'); expect(f.calls()).toBe(2);
+    for (const [name, expected] of [['messages', 'DreamHistorySentinel'], ['search_workspace', 'notes/dream-index.md']]) {
+      const reply = replies.find(entry => entry.toolName === name);
+      expect(reply?.isError).toBe(false);
+      expect(JSON.stringify(reply?.content)).toContain(expected!);
+    }
     expect(await f.pool.getSessionTreeSummaryForChat('web:default')).toEqual(parent);
     expect(f.root.query("SELECT * FROM messages WHERE chat_jid='web:default'").all()).toEqual([]);
     expect(history()).toEqual(original);

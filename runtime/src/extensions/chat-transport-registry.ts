@@ -51,6 +51,9 @@ export interface ChatTransportRequest {
   idempotency_key?: string;
   in_reply_to?: string;
   signal?: AbortSignal;
+  /** Host-private accepted-source fence; never part of a wire payload. */
+  assertSourceCurrent?: () => void;
+  nativeRelayId?: string;
 }
 
 export interface ChatTransportResult {
@@ -168,6 +171,7 @@ export async function sendViaChatTransport(
   options: { annotate?: boolean } = {},
 ): Promise<ChatTransportResult> {
   request.signal?.throwIfAborted();
+  request.assertSourceCurrent?.();
   if (readAccessConfig().mode !== "single-user") throw new ChatAccessDenied();
   const transport = getChatTransport(request.address.kind);
   if (!transport) {
@@ -178,7 +182,12 @@ export async function sendViaChatTransport(
     );
   }
   await transport.validate?.(request);
+  if (request.assertSourceCurrent) {
+    request.assertSourceCurrent();
+    if (getChatTransport(request.address.kind) !== transport) throw Error("Chat transport changed before admission.");
+  }
   const result = await transport.send(request);
+  request.assertSourceCurrent?.();
   if (options.annotate === false) return result;
   return {
     transport: transport.id,

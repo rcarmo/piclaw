@@ -95,6 +95,7 @@ export interface WebChannelOpts {
   controlNativeQueue?: WebChannelLike["controlNativeQueue"];
   reorderNativeQueue?: WebChannelLike["reorderNativeQueue"];
   dispatchAcceptedInput?: WebChannelLike["dispatchAcceptedInput"];
+  readAcceptedInputReceipt?: WebChannelLike["readAcceptedInputReceipt"];
   resumeNativeInputs?: WebChannelLike["resumeNativeInputs"];
   handlePlanRequest?: WebChannelLike["handlePlanRequest"];
 }
@@ -526,6 +527,7 @@ export class WebChannel implements WebChannelLike {
   declare controlNativeQueue?: WebChannelOpts["controlNativeQueue"];
   declare reorderNativeQueue?: WebChannelOpts["reorderNativeQueue"];
   declare dispatchAcceptedInput?: WebChannelOpts["dispatchAcceptedInput"];
+  declare readAcceptedInputReceipt?: WebChannelOpts["readAcceptedInputReceipt"];
   declare resumeNativeInputs?: WebChannelOpts["resumeNativeInputs"];
   declare handlePlanRequest?: WebChannelOpts["handlePlanRequest"];
   responses = new ResponseService();

@@ -35,6 +35,9 @@ export type ChatRelayRequest = {
   mode: ChatRelayMode;
   attachments?: ChatTransportAttachment[];
   signal?: AbortSignal;
+  /** Host-private fence; never accepted from model parameters. */
+  assertSourceCurrent?: () => void;
+  nativeRelayId?: string;
 };
 
 export type ChatRelayResult = {
@@ -78,6 +81,8 @@ export function setChatToolRelayFn(fn: ChatToolRelayFn | undefined): void {
         mode: request.mode,
         attachments: request.attachments,
         signal: request.signal,
+        ...(request.assertSourceCurrent ? { assertSourceCurrent: request.assertSourceCurrent } : {}),
+        ...(request.nativeRelayId ? { nativeRelayId: request.nativeRelayId } : {}),
       });
       return result;
     },
