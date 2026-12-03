@@ -6,6 +6,7 @@ import { pathToFileURL } from "node:url";
 import { getWorkspaceDir as getConfiguredWorkspaceDir } from "../../../core/config.js";
 import { createLogger } from "../../../utils/logger.js";
 import {
+  isInstalledAddonAdmitted,
   listInstalledAddonPackageDirs,
   readInstalledAddonPackage,
   resolveAddonPackageEntries,
@@ -71,15 +72,21 @@ function getWorkspaceDir(): string {
   return getConfiguredWorkspaceDir();
 }
 
-export function getInstalledAddonConfigEntryPaths(workspaceDir = getWorkspaceDir()): string[] {
+function discoverAddonConfigEntries(workspaceDir: string): { packageDir: string; path: string }[] {
   const addonsNodeModulesDir = join(workspaceDir, ".pi", "extensions", "node_modules");
-  const entryPaths: string[] = [];
+  const entries: { packageDir: string; path: string }[] = [];
   for (const packageDir of listInstalledAddonPackageDirs(addonsNodeModulesDir)) {
     const addonPackage = readInstalledAddonPackage(packageDir);
     if (!addonPackage) continue;
-    entryPaths.push(...resolveActiveAddonEntries(packageDir, addonPackage.manifest, addonPackage.manifest.pi?.extensions));
+    for (const path of resolveActiveAddonEntries(packageDir, addonPackage.manifest, addonPackage.manifest.pi?.extensions)) {
+      if (isInstalledAddonAdmitted(packageDir, path)) entries.push({ packageDir, path });
+    }
   }
-  return entryPaths;
+  return entries;
+}
+
+export function getInstalledAddonConfigEntryPaths(workspaceDir = getWorkspaceDir()): string[] {
+  return discoverAddonConfigEntries(workspaceDir).map(({ path }) => path);
 }
 
 function registrationKey(addonId: string, action: string): string {
@@ -168,10 +175,10 @@ export async function ensureAddonConfigApisLoaded(): Promise<void> {
   installAddonConfigApiRegistry();
   if (addonConfigLoadPromise) return addonConfigLoadPromise;
 
-  const entryPaths = getInstalledAddonConfigEntryPaths();
+  const entries = discoverAddonConfigEntries(getWorkspaceDir());
   addonConfigLoadPromise = (async () => {
-    for (const entryPath of entryPaths) {
-      await import(pathToFileURL(entryPath).href);
+    for (const { packageDir, path } of entries) {
+      if (isInstalledAddonAdmitted(packageDir, path)) await import(pathToFileURL(path).href);
     }
   })().catch((error) => {
     addonConfigLoadPromise = null;

@@ -23,6 +23,7 @@ import {
 } from "../extensions/chat-transport-registry.js";
 import { resetRuntimeStreamSessionsForTests, runtimeStreamSessions } from "./runtime-stream-sessions.js";
 import {
+  isInstalledAddonAdmitted,
   listInstalledAddonPackageDirs,
   readInstalledAddonPackage,
   resolveActiveAddonEntries,
@@ -213,9 +214,9 @@ export interface InstalledAddonRuntimeEntry {
   load: AddonRuntimeEntryLoad;
 }
 
-export function getInstalledAddonRuntimeEntries(workspaceDir = getWorkspaceDir()): InstalledAddonRuntimeEntry[] {
+function discoverAddonRuntimeEntries(workspaceDir: string): (InstalledAddonRuntimeEntry & { packageDir: string })[] {
   const addonsNodeModulesDir = join(workspaceDir, ".pi", "extensions", "node_modules");
-  const runtimeEntries: InstalledAddonRuntimeEntry[] = [];
+  const runtimeEntries: (InstalledAddonRuntimeEntry & { packageDir: string })[] = [];
 
   for (const packageDir of listInstalledAddonPackageDirs(addonsNodeModulesDir)) {
     const addonPackage = readInstalledAddonPackage(packageDir);
@@ -223,7 +224,9 @@ export function getInstalledAddonRuntimeEntries(workspaceDir = getWorkspaceDir()
     const manifest = addonPackage.manifest as RuntimeAddonPackageManifest;
     const load: AddonRuntimeEntryLoad = manifest.pi?.runtime?.load === "startup" ? "startup" : "lazy";
     for (const entryPath of resolveActiveAddonEntries(packageDir, manifest, manifest.pi?.runtime?.entries)) {
+      if (!isInstalledAddonAdmitted(packageDir, entryPath)) continue;
       runtimeEntries.push({
+        packageDir,
         packageName: typeof manifest.name === "string" && manifest.name.trim() ? manifest.name.trim() : packageDir.split(/[\\/]/).pop() || "unknown",
         path: entryPath,
         load,
@@ -232,6 +235,10 @@ export function getInstalledAddonRuntimeEntries(workspaceDir = getWorkspaceDir()
   }
 
   return runtimeEntries.sort((a, b) => a.path.localeCompare(b.path));
+}
+
+export function getInstalledAddonRuntimeEntries(workspaceDir = getWorkspaceDir()): InstalledAddonRuntimeEntry[] {
+  return discoverAddonRuntimeEntries(workspaceDir).map(({ packageName, path, load }) => ({ packageName, path, load }));
 }
 
 export function registerAddonStatusPanelProvider(provider: AddonStatusPanelProvider): () => void {
@@ -380,8 +387,9 @@ export async function initializeStartupAddonRuntime(options: {
   await ensureStartupAddonRuntimeEntriesLoaded();
 }
 
-async function importAddonRuntimeEntries(entries: InstalledAddonRuntimeEntry[]): Promise<void> {
+async function importAddonRuntimeEntries(entries: ReturnType<typeof discoverAddonRuntimeEntries>): Promise<void> {
   for (const entry of entries) {
+    if (!isInstalledAddonAdmitted(entry.packageDir, entry.path)) continue;
     // The durable host already owns this transport and its lifecycle.
     // Do not evaluate the legacy runtime that registers a second Iroh service.
     if (entry.packageName === "@rcarmo/piclaw-addon-remote-peer" &&
@@ -408,7 +416,7 @@ export async function ensureAddonRuntimeEntriesLoaded(): Promise<void> {
   installAddonRuntimeApi();
   if (lazyRuntimeEntriesLoadPromise) return lazyRuntimeEntriesLoadPromise;
 
-  const entries = getInstalledAddonRuntimeEntries().filter((entry) => entry.load === "lazy");
+  const entries = discoverAddonRuntimeEntries(getWorkspaceDir()).filter((entry) => entry.load === "lazy");
   lazyRuntimeEntriesLoadPromise = ensureStartupAddonRuntimeEntriesLoaded().then(()=>importAddonRuntimeEntries(entries)).catch((error) => {
     lazyRuntimeEntriesLoadPromise = null;
     throw error;
@@ -422,7 +430,7 @@ export async function ensureStartupAddonRuntimeEntriesLoaded(): Promise<void> {
   installAddonRuntimeApi();
   if (startupRuntimeEntriesLoadPromise) return startupRuntimeEntriesLoadPromise;
 
-  const entries = getInstalledAddonRuntimeEntries().filter((entry) => entry.load === "startup");
+  const entries = discoverAddonRuntimeEntries(getWorkspaceDir()).filter((entry) => entry.load === "startup");
   startupRuntimeEntriesLoadPromise = importAddonRuntimeEntries(entries).catch((error) => {
     startupRuntimeEntriesLoadPromise = null;
     throw error;

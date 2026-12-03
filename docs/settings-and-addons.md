@@ -106,7 +106,8 @@ The hamburger menu button uses `position: fixed` and appears:
 - Shows version, description, tags, bundled skills
 - **Install** / **Upgrade** / **Remove** buttons with spinner progress in status bar
 - Fetches catalog from `rcarmo/piclaw-addons` (5-minute cache)
-- First-party install flow uses public GitHub tarball URLs; explicit package-spec installs remain only for third-party or legacy fallback cases
+- Core offers only add-on versions approved by the running release. It verifies the downloaded package's pinned source before replacing files in the workspace.
+- An incompatible installed add-on stays on disk but is not loaded. Core logs why; if the add-on is still in the catalogue, its Settings card shows that it is inactive and keeps **Remove** available.
 
 ## Add-on Web Settings Pane API
 

@@ -34,11 +34,14 @@ export function createEditableTableTool() { return { name: 'editable_table' }; }
         const outside = join(dir, "outside-shared.ts"); writeFileSync(outside, original); rmSync(helper); symlinkSync(outside, helper);
       }
       if (["version", "dirty-helper", "shadow-tool-js", "restore-poison-cache", "type", "metadata", "layout", "symlink-outside"].includes(mode)) {
-        await expect(load()).rejects.toThrow(/Unqualified installed (add-on package|extension source) before evaluation/);
-      expect(await Bun.file(join(dir, "unqualified-module-io")).exists()).toBe(false);
+        catalog = await load();
+        expect(catalog.extensions).toEqual([]);
+        expect(catalog.errors).toEqual([]);
+        expect(await Bun.file(join(dir, "unqualified-module-io")).exists()).toBe(false);
         if (mode === "restore-poison-cache") {
           writeFileSync(helper, original);
-          await expect(load()).rejects.toThrow("loader cache provenance changed; process restart required");
+          const restored = await load();
+          try { expect(restored.extensions).toEqual([]); } finally { restored.runtime.invalidate("fixture ended"); }
         }
         return;
       }

@@ -62,7 +62,10 @@ test("actual Draw.io altered metadata denied before native qualification", async
   const pkg = await installDrawioFixture(dir);
   const agentDir = join(dir, "agent"); mkdirSync(agentDir);
   writeFileSync(join(pkg, "package.json"), readFileSync(join(pkg, "package.json"), "utf8") + "\n");
+  let catalog: Awaited<ReturnType<typeof loadApplicationExtensionCatalog>> | undefined;
   try {
-    await expect(loadApplicationExtensionCatalog({ cwd: dir, agentDir, settingsManager: SettingsManager.inMemory() })).rejects.toThrow(/Unqualified installed (add-on package|extension source) before evaluation/);
-  } finally { rmSync(dir, { recursive: true, force: true }); }
+    catalog = await loadApplicationExtensionCatalog({ cwd: dir, agentDir, settingsManager: SettingsManager.inMemory() });
+    expect(catalog.extensions).toEqual([]);
+    expect(catalog.errors).toEqual([]);
+  } finally { catalog?.runtime.invalidate('fixture ended'); rmSync(dir, { recursive: true, force: true }); }
 });

@@ -214,6 +214,8 @@ export function AddonsSection({ setStatus, filter = '' }) {
                             </div>
                         </div>
                         <div class="settings-addon-card-body">${a.description}</div>
+                        ${a.installedProblem && html`<p class="settings-hint">${a.installedProblem}</p>`}
+                        ${a.installProblem && html`<p class="settings-hint">${a.installProblem}</p>`}
                         <div class="settings-addon-card-footer">
                             <div class="settings-addon-tags">${(a.tags || []).map(t => html`<span class="settings-tag">${t}</span>`)}${(a.skills || []).map(s => html`<span class="settings-tag settings-tag-skill">\ud83d\udcdd ${s}</span>`)}</div>
                         </div>

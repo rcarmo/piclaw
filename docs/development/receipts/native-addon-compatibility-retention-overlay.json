@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "sourceParent": "4d086f7b3ba5d7481d89b155cdabaef36ecccca5",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/classic-attachment-pills-retention-overlay.json",
+  "previousOverlaySha256": "7e73990c06e4c8590056bdfee777ad816291b000065e62d0cfe98b372ec318eb",
+  "scope": "Release-aware Settings offers and non-fatal exclusion of incompatible optional add-ons before native or secondary evaluation.",
+  "rows": [
+    {
+      "path": "runtime/durable-engine/src/default-application-runtime.ts",
+      "beforeSha256": "9080e645a64c213ea3c91daa0af57b23ee618a862a4b8d0d10799b2ddf929c32",
+      "afterSha256": "93caa0fe9cfa7543f0d952f0885aeaa52a08018febbbdca132e58a82a04b361e",
+      "purpose": "Bind secondary add-on discovery to the native startup selection and release its lease with the backend."
+    },
+    {
+      "path": "runtime/durable-engine/src/host-extension-catalog.ts",
+      "beforeSha256": "b9ef85ba6eaa155c83ab7cdb03ea82f7ba271422294ae8684438ed432f49653d",
+      "afterSha256": "48665ad79c151573e3d1d1327def1a617d6cb09942a770a9f366770f32d1f7e2",
+      "purpose": "Keep strict source audits and admit only previously qualified exact optional sources during startup."
+    },
+    {
+      "path": "runtime/src/addons/runtime-contributions.ts",
+      "beforeSha256": "192dbcedfc900ac1d5f647b56873c6010c6246a58b20cd74da04e18ede2f06da",
+      "afterSha256": "66e3dea34767ec37b35d8296e5da856e56337acd0c7665b6bf91a1a340ffaa8e",
+      "purpose": "Filter installed startup and lazy runtime modules using the native startup selection."
+    },
+    {
+      "path": "runtime/src/channels/web/core/web-channel-contracts.ts",
+      "beforeSha256": "fcbb01aadecdb075a23bd787064b18ec23f7eec8eb0e9d45cfab8425b5e32ff7",
+      "afterSha256": "bd8af0c38510d5eaa20b7c6679e1528cf4544ffa90522744fc5e62711aff9875",
+      "purpose": "Represent an unapproved add-on explicitly when the running Core has no supported version."
+    },
+    {
+      "path": "runtime/src/channels/web/http/dispatch-agent.ts",
+      "beforeSha256": "51260f336c45cd442f6944c2a527d6561c6c08f66f3ace87bb778f23104cd4ae",
+      "afterSha256": "fd43126de36673853505d19928937d6b9fb2b4425ac4e4f56f0c5ad1cd9d7346",
+      "purpose": "Use the native release compatibility check when listing installable add-ons, not just during installs."
+    },
+    {
+      "path": "runtime/web/src/dev/settings-widget-fixture.ts",
+      "beforeSha256": "23342e98e4925747e4024af712bfa8e36ec073772de2afcfc60d017880e7ca61",
+      "afterSha256": "33b3368dba7aaa1c1f0b34f1ecbb78cae7cefeb8ca0383595595098becc99a7d",
+      "purpose": "Exercise the Classic inactive add-on notice and removal control in the existing browser fixture."
+    }
+  ]
+}

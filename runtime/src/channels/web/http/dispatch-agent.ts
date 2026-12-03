@@ -482,7 +482,7 @@ const EXACT_AGENT_ROUTES: ExactAgentRoute[] = [
   {
     method: "GET",
     path: "/agent/addons",
-    handle: (channel, req, url) => handleGetAddons((body, status) => channel.json(body, status), url),
+    handle: (channel, req, url) => handleGetAddons((body, status) => channel.json(body, status), url, channel.inspectAddonInstall),
   },
   {
     method: "GET",

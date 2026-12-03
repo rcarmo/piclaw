@@ -4,13 +4,16 @@ import { InstalledAddonSourceChanged } from "./host-model-failure.js";
 import { installedAddonProfiles, type InstalledAddonProfile } from "./host-installed-addon-profiles.js";
 import { DefaultResourceLoader, type LoadExtensionsResult, type SettingsManager, type ToolDefinition, type RegisteredCommand } from "../../src/durable-legacy-sdk.js";
 import { getInstalledAddonExtensionPaths, resolveAddonPackageEntries, isRetiredCoreAddonPackage, listInstalledAddonPackageDirs, readInstalledAddonPackage } from "../../src/addons/package-entries.js";
-import { join, resolve, relative, isAbsolute, posix } from "node:path";
+import { basename, join, resolve, relative, isAbsolute, posix, sep } from "node:path";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { pathToFileURL } from "node:url";
+import { createLogger } from "../../src/utils/logger.js";
 import type { CodeReviewNativeExports } from "./host-code-review-tool.js";
 import type { EditableTableNativeExports } from "./host-editable-table-tool.js";
 import type { DrawioNativeExports } from "./host-drawio-tool.js";
+
+const log = createLogger("durable.addon-catalog");
 // Candidate source profile; qualification tests exercise every backend import.
 function backendSourceShadows(files: Readonly<Record<string, string>>): string[] {
   const shadows = new Set<string>();
@@ -228,12 +231,12 @@ function captureApprovedPackage(workspace: string, packageDir: string, installed
 }
 /** Read-only install preflight using the same source proof as the loader. No
  * factory evaluation or loaded-registration qualification is donated here. */
-export function inspectAddonInstall(name: string, version?: string, directory?: string): { supportedVersion: string; problem?: string } | undefined {
+export function inspectAddonInstall(name: string, version?: string, directory?: string): { supportedVersion: string | null; problem?: string } {
   if (name === "@rcarmo/piclaw-addon-plan-sidebar") return { supportedVersion: "built-in", problem: "Plan is built into Core. The retired Plan Sidebar add-on is not loaded and need not be installed." };
   if (name === "@rcarmo/piclaw-addon-delegate") return { supportedVersion: "built-in", problem: "Delegate is built into Core. The retired add-on is not loaded and need not be installed." };
   if (name === "@rcarmo/piclaw-addon-goal") return { supportedVersion: "built-in", problem: "Goal is built into Core. The retired Goal add-on is not loaded and need not be installed." };
   const match = Object.entries(sourceProfiles).find(([, profile]) => profile.name === name);
-  if (!match) return;
+  if (!match) return { supportedVersion: null, problem: "This add-on is not approved by the running Core release. The installed add-on has not been changed." };
   const [key, profile] = match, kind = key as SourceProfile;
   const supportedVersion = version && approvedSuccessor(kind, version) ? version : profile.version;
   const requiredVersion = [profile.version, ...Object.keys(successorFiles[kind] ?? {})].join(", ");
@@ -346,28 +349,31 @@ function captureApplicationSources(cwd: string) {
   });
   return {installedEntries,snapshots};
 }
-function assertApprovedApplicationSources(cwd: string, {installedEntries,snapshots}: ReturnType<typeof captureApplicationSources>) {
+function unapprovedApplicationSources(cwd: string, {installedEntries,snapshots}: ReturnType<typeof captureApplicationSources>): string[] {
   // Classification MUST precede loader.reload(): unknown factories can perform
   // module-level I/O even when their eventual registrations are rejected.
   const approvedPackages = new Set(snapshots.flatMap(snapshot => snapshot.before ? [snapshot.before.packageDir] : []));
-  for (const packageDir of listInstalledAddonPackageDirs(join(cwd, ".pi/extensions/node_modules"))) {
+  const problems: string[] = [];
+  for (const packageDir of listInstalledAddonPackageDirs(join(realpathSync(cwd), ".pi/extensions/node_modules"))) {
     const manifest = readInstalledAddonPackage(packageDir)?.manifest;
     if (manifest && isRetiredCoreAddonPackage(manifest)) continue;
-    if ((manifest?.name?.includes("piclaw-addon-") || manifest?.pi) && !approvedPackages.has(packageDir))
-      throw Error(`Unqualified installed add-on package before evaluation: ${packageDir}`);
+    if ((basename(packageDir).startsWith("piclaw-addon-") ||
+         (typeof manifest?.name === "string" && manifest.name.includes("piclaw-addon-")) || manifest?.pi) && !approvedPackages.has(packageDir))
+      problems.push(`Unqualified installed add-on package before evaluation: ${packageDir}`);
   }
   const approvedEntries = new Set(snapshots.filter(snapshot => snapshot.before).map(snapshot => snapshot.entry));
   for (const entry of installedEntries) {
-    if (!approvedEntries.has(resolve(entry)))
-      throw Error(`Unqualified installed extension source before evaluation: ${entry}`);
+    if (!approvedEntries.has(resolve(entry))) problems.push(`Unqualified installed extension source before evaluation: ${entry}`);
   }
+  return problems;
 }
 
 /** Same read-only pre-evaluation gate used by the actual loader; never evaluates
  * factories, donates qualification receipts, or mutates loader cache provenance. */
 export function auditInstalledApplicationAddonSources(cwd: string) {
   const captured=captureApplicationSources(cwd);
-  assertApprovedApplicationSources(cwd,captured);
+  const problems = unapprovedApplicationSources(cwd, captured);
+  if (problems.length) throw Error(problems[0]);
   return {expectedProfiles:Object.values(sourceProfiles).map(({name,version})=>({name,version})),profiles:captured.snapshots.flatMap(({kind,before,entry})=>before?[{kind,name:sourceProfiles[kind].name,version:before.version,packageDir:before.packageDir,entry}]:[])};
 }
 
@@ -379,17 +385,21 @@ export async function loadApplicationExtensionCatalog(options: {
   agentDir: string;
   settingsManager: SettingsManager;
 }): Promise<LoadExtensionsResult> {
-  const captured=captureApplicationSources(options.cwd),{installedEntries,snapshots}=captured;
-  for(const {kind,before,entry} of snapshots){
-    if(attemptedInstalledSources.has(entry)&&!sameSource(attemptedInstalledSources.get(entry),before)){
-      attemptedInstalledSources.set(entry,undefined);
-      throw Error(`Installed ${sourceProfiles[kind].label} loader cache provenance changed; process restart required`);
+  const captured = captureApplicationSources(options.cwd);
+  const problems = unapprovedApplicationSources(options.cwd, captured);
+  const snapshots = captured.snapshots.filter(({ kind, before, entry }) => {
+    if (attemptedInstalledSources.has(entry) && !sameSource(attemptedInstalledSources.get(entry), before)) {
+      attemptedInstalledSources.set(entry, undefined);
+      problems.push(`Installed ${sourceProfiles[kind].label} loader cache provenance changed; process restart required`);
+      return false;
     }
-    if(existsSync(entry))attemptedInstalledSources.set(entry,before);
-  }
-  assertApprovedApplicationSources(options.cwd,captured);
+    if (existsSync(entry)) attemptedInstalledSources.set(entry, before);
+    return !!before;
+  });
+  for (const reason of problems) log.warn("Installed add-on left inactive", { operation: "native.addon_inactive", reason });
+  const admittedEntries = new Set(snapshots.map(({ entry }) => entry));
   const loader = new DefaultResourceLoader({ ...options,
-    additionalExtensionPaths: installedEntries, noExtensions: true,
+    additionalExtensionPaths: captured.installedEntries.filter(entry => admittedEntries.has(resolve(entry))), noExtensions: true,
     noSkills: true, noPromptTemplates: true, noThemes: true, noContextFiles: true,
   });
   const verified = new Set<SourceProfile>();
@@ -429,6 +439,20 @@ export async function loadApplicationExtensionCatalog(options: {
   loadedInstalledSources.set(catalog, sources);
   loadedProfileSources.set(catalog, new Map(snapshots.flatMap(({ kind, before }) => before && verified.has(kind) ? [[kind, before] as const] : [])));
   return catalog;
+}
+
+/** Secondary discovery can use only packages admitted at this startup; the
+ * legacy runtime/config imports must also be among their pinned files. */
+export function applicationAddonDiscovery(catalog: LoadExtensionsResult, assertOwner: () => void) {
+  const sources = new Map(Array.from(loadedProfileSources.get(catalog) ?? [], ([kind, source]) => [source.packageDir, { kind, source }] as const));
+  return (packageDir: string, executable?: string): boolean => {
+    assertOwner();
+    const candidate = sources.get(resolve(packageDir));
+    if (!candidate) return false;
+    const { kind, source } = candidate;
+    if (executable && !Object.hasOwn(sourceProfiles[kind].files, relative(source.packageDir, executable).split(sep).join("/"))) return false;
+    return sameSource(source, captureApprovedSource(source.cwd, [source.entry], kind));
+  };
 }
 
 export async function qualifyInstalledRestic(catalog: LoadExtensionsResult, cwd: string) {
