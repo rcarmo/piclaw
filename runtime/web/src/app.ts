@@ -184,6 +184,7 @@ function MainApp({ locationParams, navigate }) {
         currentChatJid,
         currentHashtag: surface.currentHashtag,
         searchQuery: surface.searchQuery,
+        searchOpen: surface.searchOpen,
         followupQueueItems: surface.followupQueueItems,
         onIdentity: useCallback((identity) => {
             if (!identity) return;
@@ -259,7 +260,7 @@ function MainApp({ locationParams, navigate }) {
             searchQuery: surface.searchQuery,
             searchOpen: surface.searchOpen,
             setCurrentHashtag: surface.setCurrentHashtag,
-            setSearchQuery: surface.setSearchQuery,
+            clearSearchRequest: surface.clearSearchRequest,
             setSearchOpen: surface.setSearchOpen,
             navigate,
             getThread,
@@ -400,7 +401,9 @@ function MainApp({ locationParams, navigate }) {
             currentHashtag: surface.currentHashtag,
             setCurrentHashtag: surface.setCurrentHashtag,
             searchQuery: surface.searchQuery,
-            setSearchQuery: surface.setSearchQuery,
+            searchRequest: surface.searchRequest,
+            setSearchRequest: surface.setSearchRequest,
+            setSearchFailed: surface.setSearchFailed,
             searchOpen: surface.searchOpen,
             setSearchOpen: surface.setSearchOpen,
             searchScope: surface.searchScope,

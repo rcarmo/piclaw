@@ -1,10 +1,6 @@
 import { useCallback, useMemo } from '../vendor/preact-htm.js';
-import {
-  backToTimeline,
-  deleteTimelinePost,
-  loadHashtagTimeline,
-  searchTimeline,
-} from './app-timeline-actions.js';
+import { deleteTimelinePost } from './app-timeline-actions.js';
+import type { TimelineSearchRequest, TimelineSearchFilters } from './app-boot-load-orchestration.js';
 
 type StateSetter<T> = (next: T | ((prev: T) => T)) => void;
 
@@ -20,22 +16,13 @@ export function isMainTimelineViewState(options: {
 interface UseTimelineViewActionsOptions {
   currentHashtag: string | null;
   searchQuery: string | null;
+  searchRequest: TimelineSearchRequest | null;
   searchOpen: boolean;
   searchScope: string;
   currentChatJid: string;
-  currentRootChatJid: string;
   posts: any[] | null;
-  loadPosts: (hashtag?: string | null) => Promise<void>;
-  searchPosts: (
-    query: string,
-    limit: number,
-    offset: number,
-    chatJid: string,
-    scope: string,
-    rootChatJid: string,
-  ) => Promise<{ results?: any[] }>;
   setCurrentHashtag: (value: string | null) => void;
-  setSearchQuery: (value: string | null) => void;
+  setSearchRequest: (value: TimelineSearchRequest | null) => void;
   setSearchOpen: (open: boolean) => void;
   setSearchScope: (scope: string) => void;
   setPosts: StateSetter<any[] | null>;
@@ -51,15 +38,13 @@ export function useTimelineViewActions(options: UseTimelineViewActionsOptions) {
   const {
     currentHashtag,
     searchQuery,
+    searchRequest,
     searchOpen,
     searchScope,
     currentChatJid,
-    currentRootChatJid,
     posts,
-    loadPosts,
-    searchPosts,
     setCurrentHashtag,
-    setSearchQuery,
+    setSearchRequest,
     setSearchOpen,
     setSearchScope,
     setPosts,
@@ -71,72 +56,51 @@ export function useTimelineViewActions(options: UseTimelineViewActionsOptions) {
     loadMoreRef,
   } = options;
 
-  const handleHashtagClick = useCallback(async (hashtag: string) => {
-    await loadHashtagTimeline({
-      hashtag,
-      setCurrentHashtag: setCurrentHashtag as (value: string) => void,
-      setPosts,
-      loadPosts,
-    });
-  }, [loadPosts, setCurrentHashtag, setPosts]);
+  const handleHashtagClick = useCallback((hashtag: string) => {
+    if (hashtag === currentHashtag && !searchOpen && !searchQuery) return;
+    setPosts(null);
+    setSearchOpen(false);
+    setSearchRequest(null);
+    setCurrentHashtag(hashtag);
+  }, [currentHashtag, searchOpen, searchQuery, setCurrentHashtag, setPosts, setSearchOpen, setSearchRequest]);
 
-  const handleBackToTimeline = useCallback(async () => {
-    await backToTimeline({
-      setCurrentHashtag,
-      setSearchQuery,
-      setPosts,
-      loadPosts: loadPosts as () => Promise<void>,
-    });
-  }, [loadPosts, setCurrentHashtag, setPosts, setSearchQuery]);
+  const handleBackToTimeline = useCallback(() => {
+    if (!currentHashtag && !searchOpen && !searchQuery) return;
+    setPosts(null);
+    setCurrentHashtag(null);
+    setSearchRequest(null);
+    setSearchOpen(false);
+  }, [currentHashtag, searchOpen, searchQuery, setCurrentHashtag, setPosts, setSearchOpen, setSearchRequest]);
 
-  const handleSearch = useCallback(async (query: unknown, scope = searchScope, filters?: { images?: boolean; attachments?: boolean } | null) => {
-    await searchTimeline({
-      query,
-      scope,
-      currentChatJid,
-      currentRootChatJid,
-      searchPosts,
-      setSearchScope,
-      setSearchQuery,
-      setCurrentHashtag,
-      setPosts,
-      setHasMore,
-      filters,
-    });
-  }, [currentChatJid, currentRootChatJid, searchPosts, searchScope, setCurrentHashtag, setHasMore, setPosts, setSearchQuery, setSearchScope]);
+  // Commit inputs once. The view lifecycle owns requests and result writes.
+  const handleSearch = useCallback((query: unknown, scope = searchScope, filters?: TimelineSearchFilters) => {
+    const trimmed = typeof query === 'string' ? query.trim() : '';
+    if (!trimmed) return;
+    const normalizedScope = scope === 'root' || scope === 'all' ? scope : 'current';
+    if (posts === null && searchRequest?.query === trimmed && searchScope === normalizedScope
+        && !!searchRequest.filters?.images === !!filters?.images
+        && !!searchRequest.filters?.attachments === !!filters?.attachments) return;
+    setPosts(null);
+    setHasMore(false);
+    setCurrentHashtag(null);
+    setSearchScope(normalizedScope);
+    setSearchRequest({ query: trimmed, filters });
+  }, [posts, searchRequest, searchScope, setCurrentHashtag, setHasMore, setPosts, setSearchRequest, setSearchScope]);
 
   const handleSearchScopeChange = useCallback((newScope: string) => {
+    if (newScope === searchScope) return;
+    if (searchQuery) setPosts(null);
     setSearchScope(newScope);
-    // Re-run search with the new scope if there's an active query
-    if (searchQuery && searchQuery.trim()) {
-      void searchTimeline({
-        query: searchQuery,
-        scope: newScope,
-        currentChatJid,
-        currentRootChatJid,
-        searchPosts,
-        setSearchScope,
-        setSearchQuery,
-        setCurrentHashtag,
-        setPosts,
-        setHasMore,
-      });
-    }
-  }, [currentChatJid, currentRootChatJid, searchPosts, searchQuery, setCurrentHashtag, setHasMore, setPosts, setSearchQuery, setSearchScope]);
+  }, [searchQuery, searchScope, setPosts, setSearchScope]);
 
   const enterSearchMode = useCallback(() => {
+    if (searchOpen) return;
+    setPosts(null);
     setSearchOpen(true);
-    setSearchQuery(null);
+    setSearchRequest(null);
     setCurrentHashtag(null);
     setSearchScope('current');
-    setPosts([]);
-  }, [setCurrentHashtag, setPosts, setSearchOpen, setSearchQuery, setSearchScope]);
-
-  const exitSearchMode = useCallback(() => {
-    setSearchOpen(false);
-    setSearchQuery(null);
-    void loadPosts();
-  }, [loadPosts, setSearchOpen, setSearchQuery]);
+  }, [searchOpen, setCurrentHashtag, setPosts, setSearchOpen, setSearchRequest, setSearchScope]);
 
   const isMainTimelineView = useMemo(() => isMainTimelineViewState({
     currentHashtag,
@@ -164,7 +128,7 @@ export function useTimelineViewActions(options: UseTimelineViewActionsOptions) {
     handleSearch,
     handleSearchScopeChange,
     enterSearchMode,
-    exitSearchMode,
+    exitSearchMode: handleBackToTimeline,
     isMainTimelineView,
     handleDeletePost,
   };

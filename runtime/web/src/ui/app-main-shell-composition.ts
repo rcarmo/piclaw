@@ -88,6 +88,7 @@ export function composeMainAppShellOptions(input: ComposeMainAppShellOptionsInpu
     activeSearchScopeLabel: shellState.activeSearchScopeLabel,
     currentHashtag: shellState.currentHashtag,
     searchQuery: shellState.searchQuery,
+    searchFailed: shellState.searchFailed,
     oobePanelState: shellState.oobePanelState,
     composePrefillRequest: shellState.composePrefillRequest,
     requestComposePrefill: shellState.requestComposePrefill,

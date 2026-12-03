@@ -59,7 +59,7 @@ export function reuseUnchangedTimelineRows<T extends { id: number }>(previous: T
   return rows.length === previous.length && rows.every((post, index) => post === previous[index]) ? previous : rows;
 }
 
-export function useTimeline({ preserveTimelineScroll, preserveTimelineScrollTop, chatJid = null, currentHashtag = null, searchQuery = null }) {
+export function useTimeline({ preserveTimelineScroll, preserveTimelineScrollTop, chatJid = null, currentHashtag = null, searchQuery = null, searchOpen = false }) {
   const [posts, setPostsState] = useState(null);
   const [hasMore, setHasMoreState] = useState(false);
   const hasMoreRef = useRef(false);
@@ -82,7 +82,7 @@ export function useTimeline({ preserveTimelineScroll, preserveTimelineScrollTop,
     postsRef.current = posts;
   }, [posts]);
 
-  const shouldCacheCurrentView = !currentHashtag && !searchQuery;
+  const shouldCacheCurrentView = !currentHashtag && !searchQuery && !searchOpen;
   // Mirror the current view-mode in a ref so async callbacks (cache-hit
   // background refresh) can bail out if the user has switched into hashtag
   // or search mode, which does not bump chatTokenRef.
@@ -127,14 +127,15 @@ export function useTimeline({ preserveTimelineScroll, preserveTimelineScrollTop,
     cacheCurrentSnapshot(postsRef.current, hasMoreRef.current);
   }, [cacheCurrentSnapshot]);
 
-  const loadPosts = useCallback(async (hashtag = null) => {
+  const loadPosts = useCallback(async (hashtag = null, isCurrent = () => true) => {
     const token = chatTokenRef.current;
     const mutationVersion = mutationVersionRef.current;
     const requestId = ++refreshRequestRef.current;
+    const ownsView = () => isCurrent() && token === chatTokenRef.current && requestId === refreshRequestRef.current;
     try {
       if (hashtag) {
         const result = await getPostsByHashtag(hashtag, 50, 0, chatJid);
-        if (token !== chatTokenRef.current || mutationVersion !== mutationVersionRef.current || requestId !== refreshRequestRef.current) return;
+        if (!ownsView() || mutationVersion !== mutationVersionRef.current) return;
         mutationVersionRef.current += 1;
         postsRef.current = Array.isArray(result?.posts) ? result.posts : [];
         hasMoreRef.current = false;
@@ -144,7 +145,7 @@ export function useTimeline({ preserveTimelineScroll, preserveTimelineScrollTop,
       }
 
       const applyFreshPayload = (result) => {
-        if (token !== chatTokenRef.current || mutationVersion !== mutationVersionRef.current || requestId !== refreshRequestRef.current) return;
+        if (!ownsView() || mutationVersion !== mutationVersionRef.current) return;
         const nextPosts = Array.isArray(result?.posts) ? result.posts : [];
         const nextHasMore = Boolean(result?.has_more);
         contiguousThroughIdRef.current = Math.max(0, ...nextPosts.map(post => Number(post.id) || 0));
@@ -157,7 +158,7 @@ export function useTimeline({ preserveTimelineScroll, preserveTimelineScrollTop,
         const targetJid = String(chatJid || 'web:default').trim() || 'web:default';
         if (early.chatJid === targetJid) {
           const prefetched = early.settled ? early.data : await early.promise;
-          if (token !== chatTokenRef.current || mutationVersion !== mutationVersionRef.current || requestId !== refreshRequestRef.current) return;
+          if (!ownsView() || mutationVersion !== mutationVersionRef.current) return;
           if (prefetched && Array.isArray(prefetched.posts)) {
             applyFreshPayload(prefetched);
             return;
@@ -171,9 +172,9 @@ export function useTimeline({ preserveTimelineScroll, preserveTimelineScrollTop,
         setTimelineState(cached.posts, cached.has_more);
         const backgroundMutationVersion = mutationVersionRef.current;
         void fetchContiguousTimeline(cached.posts, (limit, before) => getTimeline(limit, before, chatJid),
-          () => token === chatTokenRef.current && requestId === refreshRequestRef.current && mutationVersionRef.current === backgroundMutationVersion && viewModeCacheableRef.current, cached.contiguousThroughId)
+          () => ownsView() && mutationVersionRef.current === backgroundMutationVersion && viewModeCacheableRef.current, cached.contiguousThroughId)
           .then((result) => {
-            if (token !== chatTokenRef.current || requestId !== refreshRequestRef.current || mutationVersionRef.current !== backgroundMutationVersion) return;
+            if (!ownsView() || mutationVersionRef.current !== backgroundMutationVersion) return;
             // Drop the refresh if the user has switched into hashtag/search
             // mode since the request was kicked off — chatTokenRef does not
             // change across in-chat view-mode transitions, so it would not
@@ -186,7 +187,7 @@ export function useTimeline({ preserveTimelineScroll, preserveTimelineScrollTop,
             setTimelineState(freshPosts, freshHasMore);
           })
           .catch((error) => {
-            if (token !== chatTokenRef.current) return;
+            if (!ownsView()) return;
             console.error('Failed to refresh cached timeline:', error);
           });
         return;
@@ -195,7 +196,7 @@ export function useTimeline({ preserveTimelineScroll, preserveTimelineScrollTop,
       const result = await getTimeline(50, null, chatJid);
       applyFreshPayload(result);
     } catch (error) {
-      if (token !== chatTokenRef.current) return;
+      if (!ownsView()) return;
       console.error('Failed to load posts:', error);
       throw error;
     }

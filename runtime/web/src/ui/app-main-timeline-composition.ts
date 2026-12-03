@@ -31,6 +31,7 @@ export function useMainAppTimelineComposition(options: {
   currentChatJid: string;
   currentHashtag: string | null;
   searchQuery: string | null;
+  searchOpen?: boolean;
   followupQueueItems: any[];
 }) {
   const {
@@ -40,6 +41,7 @@ export function useMainAppTimelineComposition(options: {
     currentChatJid,
     currentHashtag,
     searchQuery,
+    searchOpen,
     followupQueueItems,
   } = options;
 
@@ -75,6 +77,7 @@ export function useMainAppTimelineComposition(options: {
     chatJid: currentChatJid,
     currentHashtag,
     searchQuery,
+    searchOpen,
   });
 
   const posts = useMemo(() => deriveVisibleTimelinePosts({

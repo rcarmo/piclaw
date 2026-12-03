@@ -37,13 +37,16 @@ export function applyStoredSidebarWidth(options: ApplyStoredSidebarWidthOptions)
   return resolved;
 }
 
+export type TimelineSearchFilters = { images?: boolean; attachments?: boolean };
+export type TimelineSearchRequest = { query: string; filters?: TimelineSearchFilters };
+
 export interface RunTimelineLoadFlowOptions {
   currentHashtag: string | null;
-  searchQuery: string | null;
+  searchRequest: TimelineSearchRequest | null;
   searchScope: string;
   currentChatJid: string;
   currentRootChatJid: string;
-  loadPosts: (hashtag?: string | null) => Promise<void>;
+  loadPosts: (hashtag?: string | null, isCurrent?: () => boolean) => Promise<void>;
   searchPosts: (
     query: string,
     limit: number,
@@ -51,6 +54,7 @@ export interface RunTimelineLoadFlowOptions {
     chatJid: string,
     scope: string,
     rootChatJid: string,
+    filters?: TimelineSearchFilters,
   ) => Promise<{ results?: any[] }>;
   setPosts: (next: any[] | null) => void;
   setHasMore: (next: boolean) => void;
@@ -71,7 +75,7 @@ export interface RunTimelineLoadFlowOptions {
 export async function runTimelineLoadFlow(options: RunTimelineLoadFlowOptions): Promise<void> {
   const {
     currentHashtag,
-    searchQuery,
+    searchRequest,
     searchScope,
     currentChatJid,
     currentRootChatJid,
@@ -122,7 +126,7 @@ export async function runTimelineLoadFlow(options: RunTimelineLoadFlowOptions): 
   if (currentHashtag) {
     onTimelineLoadStart?.({ mode: 'hashtag', hashtag: currentHashtag });
     try {
-      await loadPosts(currentHashtag);
+      await loadPosts(currentHashtag, () => !isCancelled());
       if (isCancelled()) return;
       onTimelineDataReady?.({ mode: 'hashtag', hashtag: currentHashtag });
       noteFirstPaint({ mode: 'hashtag' });
@@ -134,10 +138,11 @@ export async function runTimelineLoadFlow(options: RunTimelineLoadFlowOptions): 
     return;
   }
 
-  if (searchQuery) {
+  if (searchRequest) {
+    const { query: searchQuery, filters } = searchRequest;
     onTimelineLoadStart?.({ mode: 'search', searchQuery, searchScope });
     try {
-      const result = await searchPosts(searchQuery, 50, 0, currentChatJid, searchScope, currentRootChatJid);
+      const result = await searchPosts(searchQuery, 50, 0, currentChatJid, searchScope, currentRootChatJid, filters);
       if (isCancelled()) return;
       setPosts(Array.isArray(result?.results) ? result.results : []);
       setHasMore(false);
@@ -155,7 +160,7 @@ export async function runTimelineLoadFlow(options: RunTimelineLoadFlowOptions): 
 
   onTimelineLoadStart?.({ mode: 'timeline' });
   try {
-    await loadPosts();
+    await loadPosts(null, () => !isCancelled());
     if (isCancelled()) return;
     onTimelineDataReady?.({ mode: 'timeline' });
     noteFirstPaint({ mode: 'timeline' });

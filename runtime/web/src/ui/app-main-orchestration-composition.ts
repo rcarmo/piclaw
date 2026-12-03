@@ -1,3 +1,4 @@
+import type { TimelineSearchRequest } from './app-boot-load-orchestration.js';
 import { useTimelineViewActions } from './app-timeline-view-actions.js';
 import { useMainAppLifecycleComposition } from './app-main-lifecycle-composition.js';
 import { useMainAppActionComposition } from './app-main-action-composition.js';
@@ -16,7 +17,9 @@ interface UseMainAppOrchestrationCompositionOptions {
     currentHashtag: string | null;
     setCurrentHashtag: (value: string | null) => void;
     searchQuery: string | null;
-    setSearchQuery: (value: string | null) => void;
+    searchRequest: TimelineSearchRequest | null;
+    setSearchRequest: (value: TimelineSearchRequest | null) => void;
+    setSearchFailed: (value: boolean) => void;
     searchOpen: boolean;
     setSearchOpen: (open: boolean) => void;
     searchScope: string;
@@ -161,7 +164,9 @@ export function composeMainAppLifecycleCompositionOptions(options: UseMainAppOrc
     setHasLoadedAgentModels: setters.setHasLoadedAgentModels,
     agentsRef: refs.agentsRef,
     currentHashtag: searchState.currentHashtag,
-    searchQuery: searchState.searchQuery,
+    searchRequest: searchState.searchRequest,
+    searchOpen: searchState.searchOpen,
+    setSearchFailed: searchState.setSearchFailed,
     searchScope: searchState.searchScope,
     loadPosts: timeline.loadPosts,
     searchPosts: services.searchPosts,
@@ -223,15 +228,13 @@ export function useMainAppOrchestrationComposition(options: UseMainAppOrchestrat
   const timelineViewActions = useTimelineViewActions({
     currentHashtag: searchState.currentHashtag,
     searchQuery: searchState.searchQuery,
+    searchRequest: searchState.searchRequest,
     searchOpen: searchState.searchOpen,
     searchScope: searchState.searchScope,
     currentChatJid: routeState.currentChatJid,
-    currentRootChatJid: routeState.currentRootChatJid,
     posts: timeline.posts,
-    loadPosts: timeline.loadPosts,
-    searchPosts: services.searchPosts,
     setCurrentHashtag: searchState.setCurrentHashtag,
-    setSearchQuery: searchState.setSearchQuery,
+    setSearchRequest: searchState.setSearchRequest,
     setSearchOpen: searchState.setSearchOpen,
     setSearchScope: searchState.setSearchScope,
     setPosts: timeline.setPosts,

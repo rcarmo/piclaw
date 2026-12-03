@@ -224,6 +224,7 @@ export function renderMainShell(options: MainShellRenderOptions): any {
     viewStateRef,
     loadPosts,
     scrollToBottom,
+    searchFailed,
     searchScope,
     handleSearch,
     handleSearchScopeChange,
@@ -388,7 +389,7 @@ export function renderMainShell(options: MainShellRenderOptions): any {
         ${searchQuery && isIOSDevice() && html`<div class="search-results-spacer"></div>`}
         ${(currentHashtag || searchQuery) && html`
           <div class="hashtag-header">
-            <button class="back-btn" onClick=${handleBackToTimeline}>
+            <button type="button" class="back-btn" aria-label="Back to timeline" onClick=${handleBackToTimeline}>
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
             </button>
             <span>${currentHashtag ? `#${currentHashtag}` : `Search: ${searchQuery} · ${activeSearchScopeLabel}`}</span>
@@ -417,7 +418,7 @@ export function renderMainShell(options: MainShellRenderOptions): any {
           onDeletePost=${handleDeletePost}
           onOpenWidget=${handleOpenFloatingWidget}
           onOpenAttachmentPreview=${setAttachmentPreview}
-          emptyMessage=${currentHashtag ? `No posts with #${currentHashtag}` : searchQuery ? `No results for "${searchQuery}"` : undefined}
+          emptyMessage=${currentHashtag ? `No posts with #${currentHashtag}` : searchQuery ? (searchFailed ? 'Search unavailable. Try again.' : `No results for "${searchQuery}"`) : searchOpen ? 'Enter a query to search messages.' : undefined}
           agents=${agents}
           user=${userProfile}
           reverse=${isMainTimelineView}

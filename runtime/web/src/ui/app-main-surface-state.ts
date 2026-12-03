@@ -1,4 +1,5 @@
-import { useMemo, useRef, useState } from '../vendor/preact-htm.js';
+import { useCallback, useMemo, useRef, useState } from '../vendor/preact-htm.js';
+import type { TimelineSearchRequest } from './app-boot-load-orchestration.js';
 import { useNotifications } from './use-notifications.js';
 import { isStandaloneWebAppMode } from './chat-window.js';
 import { getBranchHandleDraftState } from './branch-lifecycle.js';
@@ -70,7 +71,10 @@ export function useMainAppSurfaceState(options: {
   const [stateAccessFailed, setStateAccessFailed] = useState(false);
   const [isWebAppMode, setIsWebAppMode] = useState(() => isStandaloneWebAppMode());
   const [currentHashtag, setCurrentHashtag] = useState<string | null>(null);
-  const [searchQuery, setSearchQuery] = useState<string | null>(null);
+  const [searchRequest, setSearchRequest] = useState<TimelineSearchRequest | null>(null);
+  const searchQuery = searchRequest?.query ?? null;
+  const clearSearchRequest = useCallback(() => setSearchRequest(null), []);
+  const [searchFailed, setSearchFailed] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchScope, setSearchScope] = useState('current');
   const [fileRefs, setFileRefs] = useState<string[]>([]);
@@ -174,7 +178,11 @@ export function useMainAppSurfaceState(options: {
     currentHashtag,
     setCurrentHashtag,
     searchQuery,
-    setSearchQuery,
+    searchRequest,
+    setSearchRequest,
+    clearSearchRequest,
+    searchFailed,
+    setSearchFailed,
     searchOpen,
     setSearchOpen,
     searchScope,

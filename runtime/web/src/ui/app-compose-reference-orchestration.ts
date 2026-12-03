@@ -33,7 +33,7 @@ export interface ActivateComposeMessageRefOptions {
   searchQuery?: string | null;
   searchOpen?: boolean;
   setCurrentHashtag?: (value: string | null) => void;
-  setSearchQuery?: (value: string | null) => void;
+  clearSearchRequest?: () => void;
   setSearchOpen?: (open: boolean) => void;
   setMessageRefs: StateSetter<string[]>;
   navigate?: (url: string, options?: unknown) => void;
@@ -49,7 +49,7 @@ export function activateComposeMessageRef(options: ActivateComposeMessageRefOpti
     searchQuery = null,
     searchOpen = false,
     setCurrentHashtag,
-    setSearchQuery,
+    clearSearchRequest,
     setSearchOpen,
     setMessageRefs,
     navigate,
@@ -72,7 +72,7 @@ export function activateComposeMessageRef(options: ActivateComposeMessageRefOpti
 
   setMessageRefs([normalizedId]);
   setCurrentHashtag?.(null);
-  setSearchQuery?.(null);
+  clearSearchRequest?.();
   setSearchOpen?.(false);
 
   if (shouldSwitchChat && typeof navigate === 'function') {
@@ -112,7 +112,7 @@ export interface UseComposeReferenceOrchestrationOptions {
   searchQuery: string | null;
   searchOpen: boolean;
   setCurrentHashtag: (value: string | null) => void;
-  setSearchQuery: (value: string | null) => void;
+  clearSearchRequest: () => void;
   setSearchOpen: (open: boolean) => void;
   navigate?: (url: string, options?: unknown) => void;
   baseHref?: string;
@@ -160,7 +160,7 @@ export function useComposeReferenceOrchestration(options: UseComposeReferenceOrc
     searchQuery,
     searchOpen,
     setCurrentHashtag,
-    setSearchQuery,
+    clearSearchRequest,
     setSearchOpen,
     navigate,
     baseHref,
@@ -282,13 +282,13 @@ export function useComposeReferenceOrchestration(options: UseComposeReferenceOrc
       searchQuery,
       searchOpen,
       setCurrentHashtag,
-      setSearchQuery,
+      clearSearchRequest,
       setSearchOpen,
       setMessageRefs,
       navigate,
       baseHref,
     });
-  }, [baseHref, currentChatJid, currentHashtag, navigate, searchOpen, searchQuery, setCurrentHashtag, setMessageRefs, setSearchOpen, setSearchQuery]);
+  }, [baseHref, currentChatJid, currentHashtag, navigate, searchOpen, searchQuery, setCurrentHashtag, setMessageRefs, setSearchOpen, clearSearchRequest]);
 
   const scrollToMessage = useCallback(async (id: string | number, targetChatJid: string | null = null) => {
     await scrollToTimelineMessage({

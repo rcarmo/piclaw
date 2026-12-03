@@ -30,7 +30,7 @@ test('runTimelineLoadFlow loads hashtag timeline branch', async () => {
 
   await runTimelineLoadFlow({
     currentHashtag: '#release',
-    searchQuery: null,
+    searchRequest: null,
     searchScope: 'current',
     currentChatJid: 'web:a',
     currentRootChatJid: 'web:a',
@@ -53,12 +53,13 @@ test('runTimelineLoadFlow loads search results and disables hasMore', async () =
 
   await runTimelineLoadFlow({
     currentHashtag: null,
-    searchQuery: 'error',
+    searchRequest: { query: 'error', filters: { images: true, attachments: true } },
     searchScope: 'root',
     currentChatJid: 'web:feature',
     currentRootChatJid: 'web:root',
     loadPosts: async () => undefined,
-    searchPosts: async (_query, _limit, _offset, chatJid, scope, rootChatJid) => {
+    searchPosts: async (_query, _limit, _offset, chatJid, scope, rootChatJid, filters) => {
+      expect(filters).toEqual({ images: true, attachments: true });
       expect(chatJid).toBe('web:feature');
       expect(scope).toBe('root');
       expect(rootChatJid).toBe('web:root');
@@ -79,7 +80,7 @@ test('runTimelineLoadFlow loads main timeline and triggers deferred scroll', asy
 
   await runTimelineLoadFlow({
     currentHashtag: null,
-    searchQuery: null,
+    searchRequest: null,
     searchScope: 'current',
     currentChatJid: 'web:default',
     currentRootChatJid: 'web:default',
@@ -105,7 +106,7 @@ test('runTimelineLoadFlow forwards timeline load failures to the error callback'
 
   await runTimelineLoadFlow({
     currentHashtag: null,
-    searchQuery: null,
+    searchRequest: null,
     searchScope: 'current',
     currentChatJid: 'web:default',
     currentRootChatJid: 'web:default',

@@ -2861,7 +2861,6 @@ export function ComposeBox({
         }
         if (searchMode && e.key === 'Escape') {
             e.preventDefault();
-            setSearchText('');
             onExitSearch?.();
             return;
         }
@@ -3195,6 +3194,8 @@ export function ComposeBox({
             setSlashMatches([]);
             setShowMention(false);
             setMentionMatches([]);
+        } else {
+            setSearchText('');
         }
     }, [searchMode]);
 

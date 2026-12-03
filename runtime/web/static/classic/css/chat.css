@@ -48,6 +48,11 @@
     color: var(--accent-color);
 }
 
+/* The floating menu occupies the first 36px when it is anchored in chat. */
+body:has(.timeline-menu-portal:not(.in-activity-bar)) .hashtag-header {
+    padding-inline-start: 44px;
+}
+
 /* OOBE panel */
 .oobe-panel {
     margin: var(--spacing-sm) 0 0;

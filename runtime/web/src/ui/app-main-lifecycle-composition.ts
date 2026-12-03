@@ -1,3 +1,4 @@
+import type { RunTimelineLoadFlowOptions, TimelineSearchRequest } from './app-boot-load-orchestration.js';
 import {
   useAgentStatusLifecycle,
 } from './app-agent-status-lifecycle.js';
@@ -192,10 +193,12 @@ interface ComposeViewRefreshLifecycleOptionsInput {
   currentChatJid: string;
   currentRootChatJid: string;
   currentHashtag: string | null;
-  searchQuery: string | null;
+  searchRequest: TimelineSearchRequest | null;
+  searchOpen: boolean;
+  setSearchFailed: (value: boolean) => void;
   searchScope: string;
-  loadPosts: (hashtag?: string | null) => Promise<void>;
-  searchPosts: (query: string, limit: number, offset: number, chatJid: string, scope: string, rootChatJid: string) => Promise<{ results?: any[] }>;
+  loadPosts: (hashtag?: string | null, isCurrent?: () => boolean) => Promise<void>;
+  searchPosts: RunTimelineLoadFlowOptions['searchPosts'];
   setPosts: StateSetter<any[] | null>;
   setHasMore: StateSetter<boolean>;
   scrollToBottom: () => void;
@@ -220,7 +223,9 @@ export function composeViewRefreshLifecycleOptions(input: ComposeViewRefreshLife
     currentChatJid: input.currentChatJid,
     currentRootChatJid: input.currentRootChatJid,
     currentHashtag: input.currentHashtag,
-    searchQuery: input.searchQuery,
+    searchRequest: input.searchRequest,
+    searchOpen: input.searchOpen,
+    setSearchFailed: input.setSearchFailed,
     searchScope: input.searchScope,
     loadPosts: input.loadPosts,
     searchPosts: input.searchPosts,
