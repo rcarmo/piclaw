@@ -15,7 +15,8 @@ const chat = 'web:default';
 const response = { json: (body: unknown, status = 200) => Response.json(body, { status }) };
 const attach = (id: string, args: Record<string, unknown>) => ({ type: 'toolCall', id, name: 'attach_file', arguments: args });
 
-async function verifyClassicDownloads(f: Awaited<ReturnType<typeof nativeGoalFixture>>, rowId: number, snapshot: Buffer) {
+async function visitClassicReply(f: Awaited<ReturnType<typeof nativeGoalFixture>>, rowId: number,
+  verify: (page: import('playwright').Page, engine: string) => Promise<void>) {
   const { build } = await import('esbuild');
   const { chromium, webkit } = await import('playwright');
   const bundle = await build({ entryPoints: [fixtureFile('native-answer-attachments-fixture.ts')], bundle: true, write: false,
@@ -42,28 +43,34 @@ async function verifyClassicDownloads(f: Awaited<ReturnType<typeof nativeGoalFix
         page.on('pageerror', error => errors.push(error.message));
         await page.route('**/*', route => new URL(route.request().url()).origin === server.url.origin ? route.continue() : route.abort());
         await page.goto(server.url.href);
-        const clip = page.locator('.attachment-pill').filter({ hasText: 'native-clip.mp4' });
-        const note = page.locator('.attachment-pill').filter({ hasText: 'note.txt' });
-        try {
-          await clip.locator('.post-file-pill svg.file-pill-icon-video').waitFor();
-          await note.getByRole('link', { name: 'note.txt', exact: true }).waitFor();
-        } catch (cause) {
-          throw Error(`${engine.name()} did not render the reply pills: ${errors.join('; ')}`, { cause });
-        }
-        expect(await page.locator('.attachment-pill').count()).toBe(2);
-        expect(await note.locator('.post-file-pill svg').count()).toBe(1);
-        expect(await clip.getByRole('button', { name: 'Preview native-clip.mp4', exact: true }).count()).toBe(1);
-        const download = page.waitForEvent('download');
-        await clip.getByRole('link', { name: 'native-clip.mp4', exact: true }).click();
-        const saved = await download;
-        expect(await saved.failure()).toBeNull();
-        expect(saved.suggestedFilename()).toBe('native-clip.mp4');
-        expect(readFileSync((await saved.path())!).equals(snapshot)).toBe(true);
+        await verify(page, engine.name());
         expect(errors).toEqual([]);
-        console.log(`${engine.name()}: exact SDK reply pill downloaded ${snapshot.length} original bytes`);
       } finally { await browser.close(); }
     }
   } finally { server.stop(true); }
+}
+
+async function verifyClassicDownloads(f: Awaited<ReturnType<typeof nativeGoalFixture>>, rowId: number, snapshot: Buffer) {
+  await visitClassicReply(f, rowId, async (page, engine) => {
+    const clip = page.locator('.attachment-pill').filter({ hasText: 'native-clip.mp4' });
+    const note = page.locator('.attachment-pill').filter({ hasText: 'note.txt' });
+    try {
+      await clip.locator('.post-file-pill svg.file-pill-icon-video').waitFor();
+      await note.getByRole('link', { name: 'note.txt', exact: true }).waitFor();
+    } catch (cause) {
+      throw Error(`${engine} did not render the reply pills`, { cause });
+    }
+    expect(await page.locator('.attachment-pill').count()).toBe(2);
+    expect(await note.locator('.post-file-pill svg').count()).toBe(1);
+    expect(await clip.getByRole('button', { name: 'Preview native-clip.mp4', exact: true }).count()).toBe(1);
+    const download = page.waitForEvent('download');
+    await clip.getByRole('link', { name: 'native-clip.mp4', exact: true }).click();
+    const saved = await download;
+    expect(await saved.failure()).toBeNull();
+    expect(saved.suggestedFilename()).toBe('native-clip.mp4');
+    expect(readFileSync((await saved.path())!).equals(snapshot)).toBe(true);
+    console.log(`${engine}: exact SDK reply pill downloaded ${snapshot.length} original bytes`);
+  });
 }
 
 for (const mode of ['publish', 'media-only', 'rollback', 'abort'] as const) applicationTest(`actual native attachments: ${mode}`, async () => {
@@ -167,3 +174,43 @@ for (const mode of ['publish', 'media-only', 'rollback', 'abort'] as const) appl
     if (mode === 'publish' && process.env.PICLAW_RUN_OPTIONAL_BROWSER_TESTS === '1') await verifyClassicDownloads(f, published.rowid, snapshot);
   } finally { if (failure && !injected) failure.mockRestore(); await f.close(); }
 }, 45_000);
+
+applicationTest('native answer keeps fenced SVG source exact through storage, wire, and Classic copy', async () => {
+  const source = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 20"><title>A &amp; B</title><rect width="40" height="20" fill="blue"/></svg>\n';
+  const markdown = `Agent chart\n\n\`\`\`svg\n${source}\`\`\``;
+  const f = await nativeGoalFixture(false, false, () => [{ type: 'text', text: markdown }]);
+  try {
+    await f.send('Draw a small chart');
+    f.held.release();
+    const answer = () => f.root.query<{ rowid: number; content: string }, []>(
+      'SELECT rowid, content FROM messages WHERE is_terminal_agent_reply=1').get();
+    await f.until(() => answer() !== null);
+    expect(answer()?.content).toBe(markdown);
+    const rowId = answer()!.rowid;
+    const response = await f.channel.handleThread(rowId, chat);
+    expect(response.status).toBe(200);
+    const wire = await response.json() as { thread: { data: { content: string } }[] };
+    expect(wire.thread[0]?.data.content).toBe(markdown);
+    if (process.env.PICLAW_RUN_OPTIONAL_BROWSER_TESTS !== '1') return;
+    await visitClassicReply(f, rowId, async (page, engine) => {
+      const image = page.getByRole('img', { name: 'A & B', exact: true });
+      await image.waitFor();
+      expect(await image.getAttribute('src')).toMatch(/^data:image\/svg\+xml;base64,/);
+      await page.getByText('SVG source', { exact: true }).click();
+      expect(await page.locator('.model-svg-source code').textContent()).toBe(source);
+      await page.evaluate(() => {
+        document.execCommand = command => {
+          if (command !== 'copy') return false;
+          const clipboardData = new DataTransfer();
+          document.dispatchEvent(new ClipboardEvent('copy', { clipboardData, bubbles: true, cancelable: true }));
+          document.documentElement.dataset.fixtureClipboard = clipboardData.getData('text/plain');
+          return true;
+        };
+      });
+      await page.getByRole('button', { name: 'Copy message', exact: true }).click();
+      await page.waitForFunction(() => document.documentElement.dataset.fixtureClipboard !== undefined);
+      expect(await page.locator('html').getAttribute('data-fixture-clipboard')).toBe(markdown);
+      console.log(`${engine}: exact native SVG source and complete Markdown copied`);
+    });
+  } finally { await f.close(); }
+}, 30_000);
