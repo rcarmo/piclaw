@@ -207,6 +207,21 @@ test('runSilenceWatchdogTick emits waiting status and triggers re-sync after fin
   expect(reconciles).toBe(1);
 });
 
+for (const now of [5_500, 10_000]) test(`quiet drafting retains the current status during reconciliation at ${now}`, () => {
+  const statuses: unknown[] = [];
+  let reconciles = 0;
+  runSilenceWatchdogTick({
+    isAgentRunningRef: { current: true }, pendingRequestRef: { current: null },
+    lastAgentEventRef: { current: 1_000 }, lastSilenceNoticeRef: { current: 0 },
+    agentStatusRef: { current: { type: "thinking", phase: "drafting", title: "Writing response...", turn_id: "durable:1" } },
+    silenceWarningMs: 4_000, silenceFinalizeMs: 8_000, silenceRefreshMs: 2_000,
+    isCompactionStatus: () => false, setAgentStatus: status => statuses.push(status),
+    reconcileSilentTurn: () => { reconciles++; }, now: () => now,
+  });
+  expect(statuses).toEqual([]);
+  expect(reconciles).toBe(1);
+});
+
 test('runSilenceWatchdogTick keeps the last tool status visible while re-syncing', () => {
   const statuses: any[] = [];
   let reconciles = 0;

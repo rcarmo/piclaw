@@ -1,7 +1,9 @@
 import { h, render, useEffect, useRef, useState } from '../../../web/src/vendor/preact-htm.js';
 import { useAgentStatusLifecycle } from '../../../web/src/ui/app-agent-status-lifecycle.js';
+import { runSilenceWatchdogTick } from '../../../web/src/ui/app-agent-status-orchestration.js';
 import { handleAppSseEvent } from '../../../web/src/ui/app-sse-events.js';
 import { ComposeBox } from '../../../web/src/components/compose-box.js';
+import { ChatSurface } from '../../../web/src/components/chat-surface.js';
 import { handleMessageResponseRefresh } from '../../../web/src/ui/app-auth-bootstrap.js';
 import { isCompactionStatus } from '../../../web/src/ui/status-duration.js';
 import { useAgentState } from '../../../web/src/ui/use-agent-state.js';
@@ -13,6 +15,7 @@ function Fixture() {
     agentThought: thought, setAgentThought: setThought, pendingRequest, setPendingRequest,
     pendingRequestRef, draftBufferRef, thoughtBufferRef, currentTurnIdRef } = useAgentState();
   const [connection, setConnection] = useState('connected');
+  const [posts, setPosts] = useState<any[] | null>(null);
   const agentStatusRef = useRef<any>(null);
   const requests = useRef<Array<(value: any) => void>>([]);
   const contextRequests = useRef<Array<(value: any) => void>>([]);
@@ -64,14 +67,33 @@ function Fixture() {
     clearAgentRunState: () => { agentStatusRef.current = null; currentTurnIdRef.current = null; },
   }, { get: (target, key) => key in target ? target[key] : noop }) as any);
   useEffect(() => {
-    if (!new URLSearchParams(location.search).has('compose')) return;
+    const params = new URLSearchParams(location.search);
+    if (!params.has('compose') && !params.has('live-turn')) return;
     const source = new EventSource('/fixture-events');
-    source.onmessage = message => { const payload = JSON.parse(message.data); event(payload.type, payload.data); };
+    (window as any).fixtureSseEvents = 0;
+    source.onmessage = message => {
+      const payload = JSON.parse(message.data);
+      event(payload.type, payload.data);
+      (window as any).fixtureSseEvents++;
+    };
     source.onopen = () => { (window as any).fixtureSseReady = true; };
     return () => source.close();
   }, []);
   (window as any).statusLifecycleFixture = {
     event,
+    timeline(loaded: boolean, populated = false) {
+      setPosts(loaded ? populated ? [{ id: 1, data: { type: 'user_message', content: 'Fixture user message' } }] : [] : null);
+    },
+    quiet(elapsed: number) {
+      let reconciles = 0;
+      runSilenceWatchdogTick({
+        isAgentRunningRef: { current: true }, pendingRequestRef, lastAgentEventRef: { current: 1 },
+        lastSilenceNoticeRef: { current: 0 }, agentStatusRef, silenceWarningMs: 8_000,
+        silenceFinalizeMs: 60_000, silenceRefreshMs: 2000, isCompactionStatus,
+        setAgentStatus: setStatus, reconcileSilentTurn: () => { reconciles++; }, now: () => 1 + elapsed,
+      });
+      return reconciles;
+    },
     async manual(content = '/compact') {
       const response = await fetch('/manual', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content }) });
       const result = await response.json();
@@ -86,6 +108,11 @@ function Fixture() {
     count: () => requests.current.length,
     release(index: number, payload: any) { requests.current[index](payload); },
   };
+  if (new URLSearchParams(location.search).has('live-turn')) return h(ChatSurface, {
+    currentChatJid: 'web:hook-fixture', posts, agentStatus: status, agentDraft: draft, agentThought: thought,
+    currentTurnId: currentTurnIdRef.current, isCompactionStatus, agents: { default: { name: 'Fixture' } },
+    composeProps: { capabilities: { speech: false, modelPicker: false, commands: false } },
+  });
   return h('div', {},
     h('output', { id: 'state' }, JSON.stringify({ status, draft, thought, connection, pendingRequest, context: contextUsage })),
     new URLSearchParams(location.search).has('compose') ? h(ComposeBox, {
