@@ -26,9 +26,17 @@ export function FilePill({
           <polyline points="14 2 14 8 20 8"/>
         </svg>`;
 
+  const mediaIcon = icon === 'audio'
+    ? html`<path d="M9 18V5l12-2v13M9 9l12-2"/><ellipse cx="6" cy="18" rx="3" ry="2"/><ellipse cx="18" cy="16" rx="3" ry="2"/>`
+    : icon === 'video'
+      ? html`<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m10 8 6 4-6 4Z"/>`
+      : icon === 'image'
+        ? html`<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="9" r="1"/><path d="m3 17 5-5 4 4 3-3 6 6"/>`
+        : null;
+
   return html`
     <span class=${pillClass} title=${title || label} onClick=${onClick}>
-      ${iconSvg}
+      ${mediaIcon ? html`<svg class=${`file-pill-icon-${icon}`} aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${mediaIcon}</svg>` : iconSvg}
       <span class=${nameClass}>${label}</span>
       ${onRemove && html`
         <button

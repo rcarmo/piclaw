@@ -10,6 +10,7 @@ import { formatCount, formatFileSize, formatTime, formatTimestamp } from '../uti
 import { buildPostMarkdownCopyPayload } from '../utils/post-copy-markdown.js';
 import { DEFAULT_AGENT_NAME, getAvatarInfo } from '../ui/agent-utils.js';
 import { getAttachmentPreviewKind, getAttachmentPreviewLabel } from '../ui/attachment-preview.js';
+import { findPostMediaIds, isPostPlaybackMedia, renderPostMediaReferences, type PostMediaInfo } from '../ui/post-media-references.js';
 import { LazyA2uiSurface } from './a2ui-surface-loader.js';
 import { isA2uiSurfaceBlock } from '../../../src/channels/web/a2ui/surface.js';
 import { buildGeneratedWidgetPayload, canRenderGeneratedWidget } from '../ui/generated-widget.js';
@@ -39,79 +40,6 @@ import {
 } from './post-highlights.js';
 import { buildSpeakablePostText, getSpeechPlaybackState, isSpeechSynthesisSupported, speakPostText, stopSpeechPlayback, subscribeSpeechPlayback } from './post-speech.ts';
 import { copyPlainTextSelectionFromElement, copyTextToClipboard, readSessionStorageFlagBestEffort, resolveLinkPreviewSiteName, writeClipboardDataViaExecCommand, writeSessionStorageFlagBestEffort } from './post-runtime-safety.js';
-
-/**
- * File attachment component - keeps single-click download on the main card while
- * exposing an explicit preview affordance for the v1 preview flow.
- */
-function FileAttachment({ mediaId, onPreview, allowActions = true, loadInfo = getMediaInfo }) {
-    const [info, setInfo] = useState(null);
-
-    useEffect(() => {
-        let cancelled = false;
-        Promise.resolve().then(() => loadInfo(mediaId)).then((value) => {
-            if (!cancelled) setInfo(value);
-        }).catch((error) => {
-            if (!cancelled) console.warn('[post] Failed to load attachment metadata for file card:', mediaId, error);
-        });
-        return () => { cancelled = true; };
-    }, [loadInfo, mediaId]);
-
-    if (!info) return null;
-
-    const filename = typeof info?.filename === 'string' && info.filename.trim() ? info.filename.trim() : 'file';
-    const contentType = typeof info?.content_type === 'string' ? info.content_type : '';
-    const size = typeof info?.metadata?.size === 'number' && Number.isFinite(info.metadata.size) && info.metadata.size > 0
-        ? info.metadata.size
-        : null;
-    const sizeStr = size ? formatFileSize(size) : '';
-    const previewKind = getAttachmentPreviewKind(contentType, filename);
-    const canPreview = allowActions && previewKind !== 'unsupported' && typeof onPreview === 'function';
-    return html`
-        <div class="file-attachment" onClick=${(e) => e.stopPropagation()}>
-            <a
-                href=${allowActions ? getMediaUrl(mediaId) : undefined}
-                download=${allowActions ? filename : undefined}
-                class="file-attachment-main"
-                aria-disabled=${allowActions ? undefined : 'true'}
-                onClick=${allowActions ? undefined : (event) => event.preventDefault()}
-            >
-                <svg class="file-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-                    <polyline points="14 2 14 8 20 8"/>
-                    <line x1="16" y1="13" x2="8" y2="13"/>
-                    <line x1="16" y1="17" x2="8" y2="17"/>
-                    <polyline points="10 9 9 9 8 9"/>
-                </svg>
-                <div class="file-info">
-                    <span class="file-name">${filename}</span>
-                    <span class="file-meta-row">
-                        ${sizeStr && html`<span class="file-size">${sizeStr}</span>`}
-                        ${contentType && html`<span class="file-size">${contentType}</span>`}
-                    </span>
-                </div>
-                <svg class="download-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-                    <polyline points="7 10 12 15 17 10"/>
-                    <line x1="12" y1="15" x2="12" y2="3"/>
-                </svg>
-            </a>
-            ${canPreview && html`
-                <button
-                    class="file-attachment-preview"
-                    type="button"
-                    onClick=${(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        onPreview?.({ mediaId, info });
-                    }}
-                >
-                    Preview
-                </button>
-            `}
-        </div>
-    `;
-}
 
 const PROTECTED_RECOVERY_CONTROL_INTENT = 'protected_recovery_continuation';
 const PROTECTED_RECOVERY_CONTROL_LABEL = 'Recovery resumed with execution tools';
@@ -658,12 +586,14 @@ function ThinkingVisibilityPill({ messageId, chatJid, lines, durationMs, loadThi
     `;
 }
 
-function AttachmentPill({ attachment, onPreview, allowActions = true, loadInfo = getMediaInfo }) {
+function AttachmentPill({ attachment, onPreview, allowActions = true, loadInfo = getMediaInfo, knownInfo = null }) {
     const mediaId = Number(attachment?.id);
-    const [info, setInfo] = useState(null);
+    const validId = Number.isSafeInteger(mediaId) && mediaId > 0;
+    const [loadedInfo, setInfo] = useState(null);
+    const info = knownInfo ?? loadedInfo;
 
     useEffect(() => {
-        if (!Number.isFinite(mediaId)) return undefined;
+        if (!validId || knownInfo) return;
         let cancelled = false;
         Promise.resolve().then(() => loadInfo(mediaId)).then((value) => {
             if (!cancelled) setInfo(value);
@@ -671,42 +601,38 @@ function AttachmentPill({ attachment, onPreview, allowActions = true, loadInfo =
             if (!cancelled) console.warn('[post] Failed to load attachment metadata for attachment pill:', mediaId, error);
         });
         return () => { cancelled = true; };
-    }, [loadInfo, mediaId]);
+    }, [loadInfo, mediaId, validId, knownInfo]);
 
     const attachmentLabel = typeof attachment?.label === 'string' && attachment.label.trim()
         ? attachment.label.trim()
         : `attachment-${attachment.id}`;
     const filename = typeof info?.filename === 'string' && info.filename.trim() ? info.filename.trim() : attachmentLabel;
+    const label = attachment.file ? filename : attachmentLabel;
     const contentType = typeof info?.content_type === 'string' ? info.content_type : '';
-    const downloadHref = allowActions && Number.isFinite(mediaId) ? getMediaUrl(mediaId) : null;
+    const size = info?.metadata?.size;
+    const detail = [Number.isFinite(size) && size > 0 ? formatFileSize(size) : '', contentType].filter(Boolean).join(' · ');
+    const title = detail ? `${filename} · ${detail}` : filename;
+    const downloadHref = allowActions && validId && (!attachment.file || info) ? getMediaUrl(mediaId) : null;
     const previewKind = getAttachmentPreviewKind(contentType, filename);
     const previewLabel = getAttachmentPreviewLabel(previewKind);
+    const icon = previewKind === 'audio' || previewKind === 'video' || previewKind === 'image' ? previewKind : 'file';
     const canPreview = allowActions && previewKind !== 'unsupported';
 
     return html`
-        <span class="attachment-pill" title=${filename}>
+        <span class="attachment-pill" title=${title}>
             ${downloadHref
                 ? html`
-                    <a href=${downloadHref} download=${filename} class="attachment-pill-main" onClick=${(e) => e.stopPropagation()}>
-                        <${FilePill}
-                            prefix="post"
-                            label=${attachmentLabel}
-                            title=${filename}
-                        />
+                    <a href=${downloadHref} download=${filename} class="attachment-pill-main" aria-description=${detail || undefined} onClick=${(e) => e.stopPropagation()}>
+                        <${FilePill} prefix="post" label=${label} title=${title} icon=${icon} />
                     </a>
                 `
-                : html`
-                    <${FilePill}
-                        prefix="post"
-                        label=${attachmentLabel}
-                        title=${filename}
-                    />
-                `}
-            ${Number.isFinite(mediaId) && info && canPreview && html`
+                : html`<${FilePill} prefix="post" label=${label} title=${title} icon=${icon} />`}
+            ${validId && info && canPreview && html`
                 <button
                     class="attachment-pill-preview"
                     type="button"
                     title=${previewLabel}
+                    aria-label=${`Preview ${filename}`}
                     onClick=${(e) => {
                         e.preventDefault();
                         e.stopPropagation();
@@ -1563,11 +1489,50 @@ export function Post({ post, onClick, onHashtagClick, onMessageRef, onScrollToMe
     const shouldRenderContent = Boolean(displayContent) && !isHardTruncated && !hideRenderedFallback;
     const highlightQueryText = typeof highlightQuery === 'string' ? highlightQuery.trim() : '';
     const projectRepository = useChatProjectRepository(post.chat_jid, post.project_repository);
-    const renderedHtml = useMemo(() => {
+    const baseHtml = useMemo(() => {
         if (!displayContent || hideRenderedFallback) return '';
-        const baseHtml = renderMarkdown(displayContent, onHashtagClick, { rewriteImageSrc, projectRepository });
-        return highlightQueryText ? highlightHtml(baseHtml, highlightQueryText) : baseHtml;
-    }, [displayContent, hideRenderedFallback, highlightQueryText, onHashtagClick, rewriteImageSrc, projectRepository]);
+        return renderMarkdown(displayContent, onHashtagClick, { rewriteImageSrc, projectRepository });
+    }, [displayContent, hideRenderedFallback, onHashtagClick, rewriteImageSrc, projectRepository]);
+    const referenceIds = useMemo(() => allowMediaActions && !rewriteImageSrc && shouldRenderContent && typeof document !== 'undefined'
+        ? findPostMediaIds(baseHtml) : [], [allowMediaActions, rewriteImageSrc, shouldRenderContent, baseHtml]);
+    const [mediaReferences, setMediaReferences] = useState<{ ids: number[]; load: typeof loadMediaInfo; checked: Map<number, PostMediaInfo | null> } | null>(null);
+    useEffect(() => {
+        if (!referenceIds.length) return;
+        const lifetime = new AbortController();
+        const deadline = AbortSignal.timeout(5000);
+        const signal = AbortSignal.any([lifetime.signal, deadline]);
+        const publish = (id: number, info: PostMediaInfo | null) => {
+            if (lifetime.signal.aborted) return;
+            setMediaReferences(current => {
+                const checked = new Map(current?.ids === referenceIds && current.load === loadMediaInfo ? current.checked : undefined);
+                checked.set(id, info);
+                return { ids: referenceIds, load: loadMediaInfo, checked };
+            });
+        };
+        for (const id of referenceIds) void (async () => {
+            try {
+                const info: PostMediaInfo = await loadMediaInfo(id, signal);
+                publish(id, isPostPlaybackMedia(info) ? info : null);
+            } catch {
+                publish(id, null); // Unavailable metadata leaves this reference alone.
+            }
+        })();
+        return () => lifetime.abort();
+    }, [referenceIds, loadMediaInfo]);
+    const checkedMedia = mediaReferences?.ids === referenceIds && mediaReferences.load === loadMediaInfo ? mediaReferences.checked : null;
+    const { playbackMedia, pendingMediaIds } = useMemo(() => {
+        const playbackMedia = new Map<number, PostMediaInfo>(), pendingMediaIds: number[] = [];
+        for (const id of referenceIds) {
+            const info = checkedMedia?.get(id);
+            if (info) playbackMedia.set(id, info);
+            else if (info === undefined) pendingMediaIds.push(id);
+        }
+        return { playbackMedia, pendingMediaIds };
+    }, [checkedMedia, referenceIds]);
+    const renderedHtml = useMemo(() => {
+        const rendered = renderPostMediaReferences(baseHtml, playbackMedia, pendingMediaIds);
+        return highlightQueryText ? highlightHtml(rendered, highlightQueryText) : rendered;
+    }, [baseHtml, playbackMedia, pendingMediaIds, highlightQueryText]);
 
     const markdownCopyPayload = useMemo(() => buildPostMarkdownCopyPayload(post), [post]);
     const speechSupported = useMemo(() => isSpeechSynthesisSupported(), []);
@@ -1779,8 +1744,7 @@ export function Post({ post, onClick, onHashtagClick, onMessageRef, onScrollToMe
 
     const { content: resolvedContent, usedIds } = resolveInlineAttachments(displayContent, attachmentEntries);
     displayContent = resolvedContent;
-    const { filteredImageItems, filteredFileIds } = filterResolvedAttachmentItems(imageItems, fileIds, usedIds);
-
+    const { filteredImageItems, filteredFileIds } = filterResolvedAttachmentItems(imageItems.filter(item => !playbackMedia?.has(item.id)), fileIds, usedIds);
     const attachmentPills = attachments.length > 0
         ? attachments.map((ref, idx) => ({
             id: ref.id || `attachment-${idx + 1}`,
@@ -1790,6 +1754,16 @@ export function Post({ post, onClick, onHashtagClick, onMessageRef, onScrollToMe
             id: entry.id,
             label: entry.name || `attachment-${idx + 1}`,
         }));
+    const filePills = new Set([...fileIds, ...playbackMedia.keys()]);
+    const displayedAttachmentPills = new Map(attachmentPills.map(pill => [String(pill.id), { ...pill, file: filePills.has(Number(pill.id)) }]));
+    // File blocks and Markdown references share the existing Classic pill.
+    // Retain any historical attachment label, and prefer the stored filename.
+    for (const id of [...filteredFileIds, ...playbackMedia.keys()]) {
+        const key = String(id);
+        if (!displayedAttachmentPills.has(key)) {
+            displayedAttachmentPills.set(key, { id, label: attachmentEntries.find(entry => entry.id === id)?.name, file: true });
+        }
+    }
 
     // Render mermaid diagrams and enhance code blocks after content is mounted
     useEffect(() => {
@@ -2082,7 +2056,7 @@ export function Post({ post, onClick, onHashtagClick, onMessageRef, onScrollToMe
                         </div>
                     </div>
                 `}
-                ${(fileRefs.length > 0 || folderRefs.length > 0 || messageRefs.length > 0 || attachmentPills.length > 0) && html`
+                ${(fileRefs.length > 0 || folderRefs.length > 0 || messageRefs.length > 0 || displayedAttachmentPills.size > 0) && html`
                     <div class="post-file-refs">
                         ${messageRefs.map((id) => {
                             const scrollToRef = (e) => {
@@ -2136,13 +2110,14 @@ export function Post({ post, onClick, onHashtagClick, onMessageRef, onScrollToMe
                                 />
                             `;
                         })}
-                        ${attachmentPills.map((attachment) => html`
+                        ${[...displayedAttachmentPills.values()].map((attachment) => html`
                             <${AttachmentPill}
                                 key=${attachment.id}
                                 attachment=${attachment}
                                 onPreview=${handleAttachmentPreview}
                                 allowActions=${allowMediaActions}
                                 loadInfo=${loadMediaInfo}
+                                knownInfo=${playbackMedia.get(Number(attachment.id))}
                             />
                         `)}
                     </div>
@@ -2211,13 +2186,6 @@ export function Post({ post, onClick, onHashtagClick, onMessageRef, onScrollToMe
                     ${filteredImageItems.map(({ annotations }, idx) => html`
                         ${annotations && html`<${AnnotationsBadge} key=${idx} annotations=${annotations} />`}
                     `)}
-                `}
-                ${filteredFileIds.length > 0 && html`
-                    <div class="file-attachments">
-                        ${filteredFileIds.map(id => html`
-                            <${FileAttachment} key=${id} mediaId=${id} onPreview=${handleAttachmentPreview} allowActions=${allowMediaActions} loadInfo=${loadMediaInfo} />
-                        `)}
-                    </div>
                 `}
                 ${resourceLinks.length > 0 && html`
                     <div class="resource-links">

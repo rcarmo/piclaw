@@ -63,7 +63,9 @@ for (const engine of ['chromium', 'webkit']) for (const skin of ['classic']) for
         if (scenario.label !== null) params.set('label', scenario.label);
         await page.goto(`${origin}/?${params}`);
         const received = page.waitForEvent('download');
-        const trigger = page.locator('.file-attachment-main');
+        const trigger = page.getByRole('link', { name: scenario.stored, exact: true });
+        await trigger.waitFor();
+        expect(await trigger.locator('.post-file-pill svg').count()).toBe(1);
         if (activation === 'touch') await trigger.tap();
         else { await trigger.focus(); await page.keyboard.press('Enter'); }
         const download = await received;

@@ -42,22 +42,25 @@ async function verifyClassicDownloads(f: Awaited<ReturnType<typeof nativeGoalFix
         page.on('pageerror', error => errors.push(error.message));
         await page.route('**/*', route => new URL(route.request().url()).origin === server.url.origin ? route.continue() : route.abort());
         await page.goto(server.url.href);
-        const card = page.locator('.file-attachment-main').filter({ hasText: 'native-clip.mp4' });
+        const clip = page.locator('.attachment-pill').filter({ hasText: 'native-clip.mp4' });
+        const note = page.locator('.attachment-pill').filter({ hasText: 'note.txt' });
         try {
-          await card.waitFor();
-          await page.locator('.file-attachment-main').filter({ hasText: 'note.txt' }).waitFor();
+          await clip.locator('.post-file-pill svg.file-pill-icon-video').waitFor();
+          await note.getByRole('link', { name: 'note.txt', exact: true }).waitFor();
         } catch (cause) {
-          throw Error(`${engine.name()} did not render the reply cards: ${errors.join('; ')}`, { cause });
+          throw Error(`${engine.name()} did not render the reply pills: ${errors.join('; ')}`, { cause });
         }
-        expect(await page.locator('.file-attachment-main').count()).toBe(2);
+        expect(await page.locator('.attachment-pill').count()).toBe(2);
+        expect(await note.locator('.post-file-pill svg').count()).toBe(1);
+        expect(await clip.getByRole('button', { name: 'Preview native-clip.mp4', exact: true }).count()).toBe(1);
         const download = page.waitForEvent('download');
-        await card.click();
+        await clip.getByRole('link', { name: 'native-clip.mp4', exact: true }).click();
         const saved = await download;
         expect(await saved.failure()).toBeNull();
         expect(saved.suggestedFilename()).toBe('native-clip.mp4');
         expect(readFileSync((await saved.path())!).equals(snapshot)).toBe(true);
         expect(errors).toEqual([]);
-        console.log(`${engine.name()}: exact SDK reply card downloaded ${snapshot.length} original bytes`);
+        console.log(`${engine.name()}: exact SDK reply pill downloaded ${snapshot.length} original bytes`);
       } finally { await browser.close(); }
     }
   } finally { server.stop(true); }

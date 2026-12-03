@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "sourceParent": "51f6558dc66edba761cc3c05fa9f786e63cee1d7",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/native-answer-attachments-retention-overlay.json",
+  "previousOverlaySha256": "6c65ac9bd1bc5eafcf1a9551b954c7d772d5ac11c163a2be45ca532090fb5f90",
+  "scope": "Bounded metadata lookups for Classic audio and video references; reuse the existing attachment pill and preview modal.",
+  "rows": [
+    {
+      "path": "runtime/web/src/api.ts",
+      "beforeSha256": "2dff7afc0fca3432112062f5a1983fbfb3c93509131c54c5b3768044085e3e09",
+      "afterSha256": "77f3dab60e4a64f97a640781851f47acbdd467ec583ad0376fd32394426e9fe4",
+      "purpose": "Allow Classic post media metadata lookups to observe cancellation and a deadline without changing the existing media endpoint or model selection contract."
+    }
+  ]
+}
