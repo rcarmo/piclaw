@@ -3250,7 +3250,7 @@ export function ComposeBox({
         return () => document.removeEventListener('pointerdown', onPointerDown);
     }, [showSessionPopup]);
 
-    useEffect(() => {
+    useLayoutEffect(() => {
         if (searchMode || (!showModelPopup && !showSessionPopup)) return;
         const onKeyDown = (event) => {
             handlePopupKeyboardEvent(event);
@@ -3259,7 +3259,7 @@ export function ComposeBox({
         return () => document.removeEventListener('keydown', onKeyDown, true);
     }, [searchMode, showModelPopup, showSessionPopup, handlePopupKeyboardEvent]);
 
-    useEffect(() => {
+    useLayoutEffect(() => {
         if (!showSessionPopup) return;
         const popup = sessionPopupRef.current;
         const search = popup?.querySelector?.('.compose-session-search');
@@ -3763,7 +3763,7 @@ export function ComposeBox({
                                 requestOpenSettingsDialog({ section: 'models' });
                             } : undefined}
                             thinkingLevel=${thinkingLevel}
-                            thinkingLevels=${activeModelOption?.thinkingLevels ?? []}
+                            thinkingLevels=${activeModelOption?.reasoning ? activeModelOption.thinkingLevels : []}
                             onSelectThinking=${(level) => { void handleSelectThinking(level); }}
                             rootRef=${modelPopupRef}
                         />

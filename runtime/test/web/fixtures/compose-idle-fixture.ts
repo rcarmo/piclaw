@@ -37,4 +37,42 @@ function Fixture() {
     ${mounted && html`<${ComposeBox} onPost=${() => {}} currentChatJid=${chat} services=${services} capabilities=${capabilities} agentModelsPayload=${MISSING_MODEL || GENERIC_SEND_ERROR ? modelPayload : null} ...${OMIT ? {} : { activeChatAgents: agents }} />`}
   </div>`;
 }
-render(html`<${Fixture} />`, document.getElementById("app")!);
+function ThinkingFixture() {
+  const options = [
+    { provider: 'fixture', id: 'plain-a', name: 'Plain A', reasoning: false, thinking_levels: ['off'] },
+    { provider: 'fixture', id: 'plain-b', name: 'Plain B', reasoning: false, thinking_levels: ['off'] },
+    { provider: 'fixture', id: 'reasoner', name: 'Reasoner', reasoning: true, thinking_levels: ['off', 'high'] },
+  ];
+  const [model, setModel] = useState('fixture/plain-a');
+  const [thinking, setThinking] = useState('off');
+  const descriptor = (model: string, thinking: string) => ({
+    current: model, model_options: options, supports_thinking: model === 'fixture/reasoner', thinking_level: thinking,
+  });
+  const [provider] = useState(() => {
+    let configured = 'fixture/plain-a', level = 'off';
+    let pending: (() => void) | undefined;
+    Object.assign(window, { thinkingSwitchPending: () => Boolean(pending), releaseThinkingSwitch: () => pending?.(), confirmedThinking: () => level });
+    return {
+      fetchCommands: async () => ({ commands: [] }),
+      getAgentModels: async () => descriptor(configured, level),
+      async sendAgentMessage(_agent: string, content: string) {
+        if (content.startsWith('/model ')) {
+          configured = content.slice(7);
+          level = 'off';
+          if (configured === 'fixture/plain-b') await new Promise<void>(resolve => { pending = () => { pending = undefined; resolve(); }; });
+        } else if (content.startsWith('/thinking ')) {
+          level = content.slice(10);
+        }
+        return { command: { status: 'success' } };
+      },
+    };
+  });
+  return html`<${ComposeBox}
+    activeChatAgents=${initialAgents} currentChatJid="web:default" onSwitchChat=${() => {}}
+    activeModel=${model} thinkingLevel=${thinking} supportsThinking=${model === 'fixture/reasoner'}
+    agentModelsPayload=${descriptor(model, thinking)} services=${provider}
+    capabilities=${{ speech: false, media: false, location: false, notifications: false, commands: false }}
+    onModelStateChange=${(payload: { current: string; thinking_level: string }) => { setModel(payload.current); setThinking(payload.thinking_level); }}
+  />`;
+}
+render(params.has('thinking') ? html`<${ThinkingFixture} />` : html`<${Fixture} />`, document.getElementById("app")!);
