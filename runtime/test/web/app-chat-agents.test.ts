@@ -35,15 +35,17 @@ test('normalizeCurrentRootBranchRows only requires string payload fields', () =>
   ).toEqual([withEmptyHandle, withHandle]);
 });
 
-test('mergeActiveAndBranchChats returns active list unchanged when no branch rows are present', () => {
+test('activity cannot add sessions missing from the registry', () => {
   const active = [{ chat_jid: 'chat:1', agent_name: '@alpha' }];
-  expect(mergeActiveAndBranchChats(active, [], 'chat:1')).toBe(active);
-  expect(mergeActiveAndBranchChats(active, null, 'chat:1')).toBe(active);
+  expect(mergeActiveAndBranchChats(active, [], 'chat:1')).toEqual([]);
+  expect(mergeActiveAndBranchChats(active, null, 'chat:1')).toEqual([]);
+  const branch = [{ chat_jid: 'chat:2', agent_name: '@beta' }];
+  expect(mergeActiveAndBranchChats(active, branch, 'chat:1')).toEqual(branch);
 });
 
-test('mergeActiveAndBranchChats overlays active rows, preserves fallback is_active, and sorts by current/archived/activity/recency', () => {
+test('activity enriches statuses without replacing registry metadata', () => {
   const active = [
-    { chat_jid: 'chat:a', agent_name: '@active-a', is_active: true, provider: 'active-provider' },
+    { chat_jid: 'chat:a', agent_name: '@active-a', is_active: true, activity_status: 'working', updated_at: '2025-01-01T00:00:00Z' },
     { chat_jid: 'chat:b', agent_name: '@active-b', is_active: null, source: 'active' },
     { chat_jid: 'chat:d', agent_name: '@active-d', is_active: false, source: 'active-false' },
   ];
@@ -59,23 +61,21 @@ test('mergeActiveAndBranchChats overlays active rows, preserves fallback is_acti
   expect(merged.map((chat) => chat.chat_jid)).toEqual(['chat:c', 'chat:a', 'chat:b', 'chat:d']);
   expect(merged[1]).toMatchObject({
     chat_jid: 'chat:a',
-    agent_name: '@active-a',
+    agent_name: '@branch-a',
     branchOnly: true,
-    provider: 'active-provider',
+    activity_status: 'working',
     is_active: true,
     updated_at: '2026-01-03T00:00:00Z',
   });
   expect(merged[2]).toMatchObject({
     chat_jid: 'chat:b',
-    agent_name: '@active-b',
-    source: 'active',
+    agent_name: '@branch-b',
     is_active: true,
     updated_at: '2026-01-02T00:00:00Z',
   });
   expect(merged[3]).toMatchObject({
     chat_jid: 'chat:d',
-    agent_name: '@active-d',
-    source: 'active-false',
+    agent_name: '@branch-d',
     is_active: false,
     updated_at: '2026-01-04T00:00:00Z',
   });

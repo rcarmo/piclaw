@@ -1,4 +1,4 @@
-import{t,r,e}from"./app-yxezack5.js";import{Ve}from"./app-9djsrp0a.js";import{s,x}from"./app-1bxa9245.js";import{f}from"./app-77aavv3g.js";function d(l,o){try{let a=localStorage.getItem(l);return a===null?o:a==="true"}catch{return o}}function c(l,o){try{localStorage.setItem(l,String(o))}catch(a){}}function g(l,o){try{return localStorage.getItem(l)||o}catch{return o}}function p(l,o){try{localStorage.setItem(l,o)}catch(a){}}function U(){let l=f("developer"),{t:o}=s(),[a,h]=t(()=>d("piclaw_dev_mode",!1)),[w,m]=t(()=>g("piclaw_addons_catalog_url","")),[_,b]=t(()=>g("piclaw_addons_catalog_urls","")),[y,S]=t(()=>g("piclaw_addons_repo_url","")),[v,C]=t(()=>d("piclaw_debug_sse",!1)),[u,k]=t(()=>d("piclaw_debug_tool_calls",!1)),I=r(()=>{let n=!a;h(n),c("piclaw_dev_mode",n)},[a]);return e`
+import{t,r,e}from"./app-yxezack5.js";import{Ve}from"./app-9djsrp0a.js";import{s,x}from"./app-3kxszpvk.js";import{f}from"./app-77aavv3g.js";function d(l,o){try{let a=localStorage.getItem(l);return a===null?o:a==="true"}catch{return o}}function c(l,o){try{localStorage.setItem(l,String(o))}catch(a){}}function g(l,o){try{return localStorage.getItem(l)||o}catch{return o}}function p(l,o){try{localStorage.setItem(l,o)}catch(a){}}function U(){let l=f("developer"),{t:o}=s(),[a,h]=t(()=>d("piclaw_dev_mode",!1)),[w,m]=t(()=>g("piclaw_addons_catalog_url","")),[_,b]=t(()=>g("piclaw_addons_catalog_urls","")),[y,S]=t(()=>g("piclaw_addons_repo_url","")),[v,C]=t(()=>d("piclaw_debug_sse",!1)),[u,k]=t(()=>d("piclaw_debug_tool_calls",!1)),I=r(()=>{let n=!a;h(n),c("piclaw_dev_mode",n)},[a]);return e`
         <div class="settings-section">
             <h3>${o("settings.developer.heading")}</h3>
             <div class="settings-row settings-dense-row settings-dense-row-checkbox">
@@ -58,4 +58,4 @@ import{t,r,e}from"./app-yxezack5.js";import{Ve}from"./app-9djsrp0a.js";import{s,
     `}x({id:"developer",label:"Developer",icon:Ve,component:U,order:900});
 
 //# debugId=48D31E9B8831E64964756E2164756E21
-//# sourceMappingURL=developer-settings-0837m6t6.js.map
+//# sourceMappingURL=developer-settings-4224wxfs.js.map

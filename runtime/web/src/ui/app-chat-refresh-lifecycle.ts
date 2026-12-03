@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from '../vendor/preact-htm.js';
+import { useCallback, useEffect, useRef, useState } from '../vendor/preact-htm.js';
 import {
   applyModelStatePayload,
   loadAgentsBootstrap,
@@ -112,28 +112,20 @@ export function startModelAndQueueRefreshEffect(options: {
 
 export function refreshPostPaintThreadHydration(options: {
   refreshModelState: () => void;
-  refreshActiveChatAgents: (options?: { prewarmRecent?: boolean; prewarmLimit?: number }) => void;
   refreshCurrentChatBranches: () => void;
   refreshQueueState: () => void;
   refreshContextUsage: () => Promise<void>;
   refreshAutoresearchStatus: () => Promise<void>;
-  prewarmLimit?: number;
 }): void {
   const {
     refreshModelState,
-    refreshActiveChatAgents,
     refreshCurrentChatBranches,
     refreshQueueState,
     refreshContextUsage,
     refreshAutoresearchStatus,
-    prewarmLimit = 5,
   } = options;
 
   refreshModelState();
-  refreshActiveChatAgents({
-    prewarmRecent: true,
-    prewarmLimit,
-  });
   refreshCurrentChatBranches();
   refreshQueueState();
   void refreshContextUsage();
@@ -210,6 +202,7 @@ export function useChatRefreshLifecycle(options: UseChatRefreshLifecycleOptions)
   const activatedChatRef = useRef<string | null>(null);
   const mountedRef = useRef(true);
   const prewarmTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const inventoryRequestRef = useRef<Promise<any[] | null> | null>(null);
   const explicitModelRefreshSequenceRef = useRef(0);
   const periodicScopeRef = useRef(0);
 
@@ -388,23 +381,24 @@ export function useChatRefreshLifecycle(options: UseChatRefreshLifecycleOptions)
     });
   }, [setUserProfile]);
 
-  const refreshActiveChatAgents = useCallback((options?: {
-    fresh?: boolean;
-    prewarmRecent?: boolean;
-    prewarmLimit?: number;
-  }) => {
-    const prewarmRecent = Boolean(options?.prewarmRecent);
-    const prewarmLimit = Number.isFinite(options?.prewarmLimit) ? Number(options?.prewarmLimit) : 5;
-    return runCoalescedAppRefresh({
+  const [sessionInventoryStatus, setSessionInventoryStatus] = useState<'loading' | 'ready' | 'unavailable'>('loading');
+  const inventoryGeneration = useRef(0);
+  const refreshActiveChatAgents = useCallback((options?: { fresh?: boolean }) => {
+    const targetChatJid = currentChatJid;
+    if (!mountedRef.current || activeChatJidRef.current !== targetChatJid) return Promise.resolve(null);
+    const request = runCoalescedAppRefresh({
       kind: 'active-chat-agents',
       chatJid: currentChatJid,
       fresh: options?.fresh,
       run: async (isCurrent) => {
+        const generation = ++inventoryGeneration.current;
+        const isCurrentInventory = () => generation === inventoryGeneration.current && isCurrent()
+          && mountedRef.current && activeChatJidRef.current === targetChatJid;
         const traceId = getThreadSwitchTraceId();
-        const mergedChats = await refreshActiveChatAgentsState({
+        return refreshActiveChatAgentsState({
           currentChatJid,
           fresh: options?.fresh,
-          isCurrent,
+          isCurrent: isCurrentInventory,
           getActiveChatAgents: async () => {
             if (traceId) {
               markAppPerfTrace(traceId, 'active-chat-list-request-start', {
@@ -436,22 +430,22 @@ export function useChatRefreshLifecycle(options: UseChatRefreshLifecycleOptions)
           },
           activeChatJidRef,
           setActiveChatAgents,
+          onInventoryStatus: setSessionInventoryStatus,
         });
-        if (prewarmRecent && isCurrent()) {
-          if (prewarmTimerRef.current !== null) {
-            clearTimeout(prewarmTimerRef.current);
-          }
-          prewarmTimerRef.current = setTimeout(() => {
-            prewarmTimerRef.current = null;
-            if (mountedRef.current && activeChatJidRef.current === currentChatJid) {
-              prewarmRecentTimelineChats({ chats: mergedChats, currentChatJid, prewarmLimit });
-            }
-          }, 200);
-        }
-        return null;
       },
     });
+    if (activeChatJidRef.current === targetChatJid) inventoryRequestRef.current = request;
+    return request;
   }, [activeChatJidRef, currentChatJid, getActiveChatAgents, getChatBranches, getThreadSwitchTraceId, setActiveChatAgents]);
+
+  // The shared inventory belongs to the active chat lifecycle, not to the
+  // first timeline page. A new route must not join an older route's read.
+  const inventoryChat = useRef(currentChatJid);
+  useEffect(() => {
+    const fresh = inventoryChat.current !== currentChatJid;
+    inventoryChat.current = currentChatJid;
+    void refreshActiveChatAgents({ fresh });
+  }, [currentChatJid, refreshActiveChatAgents]);
 
   const refreshCurrentChatBranches = useCallback((options?: { fresh?: boolean }) => {
     return runCoalescedAppRefresh({
@@ -500,14 +494,24 @@ export function useChatRefreshLifecycle(options: UseChatRefreshLifecycleOptions)
   const refreshPostPaintThreadState = useCallback(() => {
     refreshPostPaintThreadHydration({
       refreshModelState,
-      refreshActiveChatAgents,
       refreshCurrentChatBranches,
       refreshQueueState,
       refreshContextUsage,
       refreshAutoresearchStatus,
-      prewarmLimit: 5,
     });
-  }, [refreshActiveChatAgents, refreshAutoresearchStatus, refreshContextUsage, refreshCurrentChatBranches, refreshModelState, refreshQueueState]);
+    // Prewarming joins the latest inventory request after paint. A newer
+    // read (including mutation reconciliation) supersedes pending prewarm.
+    const inventory = inventoryRequestRef.current;
+    const isCurrent = () => mountedRef.current && activeChatJidRef.current === currentChatJid && inventoryRequestRef.current === inventory;
+    void inventory?.then(chats => {
+      if (!chats || !isCurrent()) return;
+      if (prewarmTimerRef.current !== null) clearTimeout(prewarmTimerRef.current);
+      prewarmTimerRef.current = setTimeout(() => {
+        prewarmTimerRef.current = null;
+        if (isCurrent()) prewarmRecentTimelineChats({ chats, currentChatJid });
+      }, 200);
+    });
+  }, [activeChatJidRef, currentChatJid, refreshAutoresearchStatus, refreshContextUsage, refreshCurrentChatBranches, refreshModelState, refreshQueueState]);
 
   useEffect(() => startModelAndQueueRefreshEffect({
     refreshModelAndQueueState,
@@ -528,6 +532,7 @@ export function useChatRefreshLifecycle(options: UseChatRefreshLifecycleOptions)
     applyModelState,
     refreshModelState,
     refreshActiveChatAgents,
+    sessionInventoryStatus,
     refreshCurrentChatBranches,
     refreshModelAndQueueState,
     refreshPostPaintThreadState,

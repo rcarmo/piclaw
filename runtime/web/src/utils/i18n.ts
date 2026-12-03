@@ -80,6 +80,8 @@ type MessageKey =
   | 'compose.nextModel'
   | 'compose.manageSessions'
   | 'compose.noSessions'
+  | 'compose.loadingSessions'
+  | 'compose.sessionsUnavailable'
   | 'compose.newBranch'
   | 'compose.newRoot'
   | 'compose.mergeCurrent'
@@ -677,6 +679,8 @@ const EN: Record<MessageKey, string> = {
   'compose.nextModel': 'Next model',
   'compose.manageSessions': 'Manage sessions & agents',
   'compose.noSessions': 'No other sessions yet.',
+  'compose.loadingSessions': 'Loading sessions…',
+  'compose.sessionsUnavailable': 'Could not load sessions.',
   'compose.newBranch': 'New branch',
   'compose.newRoot': 'New root…',
   'compose.mergeCurrent': 'Merge current w/ parent',
@@ -1267,6 +1271,8 @@ const ZH_CN: Partial<Record<MessageKey, string>> = {
   'compose.nextModel': '下一个模型',
   'compose.manageSessions': '管理会话与代理',
   'compose.noSessions': '暂无其他会话。',
+  'compose.loadingSessions': '正在加载会话…',
+  'compose.sessionsUnavailable': '无法加载会话。',
   'compose.newBranch': '新建分支',
   'compose.newRoot': '新建根会话…',
   'compose.mergeCurrent': '将当前合并到父级',
@@ -1857,6 +1863,8 @@ const JA: Partial<Record<MessageKey, string>> = {
   'compose.nextModel': '次のモデル',
   'compose.manageSessions': 'セッションとエージェントを管理',
   'compose.noSessions': '他のセッションはまだありません。',
+  'compose.loadingSessions': 'セッションを読み込み中…',
+  'compose.sessionsUnavailable': 'セッションを読み込めませんでした。',
   'compose.newBranch': '新しいブランチ',
   'compose.newRoot': '新しいルート…',
   'compose.mergeCurrent': '現在を親にマージ',

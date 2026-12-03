@@ -1,4 +1,4 @@
-import{e}from"./app-yxezack5.js";import{d,c,gn,mn,s}from"./app-1bxa9245.js";function de(a){return gn.map((r)=>({value:r,label:mn[r],active:r===a}))}function ie({variant:a="inline",onChange:r}={}){let{locale:t,setLocale:o,t:n}=s(),f=de(t),b=(i)=>{let g=i?.currentTarget?.value;o(g),r?.(g)};return e`
+import{e}from"./app-yxezack5.js";import{d,c,gn,mn,s}from"./app-3kxszpvk.js";function de(a){return gn.map((r)=>({value:r,label:mn[r],active:r===a}))}function ie({variant:a="inline",onChange:r}={}){let{locale:t,setLocale:o,t:n}=s(),f=de(t),b=(i)=>{let g=i?.currentTarget?.value;o(g),r?.(g)};return e`
     <div class=${`language-switcher language-switcher-${a}`} role="none">
       <label class="language-switcher-label" for="language-switcher-select">${n("language.label")}</label>
       <select
@@ -18,4 +18,4 @@ import{e}from"./app-yxezack5.js";import{d,c,gn,mn,s}from"./app-1bxa9245.js";func
 export{ie,J,Ze,Tn,se,Rn,Pn};
 
 //# debugId=C9BFBED40691422C64756E2164756E21
-//# sourceMappingURL=app-ykseaadt.js.map
+//# sourceMappingURL=app-g3pn4wwn.js.map

@@ -146,3 +146,89 @@ for (const [engineName, engine] of Object.entries({ chromium, webkit })) {
     } finally { await context.close(); await browser.close(); }
   }, 60000);
 }
+
+for (const [engineName, engine] of Object.entries({ chromium, webkit })) {
+  browserTest(`${engineName}: Classic can switch sessions while the old timeline is held`, async () => {
+    const browser = await engine.launch({ headless: true });
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, serviceWorkers: 'block' });
+    const page = await context.newPage();
+    page.setDefaultTimeout(7500);
+    const errors: string[] = [];
+    page.on('pageerror', error => errors.push(error.message));
+    const main = 'web:main', research = 'web:research';
+    const holdMain = Promise.withResolvers<void>(), holdInventory = Promise.withResolvers<void>(), holdActivity = Promise.withResolvers<void>();
+    const mainEntered = Promise.withResolvers<void>();
+    const rows = [main, research].map(chat_jid => ({ chat_jid, root_chat_jid: chat_jid, agent_name: chat_jid.slice(4), is_active: false }));
+    const timeline = (chat: string) => ({ posts: [{ id: chat === main ? 1 : 2, data: { content: chat === main ? 'Old held timeline' : 'Research timeline loaded', type: 'agent_response', timestamp: '2026-01-01T00:00:00Z' } }], chat_jid: chat, has_more: false });
+    await page.addInitScript(() => {
+      localStorage.setItem('piclaw_wizard_dismissed', '1');
+      localStorage.setItem('workbench.activityBarHidden', 'true');
+      localStorage.setItem('workspaceOpen.desktop', 'false');
+      localStorage.setItem('sessionsOpen.desktop', 'false');
+      // Do not let a connected/reconnect event hydrate the list for us.
+      class DisconnectedEventSource extends EventTarget { readyState = 0; close() { this.readyState = 2; } }
+      Object.defineProperty(window, 'EventSource', { value: DisconnectedEventSource });
+    });
+    await page.route('**/*', async route => {
+      const url = new URL(route.request().url());
+      if (url.origin !== server.url.origin) return route.abort();
+      if (url.pathname === '/' || url.pathname.startsWith('/static/') || url.pathname === '/editor-vendor/codemirror.js') return route.continue();
+      const chat = url.searchParams.get('chat_jid') ?? main;
+      if (url.pathname === '/timeline') {
+        if (chat === main) { mainEntered.resolve(); await holdMain.promise; }
+        return route.fulfill({ json: timeline(chat) });
+      }
+      if (url.pathname === '/agent/active-chats') {
+        await holdActivity.promise;
+        return route.fulfill({ status: 503, json: { error: 'Activity fixture unavailable' } });
+      }
+      if (url.pathname === '/agent/branches') {
+        await holdInventory.promise;
+        return route.fulfill({ json: { chats: rows } });
+      }
+      if (['/agent/status', '/agent/queue-state'].includes(url.pathname) && chat === main) {
+        await holdMain.promise;
+        return route.fulfill({ status: 503, json: { error: 'Old session fixture unavailable' } });
+      }
+      const payloads: Record<string, unknown> = {
+        '/agent/status': { status: { status: 'idle' }, errors: [] },
+        '/agent/models': { current: 'fixture/non-reasoning', available_model_count: 1, supports_thinking: false, oobe: { provider_ready_completed_instance: true } },
+        '/agent/addons/web-entries': { entries: [] },
+        '/agent/queue-state': { items: [] },
+        '/agent/commands': { commands: [] },
+        '/agent/picker-pins': { revision: 0, models: [], sessions: [] },
+      };
+      return route.fulfill({ json: payloads[url.pathname] ?? {} });
+    });
+    try {
+      await page.goto(`${server.url}?chat_jid=${encodeURIComponent(main)}`, { waitUntil: 'domcontentloaded' });
+      await mainEntered.promise;
+      const trigger = page.getByTestId('session-switcher');
+      await trigger.tap();
+      const popup = page.getByTestId('session-popup');
+      await popup.getByText('Loading sessions…', { exact: true }).waitFor();
+      expect(await popup.getByText('No other sessions yet.', { exact: true }).count()).toBe(0);
+      await popup.getByRole('searchbox').fill('research');
+      holdInventory.resolve();
+      await popup.getByRole('option', { name: /research/i }).tap();
+      await page.getByText('Research timeline loaded', { exact: true }).waitFor();
+      expect(await trigger.getAttribute('title')).toBe(research);
+      holdActivity.resolve();
+      const staleTimeline = page.waitForResponse(response => {
+        const url = new URL(response.url());
+        return url.pathname === '/timeline' && url.searchParams.get('chat_jid') === main;
+      });
+      holdMain.resolve();
+      await (await staleTimeline).finished();
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      expect(await page.getByText('Old held timeline', { exact: true }).count()).toBe(0);
+      expect(new URL(page.url()).searchParams.get('chat_jid')).toBe(research);
+      expect(errors).toEqual([]);
+    } finally {
+      holdMain.resolve();
+      holdInventory.resolve();
+      holdActivity.resolve();
+      await browser.close();
+    }
+  }, 30000);
+}

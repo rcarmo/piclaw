@@ -1174,6 +1174,7 @@ export function ComposeBox({
     onMessageResponse,
     isAgentActive = false,
     activeChatAgents = EMPTY_CHAT_AGENTS,
+    sessionInventoryStatus = 'ready',
     currentChatJid = 'web:default',
     connectionStatus = 'connected',
     stateAccessFailed = false,
@@ -3805,13 +3806,11 @@ export function ComposeBox({
                                 class="compose-model-popup-menu compose-session-popup-results"
                                 role="listbox"
                                 aria-label=${t('compose.sessionsAndAgents')}
+                                aria-busy=${sessionInventoryStatus === 'loading' ? 'true' : undefined}
                                 aria-activedescendant=${sessionPopupEntries[sessionPopupIndex]?.type === 'session' ? `compose-session-option-${encodeURIComponent(sessionPopupEntries[sessionPopupIndex].chat.chat_jid)}` : undefined}
                             >
-                                ${!hasSwitchableChatAgents && html`
-                                    <div class="compose-model-popup-empty">${t('compose.noSessions')}</div>
-                                `}
-                                ${hasSwitchableChatAgents && filteredSessionChats.length === 0 && html`
-                                    <div class="compose-model-popup-empty">No sessions match “${sessionPopupQuery}”.</div>
+                                ${filteredSessionChats.length === 0 && html`
+                                    <div class="compose-model-popup-empty">${sessionInventoryStatus === 'loading' ? t('compose.loadingSessions') : sessionInventoryStatus === 'unavailable' ? t('compose.sessionsUnavailable') : hasSwitchableChatAgents ? `No sessions match “${sessionPopupQuery}”.` : t('compose.noSessions')}</div>
                                 `}
                                 ${orderedSessionChats.map((chat, listIndex) => {
                                     const section = sessionPopupSections.find((candidate) => candidate.items.includes(chat));

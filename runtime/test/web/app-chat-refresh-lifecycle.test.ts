@@ -59,23 +59,20 @@ test('startModelAndQueueRefreshEffect can skip the immediate hydrate pass', () =
   cleanup();
 });
 
-test('refreshPostPaintThreadHydration refreshes the current chat after timeline load settles', async () => {
+test('post-paint hydration does not start a second shared session inventory request', async () => {
   const calls: string[] = [];
 
   refreshPostPaintThreadHydration({
     refreshModelState: () => calls.push('model'),
-    refreshActiveChatAgents: (options) => calls.push(`agents:${options?.prewarmRecent ? 'warm' : 'plain'}:${options?.prewarmLimit ?? 0}`),
     refreshCurrentChatBranches: () => calls.push('branches'),
     refreshQueueState: () => calls.push('queue'),
     refreshContextUsage: async () => { calls.push('context'); },
     refreshAutoresearchStatus: async () => { calls.push('autoresearch'); },
-    prewarmLimit: 7,
   });
 
   await Promise.resolve();
   expect(calls).toEqual([
     'model',
-    'agents:warm:7',
     'branches',
     'queue',
     'context',
