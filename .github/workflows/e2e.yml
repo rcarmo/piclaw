@@ -16,7 +16,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 18
     env:
-      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.cache/ms-playwright
+      # Match the cache action's runner-home directory even when the local test launcher isolates HOME.
+      PLAYWRIGHT_BROWSERS_PATH: /home/runner/.cache/ms-playwright
     strategy:
       fail-fast: false
       matrix:
@@ -82,7 +83,8 @@ jobs:
           bun-version: ${{ steps.bun-version.outputs.version }}
           working-directory: tests/e2e
           browsers: chromium
-          variant: chromium
+          # The old key could retain an empty immutable cache while install used the checkout.
+          variant: chromium-home
 
       - name: Start deterministic E2E LLM stub
         env:

@@ -46,7 +46,7 @@ test('browser cache has exact platform/toolchain/lock/browser keys and mandatory
   expect(save.if).toBe("steps.cache.outputs.cache-hit != 'true'");
   for (const [name, browsers, variant] of [
     ['ci', '--with-deps chromium webkit', 'chromium-webkit'],
-    ['e2e', 'chromium', 'chromium'],
+    ['e2e', 'chromium', 'chromium-home'],
     ['integration-gate', 'chromium --only-shell', 'chromium-shell'],
   ]) {
     const workflow: any = load(readFileSync(join(root, `.github/workflows/${name}.yml`), 'utf8'));
@@ -55,5 +55,9 @@ test('browser cache has exact platform/toolchain/lock/browser keys and mandatory
     expect(setup.with.browsers).toBe(browsers);
     expect(setup.with.variant).toBe(variant);
     expect(setup.with['bun-version']).toBe('${{ steps.bun-version.outputs.version }}');
+    if (name === 'e2e') {
+      expect(job.env.PLAYWRIGHT_BROWSERS_PATH).toBe(restore.with.path.replace('~', '/home/runner'));
+      expect(job.steps.every((step: any) => step.env?.PLAYWRIGHT_BROWSERS_PATH === undefined)).toBe(true);
+    }
   }
 });
