@@ -1,8 +1,9 @@
 import { beforeAll, afterAll, expect, test } from "bun:test";
-import { chromium, type Browser } from "playwright";
+import { chromium, webkit, type Browser } from "playwright";
 import { join } from "node:path";
 const browserTest = process.env.PICLAW_RUN_OPTIONAL_BROWSER_TESTS === "1" ? test : test.skip;
-let browser: Browser, server: ReturnType<typeof Bun.serve>;
+const browsers = new Map<string, Browser>();
+let server: ReturnType<typeof Bun.serve>;
 beforeAll(async () => {
   if (process.env.PICLAW_RUN_OPTIONAL_BROWSER_TESTS !== "1") return;
   const built = await Bun.build({ entrypoints: [join(import.meta.dir, "fixtures/compose-idle-fixture.ts")], target: "browser" });
@@ -13,11 +14,64 @@ beforeAll(async () => {
       ? new Response(script, { headers: { "content-type": "text/javascript" } })
       : new Response('<!doctype html><div id="app"></div><script type="module" src="/fixture.js"></script>', { headers: { "content-type": "text/html" } });
   } });
-  browser = await chromium.launch({ headless: true });
+  browsers.set("chromium", await chromium.launch({ headless: true }));
+  browsers.set("webkit", await webkit.launch({ headless: true }));
 }, 30000);
-afterAll(async () => { await browser?.close(); server?.stop(true); });
-for (const agents of ["provided", "omitted"]) browserTest(`compose idle effects settle with ${agents} agents`, async () => {
-  const page = await browser.newPage();
+afterAll(async () => { for (const browser of browsers.values()) await browser.close(); server?.stop(true); });
+for (const engineName of ["chromium", "webkit"]) {
+const browser = () => browsers.get(engineName)!;
+browserTest(`${engineName}: missing-model send preserves the draft and opens the accessible existing picker on touch`, async () => {
+  const context = await browser().newContext({ viewport: { width: 820, height: 1180 }, hasTouch: true });
+  const page = await context.newPage();
+  try {
+    await page.route("**/*", route => new URL(route.request().url()).origin === server.url.origin ? route.continue() : route.abort());
+    await page.goto(`${server.url}?send=missing-model`);
+    const textarea = page.locator("textarea");
+    await textarea.fill("Keep this exact draft");
+    await page.getByTestId("send-button").tap();
+    await page.getByText("Select a model before sending a message.").waitFor();
+    expect(await textarea.inputValue()).toBe("Keep this exact draft");
+    await page.locator("[data-compose-model-catalogue]").waitFor();
+    await page.keyboard.press("Escape");
+    await page.locator("[data-compose-model-catalogue]").waitFor({ state: "detached" });
+    await page.waitForFunction(() => document.querySelector(".compose-model-hint") === document.activeElement);
+    expect(await page.locator(".compose-model-hint").evaluate(element => element === document.activeElement)).toBe(true);
+    await page.keyboard.press("Enter");
+    await page.locator("[data-compose-model-catalogue]").waitFor();
+  } finally { await context.close(); }
+}, 15000);
+browserTest(`${engineName}: an unrelated submit failure preserves the draft without opening the model picker`, async () => {
+  const page = await browser().newPage();
+  try {
+    await page.route("**/*", route => new URL(route.request().url()).origin === server.url.origin ? route.continue() : route.abort());
+    await page.goto(`${server.url}?send=generic-error`);
+    const textarea = page.locator("textarea");
+    await textarea.fill("Keep this draft after an unrelated failure");
+    await page.getByTestId("send-button").click();
+    await page.getByText("Message admission could not be confirmed.").waitFor();
+    expect(await textarea.inputValue()).toBe("Keep this draft after an unrelated failure");
+    expect(await page.locator("[data-compose-model-catalogue]").count()).toBe(0);
+  } finally { await page.close(); }
+}, 15000);
+browserTest(`${engineName}: late missing-model rejection cannot restore a draft or open the picker in a different chat`, async () => {
+  const page = await browser().newPage();
+  try {
+    await page.route("**/*", route => new URL(route.request().url()).origin === server.url.origin ? route.continue() : route.abort());
+    await page.goto(`${server.url}?send=missing-model-stale`);
+    const textarea = page.locator("textarea");
+    await textarea.fill("Only for the old chat");
+    await page.getByTestId("send-button").click();
+    await page.waitForFunction(() => (window as any).hasPendingFixtureSend());
+    await page.locator("#change-chat").click();
+    await page.evaluate(() => (window as any).rejectFixtureMissingModel());
+    await page.waitForTimeout(100);
+    expect(await textarea.inputValue()).toBe("");
+    expect(await page.getByText("Select a model before sending a message.").count()).toBe(0);
+    expect(await page.locator("[data-compose-model-catalogue]").count()).toBe(0);
+  } finally { await page.close(); }
+}, 15000);
+for (const agents of ["provided", "omitted"]) browserTest(`${engineName}: compose idle effects settle with ${agents} agents`, async () => {
+  const page = await browser().newPage();
   try {
     const errors: string[] = []; page.on("pageerror", e => errors.push(e.message));
     await page.route("**/*", route => new URL(route.request().url()).origin === server.url.origin ? route.continue() : route.abort());
@@ -64,3 +118,5 @@ for (const agents of ["provided", "omitted"]) browserTest(`compose idle effects 
     expect(errors).toEqual([]);
   } finally { await page.close(); }
 }, 15000);
+
+}

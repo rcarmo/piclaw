@@ -20,6 +20,7 @@ import { bindRendererOffer } from '../a2ui/rpc.js';
 import { InvalidA2uiCapabilitiesError, negotiateClassicA2ui } from '../a2ui/capabilities.js';
 import type { WebChannelLike } from "../core/web-channel-contracts.js";
 import { isSingleUserAccess } from "../../../core/config-access.js";
+import { ModelSelectionRequiredError, MODEL_SELECTION_REQUIRED_CODE } from "../../../runtime/model-selection-required.js";
 
 import {
   getIdentityConfig,
@@ -321,6 +322,7 @@ export async function handleAgentMessage(
       }
       if (req.signal.aborted) return channel.json({error:"Input submission was cancelled before acceptance."},400);
       if (error instanceof InvalidA2uiDraftError || error instanceof InvalidA2uiCapabilitiesError) return channel.json({error:error.message},400);
+      if (error instanceof ModelSelectionRequiredError) return channel.json({error:error.message,code:MODEL_SELECTION_REQUIRED_CODE,accepted:false},409);
       return channel.json({error:"Message admission could not be confirmed."},503);
     }
     if (!interaction) return channel.json({error:"Failed to store message"},500);

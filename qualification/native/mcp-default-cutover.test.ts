@@ -1,5 +1,5 @@
 import './src/test-guard.js';
-import {expect} from 'bun:test';
+import {expect,spyOn} from 'bun:test';
 import {mkdirSync,writeFileSync,readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {isolatedApplicationTest} from './src/isolated-application-test.js';
@@ -185,9 +185,14 @@ test('fresh native startup exposes model settings without accepting input until 
     expect(modelState.current).toBeNull();
     expect(modelState.models).toEqual([]);
     const assertRefused = async () => {
-      expect((await send('Must not be accepted before model selection')).status).toBe(503);
+      const response = await send('Must not be accepted before model selection');
+      expect(response.status).toBe(409);
+      expect(await response.json()).toEqual({ error: 'Select a model before sending a message.', code: 'model_selection_required', accepted: false });
       expect(root.query("SELECT 1 FROM messages WHERE content=?").get('Must not be accepted before model selection')).toBeNull();
       expect(root.query('SELECT 1 FROM submissions LIMIT 1').get()).toBeNull();
+      expect(root.query('SELECT 1 FROM service_effect_s01_sources LIMIT 1').get()).toBeNull();
+      expect(root.query('SELECT 1 FROM tasks LIMIT 1').get()).toBeNull();
+      expect(root.query('SELECT 1 FROM piclaw_durable_bindings_v1 LIMIT 1').get()).toBeNull();
       expect(modelCalls).toBe(0);
     };
     await assertRefused();
@@ -210,9 +215,25 @@ test('fresh native startup exposes model settings without accepting input until 
     const result = await pool.applyControlCommand(chat, { type: 'model', provider: 'fixture', modelId: 'first', raw: '/model fixture/first' });
     expect(result.status).toBe('success');
     expect((await pool.getAvailableModels(chat)).current).toBe('fixture/first');
-    expect((await send('First authorisable turn')).status).toBe(201);
+    const availability = spyOn(modelRegistry, 'getAvailable').mockReturnValue([]);
+    let unavailable!: Response;
+    try { unavailable = await send('Configured model unavailable'); }
+    finally { availability.mockRestore(); }
+    expect(unavailable.status).toBe(503);
+    expect(await unavailable.json()).toEqual({ error: 'Message admission could not be confirmed.' });
+    expect(root.query("SELECT 1 FROM messages WHERE content=?").get('Configured model unavailable')).toBeNull();
+    expect((await send('Must not be accepted before model selection')).status).toBe(201);
     for (let i = 0; i < 200 && !root.query('SELECT 1 FROM messages WHERE content=?').get('First configured reply.'); i++) await Bun.sleep(25);
     expect(root.query('SELECT 1 FROM messages WHERE content=?').get('First configured reply.')).not.toBeNull();
+    expect(modelCalls).toBe(1);
+    const dispatch = channel.dispatchAcceptedInput;
+    channel.dispatchAcceptedInput = async () => { throw Error('explicit committed-source SDK uncertainty'); };
+    let uncertain!: Response;
+    try { uncertain = await send('Committed source with uncertain SDK placement'); }
+    finally { channel.dispatchAcceptedInput = dispatch; }
+    expect(uncertain.status).toBe(503);
+    expect(await uncertain.json()).toMatchObject({ error: 'Input saved; SDK admission could not be confirmed.', accepted: true });
+    expect(root.query("SELECT 1 FROM messages WHERE content=?").get('Committed source with uncertain SDK placement')).not.toBeNull();
     expect(modelCalls).toBe(1);
   } finally {
     await channel?.stop(); await pool?.shutdown(); await backend?.close();

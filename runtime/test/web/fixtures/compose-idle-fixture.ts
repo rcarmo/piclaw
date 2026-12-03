@@ -1,20 +1,40 @@
 import { html, render, useState } from "../../../web/src/vendor/preact-htm.js";
 import { ComposeBox } from "../../../web/src/components/compose-box.js";
 
-const OMIT = new URLSearchParams(location.search).get("agents") === "omitted";
+const params = new URLSearchParams(location.search);
+const OMIT = params.get("agents") === "omitted";
+const SEND_FAILURE = params.get("send");
+const MISSING_MODEL = SEND_FAILURE?.startsWith("missing-model") === true;
+const GENERIC_SEND_ERROR = SEND_FAILURE === "generic-error";
+const STALE_MISSING_MODEL = SEND_FAILURE === "missing-model-stale";
 const initialAgents = [
   { chat_jid: "web:default", agent_name: "fixture" },
   { chat_jid: "web:research", agent_name: "research" },
 ];
-const services = { fetchCommands: async () => ({ commands: [] }) };
-const capabilities = { speech: false, media: false, location: false, notifications: false, modelPicker: false, commands: false };
+const modelPayload = { current: null, model_options: [{ label: "fixture/model", provider: "fixture", id: "model", name: "Fixture model" }] };
+const missingModelError = () => Object.assign(new Error("Select a model before sending a message."), { status: 409, payload: { error: "Select a model before sending a message.", code: "model_selection_required", accepted: false } });
+const genericSendError = () => Object.assign(new Error("Message admission could not be confirmed."), { status: 503, payload: { error: "Message admission could not be confirmed." } });
+let rejectMissingModel: ((error: Error) => void) | null = null;
+Object.assign(window, { rejectFixtureMissingModel: () => { rejectMissingModel?.(missingModelError()); rejectMissingModel = null; }, hasPendingFixtureSend: () => rejectMissingModel !== null });
+const services = MISSING_MODEL || GENERIC_SEND_ERROR ? {
+  fetchCommands: async () => ({ commands: [] }),
+  getAgentModels: async () => modelPayload,
+  sendAgentMessage: async () => {
+    if (GENERIC_SEND_ERROR) throw genericSendError();
+    if (STALE_MISSING_MODEL) return new Promise((_resolve, reject) => { rejectMissingModel = reject; });
+    throw missingModelError();
+  },
+} : { fetchCommands: async () => ({ commands: [] }) };
+const capabilities = { speech: false, media: false, location: false, notifications: false, modelPicker: MISSING_MODEL || GENERIC_SEND_ERROR, commands: false };
 function Fixture() {
   const [agents, setAgents] = useState(initialAgents);
   const [mounted, setMounted] = useState(true);
+  const [chat, setChat] = useState("web:default");
   return html`<div>
     <button id="change-agents" onClick=${() => setAgents([{ chat_jid: "web:review", agent_name: "review" }, { chat_jid: "web:archived", agent_name: "retired", archived_at: "2026-01-01" }])}>Change agents</button>
     <button id="toggle-compose" onClick=${() => setMounted(value => !value)}>Toggle compose</button>
-    ${mounted && html`<${ComposeBox} onPost=${() => {}} currentChatJid="web:default" services=${services} capabilities=${capabilities} ...${OMIT ? {} : { activeChatAgents: agents }} />`}
+    <button id="change-chat" onClick=${() => setChat("web:other")}>Change chat</button>
+    ${mounted && html`<${ComposeBox} onPost=${() => {}} currentChatJid=${chat} services=${services} capabilities=${capabilities} agentModelsPayload=${MISSING_MODEL || GENERIC_SEND_ERROR ? modelPayload : null} ...${OMIT ? {} : { activeChatAgents: agents }} />`}
   </div>`;
 }
 render(html`<${Fixture} />`, document.getElementById("app")!);

@@ -5,7 +5,7 @@ import { html, render, useRef, useState, useEffect, useLayoutEffect, useCallback
 import { STATUSBAR_COMPOSE_SLOT_EVENT, findStatusbarComposeSlot } from './workbench-statusbar-slot.js';
 import { useTranslation } from '../utils/i18n.js';
 import { isPopupTypeaheadKey, resolvePopupTypeaheadMatch, updatePopupTypeaheadBuffer } from '../ui/popup-typeahead.js';
-import { getAgentCommands, getAgentModels, sendAgentMessage } from '../api.js';
+import { getAgentCommands, getAgentModels, isModelSelectionRequiredApiError, sendAgentMessage } from '../api.js';
 import { SubmissionFeedback, type SubmissionFeedbackState } from '../ui/submission-feedback.js';
 import { isComposeSteerShortcut, requireComposeAcknowledgement, getComposeDeliveryNotice } from '../ui/compose-submission.js';
 import { uploadFileBatch, uploadChatAttachment } from '../ui/upload-transfers.js';
@@ -2497,17 +2497,20 @@ export function ComposeBox({
         requestAnimationFrame(() => modelHintRef.current?.focus?.());
     }, []);
 
+    const openModelPopup = useCallback(() => {
+        if (!allowModelPicker || searchMode || switchingModel) return false;
+        popupTypeaheadRef.current = { value: '', updatedAt: 0 };
+        setShowSessionPopup(false);
+        setModelOptions(normaliseComposeModelCatalogue(agentModelsPayloadRef.current, modelPreferenceRuntime));
+        setShowModelPopup(true);
+        return true;
+    }, [allowModelPicker, searchMode, switchingModel, modelPreferenceRuntime]);
+
     const toggleModelPopup = (event) => {
         event.preventDefault();
         event.stopPropagation();
-        popupTypeaheadRef.current = { value: '', updatedAt: 0 };
-        setShowSessionPopup(false);
-        setShowModelPopup((previous) => {
-            if (!previous) {
-                setModelOptions(normaliseComposeModelCatalogue(agentModelsPayload, modelPreferenceRuntime));
-            }
-            return !previous;
-        });
+        if (showModelPopup) closeModelPopup();
+        else openModelPopup();
     };
 
     const handleContextCompact = async () => {
@@ -2727,13 +2730,16 @@ export function ComposeBox({
                 setSubmitNotice(resolveUiOnlyCommandNotice(baseContent, response));
                 onPost?.(response);
             } catch (error) {
-                if (clearAfterSubmit) {
-                    restoreDraft();
-                }
+                const responseIsCurrent = submissionChatJid === currentChatJidRef.current;
+                if (clearAfterSubmit && responseIsCurrent) restoreDraft();
                 const message = error?.message || 'Failed to send message.';
                 if (feedbackGeneration !== null) feedbackRef.current!.failed(feedbackGeneration);
-                setSubmitError(message);
-                onSubmitError?.(message);
+                const selectionRequired = isModelSelectionRequiredApiError(error);
+                if (responseIsCurrent) {
+                    setSubmitError(message);
+                    onSubmitError?.(message);
+                    if (selectionRequired && submissionModelGeneration === modelCommandGenerationRef.current) openModelPopup();
+                }
                 console.error('Failed to post:', error);
             } finally {
                 if (trackSubmission) {
