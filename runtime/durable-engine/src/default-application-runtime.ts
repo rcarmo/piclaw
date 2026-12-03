@@ -1569,6 +1569,23 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
               if(prior.is_bot_message!==1||prior.is_terminal_agent_reply!==1||prior.thread_id!==threadId)throw Error("Native reply identity conflict");
               return prior.rowid; // Preserve original/user-edited history; no record rewrite on ACK repair.
             }
+            if (failure?.category === "goal_lifecycle" && result.inputs.length === 1) {
+              // Unanswered results are projected per SDK submission, including
+              // when the SDK settles several inputs from one failing run.
+              // Keep receipts; an old host follow-up needs no second notice.
+              const source = root.query<{content: string}, [string, string]>(
+                "SELECT content FROM messages WHERE chat_jid=? AND id=? AND sender='goal' AND is_bot_message=0",
+              ).get(primary.chatJid, primary.sourceId);
+              const identity = source && hashCanonicalRequest({type:"input",requestId:primary.requestId,content:source.content}) === primary.requestHash
+                ? coreGoal.goalInputIdentity(source.content) : null;
+              if (identity) {
+                const current = readGoalState(primary.chatJid);
+                if (!current || current.goal_id !== identity.goalId || current.lifecycle_generation !== identity.generation) {
+                  if (staged) takeNativeAnswerAttachments(root, primary, false);
+                  return "superseded-goal" as const;
+                }
+              }
+            }
             const singleUser = readAccessConfig().mode === "single-user";
             const attach = staged && singleUser && status.status==="done" && !result.answer?.processExit;
             if (attach) runtime().assertCapturedSourceCurrent([primary]);
@@ -1595,9 +1612,11 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
             plan => publish(coreGoal.summarizeGoalPlan(parsePlanMarkdown(plan.markdown).plan))) : await publish();
           codexServices?.releaseTurn(result.runId);
           if (rowId === null) return;
-          processControls!.onMessagePublished(primary,rowId,result.answer?.processExit);
-          const interaction=getMessageByRowId(input.chatJid,rowId);
-          if(interaction)terminalBroadcast?.("new_post",interaction as unknown as Record<string,unknown>);
+          if (rowId !== "superseded-goal") {
+            processControls!.onMessagePublished(primary,rowId,result.answer?.processExit);
+            const interaction=getMessageByRowId(input.chatJid,rowId);
+            if(interaction)terminalBroadcast?.("new_post",interaction as unknown as Record<string,unknown>);
+          }
           if (!result.answer?.processExit && readGoalState(input.chatJid)) {
             wakeGoalFollowupsSafely(input.chatJid); notifyGoal(input.chatJid, "runtime", "settled");
           }
