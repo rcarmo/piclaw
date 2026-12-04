@@ -10,9 +10,11 @@ beforeAll(async () => {
   if (!built.success) throw new Error(String(built.logs));
   const script = await built.outputs[0].text();
   server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch(req) {
-    return new URL(req.url).pathname === "/fixture.js"
-      ? new Response(script, { headers: { "content-type": "text/javascript" } })
-      : new Response('<!doctype html><div id="app"></div><script type="module" src="/fixture.js"></script>', { headers: { "content-type": "text/html" } });
+    const url = new URL(req.url);
+    if (url.pathname === '/fixture.js') return new Response(script, { headers: { 'content-type': 'text/javascript' } });
+    if (url.pathname === '/classic.css') return new Response(Bun.file(join(import.meta.dir, '../../web/static/classic/dist/app.bundle.css')), { headers: { 'content-type': 'text/css' } });
+    const css = url.searchParams.has('thinking') ? '<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/classic.css">' : '';
+    return new Response(`<!doctype html>${css}<div id="app"></div><script type="module" src="/fixture.js"></script>`, { headers: { 'content-type': 'text/html' } });
   } });
   browsers.set("chromium", await chromium.launch({ headless: true }));
   browsers.set("webkit", await webkit.launch({ headless: true }));
@@ -20,6 +22,41 @@ beforeAll(async () => {
 afterAll(async () => { for (const browser of browsers.values()) await browser.close(); server?.stop(true); });
 for (const engineName of ["chromium", "webkit"]) {
 const browser = () => browsers.get(engineName)!;
+browserTest(`${engineName}: phone model switches omit the off-only Thinking control and keep the session trigger tappable`, async () => {
+  const context = await browser().newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  const page = await context.newPage();
+  try {
+    await page.route('**/*', route => new URL(route.request().url()).origin === server.url.origin ? route.continue() : route.abort());
+    await page.goto(`${server.url}?thinking`);
+    const model = page.getByRole('button', { name: 'Open model picker' });
+    const picker = page.locator('[data-compose-model-catalogue]');
+    const thinking = page.getByLabel('Thinking level', { exact: true });
+    const sessions = page.getByTestId('session-switcher');
+    await model.tap();
+    await picker.getByRole('option', { name: /^Plain B,/ }).tap();
+    await page.waitForFunction(() => (window as any).thinkingSwitchPending());
+    expect(await thinking.count()).toBe(0);
+    await page.evaluate(() => (window as any).releaseThinkingSwitch());
+    await picker.waitFor({ state: 'detached' });
+    await page.waitForFunction(() => document.activeElement?.classList.contains('compose-model-hint-btn'));
+    await sessions.tap();
+    await page.getByTestId('session-popup').waitFor();
+    await page.keyboard.press('Escape');
+    await page.getByTestId('session-popup').waitFor({ state: 'detached' });
+    await page.waitForFunction(() => document.activeElement?.closest('[data-testid="session-switcher"]') != null);
+    await model.tap();
+    expect(await thinking.count()).toBe(0);
+    await picker.getByRole('option', { name: /^Reasoner,/ }).tap();
+    await picker.waitFor({ state: 'detached' });
+    await model.tap();
+    expect(await thinking.isEnabled()).toBe(true);
+    await thinking.selectOption('high');
+    await page.waitForFunction(() => {
+      const select = document.querySelector<HTMLSelectElement>('[aria-label="Thinking level"]');
+      return select?.value === 'high' && !select.disabled && (window as any).confirmedThinking() === 'high';
+    });
+  } finally { await context.close(); }
+}, 15000);
 browserTest(`${engineName}: missing-model send preserves the draft and opens the accessible existing picker on touch`, async () => {
   const context = await browser().newContext({ viewport: { width: 820, height: 1180 }, hasTouch: true });
   const page = await context.newPage();
