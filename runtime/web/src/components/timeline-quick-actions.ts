@@ -1,4 +1,4 @@
-import { html, useCallback, useEffect, useMemo, useRef, useState } from '../vendor/preact-htm.js';
+import { html, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from '../vendor/preact-htm.js';
 import { t } from '../utils/i18n.js';
 import { getAgentCommands, getQuickActionsSettings } from '../api.js';
 import { isPopupTypeaheadKey } from '../ui/popup-typeahead.js';
@@ -109,6 +109,8 @@ function openInNewTab(chatJid) {
     a.remove();
 }
 
+let quickActionsInstanceCount = 0;
+
 export function TimelineQuickActions({
     activeChatAgents = [],
     currentChatJid = 'web:default',
@@ -126,6 +128,10 @@ export function TimelineQuickActions({
     const [settings, setSettings] = useState({ workspaceCommands: null, slashCommands: null });
     const rootRef = useRef(null);
     const inputRef = useRef(null);
+    const openerRef = useRef<HTMLElement | null>(null);
+    const instanceIdRef = useRef<number | null>(null);
+    if (instanceIdRef.current === null) instanceIdRef.current = ++quickActionsInstanceCount;
+    const listboxId = `timeline-quick-actions-results-${instanceIdRef.current}`;
     const mountedRef = useRef(true);
     useEffect(() => () => {
         mountedRef.current = false;
@@ -214,7 +220,11 @@ export function TimelineQuickActions({
         query,
     }), [activeChatAgents, query, settings, slashCommands, workspaceCommands]);
 
-    useEffect(() => {
+    const activeItem = items[highlightIndex];
+    const optionId = (key: string) => `${listboxId}-${encodeURIComponent(key)}`;
+    const activeOptionId = activeItem ? optionId(activeItem.key) : undefined;
+
+    useLayoutEffect(() => {
         if (items.length === 0) {
             setHighlightIndex(-1);
             return;
@@ -253,27 +263,39 @@ export function TimelineQuickActions({
         setHighlightIndex(bestIndex);
     }, [items, query]);
 
-    useEffect(() => {
-        if (!open) return;
-        requestAnimationFrame(() => inputRef.current?.focus?.());
+    useLayoutEffect(() => {
+        if (open) inputRef.current?.focus();
     }, [open]);
 
     useEffect(() => {
-        const onKeyDown = (event) => {
+        if (open && activeOptionId) document.getElementById(activeOptionId)?.scrollIntoView({ block: 'nearest' });
+    }, [open, activeOptionId]);
+
+    // Keep Enter's target in step with the highlight and ARIA state in the DOM.
+    useLayoutEffect(() => {
+        const onKeyDown = (event: KeyboardEvent) => {
+            // Some IMEs report a candidate-confirming key with code 229 but isComposing=false.
+            if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
             if (!open) {
                 if (!shouldOpenTimelineQuickActionsFromKeyEvent(event)) return;
                 event.preventDefault();
+                const focused = document.activeElement;
+                openerRef.current = focused instanceof HTMLElement ? focused : null;
                 setQuery(String(event.key || ''));
                 setHighlightIndex(0);
                 setOpen(true);
                 return;
             }
-            if (event.key === 'Escape') {
-                event.preventDefault();
+            if (event.key === 'Escape' || event.key === 'Tab') {
+                if (event.key === 'Escape') {
+                    event.preventDefault();
+                    if (rootRef.current?.contains(document.activeElement)) openerRef.current?.focus({ preventScroll: true });
+                }
                 setOpen(false);
                 setQuery('');
                 return;
             }
+            if (event.target !== inputRef.current) return;
             if (event.key === 'ArrowDown') {
                 event.preventDefault();
                 setHighlightIndex((prev) => items.length > 0 ? (prev + 1 + items.length) % items.length : 0);
@@ -284,25 +306,24 @@ export function TimelineQuickActions({
                 setHighlightIndex((prev) => items.length > 0 ? (prev - 1 + items.length) % items.length : 0);
                 return;
             }
-            if (event.key === 'Enter' && items[highlightIndex]) {
+            if (event.key === 'Enter' && activeItem) {
                 event.preventDefault();
-                const current = items[highlightIndex];
+                const current = activeItem;
                 const popOut = event.altKey;
-                if (current) {
-                    if (current.kind === 'agent' && current.chatJid) {
-                        if (popOut) {
-                            openInNewTab(current.chatJid);
-                        } else {
-                            onSwitchChat?.(current.chatJid);
-                        }
-                    } else if (current.kind === 'workspace' && current.commandId) {
-                        if (current.commandId === 'toggle-workspace' || current.commandId === 'open-explorer') onToggleWorkspace?.();
-                        if (current.commandId === 'open-terminal-tab') onOpenTerminalTab?.();
-                        if (current.commandId === 'open-vnc-tab') onOpenVncTab?.();
-                        if (current.commandId === 'open-settings') window.dispatchEvent(new CustomEvent('piclaw:open-settings'));
-                    } else if (current.kind === 'slash' && current.commandName) {
-                        onPrefillCompose?.(current.commandName);
+                if (current.kind === 'agent' && current.chatJid) {
+                    if (popOut) {
+                        openInNewTab(current.chatJid);
+                        openerRef.current?.focus({ preventScroll: true });
+                    } else {
+                        onSwitchChat?.(current.chatJid);
                     }
+                } else if (current.kind === 'workspace' && current.commandId) {
+                    if (current.commandId === 'toggle-workspace' || current.commandId === 'open-explorer') onToggleWorkspace?.();
+                    if (current.commandId === 'open-terminal-tab') onOpenTerminalTab?.();
+                    if (current.commandId === 'open-vnc-tab') onOpenVncTab?.();
+                    if (current.commandId === 'open-settings') window.dispatchEvent(new CustomEvent('piclaw:open-settings'));
+                } else if (current.kind === 'slash' && current.commandName) {
+                    onPrefillCompose?.(current.commandName);
                 }
                 setOpen(false);
                 setQuery('');
@@ -322,7 +343,7 @@ export function TimelineQuickActions({
             window.removeEventListener('keydown', onKeyDown, true);
             document.removeEventListener('pointerdown', onPointerDown, true);
         };
-    }, [highlightIndex, items, onOpenTerminalTab, onOpenVncTab, onPrefillCompose, onSwitchChat, onToggleWorkspace, open]);
+    }, [activeItem, items.length, onOpenTerminalTab, onOpenVncTab, onPrefillCompose, onSwitchChat, onToggleWorkspace, open]);
 
     useEffect(() => {
         const handleSettingsSaved = (event) => {
@@ -354,6 +375,12 @@ export function TimelineQuickActions({
                                 ref=${inputRef}
                                 class="timeline-quick-actions-input"
                                 type="text"
+                                role="combobox"
+                                aria-label=${t('settings.section.quick-actions')}
+                                aria-autocomplete="list"
+                                aria-expanded=${items.length > 0}
+                                aria-controls=${listboxId}
+                                aria-activedescendant=${activeOptionId}
                                 value=${query}
                                 placeholder=${t('palette.placeholder')}
                                 onInput=${(event) => {
@@ -370,43 +397,53 @@ export function TimelineQuickActions({
                         </div>
                     </div>
                     <div class="timeline-quick-actions-list">
-                        ${items.length === 0 && html`<div class="timeline-quick-actions-empty">No quick actions match.</div>`}
-                        ${items.map((item, index) => {
-                            const showSection = item.kind !== lastKind;
-                            lastKind = item.kind;
-                            return html`
-                                ${showSection && html`<div class="timeline-quick-actions-section">${sectionLabel(item.kind)}</div>`}
-                                <button
-                                    key=${item.key}
-                                    type="button"
-                                    class=${`timeline-quick-actions-item timeline-quick-actions-item-${item.kind}${index === highlightIndex ? ' active' : ''}`}
-                                    onMouseEnter=${null}
-                                    onClick=${() => {
-                                        if (item.kind === 'agent' && item.chatJid) onSwitchChat?.(item.chatJid);
-                                        if (item.kind === 'workspace' && item.commandId === 'toggle-workspace') onToggleWorkspace?.();
-                                        if (item.kind === 'workspace' && item.commandId === 'open-explorer') onToggleWorkspace?.();
-                                        if (item.kind === 'workspace' && item.commandId === 'open-terminal-tab') onOpenTerminalTab?.();
-                                        if (item.kind === 'workspace' && item.commandId === 'open-vnc-tab') onOpenVncTab?.();
-                                        if (item.kind === 'workspace' && item.commandId === 'open-settings') window.dispatchEvent(new CustomEvent('piclaw:open-settings'));
-                                        if (item.kind === 'slash' && item.commandName) onPrefillCompose?.(item.commandName);
-                                        setOpen(false);
-                                        setQuery('');
-                                    }}
-                                >
-                                    <span class="timeline-quick-actions-item-media">
-                                        ${renderQuickActionMedia(item)}
-                                    </span>
-                                    <span class="timeline-quick-actions-item-copy">
-                                        <span class="timeline-quick-actions-item-title-row">
-                                            <span class="timeline-quick-actions-item-title">${item.title}</span>
-                                            ${item.actionHint ? html`<span class="timeline-quick-actions-item-action-hint">${item.actionHint}</span>` : null}
+                        <div id=${listboxId} role="listbox" aria-label=${t('settings.section.quick-actions')} hidden=${items.length === 0}>
+                            ${items.map((item) => {
+                                const selected = item === activeItem;
+                                const showSection = item.kind !== lastKind;
+                                lastKind = item.kind;
+                                return html`
+                                    ${showSection && html`<div class="timeline-quick-actions-section" aria-hidden="true">${sectionLabel(item.kind)}</div>`}
+                                    <button
+                                        key=${item.key}
+                                        id=${optionId(item.key)}
+                                        type="button"
+                                        role="option"
+                                        tabIndex=${-1}
+                                        aria-selected=${selected}
+                                        class=${`timeline-quick-actions-item timeline-quick-actions-item-${item.kind}${selected ? ' active' : ''}`}
+                                        onMouseDown=${(event: MouseEvent) => {
+                                            // A cancelled mouse click must leave focus in the combobox.
+                                            if (event.button === 0) event.preventDefault();
+                                        }}
+                                        onClick=${() => {
+                                            if (item.kind === 'agent' && item.chatJid) onSwitchChat?.(item.chatJid);
+                                            if (item.kind === 'workspace' && item.commandId === 'toggle-workspace') onToggleWorkspace?.();
+                                            if (item.kind === 'workspace' && item.commandId === 'open-explorer') onToggleWorkspace?.();
+                                            if (item.kind === 'workspace' && item.commandId === 'open-terminal-tab') onOpenTerminalTab?.();
+                                            if (item.kind === 'workspace' && item.commandId === 'open-vnc-tab') onOpenVncTab?.();
+                                            if (item.kind === 'workspace' && item.commandId === 'open-settings') window.dispatchEvent(new CustomEvent('piclaw:open-settings'));
+                                            if (item.kind === 'slash' && item.commandName) onPrefillCompose?.(item.commandName);
+                                            setOpen(false);
+                                            setQuery('');
+                                        }}
+                                    >
+                                        <span class="timeline-quick-actions-item-media">
+                                            ${renderQuickActionMedia(item)}
                                         </span>
-                                        <span class="timeline-quick-actions-item-subtitle">${item.subtitle}</span>
-                                    </span>
-                                    <span class="timeline-quick-actions-item-category">${item.categoryLabel || sectionLabel(item.kind)}</span>
-                                </button>
-                            `;
-                        })}
+                                        <span class="timeline-quick-actions-item-copy">
+                                            <span class="timeline-quick-actions-item-title-row">
+                                                <span class="timeline-quick-actions-item-title">${item.title}</span>
+                                                ${item.actionHint ? html`<span class="timeline-quick-actions-item-action-hint">${item.actionHint}</span>` : null}
+                                            </span>
+                                            <span class="timeline-quick-actions-item-subtitle">${item.subtitle}</span>
+                                        </span>
+                                        <span class="timeline-quick-actions-item-category">${item.categoryLabel || sectionLabel(item.kind)}</span>
+                                    </button>
+                                `;
+                            })}
+                        </div>
+                        <div role="status">${items.length === 0 && html`<div class="timeline-quick-actions-empty">No quick actions match.</div>`}</div>
                     </div>
                 </div>
             </div>
