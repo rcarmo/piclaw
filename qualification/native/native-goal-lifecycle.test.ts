@@ -1,6 +1,7 @@
 import './src/test-guard.js';
 import {expect,spyOn} from 'bun:test';
 import {HostConversationRuntime} from '../../runtime/durable-engine/src/host-runtime.js';
+import {parseModelFailure} from '../../runtime/durable-engine/src/host-model-failure.js';
 import {isolatedApplicationTest} from './src/isolated-application-test.js';
 import {nativeGoalFixture as fixture} from './src/native-goal-default-fixture.js';
 import { installGoalFixture } from "./goal-fixture.js";
@@ -64,29 +65,55 @@ applicationTest('native SDK Goal queue: revocation during credential await denie
   }finally{await f.close();}
 },30000);
 
-applicationTest('clearing an in-flight Goal publishes a local cancellation without replay',async()=>{
+applicationTest('clearing a Goal once keeps receipts for multiple stale continuations without publishing cancellations',async()=>{
   const f=await fixture(false,true);
   try{
     const primary=await f.send('Unrelated ordinary primary');await f.entered.promise;
-    expect(await f.command('/goal Revoke this in-flight continuation')).toMatchObject({status:'success'});
+    expect(await f.command('/goal Revoke these in-flight continuations')).toMatchObject({status:'success'});
     await f.until(async()=> (await f.queue()).length===1);
-    const queued=(await f.queue())[0]!;
     f.held.release();await f.authEntered.promise;
     expect(f.status(primary.submission_id)).toBe('done');
-    expect(await f.command('/goal clear')).toMatchObject({status:'success'});
+    const goalSources=()=>f.root.query<{source_id:string;submission_id:number},[]>(`SELECT b.source_id,b.submission_id FROM piclaw_durable_bindings_v1 b
+      JOIN messages m ON m.chat_jid=b.chat_jid AND m.id=b.source_id WHERE m.sender='goal' AND b.submission_id IS NOT NULL ORDER BY b.submission_id`).all();
+    await f.until(()=>goalSources().length===2);
+    const sources=goalSources();
+    expect(sources.map(source=>source.source_id.split(':')[0]).sort()).toEqual(['goal-command','goal-continuation']);
+    expect(new Set(sources.map(source=>source.submission_id)).size).toBe(2);
+    const clear=await f.send('/goal clear');
+    expect(clear.command).toMatchObject({status:'success',message:'Goal cleared'});
     expect(f.state()).toBeNull();
     f.authReleased.release();
-    const notice=()=>f.root.query('SELECT content FROM messages WHERE is_bot_message=1 AND instr(content,?)>0').get(`Reference: native submission ${queued.row_id}.`) as {content:string}|null;
-    await f.until(()=>f.status(queued.row_id)==='unanswered'&&notice()!==null);
-    expect(notice()!.content).toContain('Goal continuation skipped');
-    expect(notice()!.content).toContain('cleared');
-    expect(notice()!.content).not.toMatch(/Turn failed|Upstream error/);
-    expect(f.calls()).toBe(1); // No provider stream for the revoked continuation.
+    await f.until(()=>sources.every(({submission_id})=>f.status(submission_id)==='unanswered'));
+    const receipts=sources.map(({submission_id})=>f.root.query<{reason:string;detail:string},[number]>(
+      "SELECT json_extract(record,'$.reason') reason,json_extract(record,'$.detail') detail FROM submissions WHERE id=?",
+    ).get(submission_id));
+    expect(receipts.map(receipt=>[receipt?.reason,parseModelFailure(receipt?.detail)?.category])).toEqual([
+      ['model_error','goal_lifecycle'],['model_error','goal_lifecycle'],
+    ]);
+    expect(f.calls()).toBe(1); // No provider stream for either revoked input.
     const next=await f.send('Continue as ordinary human input');await f.until(()=>f.status(next.submission_id)==='done');
-    expect(f.calls()).toBe(2);
-    const before=notice();
+    const replies=()=>f.root.query<{content:string},[]>("SELECT content FROM messages WHERE is_bot_message=1 ORDER BY rowid").all().map(row=>row.content);
+    await f.until(()=>replies().filter(text=>text==='Ordinary native reply').length===2);
+    const before=replies();
+    expect(before).toEqual(['Ordinary native reply','Goal cleared','Ordinary native reply']);
     await f.reopen();
-    expect(f.state()).toBeNull();expect(notice()).toEqual(before);expect(f.calls()).toBe(2);
+    expect(f.state()).toBeNull();expect(replies()).toEqual(before);expect(f.calls()).toBe(2);
+    expect(sources.every(({submission_id})=>f.status(submission_id)==='unanswered')).toBe(true);
+  }finally{await f.close();}
+},30000);
+
+applicationTest('ordinary input keeps its terminal notice when Goal policy denies the request',async()=>{
+  const f=await fixture();
+  try {
+    const addon=installGoalFixture();
+    f.scope(()=>{
+      addon.createThreadGoal('web:default','An existing usage-limited Goal');
+      addon.patchThreadGoal('web:default',{status:'usage_limited'});
+    });
+    const input=await f.send('Ordinary input must not disappear');
+    const notice=()=>f.root.query<{content:string},[string]>("SELECT content FROM messages WHERE is_bot_message=1 AND instr(content,?)>0").get(`Reference: native submission ${input.submission_id}.`);
+    await f.until(()=>notice()!==null);
+    expect(f.status(input.submission_id)).toBe('unanswered');expect(f.calls()).toBe(0);
   }finally{await f.close();}
 },30000);
 

@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "sourceParent": "34af1b65f5fe746a465adfba4358b5b38be80453",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/native-addon-compatibility-retention-overlay.json",
+  "previousOverlaySha256": "b5ab79083d96cfb90747cacff0968817b4cc86534cf3d49386838097e7fcc7c2",
+  "scope": "Suppress public failure rows for superseded native Goal follow-ups while retaining settled SDK receipts.",
+  "rows": [
+    {
+      "path": "runtime/durable-engine/src/default-application-runtime.ts",
+      "beforeSha256": "93caa0fe9cfa7543f0d952f0885aeaa52a08018febbbdca132e58a82a04b361e",
+      "afterSha256": "c1be6de02050ba96b3c42a7d6a92ff250709c9e4c499fec9ea4224efba1b55b6",
+      "purpose": "Keep stale Goal settlement internal without hiding terminal notices for ordinary accepted inputs."
+    }
+  ]
+}
