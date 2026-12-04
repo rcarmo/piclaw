@@ -43,7 +43,7 @@ test('activateComposeMessageRef switches sessions and clears search context', ()
     searchQuery: 'needle',
     searchOpen: true,
     setCurrentHashtag: (value) => { searchStates.push(['hashtag', value]); },
-    setSearchQuery: (value) => { searchStates.push(['query', value]); },
+    clearSearchRequest: () => { searchStates.push(['query', null]); },
     setSearchOpen: (value) => { searchStates.push(['open', value]); },
     setMessageRefs: (next) => {
       refs = typeof next === 'function' ? next(refs) : next;
@@ -73,7 +73,7 @@ test('activateComposeMessageRef clears search context without navigating when ta
     currentChatJid: 'web:default',
     currentHashtag: 'todo',
     setCurrentHashtag: (value) => { searchStates.push(['hashtag', value]); },
-    setSearchQuery: (value) => { searchStates.push(['query', value]); },
+    clearSearchRequest: () => { searchStates.push(['query', null]); },
     setSearchOpen: (value) => { searchStates.push(['open', value]); },
     setMessageRefs: (next) => {
       refs = typeof next === 'function' ? next(refs) : next;

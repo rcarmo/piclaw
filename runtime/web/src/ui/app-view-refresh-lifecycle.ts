@@ -1,5 +1,5 @@
-import { useCallback, useEffect } from '../vendor/preact-htm.js';
-import { runTimelineLoadFlow } from './app-boot-load-orchestration.js';
+import { useCallback, useEffect, useMemo, useRef } from '../vendor/preact-htm.js';
+import { runTimelineLoadFlow, type RunTimelineLoadFlowOptions, type TimelineSearchRequest } from './app-boot-load-orchestration.js';
 import { applyLiveFloatingWidgetUpdate } from './app-floating-widget.js';
 import {
   cancelAppPerfTrace,
@@ -48,17 +48,12 @@ interface UseViewRefreshLifecycleOptions {
   currentChatJid: string;
   currentRootChatJid: string;
   currentHashtag: string | null;
-  searchQuery: string | null;
+  searchRequest: TimelineSearchRequest | null;
+  searchOpen: boolean;
+  setSearchFailed: (value: boolean) => void;
   searchScope: string;
-  loadPosts: (hashtag?: string | null) => Promise<void>;
-  searchPosts: (
-    query: string,
-    limit: number,
-    offset: number,
-    chatJid: string,
-    scope: string,
-    rootChatJid: string,
-  ) => Promise<{ results?: any[] }>;
+  loadPosts: (hashtag?: string | null, isCurrent?: () => boolean) => Promise<void>;
+  searchPosts: RunTimelineLoadFlowOptions['searchPosts'];
   setPosts: StateSetter<any[] | null>;
   setHasMore: StateSetter<boolean>;
   scrollToBottom: () => void;
@@ -83,7 +78,9 @@ export function useViewRefreshLifecycle(options: UseViewRefreshLifecycleOptions)
     currentChatJid,
     currentRootChatJid,
     currentHashtag,
-    searchQuery,
+    searchRequest,
+    searchOpen,
+    setSearchFailed,
     searchScope,
     loadPosts,
     searchPosts,
@@ -112,32 +109,54 @@ export function useViewRefreshLifecycle(options: UseViewRefreshLifecycleOptions)
     });
   }, [currentChatJid, setExtensionStatusPanels, setPendingExtensionPanelActions, setExtensionWorkingState]);
 
+  const effectiveScope = searchRequest ? searchScope : 'current';
+  // Only family searches depend on enrichment of the current root record.
+  const effectiveRoot = effectiveScope === 'root' ? currentRootChatJid : currentChatJid;
+  const view = useMemo(() => ({ currentChatJid, currentHashtag, searchRequest, searchOpen, effectiveScope, effectiveRoot }),
+    [currentChatJid, currentHashtag, searchRequest, searchOpen, effectiveScope, effectiveRoot]);
+  const currentView = useRef(view);
+  currentView.current = view;
+  const hydration = useRef({ refreshAgentStatus, refreshPostPaintThreadState });
+  hydration.current = { refreshAgentStatus, refreshPostPaintThreadState };
+
   useEffect(() => {
+    setSearchFailed(false);
+    if (view.searchOpen && !view.searchRequest && !view.currentHashtag) {
+      setPosts([]);
+      setHasMore(false);
+      return;
+    }
+    // Root enrichment can replace a pending family search without a UI action.
+    if (view.searchRequest) {
+      setPosts(null);
+      setHasMore(false);
+    }
     let cancelled = false;
+    const isCancelled = () => cancelled || currentView.current !== view;
     let hydrateTimer: ReturnType<typeof setTimeout> | null = null;
     const traceId = ensureAppPerfTrace('thread-switch', currentChatJid, {
-      currentRootChatJid,
-      currentHashtag: currentHashtag || null,
-      searchQuery: searchQuery || null,
-      searchScope,
+      currentRootChatJid: view.effectiveRoot,
+      currentHashtag: view.currentHashtag,
+      searchQuery: view.searchRequest?.query ?? null,
+      searchScope: view.effectiveScope,
     });
     markAppPerfTrace(traceId, 'route-effect-start', {
       currentChatJid,
-      currentRootChatJid,
+      currentRootChatJid: view.effectiveRoot,
     });
 
     void runTimelineLoadFlow({
-      currentHashtag,
-      searchQuery,
-      searchScope,
-      currentChatJid,
-      currentRootChatJid,
+      currentHashtag: view.currentHashtag,
+      searchRequest: view.searchRequest,
+      searchScope: view.effectiveScope,
+      currentChatJid: view.currentChatJid,
+      currentRootChatJid: view.effectiveRoot,
       loadPosts,
       searchPosts,
       setPosts,
       setHasMore,
       scrollToBottom,
-      isCancelled: () => cancelled,
+      isCancelled,
       onTimelineLoadStart: (detail) => {
         markAppPerfTrace(traceId, 'timeline-load-start', detail || null);
       },
@@ -145,7 +164,7 @@ export function useViewRefreshLifecycle(options: UseViewRefreshLifecycleOptions)
         markAppPerfTrace(traceId, 'timeline-data-ready', detail || null);
       },
       onTimelineFirstPaint: (detail) => {
-        if (cancelled) return;
+        if (isCancelled()) return;
         if (hydrateTimer !== null) {
           clearTimeout(hydrateTimer);
           hydrateTimer = null;
@@ -155,19 +174,17 @@ export function useViewRefreshLifecycle(options: UseViewRefreshLifecycleOptions)
         if (typeof window !== 'undefined') {
           hydrateTimer = setTimeout(() => {
             hydrateTimer = null;
-            if (cancelled) return;
-            hydrateThreadStateAfterTimelineLoad({ refreshAgentStatus, refreshPostPaintThreadState });
+            if (isCancelled()) return;
+            hydrateThreadStateAfterTimelineLoad(hydration.current);
           }, 80);
         } else {
-          hydrateThreadStateAfterTimelineLoad({ refreshAgentStatus, refreshPostPaintThreadState });
+          hydrateThreadStateAfterTimelineLoad(hydration.current);
         }
       },
       onTimelineError: (error, detail) => {
+        if (detail?.mode === 'search') setSearchFailed(true);
         failAppPerfTrace(traceId, error, 'timeline-load-failed', detail || null);
-        hydrateThreadStateAfterTimelineLoad({
-          refreshAgentStatus,
-          refreshPostPaintThreadState,
-        });
+        hydrateThreadStateAfterTimelineLoad(hydration.current);
       },
     });
 
@@ -179,18 +196,14 @@ export function useViewRefreshLifecycle(options: UseViewRefreshLifecycleOptions)
       });
     };
   }, [
+    view,
     currentChatJid,
-    currentHashtag,
-    searchQuery,
-    searchScope,
-    currentRootChatJid,
+    setSearchFailed,
     loadPosts,
     scrollToBottom,
     searchPosts,
     setHasMore,
     setPosts,
-    refreshAgentStatus,
-    refreshPostPaintThreadState,
   ]);
 
   useEffect(() => {

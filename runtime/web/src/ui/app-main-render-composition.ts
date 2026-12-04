@@ -103,6 +103,7 @@ export function composeRenderedMainAppOptions(input: {
       activeSearchScopeLabel: input.surface.activeSearchScopeLabel,
       currentHashtag: input.surface.currentHashtag,
       searchQuery: input.surface.searchQuery,
+      searchFailed: input.surface.searchFailed,
       oobePanelState: input.surface.oobePanelState,
       composePrefillRequest: input.surface.composePrefillRequest,
       requestComposePrefill: input.surface.requestComposePrefill,

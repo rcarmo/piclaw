@@ -1,66 +1,9 @@
 import { expect, test } from 'bun:test';
 
 import {
-  backToTimeline,
   deleteTimelinePost,
-  loadHashtagTimeline,
   scrollToTimelineMessage,
-  searchTimeline,
 } from '../../web/src/ui/app-timeline-actions.js';
-
-test('loadHashtagTimeline enters hashtag mode and triggers hashtag load', async () => {
-  const calls: string[] = [];
-
-  await loadHashtagTimeline({
-    hashtag: '#prod',
-    setCurrentHashtag: (value) => calls.push(`hashtag:${value}`),
-    setPosts: (next) => calls.push(`posts:${String(next)}`),
-    loadPosts: async (value) => calls.push(`load:${value}`),
-  });
-
-  expect(calls).toEqual(['hashtag:#prod', 'posts:null', 'load:#prod']);
-});
-
-test('backToTimeline resets view state and reloads base timeline', async () => {
-  const calls: string[] = [];
-
-  await backToTimeline({
-    setCurrentHashtag: (value) => calls.push(`hashtag:${String(value)}`),
-    setSearchQuery: (value) => calls.push(`search:${String(value)}`),
-    setPosts: (next) => calls.push(`posts:${String(next)}`),
-    loadPosts: async () => calls.push('load'),
-  });
-
-  expect(calls).toEqual(['hashtag:null', 'search:null', 'posts:null', 'load']);
-});
-
-test('searchTimeline normalizes scope and writes results', async () => {
-  const scopeCalls: string[] = [];
-  const postsCalls: any[] = [];
-  const hasMoreCalls: boolean[] = [];
-
-  await searchTimeline({
-    query: '  bug  ',
-    scope: 'root',
-    currentChatJid: 'web:feature',
-    currentRootChatJid: 'web:root',
-    searchPosts: async (_query, _limit, _offset, chatJid, scope, rootChatJid) => {
-      expect(chatJid).toBe('web:feature');
-      expect(scope).toBe('root');
-      expect(rootChatJid).toBe('web:root');
-      return { results: [{ id: 10 }] };
-    },
-    setSearchScope: (value) => scopeCalls.push(value),
-    setSearchQuery: () => undefined,
-    setCurrentHashtag: () => undefined,
-    setPosts: (value) => postsCalls.push(value),
-    setHasMore: (value) => hasMoreCalls.push(value),
-  });
-
-  expect(scopeCalls).toEqual(['root']);
-  expect(postsCalls.at(-1)).toEqual([{ id: 10 }]);
-  expect(hasMoreCalls).toEqual([false]);
-});
 
 test('deleteTimelinePost handles direct post deletions and updates removal set', async () => {
   const setPostsCalls: any[] = [];
