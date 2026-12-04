@@ -43,29 +43,30 @@ async function matchesPublishedNotes(db: ReturnType<typeof getDb>, workspace: st
   const sources = db.query<{path:string;revision:string}, [number, number]>(
     'SELECT path,revision FROM note_retrieval_sources WHERE generation=? LIMIT ?',
   ).all(row.published!, NOTE_LIMITS.files + 1);
-  const exclusions = db.query<{path:string;reason:string}, [number]>('SELECT path,reason FROM note_retrieval_dirty LIMIT ?').all(NOTE_LIMITS.files + 1);
-  if (sources.length + exclusions.length > NOTE_LIMITS.files || exclusions.length !== row.exclusions ||
-      exclusions.some(entry => entry.reason !== 'excluded_sources')) return false;
+  // Excluded symlinks count against the walk's entry limit, not its file limit.
+  const exclusions = db.query<{path:string;reason:string}, [number]>('SELECT path,reason FROM note_retrieval_dirty LIMIT ?').all(NOTE_LIMITS.entries + 1);
+  if (sources.length > NOTE_LIMITS.files || sources.length + exclusions.length > NOTE_LIMITS.entries ||
+      exclusions.length !== row.exclusions || exclusions.some(entry => entry.reason !== 'excluded_sources')) return false;
   const expected = new Map<string, string | null>(sources.map(source => [source.path, source.revision]));
   for (const {path} of exclusions) {
     if (expected.has(path)) return false;
     expected.set(path, null);
   }
-  let bytes = 0;
   const changed = new Error('published notes differ');
+  let publishedBytes = 0;
   try {
     await walkNotes(workspace, check, async path => {
       if (!expected.has(path)) throw changed;
       const revision = expected.get(path);
       try {
         const source = await readNote(workspace, path, check);
-        bytes += source.bytes.length;
-        if (bytes > NOTE_LIMITS.sourceBytes) throw new NoteScanLimited();
+        // Each read is bounded; excluded content does not consume the publication's source-byte limit.
         if (revision === null) {
           chunkMarkdown(source.bytes, row.namespace!, path);
           throw changed; // The formerly excluded note is now eligible.
         }
-        if (source.revision !== revision) throw changed;
+        publishedBytes += source.bytes.length;
+        if (source.revision !== revision || publishedBytes > NOTE_LIMITS.sourceBytes) throw changed;
       } catch (error) {
         if (!(error instanceof NoteSourceExcluded || error instanceof NoteChunkerExclusionError)) throw error;
         if (revision !== null) throw changed;
@@ -86,7 +87,8 @@ export async function runNoteIndexPhase(options: { rebuild?: boolean; reconcile?
   openWorkspaceIndexDatabase(undefined,admission.validate,admission.binding.databaseIdentity);
   const db=getDb();admission.bindDatabase(db);admission.validate();
   const started=performance.now(),policy=workspaceIndexPolicySnapshot();
-  const check=()=>{admission.validate();policy.validate();if(signal?.aborted)throw new Error('cancelled');if(performance.now()-started>=NOTE_LIMITS.elapsedMs)throw new NoteScanLimited();};
+  const checkAuthority=()=>{admission.validate();policy.validate();if(signal?.aborted)throw new Error('cancelled');};
+  const check=()=>{checkAuthority();if(performance.now()-started>=NOTE_LIMITS.elapsedMs)throw new NoteScanLimited();};
   // Optional projection schema belongs to this fd3-admitted writer, never core startup.
   await admitSqliteWrite(db,()=>ensureNoteSchema(db),check,signal,undefined,check);
   check();
@@ -95,18 +97,19 @@ export async function runNoteIndexPhase(options: { rebuild?: boolean; reconcile?
   let captured!:State;let namespace='';let generation=0;let claimed=false;let dirtyPaths:string[]=[];let incremental=false;const binding=bindingKey(admission.binding);
   const prior = state();
   const reconcile = options.reconcile && !options.rebuild && prior.binding === binding && prior.format === NOTE_INDEX_FORMAT && completedPublication(prior);
-  if (reconcile && await matchesPublishedNotes(db, admission.binding.workspace, prior, check)) {
-    await admitSqliteWrite(db, () => {
-      check();
-      const current = state();
-      if (current.sequence !== prior.sequence || current.published !== prior.published || current.dirty !== prior.dirty ||
-          current.coverage !== prior.coverage || current.last_complete !== prior.last_complete || !completedPublication(current)) throw new Error('superseded');
-      db.query('UPDATE note_retrieval_state SET last_complete=? WHERE id=1').run(Date.now());
-      check();
-    }, check, signal, undefined, check);
-    return;
-  }
+  const stillCurrent = (current: State) => completedPublication(current) && current.sequence === prior.sequence &&
+    current.published === prior.published && current.dirty === prior.dirty && current.coverage === prior.coverage &&
+    current.last_complete === prior.last_complete;
   try {
+    if (reconcile && await matchesPublishedNotes(db, admission.binding.workspace, prior, check)) {
+      await admitSqliteWrite(db, () => {
+        check();
+        if (!stillCurrent(state())) throw new Error('superseded');
+        db.query('UPDATE note_retrieval_state SET last_complete=? WHERE id=1').run(Date.now());
+        check();
+      }, check, signal, undefined, check);
+      return;
+    }
     await admitSqliteWrite(db,()=>{
       check();const row=state();
       if(row.writer_pid){let live=true;try{process.kill(row.writer_pid,0);}catch(error){if((error as NodeJS.ErrnoException).code==='ESRCH')live=false;}
@@ -218,6 +221,13 @@ export async function runNoteIndexPhase(options: { rebuild?: boolean; reconcile?
     // Revoked authority must not write even a failure marker into a replacement store.
     try {
       admission.validate();
+      if (!claimed && reconcile && error instanceof NoteScanLimited) {
+        // A comparison that used up the scan budget must not starve the next
+        // full refresh. Keep the publication and its old freshness timestamp.
+        await admitSqliteWrite(db, () => {
+          if (stillCurrent(state())) db.query("UPDATE note_retrieval_state SET state='limited',reason='limit_exceeded',coverage=coverage+1 WHERE id=1").run();
+        }, checkAuthority, signal, undefined, checkAuthority);
+      }
       if(claimed)await admitSqliteWrite(db,()=>{admission.validate();const current=state();if(current.writer_pid!==process.pid||current.staging!==generation)return;purge(generation);db.query('UPDATE note_retrieval_state SET staging=NULL,writer_pid=NULL,state=?,reason=?,coverage=coverage+1 WHERE id=1').run(error instanceof NoteScanLimited?'limited':'stale',error instanceof NoteScanLimited?'limit_exceeded':(signal?.aborted || (error as Error).message==='cancelled')?'cancelled':'refresh_pending');admission.validate();},admission.validate,undefined,undefined,admission.validate);
     } catch(cleanup) {
       if(cleanup instanceof NoteIndexDenied) { cleanup.cause=error; throw cleanup; }
