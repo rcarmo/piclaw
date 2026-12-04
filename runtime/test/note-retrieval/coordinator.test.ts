@@ -212,6 +212,47 @@ for (const interruption of ['dirty','cancel','limit'] as const) test(`revalidati
   expect(chunks().map(c=>c.content)).toEqual(['changed']);
  }
 });
+test('refresh near the source-byte limit charges valid notes, not rejected Markdown',async()=>{
+ const line='x'.repeat(4095)+'\n';
+ for(let i=0;i<NOTE_LIMITS.sourceBytes/NOTE_LIMITS.fileBytes-1;i++)put(`a-${i}.md`,line.repeat(NOTE_LIMITS.fileBytes/line.length));
+ put('b.md',line.repeat(NOTE_LIMITS.fileBytes/line.length-1));
+ put('z.md','x'.repeat(NOTE_LIMITS.fileBytes+1));
+ const first=await run();expect(first.code,first.errors).toBe(0);
+ const previous=snapshot();expect(previous).toMatchObject({state:'limited',exclusions:1});
+ put('new.md','an external addition');
+ writeFileSync(join(ws.workspace,'notes','z.md'),Buffer.alloc(NOTE_LIMITS.fileBytes,255));
+ const script=`
+ const {default:fs}=await import('node:fs/promises');const open=fs.opendir;
+ fs.opendir=async(...args)=>{const dir=await open(...args);const sorted=[];for(let e;e=await dir.read();)sorted.push(e);sorted.sort((a,b)=>a.name.localeCompare(b.name));dir.read=async()=>sorted.shift()??null;return dir;};
+ const {runNoteIndexPhase}=await import('./src/note-retrieval/coordinator.ts');await runNoteIndexPhase({reconcile:true});
+ `;
+ const p=spawn(process.execPath,['-e',script],{cwd:resolve(import.meta.dir,'../..'),env:process.env,stdio:['ignore','ignore','pipe','pipe']});
+ let errors='';p.stderr!.on('data',b=>errors+=b);(p.stdio[3] as any).end(JSON.stringify(binding()));const [exit]=await once(p,'exit');
+ expect(exit,errors).toBe(0);
+ expect(snapshot()).toMatchObject({state:'limited',reason:'excluded_sources',exclusions:1,sequence:previous.sequence+1});
+ expect(sql("SELECT count(*) n FROM note_retrieval_sources WHERE path='notes/new.md'")).toEqual({n:1});
+ expect(sql("SELECT count(*) n FROM note_retrieval_sources WHERE path='notes/z.md'")).toEqual({n:0});
+});
+test('failed refresh preserves the dirty marker discovered during comparison',async()=>{
+ put('good.md','original');const first=await run();expect(first.code,first.errors).toBe(0);
+ const previous=snapshot();
+ {const db=database();db.exec("CREATE TRIGGER blocked_insert BEFORE INSERT ON note_retrieval_chunks BEGIN SELECT RAISE(ABORT,'fixture fault'); END;");db.close();}
+ const script=`
+ const {default:fs}=await import('node:fs/promises');const open=fs.open;let failed=false;
+ fs.open=async(...args)=>{if(!failed&&args[0]===${JSON.stringify(join(ws.workspace,'notes','good.md'))}){failed=true;throw Object.assign(Error('unreadable'),{code:'EACCES'});}return open(...args);};
+ const {runNoteIndexPhase}=await import('./src/note-retrieval/coordinator.ts');
+ try{await runNoteIndexPhase({reconcile:true});process.exitCode=2}catch(error){if(!String(error).includes('fixture fault'))throw error;}
+ `;
+ const p=spawn(process.execPath,['-e',script],{cwd:resolve(import.meta.dir,'../..'),env:process.env,stdio:['ignore','ignore','pipe','pipe']});
+ let errors='';p.stderr!.on('data',b=>errors+=b);(p.stdio[3] as any).end(JSON.stringify(binding()));const [exit]=await once(p,'exit');
+ expect(exit,errors).toBe(0);
+ expect(snapshot()).toMatchObject({published:previous.published,last_complete:previous.last_complete,staging:null,state:'stale'});
+ expect(sql("SELECT reason FROM note_retrieval_dirty WHERE path='notes/good.md'")).toEqual({reason:'source_unavailable'});
+ const recovered=await run();expect(recovered.code,recovered.errors).toBe(1);expect(recovered.errors).toContain('fixture fault');
+ {const db=database();db.exec('DROP TRIGGER blocked_insert');db.close();}
+ const retry=await run();expect(retry.code,retry.errors).toBe(0);expect(snapshot().state).toBe('ready');
+ expect(sql('SELECT count(*) n FROM note_retrieval_dirty')).toEqual({n:0});
+});
 test('dirty and failed partial publications still request a refresh',async()=>{
  put('large.md','x'.repeat(512*1024+1));expect((await run()).code).toBe(0);
  const checkDue=()=>childEval(`const {noteIndexStatus}=await import('./src/note-retrieval/coordinator.ts');const {initDatabase}=await import('./src/db/connection.ts');initDatabase();process.exit(noteIndexStatus().refreshDue?0:1);`);

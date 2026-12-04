@@ -54,6 +54,7 @@ async function matchesPublishedNotes(db: ReturnType<typeof getDb>, workspace: st
   }
   const changed = new Error('published notes differ');
   let publishedBytes = 0;
+  let unavailablePath: string | undefined;
   try {
     await walkNotes(workspace, check, async path => {
       if (!expected.has(path)) throw changed;
@@ -68,14 +69,20 @@ async function matchesPublishedNotes(db: ReturnType<typeof getDb>, workspace: st
         publishedBytes += source.bytes.length;
         if (source.revision !== revision || publishedBytes > NOTE_LIMITS.sourceBytes) throw changed;
       } catch (error) {
-        if (!(error instanceof NoteSourceExcluded || error instanceof NoteChunkerExclusionError)) throw error;
-        if (revision !== null) throw changed;
+        if (error === changed) throw error;
+        check(); // Revocation, cancellation and deadline are not source failures.
+        if (error instanceof NoteSourceExcluded || error instanceof NoteChunkerExclusionError) {
+          if (revision !== null) throw changed;
+        } else {
+          unavailablePath = path;
+          throw changed;
+        }
       }
       expected.delete(path);
     });
     return expected.size === 0;
   } catch (error) {
-    if (error === changed) return false;
+    if (error === changed) return unavailablePath === undefined ? false : { unavailablePath };
     throw error;
   }
 }
@@ -101,7 +108,8 @@ export async function runNoteIndexPhase(options: { rebuild?: boolean; reconcile?
     current.published === prior.published && current.dirty === prior.dirty && current.coverage === prior.coverage &&
     current.last_complete === prior.last_complete;
   try {
-    if (reconcile && await matchesPublishedNotes(db, admission.binding.workspace, prior, check)) {
+    const comparison = reconcile && await matchesPublishedNotes(db, admission.binding.workspace, prior, check);
+    if (comparison === true) {
       await admitSqliteWrite(db, () => {
         check();
         if (!stillCurrent(state())) throw new Error('superseded');
@@ -121,11 +129,15 @@ export async function runNoteIndexPhase(options: { rebuild?: boolean; reconcile?
       generation=row.sequence+1;
       dirtyPaths=(db.query('SELECT path FROM note_retrieval_dirty ORDER BY path').all() as Array<{path:string}>).map(row=>row.path);
       // An observed external mismatch cannot be scoped to the explicit dirty markers.
-      incremental=compatible&&!options.rebuild&&!reconcile&&row.published!==null&&Boolean(row.last_complete)&&Date.now()>=row.last_complete!&&Date.now()-row.last_complete!<NOTE_LIMITS.reconcileMs&&dirtyPaths.length>0&&!dirtyPaths.includes('*');
+      incremental=compatible&&!options.rebuild&&!reconcile&&row.reason!=='limit_exceeded'&&row.published!==null&&Boolean(row.last_complete)&&Date.now()>=row.last_complete!&&Date.now()-row.last_complete!<NOTE_LIMITS.reconcileMs&&dirtyPaths.length>0&&!dirtyPaths.includes('*');
       if(incremental&&row.published!==null){
         db.query('INSERT INTO note_retrieval_sources SELECT ?,path,revision,bytes,validated_at,dirty FROM note_retrieval_sources WHERE generation=?').run(generation,row.published);
         db.query('INSERT INTO note_retrieval_chunks(generation,path,chunk_id,revision,chunker,first_byte,after_last_byte,line_start,line_end,heading,kind,content) SELECT ?,path,chunk_id,revision,chunker,first_byte,after_last_byte,line_start,line_end,heading,kind,content FROM note_retrieval_chunks WHERE generation=?').run(generation,row.published);
         db.query('INSERT INTO note_retrieval_fts(content,heading,path,generation,chunk_id) SELECT content,heading,path,?,chunk_id FROM note_retrieval_fts WHERE generation=?').run(generation,row.published);
+      }
+      if (typeof comparison === 'object' && stillCurrent(row)) {
+        // Retain evidence if the refresh fails, even when the read failure was transient.
+        db.query("INSERT INTO note_retrieval_dirty VALUES(?,?,'source_unavailable') ON CONFLICT(path) DO UPDATE SET revision=excluded.revision,reason=excluded.reason").run(comparison.unavailablePath,row.dirty);
       }
       db.query("UPDATE note_retrieval_state SET staging=?,sequence=?,writer_pid=?,state='indexing',coverage=coverage+1,reason=NULL WHERE id=1").run(generation,generation,process.pid);
       captured=state();claimed=true;check();
@@ -162,14 +174,14 @@ export async function runNoteIndexPhase(options: { rebuild?: boolean; reconcile?
         if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error;
         await admitSqliteWrite(db,()=>{check();if(state().dirty!==captured.dirty)throw new Error('superseded',{cause:error});deleteStagedPath(generation,relative);check();},check,signal,undefined,check);return;
       }
-      let addedSource=0,addedChunks=0,addedContent=0;
       try {
         const source=await readNote(admission.binding.workspace,relative,check);check();
-        sourceCount++;sourceBytes+=source.bytes.length;addedSource=source.bytes.length;if(sourceCount>NOTE_LIMITS.files||sourceBytes>NOTE_LIMITS.sourceBytes)throw new NoteScanLimited();
         const parsed=chunkMarkdown(source.bytes,namespace,relative);
-        addedChunks=parsed.chunks.length;addedContent=parsed.chunks.reduce((sum,chunk)=>sum+Buffer.byteLength(chunk.text),0);
-        chunkCount+=addedChunks;contentBytes+=addedContent;
-        if(chunkCount>NOTE_LIMITS.chunks||contentBytes>NOTE_LIMITS.contentBytes)throw new NoteScanLimited();
+        const addedContent=parsed.chunks.reduce((sum,chunk)=>sum+Buffer.byteLength(chunk.text),0);
+        // Only eligible notes consume the publication budget; the bounded walk
+        // and per-file read limit still apply to every candidate.
+        if(sourceCount+1>NOTE_LIMITS.files||sourceBytes+source.bytes.length>NOTE_LIMITS.sourceBytes||
+           chunkCount+parsed.chunks.length>NOTE_LIMITS.chunks||contentBytes+addedContent>NOTE_LIMITS.contentBytes)throw new NoteScanLimited();
         // Re-read immediately before staging; metadata alone never proves equality.
         const again=await readNote(admission.binding.workspace,relative,check);check();
         if(again.revision!==source.revision)throw new Error('source_unavailable');
@@ -184,8 +196,8 @@ export async function runNoteIndexPhase(options: { rebuild?: boolean; reconcile?
           for(const c of parsed.chunks){check();db.query('INSERT INTO note_retrieval_chunks(generation,path,chunk_id,revision,chunker,first_byte,after_last_byte,line_start,line_end,heading,kind,content) VALUES(?,?,?,?,?,?,?,?,?,?,?,CAST(? AS TEXT))').run(generation,relative,c.chunkId,parsed.sourceRevision,CHUNKER_VERSION,c.firstByte,c.afterLastByte,c.lineStart,c.lineEnd,JSON.stringify(c.headingPath),c.kind,Buffer.from(c.text,'utf8'));
             db.query('INSERT INTO note_retrieval_fts(content,heading,path,generation,chunk_id) VALUES(CAST(? AS TEXT),?,?,?,?)').run(Buffer.from(c.text,'utf8'),JSON.stringify(c.headingPath),relative,generation,c.chunkId);}
         }});stagedBytes+=retainedBytes;
+        sourceCount++;sourceBytes+=source.bytes.length;chunkCount+=parsed.chunks.length;contentBytes+=addedContent;
       } catch(error){
-        if(addedSource)sourceCount--;sourceBytes-=addedSource;chunkCount-=addedChunks;contentBytes-=addedContent;
         check();if(error instanceof NoteScanLimited||error instanceof NoteIndexDenied||(error as Error).message==='superseded')throw error;
         const excluded=error instanceof NoteSourceExcluded||error instanceof NoteChunkerExclusionError;
         if(excluded){exclusions++;excludedPaths.push(relative);}else unavailable++;
