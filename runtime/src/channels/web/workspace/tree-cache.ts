@@ -2,8 +2,8 @@
  * web/workspace/tree-cache.ts – Cached directory tree builder.
  *
  * Caches the workspace directory tree for a short TTL to avoid
- * expensive filesystem traversals on every request. Invalidated
- * by the filesystem watcher when files change.
+ * expensive filesystem traversals on every request. Committed workspace API
+ * mutations invalidate cached snapshots without waiting for TTL expiry.
  *
  * Consumers: web/workspace/service.ts uses TreeCache for GET /workspace/tree.
  */
@@ -20,6 +20,10 @@ export type WorkspaceTreeResult = { status: number; body: unknown };
 export class WorkspaceTreeCache {
   private treeCache = new Map<string, { timestamp: number; result: WorkspaceTreeResult }>();
   private treeRequestTimes: number[] = [];
+
+  invalidate(): void {
+    this.treeCache.clear();
+  }
 
   private isRateLimited(): boolean {
     const windowMs = 2000;

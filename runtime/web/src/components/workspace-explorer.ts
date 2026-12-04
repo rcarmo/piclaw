@@ -992,6 +992,8 @@ export function WorkspaceExplorer({
 
     const loadSubtree = async (path) => {
         if (!path) return;
+        // Root reloads must also supersede older initial/visibility responses.
+        if (path === '.') return loadTree();
         const revision = treeRevisionRef.current;
         const requestToken = Symbol(path);
         pendingSubtreeRef.current.set(path, requestToken);
