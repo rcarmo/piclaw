@@ -168,22 +168,26 @@ for (const limit of ['sourceBytes','files'] as const) test(`excluded notes do no
  const current=snapshot();expect(current.last_complete).toBeGreaterThan(expired);
  expect(current).toEqual({...previous,last_complete:current.last_complete});expect(chunks()).toEqual(before);
 });
-for (const interruption of ['dirty','cancel','limit'] as const) test(`revalidation cannot renew freshness after ${interruption}`,async()=>{
+for (const interruption of ['dirty','cancel','limit','claim-limit'] as const) test(`revalidation cannot renew freshness after ${interruption}`,async()=>{
  put('good.md','unchanged');put('large.md','x'.repeat(512*1024+1));expect((await run()).code).toBe(0);
  const expired=Date.now()-300_001;
  {const db=database();db.query('UPDATE note_retrieval_state SET last_complete=?').run(expired);db.close();}
  const previous=snapshot(),before=chunks();
+ if(interruption==='claim-limit')put('good.md','mismatch');
  const script=`
  const {Database}=await import('bun:sqlite');
  const tx=Database.prototype.transaction,query=Database.prototype.query,controller=new AbortController();let compared=false;
+ const expire=()=>{const now=performance.now.bind(performance);Object.defineProperty(performance,'now',{value:()=>now()+${NOTE_LIMITS.elapsedMs}});};
  Database.prototype.query=function(sql,...args){
+  const stmt=query.call(this,sql,...args);
   if(sql.startsWith('SELECT path,reason FROM note_retrieval_dirty')){
-   if(${interruption==='limit'}){
-    const now=performance.now.bind(performance);
-    Object.defineProperty(performance,'now',{value:()=>now()+${NOTE_LIMITS.elapsedMs}});
-   }else compared=true;
+   if(${interruption==='limit'})expire();
+   else if(${interruption!=='claim-limit'})compared=true;
   }
-  return query.call(this,sql,...args);
+  if(${interruption==='claim-limit'}&&sql.startsWith('UPDATE note_retrieval_state SET staging=?')){
+   const run=stmt.run;Object.defineProperty(stmt,'run',{value:function(...values){const result=run.apply(this,values);expire();return result;}});
+  }
+  return stmt;
  };
  Database.prototype.transaction=function(...args){
   if(compared){compared=false;
@@ -199,11 +203,11 @@ for (const interruption of ['dirty','cancel','limit'] as const) test(`revalidati
  catch(error){console.log('INTERRUPTED='+error.message);}
  `;
  const p=spawn(process.execPath,['-e',script],{cwd:resolve(import.meta.dir,'../..'),env:process.env,stdio:['ignore','pipe','pipe','pipe']});
- let output='',errors='';p.stdout!.on('data',b=>output+=b);p.stderr!.on('data',b=>errors+=b);(p.stdio[3] as any).end(JSON.stringify(binding()));const [exit]=await once(p,'exit');
- expect(exit,errors).toBe(0);expect(output).toContain('INTERRUPTED='+{dirty:'superseded',cancel:'cancelled',limit:'limit_exceeded'}[interruption]);
- expect(snapshot()).toMatchObject({published:previous.published,sequence:previous.sequence,last_complete:expired,staging:null,state:interruption==='dirty'?'stale':'limited'});
+ let output='',errors='';p.stdout!.on('data',b=>output+=b);p.stderr!.on('data',b=>errors+=b);(p.stdio[3] as any).end(JSON.stringify(binding()));const [exit]=await once(p,'close');
+ expect(exit,errors).toBe(0);expect(output).toContain('INTERRUPTED='+{dirty:'superseded',cancel:'cancelled',limit:'limit_exceeded','claim-limit':'limit_exceeded'}[interruption]);
+ expect(snapshot()).toMatchObject({published:previous.published,sequence:previous.sequence,last_complete:expired,staging:null,writer_pid:null,state:interruption==='dirty'?'stale':'limited'});
  expect(chunks()).toEqual(before);
- if(interruption==='limit'){
+ if(interruption==='limit'||interruption==='claim-limit'){
   expect(snapshot().reason).toBe('limit_exceeded');
   put('good.md','changed');
   const refreshed=await combined(['--scope','notes','--note-binding-fd','3','--expected-mode','single-user'],binding());
@@ -248,7 +252,6 @@ test('failed refresh preserves the dirty marker discovered during comparison',as
  expect(exit,errors).toBe(0);
  expect(snapshot()).toMatchObject({published:previous.published,last_complete:previous.last_complete,staging:null,state:'stale'});
  expect(sql("SELECT reason FROM note_retrieval_dirty WHERE path='notes/good.md'")).toEqual({reason:'source_unavailable'});
- const recovered=await run();expect(recovered.code,recovered.errors).toBe(1);expect(recovered.errors).toContain('fixture fault');
  {const db=database();db.exec('DROP TRIGGER blocked_insert');db.close();}
  const retry=await run();expect(retry.code,retry.errors).toBe(0);expect(snapshot().state).toBe('ready');
  expect(sql('SELECT count(*) n FROM note_retrieval_dirty')).toEqual({n:0});

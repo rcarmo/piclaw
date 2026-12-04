@@ -140,8 +140,9 @@ export async function runNoteIndexPhase(options: { rebuild?: boolean; reconcile?
         db.query("INSERT INTO note_retrieval_dirty VALUES(?,?,'source_unavailable') ON CONFLICT(path) DO UPDATE SET revision=excluded.revision,reason=excluded.reason").run(comparison.unavailablePath,row.dirty);
       }
       db.query("UPDATE note_retrieval_state SET staging=?,sequence=?,writer_pid=?,state='indexing',coverage=coverage+1,reason=NULL WHERE id=1").run(generation,generation,process.pid);
-      captured=state();claimed=true;check();
+      captured=state();check();
     },check,signal,undefined,check);
+    claimed=true;
     let sourceBytes=Number((db.query('SELECT coalesce(sum(bytes),0) value FROM note_retrieval_sources WHERE generation=?').get(generation) as {value:number}).value);
     let sourceCount=Number((db.query('SELECT count(*) value FROM note_retrieval_sources WHERE generation=?').get(generation) as {value:number}).value);
     const aggregate=db.query('SELECT count(*) chunks,coalesce(sum(length(cast(content as blob))),0) bytes FROM note_retrieval_chunks WHERE generation=?').get(generation) as {chunks:number;bytes:number};
