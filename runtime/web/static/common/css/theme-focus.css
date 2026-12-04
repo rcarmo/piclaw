@@ -6,7 +6,7 @@
     accent-color: var(--accent-color);
 }
 :root :is(input, textarea, select, [contenteditable="true"], .custom-select__trigger):focus:not(:where(.compose-input-wrapper textarea, .chat__input, .cm-content)),
-:root :is(button, a[href], [role="button"], [role="combobox"], [role="listbox"], [tabindex]:not([tabindex="-1"])):focus-visible:not(:where(.compose-input-wrapper textarea, .chat__input)) {
+:root :is(button, a[href], [role="button"], [role="combobox"], [role="listbox"], [tabindex]:not([tabindex="-1"])):focus-visible:not(:where(.compose-input-wrapper textarea, .chat__input, .timeline-quick-actions-input)) {
     outline: 2px solid var(--focus-ring, var(--accent-color)) !important;
     outline-offset: 2px;
 }
@@ -48,7 +48,7 @@
 }
 @media (forced-colors: active) {
     :root :is(input, textarea, select, [contenteditable="true"], .custom-select__trigger):focus:not(:where(.compose-input-wrapper textarea, .chat__input, .cm-content)),
-    :root :is(button, a[href], [role="button"], [role="combobox"], [role="listbox"], [tabindex]:not([tabindex="-1"])):focus-visible:not(:where(.compose-input-wrapper textarea, .chat__input)) {
+    :root :is(button, a[href], [role="button"], [role="combobox"], [role="listbox"], [tabindex]:not([tabindex="-1"])):focus-visible:not(:where(.compose-input-wrapper textarea, .chat__input, .timeline-quick-actions-input)) {
         outline-color: Highlight !important;
     }
     :root :is(.compose-input-wrapper, .chat__compose-container):focus-within {
