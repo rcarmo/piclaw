@@ -169,9 +169,10 @@ export interface RefreshActiveChatAgentsOptions {
   fresh?: boolean;
   isCurrent?: () => boolean;
   setActiveChatAgents: StateSetter<any[]>;
+  onInventoryStatus?: (status: 'loading' | 'ready' | 'unavailable') => void;
 }
 
-export async function refreshActiveChatAgents(options: RefreshActiveChatAgentsOptions): Promise<any[]> {
+export async function refreshActiveChatAgents(options: RefreshActiveChatAgentsOptions): Promise<any[] | null> {
   const {
     currentChatJid,
     getActiveChatAgents,
@@ -180,29 +181,36 @@ export async function refreshActiveChatAgents(options: RefreshActiveChatAgentsOp
     fresh = false,
     isCurrent = () => true,
     setActiveChatAgents,
+    onInventoryStatus,
   } = options;
-
-  const targetChatJid = currentChatJid;
-
-  try {
-    const [activePayload, branchPayload] = await Promise.all([
-      getActiveChatAgents().catch(() => ({ chats: [] /* expected: active-agent refresh is best-effort. */ })),
-      getChatBranches(null, { includeArchived: true, ...(fresh ? { fresh: true } : {}) }).catch(() => null),
-    ]);
-
-    if (!isCurrent() || activeChatJidRef.current !== targetChatJid) return [];
-    if (fresh && !Array.isArray(branchPayload?.chats)) return []; // Keep the committed local rows on refresh failure.
-
-    const activeChats = normalizeActiveChatRows(activePayload?.chats);
-    const branchChats = normalizeActiveChatRows(branchPayload?.chats);
-    const mergedChats = mergeActiveAndBranchChats(activeChats, branchChats, targetChatJid);
-    setActiveChatAgents(mergedChats);
-    return mergedChats;
-  } catch {
-    if (fresh || !isCurrent() || activeChatJidRef.current !== targetChatJid) return [];
-    setActiveChatAgents([]);
-    return [];
+  const current = () => isCurrent() && activeChatJidRef.current === currentChatJid;
+  if (!current()) return null;
+  onInventoryStatus?.('loading');
+  let activity: ReturnType<typeof normalizeActiveChatRows> | undefined;
+  const activityRead = getActiveChatAgents().then(payload => {
+    activity = normalizeActiveChatRows(payload?.chats);
+  }, () => { activity = []; });
+  const branchPayload = await getChatBranches(null, { includeArchived: true, ...(fresh ? { fresh: true } : {}) }).catch(() => null);
+  if (!current()) return null;
+  // Only the branch registry can establish membership (including archives).
+  // An activity response cannot replace a failed inventory read.
+  if (!Array.isArray(branchPayload?.chats)) {
+    onInventoryStatus?.('unavailable');
+    return null;
   }
+  const branchChats = normalizeActiveChatRows(branchPayload.chats);
+  const initialActivity = activity;
+  const merge = () => branchChats.length ? mergeActiveAndBranchChats(activity, branchChats, currentChatJid) : [];
+  const rows = merge();
+  setActiveChatAgents(rows);
+  onInventoryStatus?.('ready');
+  // Release the inventory slot after the registry read. Activity can decorate
+  // those rows later, but must never delay another registry read.
+  void activityRead.then(() => {
+    if (!current() || activity === initialActivity || !activity?.length || !branchChats.length) return;
+    setActiveChatAgents(merge());
+  });
+  return rows;
 }
 
 export interface RefreshCurrentChatBranchesOptions {

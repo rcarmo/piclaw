@@ -140,6 +140,7 @@ export function composeMainAppShellOptions(input: ComposeMainAppShellOptionsInpu
     extensionWorkingState: composeState.extensionWorkingState,
     activeChatAgents: modelState.activeChatAgents,
     refreshActiveChatAgents: modelState.refreshActiveChatAgents,
+    sessionInventoryStatus: modelState.sessionInventoryStatus,
     connectionStatus: modelState.connectionStatus,
     stateAccessFailed: modelState.stateAccessFailed,
     activeModel: modelState.activeModel,

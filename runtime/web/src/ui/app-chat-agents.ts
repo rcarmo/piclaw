@@ -48,9 +48,7 @@ export function mergeActiveAndBranchChats<T extends ChatAgentRowLike>(
   branchChats: T[] | null | undefined,
   targetChatJid: string | null | undefined,
 ): T[] {
-  if (!Array.isArray(branchChats) || branchChats.length === 0) {
-    return Array.isArray(activeChats) ? activeChats : [];
-  }
+  if (!Array.isArray(branchChats) || branchChats.length === 0) return [];
 
   const activeByChat = new Map<string, T>();
   if (Array.isArray(activeChats)) {
@@ -64,14 +62,14 @@ export function mergeActiveAndBranchChats<T extends ChatAgentRowLike>(
   const merged = branchChats.map((chat) => {
     if (!hasString(chat?.chat_jid)) return chat;
     const active = activeByChat.get(chat.chat_jid);
-    return active
-      ? {
-          ...chat,
-          ...active,
-          archived_at: chat.archived_at,
-          is_active: chat.archived_at ? false : (active.is_active ?? chat.is_active),
-        }
-      : chat;
+    if (chat.archived_at) return chat.is_active === false ? chat : { ...chat, is_active: false };
+    if (!active) return chat;
+    const activity: ChatAgentRowLike = {};
+    for (const key of ['is_streaming', 'is_compacting', 'is_retrying', 'is_bash_running',
+      'activity_status', 'activity_label', 'last_activity_at', 'last_reply']) {
+      if (Object.hasOwn(active, key)) activity[key] = active[key];
+    }
+    return { ...chat, ...activity, is_active: active.is_active ?? chat.is_active };
   });
 
   const currentChatJid = hasString(targetChatJid) ? targetChatJid : '';

@@ -25,6 +25,7 @@ import {
   togglePinnedSessionChatJid,
 } from '../ui/session-picker-preferences.js';
 import { getLocalStorageItem, setLocalStorageItem } from '../utils/storage.js';
+import { useTranslation } from '../utils/i18n.js';
 import { getShellWidth, occupiedPaneWidth } from '../ui/use-splitters.js';
 import { SystemMetersHud } from './system-meters-hud.js';
 import { METERS_COLLAPSED_EVENT_NAME, readStoredMetersCollapsed, toggleMetersCollapsed } from '../ui/meters.js';
@@ -278,6 +279,7 @@ const WORKBENCH_VIEWS: Array<{ id: WorkbenchView; label: string }> = [
 
 export function WorkbenchSidebar({
   activeChatAgents,
+  sessionInventoryStatus = 'ready',
   currentChatJid,
   currentAgentStatus = null,
   onSwitchChat,
@@ -293,6 +295,7 @@ export function WorkbenchSidebar({
   onOpenPlan = null,
   sessionActions = null,
 }) {
+  const { t } = useTranslation();
   const [storedOpen, setOpen] = useState(readStoredSessionsOpen);
   const [view, setView] = useState(() => resolveInitialWorkbenchView(workspaceOpen));
   const [wide, setWide] = useState(readWideLayout);
@@ -809,8 +812,8 @@ export function WorkbenchSidebar({
         ${query && html`<button type="button" class="sessions-sidebar-search-clear" title="Clear session search" aria-label="Clear session search"
           onMouseDown=${(event) => event.preventDefault()} onClick=${() => { setQuery(''); searchRef.current?.focus(); }}>×</button>`}
       </div>
-      <nav class="sessions-sidebar-list" aria-label="Session list">
-        ${total === 0 && html`<div class="sessions-sidebar-empty">${query ? `No sessions match “${query}”.` : 'No sessions.'}</div>`}
+      <nav class="sessions-sidebar-list" aria-label="Session list" aria-busy=${sessionInventoryStatus === 'loading' ? 'true' : undefined}>
+        ${total === 0 && html`<div class="sessions-sidebar-empty">${sessionInventoryStatus === 'loading' ? t('compose.loadingSessions') : sessionInventoryStatus === 'unavailable' ? t('compose.sessionsUnavailable') : query ? `No sessions match “${query}”.` : 'No sessions.'}</div>`}
         ${sections.map((section) => html`
           <section key=${section.key} class=${`sessions-sidebar-section sessions-sidebar-section-${section.key}`} aria-label=${section.label}>
             <h2 class="sessions-sidebar-section-heading">${section.label}</h2>

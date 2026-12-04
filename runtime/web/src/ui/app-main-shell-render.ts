@@ -253,6 +253,7 @@ export function renderMainShell(options: MainShellRenderOptions): any {
     isComposeBoxAgentActive,
     activeChatAgents,
     refreshActiveChatAgents,
+    sessionInventoryStatus,
     setWorkspaceVisible,
     connectionStatus,
     stateAccessFailed,
@@ -332,6 +333,7 @@ export function renderMainShell(options: MainShellRenderOptions): any {
       ${!zenMode && html`
         <${WorkbenchSidebar}
           activeChatAgents=${activeChatAgents}
+          sessionInventoryStatus=${sessionInventoryStatus}
           currentChatJid=${currentChatJid}
           currentAgentStatus=${agentStatus}
           onSwitchChat=${handleBranchPickerChange}
@@ -485,6 +487,7 @@ export function renderMainShell(options: MainShellRenderOptions): any {
             onSubmitError: handleComposeSubmitError,
             isAgentActive: isComposeBoxAgentActive,
             activeChatAgents,
+            sessionInventoryStatus,
             currentChatJid,
             connectionStatus,
             stateAccessFailed,

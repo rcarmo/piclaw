@@ -255,3 +255,39 @@ test('obsolete and failed post-mutation replies leave both session lists intact'
   await refreshActiveChatAgents({ ...failed, currentChatJid: 'web:default', activeChatJidRef: { current: 'web:default' },
     getActiveChatAgents: async () => expected, setActiveChatAgents: setRows });
 });
+
+test('unavailable session inventory cannot overwrite the last successful list with an empty result', async () => {
+  const setRows = () => { throw Error('A failed session inventory is not empty'); };
+  const statuses: string[] = [];
+  const options = { currentChatJid: 'web:default', activeChatJidRef: { current: 'web:default' },
+    getActiveChatAgents: async () => ({ chats: [{ chat_jid: 'web:default', agent_name: 'main', is_active: true }] }),
+    getChatBranches: async () => { throw Error('fixture offline'); },
+    setActiveChatAgents: setRows, onInventoryStatus: (status: string) => { statuses.push(status); } };
+  expect(await refreshActiveChatAgents(options)).toBeNull();
+  expect(statuses).toEqual(['loading', 'unavailable']);
+  let settled: unknown;
+  expect(await refreshActiveChatAgents({ ...options, getChatBranches: async () => ({ chats: [] }),
+    setActiveChatAgents: next => { settled = next; } })).toEqual([]);
+  expect(settled).toEqual([]);
+  expect(statuses.slice(2)).toEqual(['loading', 'ready']);
+});
+
+test('branch rows are usable while activity is held; old activity cannot replace them after navigation', async () => {
+  const main = { chat_jid: 'web:default', agent_name: 'main' };
+  const research = { chat_jid: 'web:research', agent_name: 'research' };
+  const activity = Promise.withResolvers<{ chats: unknown[] }>();
+  const committed = Promise.withResolvers<void>();
+  const activeChatJidRef = { current: main.chat_jid };
+  const writes: unknown[] = [];
+  const request = refreshActiveChatAgents({ currentChatJid: main.chat_jid, activeChatJidRef,
+    getActiveChatAgents: () => activity.promise, getChatBranches: async () => ({ chats: [main, research] }),
+    setActiveChatAgents: rows => { writes.push(rows); committed.resolve(); } });
+  await committed.promise;
+  expect(await request).toEqual([main, research]);
+  expect(writes).toEqual([[main, research]]);
+  activeChatJidRef.current = research.chat_jid;
+  activity.resolve({ chats: [{ ...main, is_active: true }] });
+  await activity.promise;
+  await Promise.resolve();
+  expect(writes).toEqual([[main, research]]);
+});
