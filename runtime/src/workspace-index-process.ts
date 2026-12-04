@@ -118,7 +118,7 @@ export function shouldLaunchWorkspaceIndexProcess(params: WorkspaceIndexProcessP
 
 function readNotePhaseDue(params: WorkspaceIndexProcessParams): boolean {
   if (params.scope === "skills" || workspaceIndexAccess().mode !== "single-user") return false;
-  return noteIndexStatus().state !== "ready";
+  return noteIndexStatus().refreshDue;
 }
 
 export function launchWorkspaceIndexProcess(params: WorkspaceIndexProcessParams = {}): boolean {
@@ -187,7 +187,7 @@ export async function runWorkspaceIndexProcessFromArgs(args = process.argv.slice
   const notePhase = import.meta.main && access.mode === "single-user" && params.scope !== "skills" && noteBindingIndices.length===1 && args[noteBindingIndices[0]+1]==='3';
   if(args.some(arg=>arg.startsWith('--note-binding-fd='))||noteBindingIndices.some(index=>index+1>=args.length||args[index+1]!=='3'))throw new WorkspaceIndexAccessDenied();
   if (notePhase) {
-    try { await runNoteIndexPhase(); }
+    try { await runNoteIndexPhase({ reconcile: true }); }
     catch (error) {
       if (error instanceof WorkspaceIndexAccessDenied || error instanceof NoteIndexDenied) throw error;
       log.warn("Note chunk indexing failed; preserving the existing file index refresh.", { operation: "note_index_process.phase", err: error });
