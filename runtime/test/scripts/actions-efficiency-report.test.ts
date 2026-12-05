@@ -41,3 +41,22 @@ test('report distinguishes observed time from trust, coverage and billing eviden
   expect(text).not.toContain('token');
   expect(text).not.toContain('logs_url');
 });
+
+test('current host/native and historical fast CI count only observed successful steps', () => {
+  const name = 'Run host and native CI contract';
+  const fullJob = { ...job, id: 12, steps: [{ name, conclusion: 'success' }] };
+  const failedJob = { ...fullJob, id: 13, conclusion: 'failure', steps: [{ name, conclusion: 'failure' }] };
+  const laterFailure = { ...fullJob, id: 14, conclusion: 'failure', steps: [
+    { name, conclusion: 'success' }, { name: 'Later check', conclusion: 'failure' },
+  ] };
+  const unrelated = { ...fullJob, id: 15, steps: [
+    { name, conclusion: 'skipped' }, { name: `${name} setup`, conclusion: 'success' },
+  ] };
+  const result = { ...sample, jobs: [job, fullJob, fullJob, failedJob, laterFailure, unrelated] };
+  const summary = summarise(result);
+  expect(summary.distinctJobExecutions).toBe(5);
+  expect(summary.jobSeconds).toBe(600);
+  expect(summary.namedSuccessfulSteps).toEqual({ 'named-fast-ci-step': 1, 'named-host-native-ci-step': 2 });
+  expect(report(result)).toContain('- named-fast-ci-step: 1\n- named-host-native-ci-step: 2\n');
+  expect(report({ ...sample, jobs: [failedJob, unrelated] })).toContain('No recognised successful step records in this sample.');
+});
