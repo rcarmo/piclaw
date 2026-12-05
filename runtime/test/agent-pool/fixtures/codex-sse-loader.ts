@@ -156,6 +156,14 @@ try {
 // A real failed upgrade must follow stock auto fallback, even when transport
 // was explicitly SSE until a timeout getter ran.
 const provider = await import(source) as typeof import("@earendil-works/pi-ai/api/openai-codex-responses");
+const privateDirectory = join(app, "runtime/durable-engine");
+const privatePath = realpathSync(Bun.resolveSync(specifier, privateDirectory));
+assert.equal(privatePath, realpathSync(join(privateDirectory,
+  "node_modules/@earendil-works/pi-ai/dist/api/openai-codex-responses.js")));
+assert.notEqual(privatePath, providerPath);
+const privateProvider = await import(pathToFileURL(privatePath).href) as typeof provider;
+assert.equal(typeof privateProvider.streamSimple, "function");
+assert.notEqual(privateProvider.streamSimple, provider.streamSimple);
 let upgrades = 0, fallback = 0, observed = 0;
 const refusal = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch(request) {
   assert.equal(request.headers.get("upgrade"), "websocket");

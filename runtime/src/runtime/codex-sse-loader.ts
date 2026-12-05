@@ -54,12 +54,13 @@ export function installCodexSseLoader(): void {
     const encoderSource = readFileSync(encoderPath, "utf8");
     if (sha256(encoderSource) !== encoderHash) throw Error("Codex SSE encoder differs from the qualified bytes");
     const contents = replaceOnce(source, measuredImport, '"piclaw-codex-sse:encoder"');
+    // Bun requires a result for a matched onLoad. Match the exact Root path
+    // here so the private package's provider never enters this hook.
+    const providerFilter = new RegExp(`^${target.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`);
     Bun.plugin({ name: "piclaw-codex-sse", setup(build) {
       // A virtual import has no disk fallback or symlink resolution at dispatch.
       build.onLoad({ namespace: "piclaw-codex-sse", filter: /^encoder$/ }, () => ({ contents: encoderSource, loader: "js" }));
-      build.onLoad({ filter: /[/\\]openai-codex-responses\.js$/ }, ({ path }) => {
-        if (path === target) return { contents, loader: "js" };
-      });
+      build.onLoad({ filter: providerFilter }, () => ({ contents, loader: "js" }));
     }});
   }
   installed = true;
