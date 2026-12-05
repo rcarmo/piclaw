@@ -56,7 +56,9 @@ export async function verifyProvenance() {
   equal(localManifest.patchedDependencies, lock.patchedDependencies, "local overlay manifest selection");
   const patch = await readFile(join(engine, overlayPatch));
   equal(digest(patch), overlay.patchSha256, "local overlay patch bytes");
-  const changedPaths = [...patch.toString("utf8").matchAll(/^diff --git a\/(\S+) b\/\1$/gm)].map(match => match[1]).sort();
+  const patchText = patch.toString("utf8");
+  const changedPaths = [...patchText.matchAll(/^diff --git a\/(\S+) b\/\1$/gm)].map(match => match[1]).sort();
+  const addedPaths = new Set([...patchText.matchAll(/^diff --git a\/(\S+) b\/\1\nnew file mode 100644\n(?:index [^\n]+\n)?--- \/dev\/null\n\+\+\+ b\/\1$/gm)].map(match => match[1]));
   equal(changedPaths, Object.keys(overlay.files).sort(), "local overlay file set");
   equal(evidence.packages.map(p => p.name), names.map(n => `@earendil-works/${n}`), "package closure");
   for (const pkg of evidence.packages) {
@@ -66,13 +68,14 @@ export async function verifyProvenance() {
     const patched = `${pkg.name}@${pkg.version}` === overlayPackage;
     if (patched) {
       for (const [path, hash] of Object.entries(overlay.files)) {
-        if (!Object.hasOwn(expected, path) || !/^[a-f0-9]{64}$/.test(hash) || expected[path] === hash) {
+        if (Object.hasOwn(expected, path) === addedPaths.has(path) || !/^[a-f0-9]{64}$/.test(hash) || expected[path] === hash) {
           throw Error(`Invalid local overlay file receipt: ${path}`);
         }
         expected[path] = hash;
       }
     }
-    equal(await filesAt(join(engine, "node_modules", pkg.name), patched), expected, `${pkg.name} installed bytes`);
+    equal(await filesAt(join(engine, "node_modules", pkg.name), patched),
+      Object.fromEntries(Object.entries(expected).sort(([a], [b]) => a.localeCompare(b))), `${pkg.name} installed bytes`);
   }
   return { ...evidence, localOverlay: overlay };
 }

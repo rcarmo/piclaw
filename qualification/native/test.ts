@@ -67,7 +67,9 @@ describe("Q1 public candidate MemoryStorage only", () => {
     const evidence = await verifyProvenance();
     expect(evidence.packages).toHaveLength(6);
     expect(evidence.localOverlay.package).toBe("@earendil-works/pi-durable@1.7.0");
-    expect(Object.keys(evidence.localOverlay.files)).toHaveLength(7);
+    expect(Object.keys(evidence.localOverlay.files)).toHaveLength(11);
+    expect(evidence.localOverlay.files["dist/harness/compact-history.js"]).toMatch(/^[a-f0-9]{64}$/);
+    expect(evidence.localOverlay.files["dist/harness/history-order.js"]).toMatch(/^[a-f0-9]{64}$/);
   });
   test("test guard blocks global fetch and WebSocket without making requests", () => {
     expect(() => fetch("https://invalid.invalid")).toThrow("forbids network");
