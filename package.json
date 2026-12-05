@@ -164,7 +164,8 @@
     "sharp": "0.35.5",
     "strip-json-comments": "5.1.0",
     "typebox": "1.4.7",
-    "web-push": "4.0.0"
+    "web-push": "4.0.0",
+    "zod": "3.25.76"
   },
   "devDependencies": {
     "@assemblyscript/loader": "0.28.20",

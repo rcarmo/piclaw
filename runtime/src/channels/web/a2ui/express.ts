@@ -3,6 +3,10 @@ import {
   ExpressParser,
   RendererState,
 } from "@a2ui/agent";
+import { z } from 'zod';
+import { Catalog } from '@a2ui/web_core/catalog';
+import { DataBindingSchema, AccessibilityAttributesSchema } from '@a2ui/web_core/v1_0';
+import { PICLAW_A2UI_DATA_CATALOG, PICLAW_A2UI_DATA_PROPERTIES, isA2uiDataComponent, a2uiDatasetPath, readA2uiDataset, readA2uiChartData, readA2uiTableData } from './data-catalog.js';
 import { basicCatalog } from "@a2ui/web_core/catalogs/basic/v1";
 import { MessageProcessor } from '@a2ui/web_core/processing';
 import { CLASSIC_A2UI_FUNCTIONS, isClassicValueFunction } from "./functions.js";
@@ -25,6 +29,12 @@ const catalog = basicCatalog.withEntries(
   [...basicCatalog.components.values()].filter(component=>Object.hasOwn(CLASSIC_A2UI_PROPERTIES,component.name)),
   [...basicCatalog.functions.values()].filter(fn=>CLASSIC_A2UI_FUNCTIONS.includes(fn.name)),
 );
+
+const dataViewSchema = z.object({ label: z.string().min(1).max(128), data: DataBindingSchema,
+  weight: z.number().nonnegative().optional(), accessibility: AccessibilityAttributesSchema.optional() }).strict();
+const dataCatalog = new Catalog(PICLAW_A2UI_DATA_CATALOG, '1.0', [
+  { name: 'Chart', schema: dataViewSchema }, { name: 'Table', schema: dataViewSchema },
+]);
 
 /** Classic checks all component types itself. Undefined wire functions can route to the agent. */
 class ClassicWireProcessor extends MessageProcessor {
@@ -139,10 +149,19 @@ function checkComponents(value: unknown): asserts value is A2uiComponent[] {
     const path = `/components/${index}`;
     requireClassic(record(component) && componentId(component.id) && !ids.has(component.id), 'invalid or duplicate component id', `${path}/id`);
     const name = component.component;
-    requireClassic(typeof name === 'string' && Object.hasOwn(CLASSIC_A2UI_PROPERTIES, name), 'unsupported component', `${path}/component`);
-    requireClassic(component['@catalogId']===undefined || component['@catalogId']===CLASSIC_A2UI_CATALOG,
+    const isData = isA2uiDataComponent(name);
+    const basic = typeof name === 'string' && Object.hasOwn(CLASSIC_A2UI_PROPERTIES, name);
+    requireClassic(isData || basic, 'unsupported component', `${path}/component`);
+    requireClassic(isData ? component['@catalogId']===PICLAW_A2UI_DATA_CATALOG :
+      component['@catalogId']===undefined || component['@catalogId']===CLASSIC_A2UI_CATALOG,
       'unsupported component catalogue',`${path}/@catalogId`);
-    requireClassic(allowedKeys(component, ["id", "component", "@catalogId", "weight", "@accessibility", "@checks", "@metadata", ...CLASSIC_A2UI_PROPERTIES[name as A2uiComponent["component"]]]), "unsupported component property", path);
+    const properties = isData ? PICLAW_A2UI_DATA_PROPERTIES[name] : CLASSIC_A2UI_PROPERTIES[name as keyof typeof CLASSIC_A2UI_PROPERTIES];
+    requireClassic(allowedKeys(component, ["id", "component", "@catalogId", "weight", "@accessibility", "@checks", "@metadata", ...properties]), "unsupported component property", path);
+    if (isData) {
+      requireClassic(a2uiDatasetPath(component.data) && typeof component.label === 'string' && component.label.trim() && component.label.length <= 128,
+        'expected a label and absolute dataset binding', path);
+      requireClassic(!containsCall(component), 'dataset components cannot invoke functions', path);
+    }
     checkMetadata(component['@metadata']);
     const checks = component['@checks'];
     if (checks !== undefined) requireClassic(['Button','TextField','CheckBox','ChoicePicker','Slider','DateTimeInput'].includes(name)
@@ -274,7 +293,7 @@ export function applyA2uiMessages(surfaceId: string, messages: readonly unknown[
   requireClassic(isSurfaceId(surfaceId) && messages.length > 0 && messages.length <= MAX_MESSAGES, "invalid surface or batch size");
   checkJson(messages);
   requireClassic(encoder.encode(JSON.stringify(messages)).length <= MAX_SURFACE_BYTES, "batch too large");
-  const state = progressive ? RendererState.of(new ClassicWireProcessor([catalog])) : new RendererState([catalog]);
+  const state = progressive ? RendererState.of(new ClassicWireProcessor([catalog,dataCatalog])) : new RendererState([catalog]);
   const eventLiterals: EventLiterals=new Map();
   if (previous) {
     requireClassic(previous.surfaceId === surfaceId, "snapshot belongs to another surface");
@@ -344,7 +363,7 @@ export function applyA2uiMessages(surfaceId: string, messages: readonly unknown[
     ...(progressive ? { progressive: true } : {}),
     ...(result.sendDataModel ? { sendDataModel: true } : {}),
     ...(result.metadata === undefined ? {} : { metadata: result.metadata }),
-    components: Array.from(result.componentsModel.values, ({ id, type, properties, metadata }) => {
+    components: Array.from(result.componentsModel.values, ({ id, type, properties, metadata, catalog: itemCatalog }) => {
       const {accessibility,checks,...rest}=properties;
       const literals=eventLiterals.get(id);
       const action=rest.action;
@@ -352,7 +371,7 @@ export function applyA2uiMessages(surfaceId: string, messages: readonly unknown[
         const event=action.event, context=event.context;
         if (record(context)) rest.action={...action,event:{...event,context:{...context,...literals}}};
       }
-      return { ...rest, id, component: type, ...(result.defaultCatalog ? {} : { '@catalogId': CLASSIC_A2UI_CATALOG }), ...(accessibility === undefined ? {} : { '@accessibility': accessibility }),
+      return { ...rest, id, component: type, ...(itemCatalog.id === PICLAW_A2UI_DATA_CATALOG ? { '@catalogId': PICLAW_A2UI_DATA_CATALOG } : result.defaultCatalog ? {} : { '@catalogId': CLASSIC_A2UI_CATALOG }), ...(accessibility === undefined ? {} : { '@accessibility': accessibility }),
         ...(checks === undefined ? {} : { '@checks': checks }), ...(metadata === undefined ? {} : { '@metadata': metadata }) } as A2uiComponent;
     }),
     // Persist sparse array slots as null, without shifting existing indexes.
@@ -378,6 +397,13 @@ function verifySnapshot(snapshot: A2uiSnapshot): void {
   checkMetadata(snapshot.metadata);
   // A data-model object is not an expression, even if it has directive-shaped keys.
   checkComponents(snapshot.components);
+  const views = snapshot.components.filter(item => isA2uiDataComponent(item.component));
+  requireClassic(views.length <= 8, 'too many data views', '/components');
+  for (const item of views) {
+    const data = readA2uiDataset(snapshot.dataModel, item.data);
+    requireClassic(item.component === 'Chart' ? readA2uiChartData(data) : readA2uiTableData(data),
+      'invalid chart or table dataset', '/dataModel');
+  }
   const components = new Map(snapshot.components.map((item) => [item.id, item]));
   const componentPaths = new Map(snapshot.components.map((item, index) => [item.id, `/components/${index}`]));
   if (snapshot.progressive) {
@@ -406,6 +432,7 @@ function verifySnapshot(snapshot: A2uiSnapshot): void {
     if (!item && snapshot.progressive) return;
     requireClassic(item && !seen.has(id) && depth <= MAX_DEPTH, "expected a bounded component tree");
     seen.add(id);
+    requireClassic(!inTemplate || !isA2uiDataComponent(item.component), 'data views cannot repeat inside a template', `${componentPaths.get(id)}/component`);
     requireClassic(item.weight === undefined || canWeight, 'layout weight requires a Row or Column parent', `${componentPaths.get(id)}/weight`, 'UNALLOWED_PARENT');
     if (!inTemplate) for (const [key, value] of Object.entries(item)) {
       if (key==='@metadata') continue;

@@ -36,7 +36,7 @@ root = Column([
 - `TextField` with `variant="obscured"` only masks the display. Its value can be sent to the agent and saved in chat. Never request keys, tokens, OTPs or other credentials in an agent form. Built-in auth flows use separate private controls.
 - To edit, supply the post ID and current revision returned by the tool. For a component update, start with `surface("returned-surface-id", update=true)`; for a data update, assign the path. To remove it, use `deleteSurface("returned-surface-id")` with the post ID and revision.
 
-Use [these templates](templates.md) for an approval, a choice, a reference link, a repeatable form or a v1.0 wire example.
+Use [these templates](templates.md) for an approval, a choice, a reference link, a repeatable form or a v1.0 wire example. For native line, bar, and area charts or read-only tables, see [data views](data-views.md).
 
 Prompt pattern: “If `send_a2ui` is available in this Classic thread, ask this one question as a small form with readable fallback text. Submit only the fields needed to answer it. Otherwise ask in plain text.”
 

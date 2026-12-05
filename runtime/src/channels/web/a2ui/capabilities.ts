@@ -1,6 +1,8 @@
 import { CLASSIC_A2UI_CATALOG } from './surface.js';
 
-const supportedCatalogIds = Object.freeze([CLASSIC_A2UI_CATALOG]);
+import { PICLAW_A2UI_DATA_CATALOG } from './data-catalog.js';
+
+const supportedCatalogIds = Object.freeze([CLASSIC_A2UI_CATALOG, PICLAW_A2UI_DATA_CATALOG]);
 export const CLASSIC_A2UI_RENDERER_CAPABILITIES = Object.freeze({
   '1.0': Object.freeze({ supportedCatalogIds }),
 });
@@ -35,7 +37,9 @@ export function readA2uiCatalogueOffer(metadata: unknown): readonly string[] | u
   return offer.supportedCatalogIds;
 }
 
-/** Ordinary Classic messages negotiate the Basic Catalogue on this accepted input only. */
+/** Intersect the current input offer with explicit, locally implemented catalogues. */
 export function negotiateClassicA2ui(metadata: unknown): ClassicA2uiRendererCapabilities | undefined {
-  return readA2uiCatalogueOffer(metadata)?.includes(CLASSIC_A2UI_CATALOG) ? CLASSIC_A2UI_RENDERER_CAPABILITIES : undefined;
+  const offered = readA2uiCatalogueOffer(metadata);
+  const accepted = supportedCatalogIds.filter(id => offered?.includes(id));
+  return accepted.length ? { '1.0': { supportedCatalogIds: accepted } } : undefined;
 }
