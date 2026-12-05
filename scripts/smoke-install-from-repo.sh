@@ -32,7 +32,8 @@ export BUN_INSTALL_GLOBAL_DIR="$GLOBAL_DIR"
 export BUN_INSTALL_BIN="$GLOBAL_BIN"
 export BUN_INSTALL_CACHE_DIR="$CACHE_DIR"
 
-bun add -g --no-cache "git+file://$BARE_REPO"
+# Trust this exact first-party Git package so Bun provisions the private SDK.
+bun add -g --no-cache --trust "git+file://$BARE_REPO"
 
 test -e "$GLOBAL_BIN/piclaw"
 test -f "$GLOBAL_DIR/node_modules/piclaw/package.json"
@@ -49,5 +50,14 @@ export PATH="$TMP_ROOT/node-guard:$PATH"
 EXPECTED_PI_VERSION="$(jq -r '.dependencies["@earendil-works/pi-coding-agent"]' "$GLOBAL_DIR/node_modules/piclaw/package.json")"
 test "$("$GLOBAL_BIN/pi" --version)" = "$EXPECTED_PI_VERSION"
 "$GLOBAL_BIN/pi" --help >/dev/null
+
+# Resolve and exercise the real built-in provider from the installed graph.
+# The fixture blocks ambient fetch and uses an inert credential and response.
+(
+  cd "$GLOBAL_DIR/node_modules/piclaw"
+  test -f runtime/durable-engine/node_modules/@earendil-works/pi-ai/dist/api/openai-codex-json-bytes.js
+  bun run test:local -- bun --no-env-file "$ROOT_DIR/runtime/test/agent-pool/fixtures/codex-sse-loader.ts" "$PWD"
+  bun run test:local -- bun --no-env-file "$ROOT_DIR/runtime/test/agent-pool/fixtures/installed-piclaw-startup.ts" "$GLOBAL_BIN/piclaw"
+)
 
 printf '%s\n' "[repo-install-smoke] Git global install and Piclaw/Pi CLI help passed under Bun"

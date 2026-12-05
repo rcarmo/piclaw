@@ -22,6 +22,7 @@
     },
   },
   "patchedDependencies": {
+    "@earendil-works/pi-ai@1.7.0": "patches/pi-ai@1.7.0.direct-utf8-sse.patch",
     "@earendil-works/pi-durable@1.7.0": "patches/pi-durable@1.7.0.piclaw-session-erase.patch",
   },
   "overrides": {

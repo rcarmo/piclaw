@@ -1,14 +1,17 @@
 import { createHash } from "node:crypto";
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { patchCodexSseSource } from "../../../runtime/src/runtime/codex-sse-loader.js";
+import { mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 
 const base = resolve(import.meta.dir, "..");
 const manifestPath = join(base, "provenance-1.7.0.json");
-const overlayPath = join(base, "provenance-piclaw-erasure-1.7.0.json");
-const overlayPackage = "@earendil-works/pi-durable@1.7.0";
-const overlayPatch = "patches/pi-durable@1.7.0.piclaw-session-erase.patch";
-const engine = resolve(base, "../../runtime/durable-engine");
+const erasurePackage = "@earendil-works/pi-durable@1.7.0";
+const erasurePatch = "patches/pi-durable@1.7.0.piclaw-session-erase.patch";
+const ssePackage = "@earendil-works/pi-ai@1.7.0";
+const ssePatch = "patches/pi-ai@1.7.0.direct-utf8-sse.patch";
+const root = resolve(base, "../..");
+const engine = join(root, "runtime/durable-engine");
 const names = ["chord", "pi-ai", "pi-codemode", "pi-durable", "pi-mcp", "pi-telemetry"];
 type PackageEvidence = { name: string; version: string; tarball: string; sha1: string; integrity: string; files: Record<string, string> };
 type Evidence = { registry: string; recordedAt: string; packages: PackageEvidence[] };
@@ -37,48 +40,75 @@ async function filesAt(dir: string, allowBunPatchMarker = false): Promise<Record
 function equal(actual: unknown, expected: unknown, label: string) {
   if (JSON.stringify(actual) !== JSON.stringify(expected)) throw new Error(`Provenance mismatch: ${label}`);
 }
-export async function verifyProvenance() {
-  const upstream = await readFile(manifestPath);
-  const evidence: Evidence = JSON.parse(upstream.toString("utf8"));
-  const overlay = await Bun.file(overlayPath).json() as {
+async function verifyOverlay(path: string, pkg: string, patchPath: string, upstream: Uint8Array) {
+  const receipt = await Bun.file(join(base, path)).json() as {
     version: number; package: string; upstreamManifestSha256: string;
     patch: string; patchSha256: string; files: Record<string, string>;
   };
-  const lock = Bun.JSON5.parse(await Bun.file(join(engine, "bun.lock")).text()) as {
-    packages: Record<string, unknown[]>; patchedDependencies?: Record<string, string>;
-  };
-  const localManifest = await Bun.file(join(engine, "package.json")).json();
-  equal(overlay.version, 1, "local overlay receipt version");
-  equal(overlay.package, overlayPackage, "local overlay package");
-  equal(overlay.patch, overlayPatch, "local overlay path");
-  equal(overlay.upstreamManifestSha256, digest(upstream), "local overlay upstream manifest");
-  equal(lock.patchedDependencies, { [overlayPackage]: overlayPatch }, "local overlay lock selection");
-  equal(localManifest.patchedDependencies, lock.patchedDependencies, "local overlay manifest selection");
-  const patch = await readFile(join(engine, overlayPatch));
-  equal(digest(patch), overlay.patchSha256, "local overlay patch bytes");
+  equal(receipt.version, 1, `${pkg} overlay receipt version`);
+  equal(receipt.package, pkg, `${pkg} overlay package`);
+  equal(receipt.patch, patchPath, `${pkg} overlay path`);
+  equal(receipt.upstreamManifestSha256, digest(upstream), `${pkg} overlay upstream manifest`);
+  const patch = await readFile(join(engine, patchPath));
+  equal(digest(patch), receipt.patchSha256, `${pkg} overlay patch bytes`);
   const patchText = patch.toString("utf8");
   const changedPaths = [...patchText.matchAll(/^diff --git a\/(\S+) b\/\1$/gm)].map(match => match[1]).sort();
   const addedPaths = new Set([...patchText.matchAll(/^diff --git a\/(\S+) b\/\1\nnew file mode 100644\n(?:index [^\n]+\n)?--- \/dev\/null\n\+\+\+ b\/\1$/gm)].map(match => match[1]));
-  equal(changedPaths, Object.keys(overlay.files).sort(), "local overlay file set");
+  equal(changedPaths, Object.keys(receipt.files).sort(), `${pkg} overlay file set`);
+  return { receipt, addedPaths };
+}
+
+async function verifySelection(dir: string, selection?: Record<string, string>) {
+  const lock = Bun.JSON5.parse(await Bun.file(join(dir, "bun.lock")).text()) as {
+    packages: Record<string, unknown[]>; patchedDependencies?: Record<string, string>;
+  };
+  const manifest = await Bun.file(join(dir, "package.json")).json();
+  equal(lock.patchedDependencies, selection, `${dir} overlay lock selection`);
+  equal(manifest.patchedDependencies, selection, `${dir} overlay manifest selection`);
+  return lock.packages;
+}
+
+export async function verifyProvenance() {
+  const upstream = await readFile(manifestPath);
+  const evidence: Evidence = JSON.parse(upstream.toString("utf8"));
+  const erasure = await verifyOverlay("provenance-piclaw-erasure-1.7.0.json", erasurePackage, erasurePatch, upstream);
+  const sse = await verifyOverlay("provenance-piclaw-codex-sse-1.7.0.json", ssePackage, ssePatch, upstream);
+  const privatePackages = await verifySelection(engine, { [ssePackage]: ssePatch, [erasurePackage]: erasurePatch });
+  const rootPackages = await verifySelection(root);
   equal(evidence.packages.map(p => p.name), names.map(n => `@earendil-works/${n}`), "package closure");
   for (const pkg of evidence.packages) {
     equal(pkg.version, "1.7.0", pkg.name);
-    equal(lock.packages[pkg.name]?.at(-1), pkg.integrity, `${pkg.name} lock integrity`);
+    equal(privatePackages[pkg.name]?.at(-1), pkg.integrity, `${pkg.name} lock integrity`);
+    const key = `${pkg.name}@${pkg.version}`;
+    const overlay = key === erasurePackage ? erasure : key === ssePackage ? sse : undefined;
     // Package paths are keys, not object properties with inherited setters.
     const expected: Record<string, string> = Object.assign(Object.create(null), pkg.files);
-    const patched = `${pkg.name}@${pkg.version}` === overlayPackage;
-    if (patched) {
-      for (const [path, hash] of Object.entries(overlay.files)) {
-        if (Object.hasOwn(expected, path) === addedPaths.has(path) || !/^[a-f0-9]{64}$/.test(hash) || expected[path] === hash) {
+    if (overlay) {
+      for (const [path, hash] of Object.entries(overlay.receipt.files)) {
+        if (Object.hasOwn(expected, path) === overlay.addedPaths.has(path) || !/^[a-f0-9]{64}$/.test(hash) || expected[path] === hash) {
           throw Error(`Invalid local overlay file receipt: ${path}`);
         }
         expected[path] = hash;
       }
     }
-    equal(await filesAt(join(engine, "node_modules", pkg.name), patched),
-      Object.fromEntries(Object.entries(expected).sort(([a], [b]) => a.localeCompare(b))), `${pkg.name} installed bytes`);
+    const payload = Object.fromEntries(Object.entries(expected).sort(([a], [b]) => a.localeCompare(b)));
+    const privatePackage = join(engine, "node_modules", pkg.name);
+    equal(await filesAt(privatePackage, !!overlay), payload, `${pkg.name} installed private bytes`);
+    if (overlay === sse) {
+      equal(rootPackages[pkg.name]?.at(-1), pkg.integrity, `${pkg.name} Root lock integrity`);
+      const rootPackage = join(root, "node_modules", pkg.name);
+      equal(await filesAt(rootPackage), Object.fromEntries(Object.entries(pkg.files).sort(([a], [b]) => a.localeCompare(b))), `${pkg.name} stock Root bytes`);
+      const provider = "dist/api/openai-codex-responses.js";
+      const [rootFile, privateFile] = await Promise.all([stat(join(rootPackage, provider)), stat(join(privatePackage, provider))]);
+      if (rootFile.dev === privateFile.dev && rootFile.ino === privateFile.ino) throw Error("Root and private Codex providers share a physical file");
+      const transformed = patchCodexSseSource(await readFile(join(rootPackage, provider), "utf8"));
+      if (transformed === undefined) throw Error("Root Codex source is not qualified for the transform");
+      equal(digest(Buffer.from(transformed)), sse.receipt.files[provider], "Root in-memory provider bytes");
+      const encoder = await readFile(join(root, "runtime/src/runtime/codex-sse-json-bytes.js"));
+      equal(digest(encoder), sse.receipt.files["dist/api/openai-codex-json-bytes.js"], "Root packaged encoder bytes");
+    }
   }
-  return { ...evidence, localOverlay: overlay };
+  return { ...evidence, localOverlay: erasure.receipt, sseOverlay: sse.receipt };
 }
 
 // Explicit acquisition only; never called by normal tests. No subprocess inherits credentials.
