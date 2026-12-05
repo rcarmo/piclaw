@@ -13,6 +13,7 @@ import { createLogger, debugSuppressedError } from "../../src/utils/logger.js";
 import { ownsHistoricalOptimizerSubmission } from "./retired-optimizer.js";
 import { createToolCallSummaryResolver, collectToolCallSummaries, type ToolCallSummaryResolver } from "../../src/tool-call-summary.js";
 import { estimateContextTokens } from "@earendil-works/pi-ai/utils/estimate";
+import { estimateCommittedContext } from "./compact-history-usage.js";
 const log = createLogger("durable.runtime");
 import { getSupportedThinkingLevels, type ModelThinkingLevel } from "@earendil-works/pi-ai";
 // Native conversation runtime, explicitly composed with fenced host authority by application-bootstrap.
@@ -602,7 +603,7 @@ export class HostConversationRuntime {
       if (tail !== undefined) {
         let estimate = this.contextEstimates.get(conversation.id);
         if (estimate?.tail !== tail) {
-          const tokens = conversation.context(this.context, { at: tail }).then(view => estimateContextTokens(view.messages).tokens);
+          const tokens = estimateCommittedContext(conversation, this.context, tail);
           estimate = { tail, tokens };
           if (!this.contextEstimates.has(conversation.id) && this.contextEstimates.size >= 128) {
             this.contextEstimates.delete(this.contextEstimates.keys().next().value!);

@@ -41,7 +41,7 @@ test('reclaim an archived native Piclaw session and reopen the same compacted st
     expect(existsSync(f.dbPath+'-wal')).toBe(false);
     copyFileSync(f.dbPath,source); chmodSync(source,0o600);
     const chatJid = f.branch.chat_jid, branchId = f.branch.branch_id;
-    let conversationId: number, targetMessageId: string, survivorRows: unknown[];
+    let conversationId: number, targetMessageId: string, survivorRows: unknown[], targetOrderIds: { id: number }[];
     {
       // The private copy is WAL-format even after the production connection is closed.
       // Read the exact binding, then close a DELETE-mode copy before hashing it: a
@@ -49,6 +49,8 @@ test('reclaim an archived native Piclaw session and reopen the same compacted st
       using db = new Database(source,{create:false,strict:true});
       conversationId = (db.query('SELECT conversation_id FROM piclaw_durable_bindings_v1 WHERE chat_jid=?').get(chatJid) as {conversation_id:number}).conversation_id;
       targetMessageId = (db.query('SELECT id FROM messages WHERE chat_jid=? AND is_bot_message=0 LIMIT 1').get(chatJid) as {id:string}).id;
+      targetOrderIds = db.query<{ id: number }, [number]>('SELECT m.id FROM entries_order_v1 m JOIN entries e USING(id) WHERE e.conversation_id=?').all(conversationId);
+      expect(targetOrderIds.length).toBeGreaterThan(0);
       survivorRows = db.query(`SELECT rowid,* FROM messages WHERE chat_jid='web:default' ORDER BY rowid`).all();
       db.exec('PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode=DELETE');
     }
@@ -82,6 +84,7 @@ test('reclaim an archived native Piclaw session and reopen the same compacted st
     {
       using compact = new Database(output,{readonly:true});
       expect(compact.query('SELECT 1 FROM conversations WHERE id=?').get(conversationId)).toBeNull();
+      for (const { id } of targetOrderIds) expect(compact.query('SELECT 1 FROM entries_order_v1 WHERE id=?').get(id)).toBeNull();
       expect(compact.query('SELECT 1 FROM chat_branches WHERE chat_jid=?').get(chatJid)).toBeNull();
       expect(compact.query(`SELECT rowid,* FROM messages WHERE chat_jid='web:default' ORDER BY rowid`).all()).toEqual(survivorRows);
       expect(compact.query(`SELECT rowid FROM messages_fts WHERE messages_fts MATCH 'NEIGHBOURWITNESS'`).all()).toHaveLength(1);

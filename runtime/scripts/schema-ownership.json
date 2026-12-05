@@ -3909,6 +3909,13 @@
       "derivedIndexes": [],
       "requiredWhenOwnerPresent": true
     },
+    "table:entries_order_v1": {
+      "owner": "sdk:storage",
+      "fingerprints": [
+        "64ee7b0f0e2505426ff1c2a6bb69b24562d266c5261a1d8bcddc4ac2ab5f293c"
+      ],
+      "requiredIn": []
+    },
     "table:entries": {
       "owner": "sdk:storage",
       "fingerprints": [

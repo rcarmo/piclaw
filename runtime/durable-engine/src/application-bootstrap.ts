@@ -252,7 +252,7 @@ export async function createApplicationBootstrapBundle(config: ApplicationBootst
     const bindings = createHostDurableBindings(root, { domain: r.incarnation, incarnation: r.incarnation, manifest:recoveryManifest, getConversationBinding: lookup,
       assertOwner: assert, resolveContent: content,resolveBackground });
     controller = await createHostController({ acquireOwnership: async () => lease,
-      createStorage: async () => SqliteStorage.open(candidateDatabase),
+      createStorage: async () => SqliteStorage.open(candidateDatabase, { piclawCompactHistory: true }),
       runtime: { ...r, work, terminal, bindings,
         completeInputHandoff: createInputHandoffCompletion(root, { domain: r.incarnation, incarnation: r.incarnation,
           sessionId: r.sessionId, bindings, work, assertCurrent(input) { assert(); config.assertAdmission?.(input); } }),
