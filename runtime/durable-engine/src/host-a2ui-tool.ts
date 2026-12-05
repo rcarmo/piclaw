@@ -1,3 +1,4 @@
+import { CLASSIC_DATA_VIEW_CATALOG } from '../../src/channels/web/a2ui/data-catalog.js';
 import type { Database } from 'bun:sqlite';
 import { defineTool } from '@earendil-works/pi-durable';
 import { ClassicA2uiProtocolError } from '../../src/channels/web/a2ui/protocol-errors.js';
@@ -17,7 +18,7 @@ export function createHostA2uiTool(options: {
 }) {
   return defineTool({
     name: 'send_a2ui',
-    description: 'Show an A2UI surface in the current Classic web thread. Use bare Express (e.g. root = Button(Text("Confirm"), action=Event("confirm"))) or one bounded batch of v1.0 JSON messages. For edits pass the returned post_id and current revision. Do not request secrets.',
+    description: 'Show an A2UI surface in the current Classic web thread. For Chart and Table use the separately negotiated urn:piclaw:a2ui:dataviews:1 catalogue with raw JSON (see the A2UI authoring skill). Use bare Express (e.g. root = Button(Text("Confirm"), action=Event("confirm"))) or one bounded batch of v1.0 JSON messages. For edits pass the returned post_id and current revision. Do not request secrets.',
     parameters: a2uiToolParameters, callers: ['model'], replay: 'unsafe',
     async execute(params, api, context) {
       const checkOwner = () => { options.assertOwner(); context.abortSignal?.throwIfAborted(); };
@@ -28,15 +29,17 @@ export function createHostA2uiTool(options: {
       const primary = captured.inputs.find(input => input.sourceSeq === captured.operation.primarySourceSeq);
       if (!primary || !captured.native || captured.delegateModel || !chatJid.startsWith('web:')) throw new Error('Foreground web source required');
       const authority = createHostOperationAuthority(options.root, captured, checkOwner, true);
+      const recipient = { chatJid, sourceId: primary.sourceId, conversationId: api.conversationId };
+      const offersDataCatalogue = () => hasA2uiRendererOffer(options.root, recipient, CLASSIC_DATA_VIEW_CATALOG);
       const check = () => {
         authority.assertCurrent();
         runtime.assertCapturedSourceCurrent(captured.inputs);
-        if (!hasA2uiRendererOffer(options.root, { chatJid, sourceId: primary.sourceId, conversationId: api.conversationId }))
+        if (!hasA2uiRendererOffer(options.root, recipient))
           throw new Error('This turn did not negotiate the A2UI v1.0 Basic Catalogue. Reply in plain text.');
       };
       let result: Awaited<ReturnType<typeof publishAgentA2ui>>;
       try {
-        result = await publishAgentA2ui({ root: options.root, chatJid, conversationId: api.conversationId, signal: context.abortSignal, authorise: check,
+        result = await publishAgentA2ui({ root: options.root, chatJid, conversationId: api.conversationId, signal: context.abortSignal, authorise: check, offersDataCatalogue,
           thread: () => {
             const thread = resolveAcceptedMessageThread(options.root, primary);
             if (!thread) throw new Error('Foreground web thread required');

@@ -1,7 +1,6 @@
 import type { RendererReplyMessage } from '../../../src/channels/web/a2ui/rpc-json.js';
 import type { RendererCallOptions } from './a2ui-renderer-executor.js';
 import { CLASSIC_A2UI_RENDERER_CAPABILITIES, type ClassicA2uiRendererCapabilities } from '../../../src/channels/web/a2ui/capabilities.js';
-import { CLASSIC_A2UI_CATALOG } from '../../../src/channels/web/a2ui/surface.js';
 
 type Options = RendererCallOptions & {
     reply: (body: {chat_jid:string;renderer_peer:string;message:RendererReplyMessage}, signal: AbortSignal) => Promise<unknown>;
@@ -45,7 +44,7 @@ export function openA2uiRendererPeer(options: Options): () => void {
         try {
             const {renderer_peer:lease}=JSON.parse((event as MessageEvent<string>).data);
             if (typeof lease!=='string' || !uuid.test(lease)) return fail();
-            const ids=[...new Set([CLASSIC_A2UI_CATALOG,...(options.catalogues ?? []).filter(c=>c.protocolVersion==='1.0').map(c=>c.id)])].slice(0,32);
+            const ids=[...new Set([...CLASSIC_A2UI_RENDERER_CAPABILITIES['1.0'].supportedCatalogIds,...(options.catalogues ?? []).filter(c=>c.protocolVersion==='1.0').map(c=>c.id)])].slice(0,32);
             peer={lease,capabilities:{'1.0':{supportedCatalogIds:ids}},lifetime:new AbortController(),seen:new Set()};
             connected.set(chatJid,peer);
         } catch { fail(); }

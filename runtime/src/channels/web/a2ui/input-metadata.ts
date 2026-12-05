@@ -108,15 +108,15 @@ function readMetadata(database: Database, recipient: Omit<Recipient, 'conversati
 }
 
 /** Only transport metadata written in the accepted source transaction can grant catalogue support. */
-export function hasA2uiRendererOffer(database: Database, recipient: Recipient): boolean {
+export function hasA2uiRendererOffer(database: Database, recipient: Recipient, catalogId: string = CLASSIC_A2UI_CATALOG): boolean {
   const row = database.query('SELECT metadata,renderer_peer FROM a2ui_input_metadata WHERE chat_jid=? AND message_id=? AND conversation_id=?')
     .get(recipient.chatJid,recipient.sourceId,recipient.conversationId) as {metadata:string;renderer_peer:string|null} | null;
   if (!row) return false;
   try {
     const catalogues = row.renderer_peer ? JSON.parse(row.renderer_peer).catalogues : undefined;
-    if (Array.isArray(catalogues) && catalogues.includes(CLASSIC_A2UI_CATALOG)) return true;
+    if (Array.isArray(catalogues) && catalogues.includes(catalogId)) return true;
     // Read-only compatibility for previously accepted grants, not new storage.
-    return !!negotiateClassicA2ui(JSON.parse(row.metadata));
+    return negotiateClassicA2ui(JSON.parse(row.metadata))?.['1.0'].supportedCatalogIds.includes(catalogId) === true;
   } catch { return false; }
 }
 

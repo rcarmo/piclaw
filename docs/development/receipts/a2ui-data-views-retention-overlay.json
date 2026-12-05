@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "sourceParent": "24cf6ae827a5d33410469cbd7f09ec56c8a3c8bf",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/compact-history-retention-overlay.json",
+  "previousOverlaySha256": "991a54239c854e2d1a65f86b8c3f198a8ea8130196711978c2530566b3c13dfe",
+  "scope": "A separately negotiated Classic data-view catalogue. Historical retirement evidence and accounting are unchanged.",
+  "rows": [
+    {
+      "path": "docs/runtime-flows.md",
+      "beforeSha256": "4d8a5ef2d46ce6d35aa63f82429285f785722bd63346d8ef059d73f6a4a968ee",
+      "afterSha256": "bf44e868b53f0189516493a26e3cbb4d6d4b9576da6df1f2d42d70729c6ce180",
+      "purpose": "Document separate accepted-turn negotiation and the read-only A2UI chart and table boundary."
+    }
+  ]
+}

@@ -508,6 +508,14 @@ test('removal/retention witness binds every original Core path through explicit 
  expect(compactHistory.previousOverlaySha256).toBe(sha(nativeGoalCancellationBytes));
  expect(sha(compactHistoryBytes)).toBe('991a54239c854e2d1a65f86b8c3f198a8ea8130196711978c2530566b3c13dfe');
  expect([...compactHistoryRows.keys()]).toEqual([bootstrapPath,hostRuntimePath,'runtime/scripts/schema-ownership.json']);
+ const a2uiDataViews=JSON.parse(readFileSync(resolve(root,'docs/development/receipts/a2ui-data-views-retention-overlay.json'),'utf8'));
+ expect(a2uiDataViews.sourceParent).toBe('24cf6ae827a5d33410469cbd7f09ec56c8a3c8bf');
+ expect(a2uiDataViews.baseManifest).toBe(manifestPath);
+ expect(a2uiDataViews.baseManifestSha256).toBe(sha(manifestBytes));
+ expect(a2uiDataViews.previousOverlay).toBe('docs/development/receipts/compact-history-retention-overlay.json');
+ expect(a2uiDataViews.previousOverlaySha256).toBe(sha(compactHistoryBytes));
+ const a2uiDataViewsRows=indexRows<Change>(a2uiDataViews);
+ expect([...a2uiDataViewsRows.keys()]).toEqual(['docs/runtime-flows.md']);
  expect(goalCore.sourceParent).toBe('6859b3e6a53b8a0f13f362ad169041f3318d1643');
  expect(goalCore.previousOverlay).toBe(importNamesPath);
  expect(goalCore.previousOverlaySha256).toBe(sha(importNamesBytes));
@@ -560,7 +568,7 @@ test('removal/retention witness binds every original Core path through explicit 
      expect(delegateResolution.afterSha256,row.path).not.toBe(incomingTip);
     }
    }
-   mergedTip=advance(row.path,mergedTip,[delegateMergeRows,ownedRows,generationContextRows,planRequestRows,erasureRows,terminalProjectionRows,startupDocumentRows,coldStartupRows,goalRevocationRows,toolFilterResetRows,scheduledSourceIsolationRows,classicSessionListRows,unconfiguredStartupRows,copilotGeminiRows,releasedAddonAdmissionRows,legacyToolFactoryRows,batchImportRows,importNamesRows,goalCoreRows,durableChatRows,classicMissingModelRows,nativeAnswerAttachmentRows,classicAttachmentPillRows,nativeAddonCompatibilityRows,nativeGoalCancellationRows,compactHistoryRows]);
+   mergedTip=advance(row.path,mergedTip,[delegateMergeRows,ownedRows,generationContextRows,planRequestRows,erasureRows,terminalProjectionRows,startupDocumentRows,coldStartupRows,goalRevocationRows,toolFilterResetRows,scheduledSourceIsolationRows,classicSessionListRows,unconfiguredStartupRows,copilotGeminiRows,releasedAddonAdmissionRows,legacyToolFactoryRows,batchImportRows,importNamesRows,goalCoreRows,durableChatRows,classicMissingModelRows,nativeAnswerAttachmentRows,classicAttachmentPillRows,nativeAddonCompatibilityRows,nativeGoalCancellationRows,compactHistoryRows,a2uiDataViewsRows]);
    expect(sha(readFileSync(path)),row.path).toBe(mergedTip);
    expect(row.currentPurpose.length).toBeGreaterThan(20);
   }

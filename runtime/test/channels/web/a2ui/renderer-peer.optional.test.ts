@@ -1,3 +1,4 @@
+import { CLASSIC_DATA_VIEW_CATALOG } from '../../../../src/channels/web/a2ui/data-catalog.js';
 import '../../../helpers.ts';
 import { expect, test } from 'bun:test';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -117,7 +118,7 @@ for (const engine of [chromium,webkit]) {
         await Bun.sleep(30);
       }
       expect(peerOpened).toBe(true);
-      expect(ready).toEqual({connected:true,catalogues:[CLASSIC_A2UI_CATALOG,catalogue]});
+      expect(ready).toEqual({connected:true,catalogues:[CLASSIC_A2UI_CATALOG,CLASSIC_DATA_VIEW_CATALOG,catalogue]});
       expect(await page.evaluate(()=>(window as any).publicConnected)).toEqual({});
       expect(await call('bound')).toEqual({version:'1.0',rendererFunctionResponse:{functionCallId:'bound',value:'Browser draft'}});
       expect(await call('computed')).toEqual({version:'1.0',rendererFunctionResponse:{functionCallId:'computed',value:'Current: Browser draft'}});

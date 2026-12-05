@@ -1,3 +1,4 @@
+import { CLASSIC_DATA_VIEW_CATALOG, isA2uiDataComponent } from './data-catalog.js';
 /** Foreground, conversation-owned A2UI publication. No arbitrary structured posting. */
 import type { Database } from 'bun:sqlite';
 import { Type, type Static } from 'typebox';
@@ -28,6 +29,7 @@ export async function publishAgentA2ui(options: {
   conversationId?: number;
   thread: () => number;
   authorise: () => void;
+  offersDataCatalogue?: () => boolean;
   signal?: AbortSignal;
 }, params: Static<typeof a2uiToolParameters>) {
   const { root, chatJid, conversationId, authorise, signal } = options;
@@ -64,6 +66,11 @@ export async function publishAgentA2ui(options: {
   }
   if (surface?.sendDataModel && (conversationId === undefined || !Number.isSafeInteger(conversationId) || conversationId < 1))
     throw new Error('Model sync requires an owning agent conversation');
+  const usesData = [prior?.surface.surface, surface].some(s => s?.components.some(item => isA2uiDataComponent(item.component)));
+  const checkCatalogue = () => {
+    if (usesData && !options.offersDataCatalogue?.()) throw new Error(`This turn did not negotiate ${CLASSIC_DATA_VIEW_CATALOG}.`);
+  };
+  checkCatalogue();
   const messageId = `a2ui:${surfaceId}`;
   const revision = (prior?.surface.revision ?? 0) + 1;
   const rowId = await admitSqliteWrite(root, () => {
@@ -92,6 +99,6 @@ export async function publishAgentA2ui(options: {
     if (row <= 0) throw new Error('Could not store surface');
     if (conversationId !== undefined) bindA2uiSurfaceOwner(root, chatJid, messageId, conversationId, next.surface.sendDataModel === true);
     return row;
-  }, check, signal, undefined, assertBinding);
+  }, () => { check(); checkCatalogue(); }, signal, undefined, assertBinding);
   return { rowId, surfaceId, revision, deleted: !surface, created: rowId !== null && !editing };
 }

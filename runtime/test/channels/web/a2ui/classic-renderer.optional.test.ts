@@ -7,6 +7,7 @@ import { referenceValidator } from '../../../fixtures/a2ui-v1/schema.js';
 import { CLASSIC_CONTENT_SECURITY_POLICY } from '../../../../src/channels/web/http/security.js';
 import { applyA2uiMessages, compileA2uiExpress } from "../../../../src/channels/web/a2ui/express.js";
 import type { CallAgentFunctionMessage } from '@a2ui/web_core/v1_0';
+import { CLASSIC_DATA_VIEW_CATALOG } from '../../../../src/channels/web/a2ui/data-catalog.js';
 
 const browserTest = process.env.PICLAW_RUN_OPTIONAL_BROWSER_TESTS === "1" ? test : test.skip;
 const source = `
@@ -416,7 +417,7 @@ for (const engine of [chromium, webkit]) {
       await page.getByRole('textbox',{name:'Draft memo'}).fill('Unsubmitted draft');
       const expectedDraft = {surface_id:syncedId,revision:10,edits:[{component_id:'memo',value:'Unsubmitted draft'}]};
       const query = (chat: string) => page.evaluate(jid => (window as any).sendDraftQuery(jid), chat);
-      const capabilities = {a2uiRendererCapabilities:{'1.0':{supportedCatalogIds:[basicCatalogue]}}};
+      const capabilities = {a2uiRendererCapabilities:{'1.0':{supportedCatalogIds:[basicCatalogue,CLASSIC_DATA_VIEW_CATALOG]}}};
       expect(await query('web:test')).toMatchObject({content:'Query current model',a2ui_drafts:[expectedDraft],metadata:capabilities});
       expect(await query('web:other')).not.toHaveProperty('a2ui_drafts');
       await page.evaluate((item) => (window as any).draw(item), block);

@@ -1,3 +1,5 @@
+import { type CLASSIC_DATA_VIEW_PROPERTIES } from './data-catalog.js';
+
 /** The Classic catalog projection shared by the web renderer and the server. */
 export const CLASSIC_A2UI_CATALOG = "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json";
 
@@ -24,7 +26,7 @@ export const CLASSIC_A2UI_PROPERTIES = {
 
 export type A2uiComponent = Record<string, unknown> & {
   id: string;
-  component: keyof typeof CLASSIC_A2UI_PROPERTIES;
+  component: keyof typeof CLASSIC_A2UI_PROPERTIES | keyof typeof CLASSIC_DATA_VIEW_PROPERTIES;
 };
 
 /** Resolve the catalogue's numeric interval before it reaches a browser control. */
