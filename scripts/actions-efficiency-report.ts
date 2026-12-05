@@ -29,6 +29,7 @@ export function summarise(sample: Sample) {
       // These labels report successful named steps, not inferred acceptance coverage.
       if (step.conclusion === 'success') {
         const label = /canonical fast CI/i.test(step.name) ? 'named-fast-ci-step' :
+          step.name === 'Run host and native CI contract' ? 'named-host-native-ci-step' :
           /Run E2E tests|Run add-on UX tests/.test(step.name) ? 'named-e2e-step' :
           /Verify shared SVG/.test(step.name) ? 'named-browser-step' :
           /Smoke-test isolated Git global install/.test(step.name) ? 'named-install-smoke-step' :
@@ -57,7 +58,10 @@ export function report(sample: Sample): string {
   return `# Actions execution measurements\n\nRepository: ${sample.repository}\nWindow: ${sample.since} to ${sample.until} (run creation time)\nCollected: ${sample.collectedAt}\nSample: ${sample.runs.length} runs; truncated=${sample.truncated}; incomplete=${sample.incomplete}\n\n` +
     `- Distinct job executions: ${s.distinctJobExecutions}\n- Runner job wall time: ${s.jobSeconds.toFixed(1)} seconds (${(s.jobSeconds / 60).toFixed(2)} minutes)\n- Jobs with unknown duration: ${s.unknownJobDurations}\n- Cancelled jobs: ${s.cancelledJobs}\n- Additional run attempts: ${s.additionalRunAttempts}\n- Retained artifact metadata: ${s.artifactBytes} bytes (${s.expiredArtifactBytes} expired)\n\n` +
     `Job IDs are deduplicated across attempts. Step time is diagnostic and is not added to job time. In-progress duration is unknown; no end time is invented. Artifact bytes cover returned metadata, not deleted artifacts or total historical transfer.\n\n` +
-    `Trusted reuse: ${s.trustedReuse}.\nBilling: ${s.billing}. No savings comparison is inferred from this sample. Successful named steps describe observed workflow labels; they do not certify complete capability coverage.\n\n` +
+    `Trusted reuse: ${s.trustedReuse}.\nBilling: ${s.billing}. No savings comparison is inferred from this sample.\n\n` +
+    '## Successful named steps\n\nObserved workflow labels do not certify complete capability coverage.\n\n' +
+    (Object.entries(s.namedSuccessfulSteps).sort(([a], [b]) => a.localeCompare(b))
+      .map(([label, count]) => `- ${label}: ${count}\n`).join('') || 'No recognised successful step records in this sample.\n') + '\n' +
     '## Steps\n\n| Step | Executions | Seconds | Unknown durations |\n|---|---:|---:|---:|\n' +
     Object.entries(s.steps).sort(([a], [b]) => a.localeCompare(b)).map(([name, v]) =>
       `| ${name.replace(/[|\r\n]/g, ' ')} | ${v.executions} | ${v.seconds.toFixed(1)} | ${v.unknownDurations} |`).join('\n') + '\n';
