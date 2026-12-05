@@ -2,17 +2,17 @@
 import assert from "node:assert/strict";
 import { copyFileSync, mkdtempSync, readFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { zstdDecompressSync } from "node:zlib";
 
 assert.equal(process.env.PICLAW_TEST_FS_ISOLATION_ACTIVE, "1");
 const app = realpathSync(Bun.argv[2]);
-const anchor = pathToFileURL(join(app, "package.json")).href;
-const sdk = import.meta.resolve("@earendil-works/pi-coding-agent", anchor);
+const sdk = Bun.resolveSync("@earendil-works/pi-coding-agent", app);
 const specifier = "@earendil-works/pi-ai/api/openai-codex-responses";
-const source = import.meta.resolve(specifier, sdk);
-assert.equal(source, import.meta.resolve(specifier, anchor));
+const providerPath = realpathSync(Bun.resolveSync(specifier, dirname(sdk)));
+assert.equal(providerPath, realpathSync(Bun.resolveSync(specifier, app)));
+const source = pathToFileURL(providerPath).href;
 const stock = "2ad1b8b3f345b2c913fbc7ba16d1cc81e422f1a50e0db555793d14287895dbf4";
 const hash = () => new Bun.CryptoHasher("sha256").update(readFileSync(new URL(source))).digest("hex");
 assert.equal(hash(), stock);

@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { withCancel } from "../../runtime/durable-engine/qualification/context.ts";
 import { barrier, context, openFixture } from "./src/fixture.js";
 import { verifyProvenance } from "./src/provenance.js";
+import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { realpathSync, existsSync } from "node:fs";
 import * as AI from "../../runtime/durable-engine/qualification/ai.ts";
@@ -75,15 +76,15 @@ describe("Q1 public candidate MemoryStorage only", () => {
       "dist/api/openai-codex-json-bytes.js", "dist/api/openai-codex-responses.js",
     ]);
     const specifier = "@earendil-works/pi-ai/api/openai-codex-responses";
-    const root = new URL("../../package.json", import.meta.url).href;
-    const sdk = import.meta.resolve("@earendil-works/pi-coding-agent", root);
-    const resolveProvider = (anchor: string) => realpathSync(fileURLToPath(import.meta.resolve(specifier, anchor)));
+    const root = fileURLToPath(new URL("../../", import.meta.url));
+    const sdk = Bun.resolveSync("@earendil-works/pi-coding-agent", root);
+    const resolveProvider = (directory: string) => realpathSync(Bun.resolveSync(specifier, directory));
     const installedProvider = (relativePath: string) => realpathSync(new URL(
       `${relativePath}/node_modules/@earendil-works/pi-ai/dist/api/openai-codex-responses.js`, import.meta.url,
     ));
-    expect(resolveProvider(sdk)).toBe(installedProvider("../.."));
+    expect(resolveProvider(dirname(sdk))).toBe(installedProvider("../.."));
     expect(resolveProvider(root)).toBe(installedProvider("../.."));
-    expect(resolveProvider(new URL("../../runtime/durable-engine/package.json", import.meta.url).href)).toBe(installedProvider("../../runtime/durable-engine"));
+    expect(resolveProvider(fileURLToPath(new URL("../../runtime/durable-engine/", import.meta.url)))).toBe(installedProvider("../../runtime/durable-engine"));
   });
   test("test guard blocks global fetch and WebSocket without making requests", () => {
     expect(() => fetch("https://invalid.invalid")).toThrow("forbids network");

@@ -1,11 +1,12 @@
 import { readFileSync, realpathSync } from "node:fs";
+import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 // Load the encoder's builtin before optional runtime extensions can install
 // observation hooks. Provider and encoder evaluation remain lazy.
 import "node:vm";
 
 const codexProvider = "@earendil-works/pi-ai/api/openai-codex-responses";
-const root = new URL("../../../package.json", import.meta.url);
+const root = fileURLToPath(new URL("../../../", import.meta.url));
 const encoder = new URL("./codex-sse-json-bytes.js", import.meta.url);
 const sha256 = (contents: string | Uint8Array) => new Bun.CryptoHasher("sha256").update(contents).digest("hex");
 const stockHash = "2ad1b8b3f345b2c913fbc7ba16d1cc81e422f1a50e0db555793d14287895dbf4";
@@ -41,8 +42,10 @@ export function patchCodexSseSource(source: string): string | undefined {
  * change and the private engine continues to use its own frozen SDK patch. */
 export function installCodexSseLoader(): void {
   if (installed) return;
-  const sdk = import.meta.resolve("@earendil-works/pi-coding-agent", root.href);
-  const target = realpathSync(fileURLToPath(import.meta.resolve(codexProvider, sdk)));
+  // Bun's two-argument import.meta.resolve treats escaped file URLs as paths.
+  // Use native directory paths so portable installs can live under spaces.
+  const sdk = Bun.resolveSync("@earendil-works/pi-coding-agent", root);
+  const target = realpathSync(Bun.resolveSync(codexProvider, dirname(sdk)));
   // Resolve the transform before the runtime loads extensions. The lazy loader
   // never reads files, stringifies, or invokes ambient string helpers.
   const source = patchCodexSseSource(readFileSync(target, "utf8"));
