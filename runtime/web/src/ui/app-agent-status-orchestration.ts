@@ -262,6 +262,8 @@ function shouldPreserveVisibleStatusDuringSilence(status: any): boolean {
   if (!status || typeof status !== 'object') return false;
   const type = typeof status.type === 'string' ? status.type : '';
   if (type === 'tool_call' || type === 'tool_status' || type === 'intent') return true;
+  // Quiet periods request a fresh projection; they do not end a known drafting phase.
+  if (type === 'thinking' && status.phase === 'drafting') return true;
   return Boolean(status.tool_name || status.tool_args);
 }
 

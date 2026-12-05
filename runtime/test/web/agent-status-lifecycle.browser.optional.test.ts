@@ -37,8 +37,10 @@ beforeAll(async () => {
     const result = await backend.fetch(path === '/agent/default/message' ? new Request(new URL('/manual', request.url), request) : request);
     if (result) return result;
     if (path.startsWith('/agent/')) return Response.json({ models: [], commands: [] });
-    if (new URL(request.url).pathname === '/fixture.js') return new Response(built.outputFiles[0].contents, { headers: { 'content-type': 'text/javascript' } });
-    return new Response('<!doctype html><main id="app"></main><script type="module" src="/fixture.js"></script>', { headers: { 'content-type': 'text/html' } });
+    if (path === '/fixture.js') return new Response(built.outputFiles[0].contents, { headers: { 'content-type': 'text/javascript' } });
+    if (path === '/classic.css') return new Response(Bun.file(join(import.meta.dir, '../../web/static/classic/dist/app.bundle.css')), { headers: { 'content-type': 'text/css' } });
+    const css = new URL(request.url).searchParams.has('live-turn') ? '<link rel="stylesheet" href="/classic.css">' : '';
+    return new Response(`<!doctype html>${css}<main id="app"></main><script type="module" src="/fixture.js"></script>`, { headers: { 'content-type': 'text/html' } });
   } });
   browser = await (process.env.PICLAW_STATUS_BROWSER === 'webkit' ? webkit : chromium).launch({ headless: true });
 }, 30000);
@@ -196,3 +198,90 @@ browserTest('return snapshot restores missing thought while current-turn draft k
     expect(state.status.title).toBe('Background tool');
   } finally { await page.close(); }
 },15000);
+
+for (const order of ['status first', 'draft first']) {
+  browserTest(`Classic live drafting survives ${order}, quiet periods, an old terminal, and fresh snapshot hydration`, async () => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const origin = server.url.origin;
+    await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+    page.setDefaultTimeout(4500);
+    const errors: string[] = [];
+    page.on('pageerror', error => errors.push(error.message));
+    const source = { chat_jid: 'web:hook-fixture', turn_id: 'durable:200', task_id: 200, source: 'durable_runtime' };
+    const activity = { ...source, type: 'thinking', title: 'Writing response...', phase: 'drafting' };
+    const draftEvent = { type: 'agent_draft_delta', data: { ...source, reset: true, text: 'Partial reply', delta: 'Partial reply' } };
+    const thoughtEvent = { type: 'agent_thought_delta', data: { ...source, reset: true, text: 'Current reasoning', delta: 'Current reasoning' } };
+    const statusEvent = { type: 'agent_status', data: activity };
+    const emit = async (...events: unknown[]) => {
+      await page.waitForFunction(() => (window as any).fixtureSseReady);
+      const before = await page.evaluate(() => (window as any).fixtureSseEvents);
+      const response = await page.request.post(`${origin}/fixture-events`, { data: events });
+      expect(response.status()).toBe(200);
+      await page.waitForFunction(count => (window as any).fixtureSseEvents === count, before + events.length);
+    };
+    const live = page.locator('.turn-activity-live');
+    const status = live.locator('.agent-status-text', { hasText: 'Writing response...' });
+    const draft = live.locator('.turn-activity-live-draft', { hasText: 'Partial reply' });
+    const snapshot = async (payload: unknown) => {
+      await page.waitForFunction(() => Boolean((window as any).statusLifecycleFixture));
+      const before = await page.evaluate(() => (window as any).statusLifecycleFixture.count());
+      await page.evaluate(() => { void (window as any).statusLifecycleFixture.refresh(); });
+      await page.waitForFunction(before => (window as any).statusLifecycleFixture.count() > before, before);
+      await page.evaluate(({ before, payload }) => (window as any).statusLifecycleFixture.release(before, payload), { before, payload });
+    };
+    try {
+      await page.goto(`${origin}/?live-turn`, { waitUntil: 'domcontentloaded' });
+      await page.waitForFunction(() => (window as any).fixtureSseReady);
+      if (order === 'status first') {
+        await emit(statusEvent);
+        await status.waitFor();
+        await emit(thoughtEvent, draftEvent);
+      } else {
+        await emit(thoughtEvent, draftEvent);
+        await draft.waitFor();
+        await emit(statusEvent);
+      }
+      await status.waitFor();
+      await draft.waitFor();
+      expect(await live.count()).toBe(1);
+      expect(await page.locator('.timeline .loading').isVisible()).toBe(true);
+      await page.evaluate(() => (window as any).statusLifecycleFixture.timeline(true));
+      await page.getByText('No messages yet. Start a conversation!', { exact: true }).waitFor();
+      expect(await status.isVisible()).toBe(true);
+      expect(await draft.isVisible()).toBe(true);
+      await page.evaluate(() => (window as any).statusLifecycleFixture.timeline(true, true));
+      await page.getByText('Fixture user message', { exact: true }).waitFor();
+      expect(await status.isVisible()).toBe(true);
+      expect(await draft.isVisible()).toBe(true);
+      const thought = page.locator('.turn-activity-live-thinking', { hasText: 'Current reasoning' });
+      await page.locator('.turn-activity-live .turn-activity-header').click();
+      await thought.waitFor();
+      await emit({ type: 'agent_status', data: { ...source, turn_id: 'durable:100', task_id: 100, type: 'done' } });
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      expect(await status.isVisible()).toBe(true);
+      expect(await draft.isVisible()).toBe(true);
+      for (const elapsed of [9_000, 61_000]) {
+        expect(await page.evaluate(elapsed => (window as any).statusLifecycleFixture.quiet(elapsed), elapsed)).toBe(1);
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        expect(await status.isVisible()).toBe(true);
+        expect(await draft.isVisible()).toBe(true);
+      }
+      // The watchdog cannot pin the draft against a fresh authoritative read.
+      await snapshot({ status: 'idle', data: null });
+      await live.waitFor({ state: 'detached' });
+      expect(await page.getByText('Fixture user message', { exact: true }).isVisible()).toBe(true);
+      // A fresh tab with no SSE history has to rebuild the same live row from
+      // the authoritative status snapshot and preview payload for this turn.
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await snapshot({
+        status: 'active', data: activity, draft: { text: 'Partial reply', totalLines: 1 }, thought: { text: 'Current reasoning', totalLines: 1 },
+      });
+      await status.waitFor();
+      await draft.waitFor();
+      await emit({ type: 'agent_status', data: { ...source, type: 'done' } });
+      await live.waitFor({ state: 'detached' });
+      expect(await page.locator('.loading .spinner').isVisible()).toBe(true);
+      expect(errors).toEqual([]);
+    } finally { await page.close(); }
+  }, 15000);
+}

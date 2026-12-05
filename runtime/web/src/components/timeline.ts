@@ -373,7 +373,16 @@ function TimelineView({ posts, hasMore, onLoadMore, onPostClick, onHashtagClick,
     }, [hasIntersectionObserver, posts, hasMore, loadingMore, reverse, timelineRef]);
 
     if (!posts) {
-        return html`<div class="loading"><div class="spinner"></div></div>`;
+        const loading = html`<div class="loading"><div class="spinner"></div></div>`;
+        if (!footer) return loading;
+        // The live turn can arrive before history. Keep history scroll/pagination
+        // unbound until the first page exists, as with the bare loading view.
+        return html`
+            <div class="timeline">
+                ${loading}
+                <div class="timeline-content">${footer}</div>
+            </div>
+        `;
     }
 
     if (displayPosts.length === 0) {
@@ -383,6 +392,7 @@ function TimelineView({ posts, hasMore, onLoadMore, onPostClick, onHashtagClick,
                     <div style="padding: var(--spacing-xl); text-align: center; color: var(--text-secondary)">
                         ${emptyMessage || 'No messages yet. Start a conversation!'}
                     </div>
+                    ${footer}
                 </div>
             </div>
         `;
