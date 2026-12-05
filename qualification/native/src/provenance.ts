@@ -14,7 +14,7 @@ type PackageEvidence = { name: string; version: string; tarball: string; sha1: s
 type Evidence = { registry: string; recordedAt: string; packages: PackageEvidence[] };
 const digest = (bytes: Uint8Array, algorithm = "sha256", encoding: "hex" | "base64" = "hex") => createHash(algorithm).update(bytes).digest(encoding);
 async function filesAt(dir: string, allowBunPatchMarker = false): Promise<Record<string, string>> {
-  const files: Record<string, string> = {};
+  const files: Record<string, string> = Object.create(null);
   let markerSeen = false;
   async function walk(relative: string) {
     for (const entry of await readdir(join(dir, relative), { withFileTypes: true })) {
@@ -64,7 +64,8 @@ export async function verifyProvenance() {
   for (const pkg of evidence.packages) {
     equal(pkg.version, "1.7.0", pkg.name);
     equal(lock.packages[pkg.name]?.at(-1), pkg.integrity, `${pkg.name} lock integrity`);
-    const expected = { ...pkg.files };
+    // Package paths are keys, not object properties with inherited setters.
+    const expected: Record<string, string> = Object.assign(Object.create(null), pkg.files);
     const patched = `${pkg.name}@${pkg.version}` === overlayPackage;
     if (patched) {
       for (const [path, hash] of Object.entries(overlay.files)) {
