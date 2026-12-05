@@ -19,7 +19,7 @@ async function filesAt(dir: string, allowBunPatchMarker = false): Promise<Record
   async function walk(relative: string) {
     for (const entry of await readdir(join(dir, relative), { withFileTypes: true })) {
       // Nested dependency installations are not published package payload.
-      if (entry.name === "node_modules") continue;
+      if (entry.isDirectory() && entry.name === "node_modules") continue;
       const path = join(relative, entry.name);
       if (entry.isDirectory()) await walk(path);
       else if (entry.isFile()) {
