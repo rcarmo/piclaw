@@ -14,12 +14,12 @@ type PackageEvidence = { name: string; version: string; tarball: string; sha1: s
 type Evidence = { registry: string; recordedAt: string; packages: PackageEvidence[] };
 const digest = (bytes: Uint8Array, algorithm = "sha256", encoding: "hex" | "base64" = "hex") => createHash(algorithm).update(bytes).digest(encoding);
 async function filesAt(dir: string, allowBunPatchMarker = false): Promise<Record<string, string>> {
-  const files: Record<string, string> = {};
+  const files: Record<string, string> = Object.create(null);
   let markerSeen = false;
   async function walk(relative: string) {
     for (const entry of await readdir(join(dir, relative), { withFileTypes: true })) {
       // Nested dependency installations are not published package payload.
-      if (entry.name === "node_modules") continue;
+      if (entry.isDirectory() && entry.name === "node_modules") continue;
       const path = join(relative, entry.name);
       if (entry.isDirectory()) await walk(path);
       else if (entry.isFile()) {
@@ -56,23 +56,27 @@ export async function verifyProvenance() {
   equal(localManifest.patchedDependencies, lock.patchedDependencies, "local overlay manifest selection");
   const patch = await readFile(join(engine, overlayPatch));
   equal(digest(patch), overlay.patchSha256, "local overlay patch bytes");
-  const changedPaths = [...patch.toString("utf8").matchAll(/^diff --git a\/(\S+) b\/\1$/gm)].map(match => match[1]).sort();
+  const patchText = patch.toString("utf8");
+  const changedPaths = [...patchText.matchAll(/^diff --git a\/(\S+) b\/\1$/gm)].map(match => match[1]).sort();
+  const addedPaths = new Set([...patchText.matchAll(/^diff --git a\/(\S+) b\/\1\nnew file mode 100644\n(?:index [^\n]+\n)?--- \/dev\/null\n\+\+\+ b\/\1$/gm)].map(match => match[1]));
   equal(changedPaths, Object.keys(overlay.files).sort(), "local overlay file set");
   equal(evidence.packages.map(p => p.name), names.map(n => `@earendil-works/${n}`), "package closure");
   for (const pkg of evidence.packages) {
     equal(pkg.version, "1.7.0", pkg.name);
     equal(lock.packages[pkg.name]?.at(-1), pkg.integrity, `${pkg.name} lock integrity`);
-    const expected = { ...pkg.files };
+    // Package paths are keys, not object properties with inherited setters.
+    const expected: Record<string, string> = Object.assign(Object.create(null), pkg.files);
     const patched = `${pkg.name}@${pkg.version}` === overlayPackage;
     if (patched) {
       for (const [path, hash] of Object.entries(overlay.files)) {
-        if (!Object.hasOwn(expected, path) || !/^[a-f0-9]{64}$/.test(hash) || expected[path] === hash) {
+        if (Object.hasOwn(expected, path) === addedPaths.has(path) || !/^[a-f0-9]{64}$/.test(hash) || expected[path] === hash) {
           throw Error(`Invalid local overlay file receipt: ${path}`);
         }
         expected[path] = hash;
       }
     }
-    equal(await filesAt(join(engine, "node_modules", pkg.name), patched), expected, `${pkg.name} installed bytes`);
+    equal(await filesAt(join(engine, "node_modules", pkg.name), patched),
+      Object.fromEntries(Object.entries(expected).sort(([a], [b]) => a.localeCompare(b))), `${pkg.name} installed bytes`);
   }
   return { ...evidence, localOverlay: overlay };
 }

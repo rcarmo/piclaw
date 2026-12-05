@@ -205,11 +205,67 @@ diff --git a/dist/session/session.js b/dist/session/session.js
 diff --git a/dist/harness/harness.js b/dist/harness/harness.js
 --- a/dist/harness/harness.js
 +++ b/dist/harness/harness.js
-@@ -161,6 +161,10 @@
+@@ -9,6 +9,8 @@ import { ROOT_CONVERSATION_ID } from "../types.js";
+ import { AgentDoc, configure, createAgent, resolveAgent, resolveSettings } from "./agent.js";
+ import { createCompaction } from "./compaction.js";
+ import { readContext } from "./context.js";
++import { readContextMessages } from "./compact-history.js";
++import { compactHistory } from "./history-order.js";
+ import { InboxDoc, withdrawAbortedInputs } from "./inbox.js";
+ import { LIMITS_RESTARTS, LiveDoc, settleSchedulerOutcome } from "./live.js";
+ import { ProviderDoc } from "./provider.js";
+@@ -63,6 +65,9 @@ class ConversationImpl {
+     context(context, options) {
+         return readContext(this.#host.harness, this.#host.storage, this.id, context, options?.at);
+     }
++    [compactHistory](context, at) {
++        return this.#host.compactHistory ? readContextMessages(this.#host.harness, this.#host.storage, this.id, context, at) : undefined;
++    }
+     entries(query, limit, cursor, context) {
+         const scan = conversationEntries(this.id, query);
+         return this.#host.harness.readOnLine((storage) => storage.scanEntries(scan, limit, cursor, context));
+@@ -101,6 +106,24 @@ function currentSettings(settings) {
+ }
+ /** Session kernel extended with conversation handles and a registry. */
+ class HarnessImpl extends SessionImpl {
++    #readerLeases = new Map();
++    openReaderLease(id) {
++        this.assertUsable();
++        const leases = this.#readerLeases.get(id) ?? new Set();
++        const lease = { erased: false };
++        leases.add(lease);
++        this.#readerLeases.set(id, leases);
++        return {
++            assert: () => {
++                this.assertUsable();
++                if (lease.erased) throw new Error("History reader conversation erased");
++            },
++            dispose: () => {
++                leases.delete(lease);
++                if (leases.size === 0 && this.#readerLeases.get(id) === leases) this.#readerLeases.delete(id);
++            },
++        };
++    }
+     #options;
+     #hostSettings;
+     #report;
+@@ -153,6 +176,7 @@ class HarnessImpl extends SessionImpl {
+         });
+         this.#host = {
+             harness: this,
++            compactHistory: rawStorage[compactHistory] === true,
+             storage,
+             tasks: this.#tasks,
+             submissions: this.#submissions,
+@@ -161,6 +185,14 @@ class HarnessImpl extends SessionImpl {
              create: (target, createOptions, context) => this.#create(target, createOptions, context),
          };
      }
 +    piclawErased(conversationIds) {
++        for (const id of conversationIds) {
++            for (const lease of this.#readerLeases.get(id) ?? []) lease.erased = true;
++            this.#readerLeases.delete(id);
++        }
 +        this.#tasks.piclawErased(conversationIds);
 +        this.#host.views.piclawErased(conversationIds);
 +    }
@@ -252,9 +308,70 @@ diff --git a/dist/harness/view.js b/dist/harness/view.js
      report(error) {
          this.#session.report(error);
 diff --git a/dist/storage/sqlite/storage.js b/dist/storage/sqlite/storage.js
+index 5167818..9feb2c9 100644
 --- a/dist/storage/sqlite/storage.js
 +++ b/dist/storage/sqlite/storage.js
-@@ -175,7 +175,7 @@
+@@ -1,4 +1,6 @@
+ import { apply } from "@earendil-works/chord/delta";
++import { setImmediate } from "node:timers/promises";
++import { compactHistory, decodeOrder, describeOrder, maxMetadataRowBytes, orderMetadata, rawPageSizes } from "../../harness/history-order.js";
+ import { StorageRequestError } from "../../errors.js";
+ import { idFromNumber, seqFromNumber } from "../../ids.js";
+ import { nextCursor, scanStart } from "../scan.js";
+@@ -60,10 +62,12 @@ export class SqliteStorage {
+     closing;
+     admittedReads = 0;
+     readsDrained;
+-    constructor(db, schema, nextId) {
++    [compactHistory];
++    constructor(db, schema, nextId, compact) {
+         this.db = db;
+         this.schema = schema;
+         this.nextId = nextId;
++        this[compactHistory] = compact;
+     }
+     /** Initialize storage over an owned SQLite database facade. */
+     static async open(db, options = {}) {
+@@ -73,7 +77,28 @@ export class SqliteStorage {
+             const metadata = await db.get(`SELECT next_id, next_seq FROM ${schema.tables.durableMetadata} WHERE singleton = 1`);
+             if (metadata === undefined)
+                 throw new Error("Durable SQLite metadata is missing");
+-            return new SqliteStorage(db, schema, Number(metadata.next_id));
++            // SQLite octet_length() reports the database encoding. Retain the stock path on other encodings.
++            const compact = options.piclawCompactHistory === true &&
++                (await db.get("SELECT encoding FROM pragma_encoding"))?.encoding === "UTF-8";
++            if (compact) {
++                const table = schema.tables.entries;
++                await db.transaction(async (tx) => {
++                    const policy = await tx.get("SELECT foreign_keys FROM pragma_foreign_keys");
++                    if (policy?.foreign_keys !== 1)
++                        throw new Error("Compact history requires SQLite foreign key enforcement");
++                    const name = `${table}_order_v1`;
++                    const ddl = `CREATE TABLE ${name} (
++                        id INTEGER PRIMARY KEY REFERENCES ${table}(id) ON DELETE CASCADE,
++                        meta TEXT NOT NULL CHECK (json_valid(meta))
++                    ) STRICT`;
++                    const existing = await tx.get("SELECT sql FROM sqlite_schema WHERE name = ? COLLATE NOCASE", name);
++                    if (existing === undefined)
++                        await tx.exec(ddl);
++                    else if (existing.sql !== ddl)
++                        throw new Error("Unrecognised compact history schema");
++                });
++            }
++            return new SqliteStorage(db, schema, Number(metadata.next_id), compact);
+         }
+         catch (error) {
+             try {
+@@ -104,7 +129,7 @@ export class SqliteStorage {
+             let next = metadata.next_seq;
+             // A failure of the database rejects the call and rolls back the batches before it with the transaction.
+             const state = await CommitState.read(transaction, this.schema.tables, batches);
+-            const pending = new PendingWrites();
++            const pending = new PendingWrites(this[compactHistory]);
+             for (const writes of batches) {
+                 const checked = await this.checkBatch(transaction, state, pending, writes);
+                 if (checked.kind === "refused") {
+@@ -175,7 +200,7 @@ export class SqliteStorage {
      }
      async conversation(id, _context) {
          this.assertOpen();
@@ -263,7 +380,7 @@ diff --git a/dist/storage/sqlite/storage.js b/dist/storage/sqlite/storage.js
          return row === undefined ? undefined : parseJson(row.record);
      }
      async scanConversations(query, limit, cursor, _context) {
-@@ -184,6 +184,7 @@
+@@ -184,6 +209,7 @@ export class SqliteStorage {
          const scan = scanSql(start);
          const clauses = [scan.clause];
          const params = [scan.param];
@@ -271,7 +388,18 @@ diff --git a/dist/storage/sqlite/storage.js b/dist/storage/sqlite/storage.js
          if (query.ownerConversationId !== undefined) {
              clauses.push("owner_conversation_id = ?");
              params.push(query.ownerConversationId);
-@@ -217,7 +218,7 @@
+@@ -202,8 +228,8 @@ export class SqliteStorage {
+     findLatestHeadMarker(conversationId, atOrBeforeEntryId, _context) {
+         return this.admitRead(() => this.readLatestHeadMarker(conversationId, atOrBeforeEntryId));
+     }
+-    scanEntries(query, limit, cursor, _context) {
+-        return this.admitRead(() => this.readEntries(query, limit, cursor));
++    scanEntries(query, limit, cursor, context) {
++        return this.admitRead(() => this.readEntries(query, limit, cursor, context));
+     }
+     async readEntry(idOrConversationId, idOrContext, context) {
+         const id = context === undefined
+@@ -217,7 +243,7 @@ export class SqliteStorage {
          if (context !== undefined) {
              const conversationId = idFromNumber(idOrConversationId);
              conversation = await this.readConversation(conversationId);
@@ -280,7 +408,7 @@ diff --git a/dist/storage/sqlite/storage.js b/dist/storage/sqlite/storage.js
                  throw new StorageRequestError(`Unknown conversation: ${conversationId}`);
          }
          const row = await this.db.get(`SELECT record, commit_seq FROM ${this.schema.tables.entries} WHERE id = ?`, id);
-@@ -239,7 +240,7 @@
+@@ -239,7 +265,7 @@ export class SqliteStorage {
      }
      async readLatestHeadMarker(conversationId, atOrBeforeEntryId) {
          let conversation = await this.readConversation(conversationId);
@@ -289,17 +417,28 @@ diff --git a/dist/storage/sqlite/storage.js b/dist/storage/sqlite/storage.js
              throw new StorageRequestError(`Unknown conversation: ${conversationId}`);
          let upper = atOrBeforeEntryId;
          while (true) {
-@@ -259,7 +260,7 @@
+@@ -254,12 +280,12 @@ export class SqliteStorage {
+             conversation = (await this.readConversation(conversation.parent.conversationId));
+         }
+     }
+-    async readEntries(query, limit, cursor) {
++    async readEntries(query, limit, cursor, context) {
+         const { order, after } = scanStart(query.order, cursor, "descending");
          if (order === "ascending")
-             return this.readEntriesAscending(query, limit, after);
+-            return this.readEntriesAscending(query, limit, after);
++            return this.readEntriesAscending(query, limit, after, context);
          let conversation = await this.readConversation(query.conversationId);
 -        if (conversation === undefined)
 +        if (conversation === undefined || conversation.piclawErasureCarrier === true)
              throw new StorageRequestError(`Unknown conversation: ${query.conversationId}`);
          let upper = query.maxEntryId;
          if (after !== undefined)
-@@ -292,7 +293,7 @@
-     async readEntriesAscending(query, limit, after) {
+@@ -289,10 +315,10 @@ export class SqliteStorage {
+         return page(values, limit, "descending");
+     }
+     /** Oldest first: the fork chain's segments from the root conversation forward, each up to its fork point. */
+-    async readEntriesAscending(query, limit, after) {
++    async readEntriesAscending(query, limit, after, context) {
          const segments = [];
          let conversation = await this.readConversation(query.conversationId);
 -        if (conversation === undefined)
@@ -307,3 +446,414 @@ diff --git a/dist/storage/sqlite/storage.js b/dist/storage/sqlite/storage.js
              throw new StorageRequestError(`Unknown conversation: ${query.conversationId}`);
          let upper = query.maxEntryId;
          while (true) {
+@@ -308,6 +334,8 @@ export class SqliteStorage {
+         if (after !== undefined)
+             lower = Math.max(lower ?? after + 1, after + 1);
+         const values = [];
++        // A single page may span many fork segments. Share the fallback work budget across them.
++        let bodyRows = 0, bodyBytes = 0;
+         for (const segment of segments.reverse()) {
+             const clauses = ["conversation_id = ?"];
+             const params = [segment.conversationId];
+@@ -320,8 +348,44 @@ export class SqliteStorage {
+                 params.push(segment.upper);
+             }
+             params.push(limit + 1 - values.length);
+-            const rows = await this.db.all(`SELECT record FROM ${this.schema.tables.entries} WHERE ${clauses.join(" AND ")} ORDER BY id ASC LIMIT ?`, ...params);
+-            values.push(...rows.map((row) => parseJson(row.record)));
++            const sizes = query[rawPageSizes];
++            const orderingOnly = query[orderMetadata] === true;
++            // Do not transfer an oversized cache value to JS. Its canonical entry is read separately, like legacy data.
++            const columns = orderingOnly
++                ? `id, CASE WHEN octet_length(meta) <= ${maxMetadataRowBytes} THEN meta END AS meta, octet_length(record) AS raw_bytes`
++                : sizes === undefined ? "record" : "record, octet_length(record) AS raw_bytes";
++            const table = this.schema.tables.entries;
++            const source = orderingOnly ? `${table} LEFT JOIN ${table}_order_v1 USING(id)` : table;
++            const rows = await this.db.all(`SELECT ${columns} FROM ${source} WHERE ${clauses.join(" AND ")} ORDER BY id ASC LIMIT ?`, ...params);
++            if (orderingOnly) {
++                for (const row of rows) {
++                    const item = decodeOrder(row.meta, row.id, row.raw_bytes);
++                    if (item !== undefined) {
++                        values.push(item);
++                        continue;
++                    }
++                    // A legacy or damaged projection is reconstructible from the authoritative entry.
++                    if (bodyRows === 32 || bodyBytes + row.raw_bytes > 4 * 1024 ** 2) {
++                        await setImmediate();
++                        context.abortSignal?.throwIfAborted();
++                        bodyRows = bodyBytes = 0;
++                    }
++                    const legacy = await this.db.get(`SELECT record FROM ${table} WHERE id = ?`, row.id);
++                    if (legacy === undefined)
++                        throw new StorageRequestError("Pinned history entry was removed");
++                    values.push(describeOrder(parseJson(legacy.record), row.raw_bytes));
++                    bodyRows++;
++                    bodyBytes += row.raw_bytes;
++                }
++            } else if (sizes === undefined) {
++                values.push(...rows.map((row) => parseJson(row.record)));
++            } else {
++                for (const row of rows) {
++                    const entry = parseJson(row.record);
++                    sizes.set(entry, row.raw_bytes);
++                    values.push(entry);
++                }
++            }
+             if (values.length > limit)
+                 break;
+         }
+diff --git a/dist/harness/compact-history.js b/dist/harness/compact-history.js
+new file mode 100644
+--- /dev/null
++++ b/dist/harness/compact-history.js
+@@ -0,0 +1,202 @@
++import { setImmediate } from "node:timers/promises";
++import { captureContextBounds } from "./context.js";
++import { describeOrder, metadataPageSize, orderMetadata, rawPageSizes } from "./history-order.js";
++const limitBytes = 4 * 1024 ** 2;
++const limitRows = 256;
++function rawBytes(record, sizes) {
++  const n = sizes.get(record);
++  if (!Number.isSafeInteger(n) || n <= 0) throw Error("Missing pinned SQLite byte size");
++  return n;
++}
++function planDelivery(metadata) {
++  const ranges = [], byId = new Map();
++  let page;
++  for (const item of metadata) {
++    if (!page || page.bytes + item.bytes > limitBytes || page.items.length === limitRows) {
++      page = { items: [], bytes: 0, verified: false };
++      ranges.push(page);
++    }
++    byId.set(item.id, [ranges.length - 1, page.items.length]);
++    page.items.push(item);
++    page.bytes += item.bytes;
++  }
++  return { ranges, byId };
++}
++async function* pages(storage, query, context, assertCurrent) {
++  let cursor;
++  do {
++    assertCurrent();
++    const page = await storage.scanEntries(query, metadataPageSize, cursor, context);
++    assertCurrent();
++    yield* page.items;
++    cursor = page.next;
++    if (cursor !== undefined)
++      await setImmediate();
++  } while (cursor !== undefined);
++}
++function* order(refs) {
++  for (let index = 0;index < refs.length; index++) {
++    const ref = refs[index];
++    if (ref.role === "toolResult")
++      continue;
++    yield ref;
++    if (!ref.calls?.length)
++      continue;
++    const results = new Map;
++    for (let next = index + 1;next < refs.length && refs[next].role !== "assistant"; next++) {
++      const item = refs[next];
++      if (item.toolId !== undefined && !results.has(item.toolId))
++        results.set(item.toolId, item);
++    }
++    for (const call of ref.calls)
++      yield results.get(call.id) ?? {
++        kind: "missing",
++        role: "toolResult",
++        message: missingResult(call, ref.timestamp)
++      };
++  }
++}
++export async function* readContextMessages(session, storage, conversationId, outerContext, at) {
++  const lease = session.openReaderLease(conversationId);
++  const assertCurrent = () => {
++    outerContext.abortSignal?.throwIfAborted();
++    lease.assert();
++  };
++  try {
++    assertCurrent();
++    yield* readPinned(session, storage, conversationId, outerContext, at, assertCurrent);
++  } finally {
++    lease.dispose();
++  }
++}
++async function* readPinned(session, storage, conversationId, context, at, assertCurrent) {
++  const bounds = await session.readOnLine(async (line) => {
++    assertCurrent();
++    if (!await line.conversation(conversationId, context))
++      throw new Error("Reader conversation missing or erased");
++    const bounded = await captureContextBounds(session, line, conversationId, context, at);
++    return bounded && { tail: bounded.tail, headId: bounded.head?.id, start: bounded.head?.head };
++  });
++  assertCurrent();
++  if (bounds === undefined)
++    return;
++  const headId = bounds.headId;
++  const sizes = new WeakMap();
++  const query = {
++    [rawPageSizes]: sizes,
++    conversationId,
++    maxEntryId: bounds.tail,
++    minEntryId: bounds.start,
++    order: "ascending"
++  };
++  const metadata = [];
++  const edits = new Map;
++  for await (const item of pages(storage, { ...query, [orderMetadata]: true }, context, assertCurrent)) {
++    metadata.push(item);
++    for (const edit of item.edits)
++      edits.set(edit.target, edit.messages);
++  }
++  const active = metadata.filter((item) => !item.marker);
++  if (headId !== undefined) {
++    const marker = metadata.find((item) => item.id === headId);
++    if (!marker)
++      throw Error("Captured head missing from the active range");
++    active.unshift(marker);
++  }
++  let baseline;
++  for (const item of active) {
++    if (headId !== undefined && item.id <= headId)
++      continue;
++    if (item.system) {
++      baseline = item.originals.find((message) => message.role === "system");
++      break;
++    }
++    if (headId === undefined && (item.originals.some((message) => message.role === "system") || item.edits.some((edit) => edit.messages.some((message) => message.role === "system"))))
++      break;
++  }
++  const refs = [...order(active.flatMap((item) => edits.get(item.id) ?? item.originals))];
++  const firstSystem = refs.findIndex((message) => message.role === "system");
++  if (firstSystem > 0 && (refs[firstSystem] === baseline || refs.slice(0, firstSystem).every((message) => message.role === "user"))) {
++    refs.unshift(refs.splice(firstSystem, 1)[0]);
++  }
++  const {ranges, byId} = planDelivery(metadata);
++  const loadPage = async (page) => {
++    const { items, bytes } = page;
++    const got = await storage.scanEntries({
++      ...query, minEntryId: items[0].id, maxEntryId: items.at(-1).id,
++    }, items.length, undefined, context);
++    assertCurrent();
++    if (got.next !== undefined || got.items.length !== items.length) throw Error("Pinned delivery range changed");
++    let observed = 0;
++    for (let i = 0; i < items.length; i++) {
++      const record = got.items[i], item = items[i];
++      if (record.id !== item.id) throw Error("Pinned delivery record changed");
++      const size = rawBytes(record, sizes);
++      if (JSON.stringify(describeOrder(record, size)) !== JSON.stringify(item))
++        throw Error("Pinned history ordering metadata differs from its entry");
++      observed += size;
++    }
++    if (observed !== bytes) throw Error("Pinned delivery byte size changed");
++    page.verified = true;
++    return got.items;
++  };
++  let current = -1, records;
++  for (const ref of refs) {
++    assertCurrent();
++    if (ref.kind === "missing") {
++      yield ref.message;
++      continue;
++    }
++    const location = byId.get(ref.entry);
++    if (!location) throw Error("Pinned context reference lost");
++    const [page, offset] = location;
++    if (page !== current) {
++      records = undefined;
++      if (current !== -1) {
++        await setImmediate();
++        assertCurrent();
++      }
++      records = await loadPage(ranges[page]);
++      current = page;
++    }
++    const record = records[offset];
++    const edit = ref.edit === undefined ? undefined : record.edits?.[ref.edit];
++    const message = (ref.edit === undefined ? record.model : edit?.action === "replace" ? edit.messages : undefined)?.[ref.message];
++    if (!message || message.role !== ref.role) throw Error("Pinned context reference changed");
++    assertCurrent();
++    yield freezeJson(message);
++  }
++  // Empty ranges and pages containing only omitted messages can still affect ordering if a projection is stale.
++  // The host publishes the estimate only after the iterator has completed and every page has been verified.
++  records = undefined;
++  for (const page of ranges) {
++    if (page.verified) continue;
++    await setImmediate();
++    assertCurrent();
++    await loadPage(page);
++  }
++  assertCurrent();
++}
++
++const MISSING_RESULT_TEXT = "Tool result unavailable: history ends before this call completed.";
++const deeplyFrozen = new WeakSet;
++function freezeJson(value) {
++  if (value === null || typeof value !== "object" || deeplyFrozen.has(value))
++    return value;
++  for (const child of Object.values(value))
++    freezeJson(child);
++  Object.freeze(value);
++  deeplyFrozen.add(value);
++  return value;
++}
++function missingResult(call, timestamp) {
++  return freezeJson({
++    role: "toolResult",
++    toolCallId: call.id,
++    toolName: call.name,
++    content: [{ type: "text", text: MISSING_RESULT_TEXT }],
++    isError: true,
++    details: { reason: "missing_result" },
++    timestamp
++  });
++}
+diff --git a/dist/harness/history-order.js b/dist/harness/history-order.js
+new file mode 100644
+--- /dev/null
++++ b/dist/harness/history-order.js
+@@ -0,0 +1,91 @@
++import { createHash } from "node:crypto";
++import { SystemEntry } from "../entries.js";
++const EXCLUDED_STOP_REASONS = new Set(["aborted", "error", "deferred"]);
++function contributesToContext(message) {
++  return message.role !== "assistant" || !EXCLUDED_STOP_REASONS.has(message.stopReason);
++}
++export function describeOrder(record, bytes) {
++  const describeMessages = (messages, edit) => messages.flatMap((message, index) => {
++    if (!contributesToContext(message))
++      return [];
++    return [
++      {
++        kind: "stored",
++        entry: record.id,
++        message: index,
++        edit,
++        role: message.role,
++        ...message.role === "toolResult" ? { toolId: message.toolCallId } : {},
++        ...message.role === "assistant" ? {
++          timestamp: message.timestamp,
++          calls: message.content.flatMap((block) => block.type === "toolCall" ? [{ id: block.id, name: block.name }] : [])
++        } : {}
++      }
++    ];
++  });
++  return {
++    id: record.id,
++    bytes,
++    marker: record.head !== undefined,
++    system: SystemEntry.is(record),
++    originals: describeMessages(record.model ?? []),
++    edits: (record.edits ?? []).map((edit, index) => ({
++      target: edit.target,
++      messages: describeMessages(edit.action === "replace" ? edit.messages : [], index)
++    }))
++  };
++}
++// Private protocol shared by the opted-in SQLite storage and its Harness.
++export const compactHistory = Symbol.for("piclaw.durable.compact-history.v1");
++export const orderMetadata = Symbol("history order metadata");
++export const rawPageSizes = Symbol("history raw page sizes");
++// Include the ascending scan's lookahead row in the SQL transfer budget.
++export const metadataPageSize = 256;
++export const maxMetadataRowBytes = Math.floor(4 * 1024 ** 2 / (metadataPageSize + 1));
++
++const checksum = (order) => createHash("sha256").update(order).digest("hex");
++/** The projection is derived; a bad envelope must be treated as missing, not as history. */
++export function encodeOrder(record, bytes) {
++  const order = JSON.stringify(describeOrder(record, bytes));
++  return JSON.stringify([order, checksum(order)]);
++}
++function validReferences(messages, id, edit) {
++  return Array.isArray(messages) && messages.every((ref, index) => {
++    if (ref?.kind !== "stored" || ref.entry !== id || ref.edit !== edit ||
++      !Number.isSafeInteger(ref.message) || ref.message < 0 || (index > 0 && ref.message <= messages[index - 1].message))
++      return false;
++    switch (ref.role) {
++      case "system":
++      case "user":
++        return ref.calls === undefined && ref.toolId === undefined;
++      case "toolResult":
++        return ref.calls === undefined && typeof ref.toolId === "string";
++      case "assistant":
++        return ref.toolId === undefined && Number.isFinite(ref.timestamp) && Array.isArray(ref.calls) &&
++          ref.calls.every(call => typeof call?.id === "string" && typeof call.name === "string");
++      default:
++        return false;
++    }
++  });
++}
++export function decodeOrder(meta, id, bytes) {
++  if (meta === null)
++    return undefined;
++  try {
++    // The checksum detects damage to writer-produced data; it is not an authentication boundary.
++    const envelope = JSON.parse(meta);
++    if (!Array.isArray(envelope) || envelope.length !== 2 || typeof envelope[0] !== "string" || envelope[1] !== checksum(envelope[0]))
++      return undefined;
++    const item = JSON.parse(envelope[0]);
++    if (item?.id !== id || item.bytes !== bytes || typeof item.marker !== "boolean" || typeof item.system !== "boolean" ||
++      !validReferences(item.originals, id, undefined) || !Array.isArray(item.edits) ||
++      !item.edits.every((edit, index) => Number.isSafeInteger(edit?.target) && edit.target > 0 && validReferences(edit.messages, id, index)))
++      return undefined;
++    // An empty projection is not a witness that this entry really has no messages or edits.
++    return item.originals.length || item.edits.length ? item : undefined;
++  } catch (error) {
++    if (error instanceof SyntaxError)
++      return undefined;
++    throw error;
++  }
++}
+diff --git a/dist/storage/sqlite/storage.d.ts b/dist/storage/sqlite/storage.d.ts
+--- a/dist/storage/sqlite/storage.d.ts
++++ b/dist/storage/sqlite/storage.d.ts
+@@ -9,6 +9,8 @@ export type SqliteStorageOptions = {
+      * SQLite's reserved `sqlite_` prefix. Existing data is not migrated when this changes.
+      */
+     readonly prefix?: string;
++    /** Piclaw private reader: records compact ordering metadata alongside new entries. */
++    readonly piclawCompactHistory?: boolean;
+ };
+ /** Portable SQLite implementation of the Pico storage contract. */
+ export declare class SqliteStorage implements Storage {
+diff --git a/dist/storage/sqlite/commit.js b/dist/storage/sqlite/commit.js
+--- a/dist/storage/sqlite/commit.js
++++ b/dist/storage/sqlite/commit.js
+@@ -1 +1,3 @@
++import { Buffer } from "node:buffer";
++import { encodeOrder } from "../../harness/history-order.js";
+ // One `SqliteStorage.commit()` call in a few statements whatever its number of batches: the check state of all its
+@@ -262,2 +264,7 @@ export class PendingWrites {
+     #entries = [];
++    #entryOrder;
++    constructor(compactHistory) {
++        if (compactHistory)
++            this.#entryOrder = [];
++    }
+     #tasks = new Map();
+@@ -290,3 +297,5 @@ export class PendingWrites {
+                 break;
+-            case "entry":
++            case "entry": {
++                const encoded = encodeJson(write.value);
++                this.#entryOrder?.push([write.value.id, encodeOrder(write.value, Buffer.byteLength(encoded))]);
+                 this.#entries.push([
+@@ -296,5 +305,6 @@ export class PendingWrites {
+                     seq,
+-                    encodeJson(write.value),
++                    encoded,
+                 ]);
+                 break;
++            }
+             case "task":
+@@ -351,2 +361,4 @@ export class PendingWrites {
+         await insertRows(executor, tables.entries, ["id", "conversation_id", "head", "commit_seq", "record"], this.#entries);
++        if (this.#entryOrder?.length)
++            await insertRows(executor, `${tables.entries}_order_v1`, ["id", "meta"], this.#entryOrder);
+         await insertRows(executor, tables.tasks, ["id", "conversation_id", "kind", "status", "abort_requested", "background", "record"], [...this.#tasks.values()], `ON CONFLICT(id) DO UPDATE SET conversation_id = excluded.conversation_id, kind = excluded.kind,
+@@ -363,2 +375,4 @@ export class PendingWrites {
+         this.#entries.length = 0;
++        if (this.#entryOrder !== undefined)
++            this.#entryOrder.length = 0;
+         this.#tasks.clear();

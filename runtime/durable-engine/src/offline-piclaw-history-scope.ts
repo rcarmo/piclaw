@@ -17,7 +17,7 @@ const routingDoc = defineDoc({ kind: 'app.application-conversations', version: 1
 const rootConversation = 1 as ConversationId;
 export type PiclawArchiveTarget = { chatJid: string; branchId: string; conversationId: number };
 type Binding = { chatJid: string; branchId: string; conversationId: number; sessionId: string };
-const sdkTables = new Set(['durable_schema','durable_metadata','record_ids','conversations','entries','tasks','submissions','documents','document_revisions']);
+const sdkTables = new Set(['durable_schema','durable_metadata','record_ids','conversations','entries','entries_order_v1','tasks','submissions','documents','document_revisions']);
 const quote = (s: string) => '"' + s.replaceAll('"', '""') + '"';
 const refuse = (message: string): never => { throw Error(`Offline Piclaw archive: ${message}`); };
 

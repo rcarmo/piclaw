@@ -177,7 +177,11 @@ function exactJsonIdPath(value: unknown, ids: Set<string>, allowToolSchemaConstr
   return undefined;
 }
 function survivorsProof(db: Database, target: number) {
+  // The host archive schema validates this optional derived table before accepting it.
+  const history = db.query("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='entries_order_v1'").get();
   return Object.fromEntries([
+    ...(history ? [["entries_order_v1", tableDigest(db, `SELECT m.* FROM entries_order_v1 m
+      JOIN entries e USING(id) WHERE e.conversation_id<>? ORDER BY m.id`, target)]] : []),
     ...["durable_metadata", "durable_schema", "record_ids"].map(table => [table, tableDigest(db, `SELECT * FROM ${table} ORDER BY 1`)]),
     ...SDK_TABLES.map(table => [table, tableDigest(db, `SELECT * FROM ${table} WHERE NOT (${owners[table]}) ORDER BY ${table === "document_revisions" ? "document_id,seq" : "id"}`, target)]),
   ]);
@@ -321,7 +325,7 @@ export async function reclaimOfflineSdkHistory(options: OfflineSdkHistoryReclaim
         verifyPiclawArchiveRows(compact, archive, host.survivors);
       }
       if (Object.values(ownedCounts(compact, target)).some(Boolean) ||
-          Object.entries(survivorsProof(compact, target)).some(([table, digest]) => expected[table] !== digest))
+          JSON.stringify(survivorsProof(compact, target)) !== JSON.stringify(expected))
         refuse("Compacted survivor, identifier, or erasure scope differs");
       assertNoOrphanRecords(compact);
     }
