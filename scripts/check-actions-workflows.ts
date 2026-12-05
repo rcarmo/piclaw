@@ -196,6 +196,10 @@ const e2eRaw = readFileSync(resolve(ROOT, '.github/workflows/e2e.yml'), 'utf8');
 expectTrue(e2eRaw.includes('umask 077;') && e2eRaw.includes('chmod 600 "$PICLAW_WORKSPACE/.piclaw/config.json"'), 'E2E runtime config must be created private.');
 expectTrue(e2e.concurrency === undefined, "E2E tag work must never be cancellation-concurrent.");
 expectEqual(values(e2e.on?.push?.tags), ["*-ux", "*-prerelease"], "E2E tag routing changed unexpectedly.");
+expectEqual(e2e.jobs?.e2e?.env?.PLAYWRIGHT_BROWSERS_PATH, '/home/runner/.cache/ms-playwright',
+  'E2E installation and isolated tests must use the same runner-home directory as the browser cache.');
+expectTrue(!e2e.jobs.e2e.steps.some((step: Workflow) => step.env?.PLAYWRIGHT_BROWSERS_PATH !== undefined),
+  'E2E must not override its browser cache directory per step.');
 const expectedE2eSpecs = [
   "steps/favicon-branding.spec.ts",
   "steps/us01-morning-triage.spec.ts",
