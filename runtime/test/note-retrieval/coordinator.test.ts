@@ -8,6 +8,7 @@ import {createTempWorkspace,setEnv} from '../helpers.js';
 import {markNoteIndexDirty,runNoteIndexPhase} from '../../src/note-retrieval/coordinator.js';
 import {initDatabase,closeDatabase} from '../../src/db/connection.js';
 import {withExecutionIdentity} from '../../src/core/execution-context.js';
+import {NOTE_LIMITS} from '../../src/note-retrieval/files.js';
 let ws:ReturnType<typeof createTempWorkspace>,restore:()=>void;
 const workspaceEnvKeys=['PICLAW_WORKSPACE','PICLAW_STORE','PICLAW_DATA','PICLAW_DB_IN_MEMORY'] as const;
 let previousWorkspaceEnv:Record<string,string|undefined>;
@@ -116,6 +117,156 @@ test('excluded private roots, symlinks, hardlinks, invalid UTF8 and oversized fi
  writeFileSync(join(ws.workspace,'notes','bad.md'),Buffer.from([255]));put('large.md','x'.repeat(512*1024+1));symlinkSync(join(ws.workspace,'notes','good.md'),join(ws.workspace,'notes','link.md'));put('hard.md','hard');linkSync(join(ws.workspace,'notes','hard.md'),join(ws.workspace,'notes','hard2.md'));
  expect((await run()).code).toBe(0);expect(snapshot().state).toBe('limited');expect(chunks().map(c=>c.path)).toEqual(['notes/good.md']);
  expect(sql('SELECT count(*) n FROM note_retrieval_fts')).toEqual({n:1});
+});
+test('periodic worker revalidates an unchanged partial publication without rewriting chunks',async()=>{
+ const args=['--scope','notes','--note-binding-fd','3','--expected-mode','single-user'];
+ const refresh=async()=>{const result=await combined(args,binding());expect(result.code,result.errors).toBe(0);};
+ const expire=()=>{const db=database();try{db.query('UPDATE note_retrieval_state SET last_complete=?').run(Date.now()-300_001);}finally{db.close();}};
+ const checkDue=(due:boolean,state:string)=>childEval(`const {noteIndexStatus}=await import('./src/note-retrieval/coordinator.ts');const {shouldLaunchWorkspaceIndexProcess}=await import('./src/workspace-index-process.ts');const {initDatabase}=await import('./src/db/connection.ts');initDatabase();delete process.env.PICLAW_DISABLE_BACKGROUND_WORKSPACE_INDEX;const s=noteIndexStatus();process.exit(s.state===${JSON.stringify(state)}&&s.refreshDue===${due}&&shouldLaunchWorkspaceIndexProcess({scope:'notes'})===${due}?0:1);`);
+ put('good.md','original');put('remove.md','will be removed');put('large.md','x'.repeat(512*1024+1));
+ writeFileSync(join(ws.workspace,'notes','invalid.md'),Buffer.from([255]));
+ await refresh();expect(snapshot()).toMatchObject({state:'limited',reason:'excluded_sources',exclusions:2});
+ expect(await checkDue(false,'limited')).toBe(0);
+ const first=chunks();expire();const expired=snapshot();expect(await checkDue(true,'limited')).toBe(0);
+ // Triggers forbid staging and purging, even if a buggy worker would otherwise keep the old publication after it fails.
+ {const db=database();db.exec("CREATE TRIGGER no_note_insert BEFORE INSERT ON note_retrieval_chunks BEGIN SELECT RAISE(ABORT,'unexpected rewrite'); END; CREATE TRIGGER no_note_purge BEFORE DELETE ON note_retrieval_chunks BEGIN SELECT RAISE(ABORT,'unexpected purge'); END;");db.close();}
+ await refresh();const checked=snapshot();expect(checked.last_complete).toBeGreaterThan(expired.last_complete);
+ expect(checked).toEqual({...expired,last_complete:checked.last_complete});expect(chunks()).toEqual(first);
+ expect(await checkDue(false,'limited')).toBe(0);
+ {const db=database();db.exec('DROP TRIGGER no_note_insert; DROP TRIGGER no_note_purge;');db.close();}
+ // Outside edits need no dirty marker, including same-size writes with restored mtime.
+ const original=join(ws.workspace,'notes','good.md'), metadata=statSync(original);
+ put('good.md','modified');utimesSync(original,metadata.atime,metadata.mtime);
+ unlinkSync(join(ws.workspace,'notes','remove.md'));put('new.md','an external addition');
+ expire();await refresh();expect(snapshot().published).toBeGreaterThan(checked.published);
+ expect(snapshot()).toMatchObject({state:'limited',exclusions:2});
+ expect(chunks().map(c=>[c.path,c.content]).sort()).toEqual([['notes/good.md','modified'],['notes/new.md','an external addition']]);
+ // A previously admitted source becoming excluded must also invalidate the publication.
+ put('good.md','y'.repeat(512*1024+1));expire();await refresh();expect(snapshot().exclusions).toBe(3);
+ expect(chunks().map(c=>c.path)).toEqual(['notes/new.md']);
+ // Fixing or deleting excluded sources updates coverage instead of leaving a stale warning.
+ put('good.md','recovered');put('invalid.md','valid now');unlinkSync(join(ws.workspace,'notes','large.md'));
+ expire();await refresh();expect(snapshot()).toMatchObject({state:'ready',reason:null,exclusions:0});
+ expect(chunks().map(c=>c.path).sort()).toEqual(['notes/good.md','notes/invalid.md','notes/new.md']);
+});
+for (const limit of ['sourceBytes','files'] as const) test(`excluded notes do not consume the published ${limit} limit during revalidation`,async()=>{
+ put('good.md','original');
+ const count=limit==='files'?NOTE_LIMITS.files:NOTE_LIMITS.sourceBytes/NOTE_LIMITS.fileBytes+1;
+ const invalid=Buffer.alloc(NOTE_LIMITS.fileBytes,255);
+ for(let i=0;i<count;i++){
+  const name=`excluded-${i}.md`;
+  if(limit==='files')symlinkSync('good.md',join(ws.workspace,'notes',name));
+  else writeFileSync(join(ws.workspace,'notes',name),invalid);
+ }
+ const result=await run();expect(result.code,result.errors).toBe(0);
+ const expired=Date.now()-NOTE_LIMITS.reconcileMs-1;
+ {const db=database();db.query('UPDATE note_retrieval_state SET last_complete=?').run(expired);db.close();}
+ const previous=snapshot(),before=chunks();
+ expect(previous).toMatchObject({state:'limited',reason:'excluded_sources',exclusions:count});
+ const refreshed=await combined(['--scope','notes','--note-binding-fd','3','--expected-mode','single-user'],binding());
+ expect(refreshed.code,refreshed.errors).toBe(0);
+ const current=snapshot();expect(current.last_complete).toBeGreaterThan(expired);
+ expect(current).toEqual({...previous,last_complete:current.last_complete});expect(chunks()).toEqual(before);
+});
+for (const interruption of ['dirty','cancel','limit','claim-limit'] as const) test(`revalidation cannot renew freshness after ${interruption}`,async()=>{
+ put('good.md','unchanged');put('large.md','x'.repeat(512*1024+1));expect((await run()).code).toBe(0);
+ const expired=Date.now()-300_001;
+ {const db=database();db.query('UPDATE note_retrieval_state SET last_complete=?').run(expired);db.close();}
+ const previous=snapshot(),before=chunks();
+ if(interruption==='claim-limit')put('good.md','mismatch');
+ const script=`
+ const {Database}=await import('bun:sqlite');
+ const tx=Database.prototype.transaction,query=Database.prototype.query,controller=new AbortController();let compared=false;
+ const expire=()=>{const now=performance.now.bind(performance);Object.defineProperty(performance,'now',{value:()=>now()+${NOTE_LIMITS.elapsedMs}});};
+ Database.prototype.query=function(sql,...args){
+  const stmt=query.call(this,sql,...args);
+  if(sql.startsWith('SELECT path,reason FROM note_retrieval_dirty')){
+   if(${interruption==='limit'})expire();
+   else if(${interruption!=='claim-limit'})compared=true;
+  }
+  if(${interruption==='claim-limit'}&&sql.startsWith('UPDATE note_retrieval_state SET staging=?')){
+   const run=stmt.run;Object.defineProperty(stmt,'run',{value:function(...values){const result=run.apply(this,values);expire();return result;}});
+  }
+  return stmt;
+ };
+ Database.prototype.transaction=function(...args){
+  if(compared){compared=false;
+   if(${interruption==='dirty'}){
+    const other=new Database(${JSON.stringify(join(ws.store,'messages.db'))});
+    other.exec("BEGIN IMMEDIATE; UPDATE note_retrieval_state SET state='stale', dirty=dirty+1, coverage=coverage+1; INSERT INTO note_retrieval_dirty SELECT 'notes/good.md', dirty, 'refresh_pending' FROM note_retrieval_state; COMMIT");other.close();
+   }else controller.abort(new Error('fixture cancelled'));
+  }
+  return tx.apply(this,args);
+ };
+ const {runNoteIndexPhase}=await import('./src/note-retrieval/coordinator.ts');
+ try{await runNoteIndexPhase({reconcile:true,signal:controller.signal});process.exitCode=2}
+ catch(error){console.log('INTERRUPTED='+error.message);}
+ `;
+ const p=spawn(process.execPath,['-e',script],{cwd:resolve(import.meta.dir,'../..'),env:process.env,stdio:['ignore','pipe','pipe','pipe']});
+ let output='',errors='';p.stdout!.on('data',b=>output+=b);p.stderr!.on('data',b=>errors+=b);(p.stdio[3] as any).end(JSON.stringify(binding()));const [exit]=await once(p,'close');
+ expect(exit,errors).toBe(0);expect(output).toContain('INTERRUPTED='+{dirty:'superseded',cancel:'cancelled',limit:'limit_exceeded','claim-limit':'limit_exceeded'}[interruption]);
+ expect(snapshot()).toMatchObject({published:previous.published,sequence:previous.sequence,last_complete:expired,staging:null,writer_pid:null,state:interruption==='dirty'?'stale':'limited'});
+ expect(chunks()).toEqual(before);
+ if(interruption==='limit'||interruption==='claim-limit'){
+  expect(snapshot().reason).toBe('limit_exceeded');
+  put('good.md','changed');
+  const refreshed=await combined(['--scope','notes','--note-binding-fd','3','--expected-mode','single-user'],binding());
+  expect(refreshed.code,refreshed.errors).toBe(0);
+  expect(snapshot()).toMatchObject({state:'limited',reason:'excluded_sources',sequence:previous.sequence+1});
+  expect(chunks().map(c=>c.content)).toEqual(['changed']);
+ }
+});
+test('refresh near the source-byte limit charges valid notes, not rejected Markdown',async()=>{
+ const line='x'.repeat(4095)+'\n';
+ for(let i=0;i<NOTE_LIMITS.sourceBytes/NOTE_LIMITS.fileBytes-1;i++)put(`a-${i}.md`,line.repeat(NOTE_LIMITS.fileBytes/line.length));
+ put('b.md',line.repeat(NOTE_LIMITS.fileBytes/line.length-1));
+ put('z.md','x'.repeat(NOTE_LIMITS.fileBytes+1));
+ const first=await run();expect(first.code,first.errors).toBe(0);
+ const previous=snapshot();expect(previous).toMatchObject({state:'limited',exclusions:1});
+ put('new.md','an external addition');
+ writeFileSync(join(ws.workspace,'notes','z.md'),Buffer.alloc(NOTE_LIMITS.fileBytes,255));
+ const script=`
+ const {default:fs}=await import('node:fs/promises');const open=fs.opendir;
+ fs.opendir=async(...args)=>{const dir=await open(...args);const sorted=[];for(let e;e=await dir.read();)sorted.push(e);sorted.sort((a,b)=>a.name.localeCompare(b.name));dir.read=async()=>sorted.shift()??null;return dir;};
+ const {runNoteIndexPhase}=await import('./src/note-retrieval/coordinator.ts');await runNoteIndexPhase({reconcile:true});
+ `;
+ const p=spawn(process.execPath,['-e',script],{cwd:resolve(import.meta.dir,'../..'),env:process.env,stdio:['ignore','ignore','pipe','pipe']});
+ let errors='';p.stderr!.on('data',b=>errors+=b);(p.stdio[3] as any).end(JSON.stringify(binding()));const [exit]=await once(p,'exit');
+ expect(exit,errors).toBe(0);
+ expect(snapshot()).toMatchObject({state:'limited',reason:'excluded_sources',exclusions:1,sequence:previous.sequence+1});
+ expect(sql("SELECT count(*) n FROM note_retrieval_sources WHERE path='notes/new.md'")).toEqual({n:1});
+ expect(sql("SELECT count(*) n FROM note_retrieval_sources WHERE path='notes/z.md'")).toEqual({n:0});
+});
+test('failed refresh preserves the dirty marker discovered during comparison',async()=>{
+ put('good.md','original');const first=await run();expect(first.code,first.errors).toBe(0);
+ const previous=snapshot();
+ {const db=database();db.exec("CREATE TRIGGER blocked_insert BEFORE INSERT ON note_retrieval_chunks BEGIN SELECT RAISE(ABORT,'fixture fault'); END;");db.close();}
+ const script=`
+ const {default:fs}=await import('node:fs/promises');const open=fs.open;let failed=false;
+ fs.open=async(...args)=>{if(!failed&&args[0]===${JSON.stringify(join(ws.workspace,'notes','good.md'))}){failed=true;throw Object.assign(Error('unreadable'),{code:'EACCES'});}return open(...args);};
+ const {runNoteIndexPhase}=await import('./src/note-retrieval/coordinator.ts');
+ try{await runNoteIndexPhase({reconcile:true});process.exitCode=2}catch(error){if(!String(error).includes('fixture fault'))throw error;}
+ `;
+ const p=spawn(process.execPath,['-e',script],{cwd:resolve(import.meta.dir,'../..'),env:process.env,stdio:['ignore','ignore','pipe','pipe']});
+ let errors='';p.stderr!.on('data',b=>errors+=b);(p.stdio[3] as any).end(JSON.stringify(binding()));const [exit]=await once(p,'exit');
+ expect(exit,errors).toBe(0);
+ expect(snapshot()).toMatchObject({published:previous.published,last_complete:previous.last_complete,staging:null,state:'stale'});
+ expect(sql("SELECT reason FROM note_retrieval_dirty WHERE path='notes/good.md'")).toEqual({reason:'source_unavailable'});
+ {const db=database();db.exec('DROP TRIGGER blocked_insert');db.close();}
+ const retry=await run();expect(retry.code,retry.errors).toBe(0);expect(snapshot().state).toBe('ready');
+ expect(sql('SELECT count(*) n FROM note_retrieval_dirty')).toEqual({n:0});
+});
+test('dirty and failed partial publications still request a refresh',async()=>{
+ put('large.md','x'.repeat(512*1024+1));expect((await run()).code).toBe(0);
+ const checkDue=()=>childEval(`const {noteIndexStatus}=await import('./src/note-retrieval/coordinator.ts');const {initDatabase}=await import('./src/db/connection.ts');initDatabase();process.exit(noteIndexStatus().refreshDue?0:1);`);
+ {const db=database();db.query("UPDATE note_retrieval_state SET reason='limit_exceeded'").run();db.close();}
+ expect(await checkDue()).toBe(0);
+ expect((await run()).code).toBe(0);
+ put('large.md','now eligible');
+ expect(await childEval(`const {markNoteIndexDirty}=await import('./src/note-retrieval/coordinator.ts');const {initDatabase}=await import('./src/db/connection.ts');initDatabase();await markNoteIndexDirty(['notes/large.md'])`)).toBe(0);
+ expect(await checkDue()).toBe(0);
+ const result=await combined(['--scope','notes','--note-binding-fd','3','--expected-mode','single-user'],binding());
+ expect(result.code,result.errors).toBe(0);expect(snapshot()).toMatchObject({state:'ready',exclusions:0});expect(chunks().map(c=>c.path)).toEqual(['notes/large.md']);
 });
 test('dirty generation and overdue status are independent of legacy index ready status',async()=>{
  put('a.md','alpha');expect((await run()).code).toBe(0);const old=snapshot();
