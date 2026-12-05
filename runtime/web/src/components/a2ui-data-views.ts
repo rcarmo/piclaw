@@ -47,6 +47,9 @@ function buildA2uiChartOptions(data: A2uiChartData, text: string, border: string
       name, data: values, type: data.kind === 'bar' ? 'bar' : 'line',
       ...(data.kind === 'area' ? { areaStyle: { opacity: data.stacked ? 0.52 : 0.24 } } : {}),
       ...(data.stacked ? { stack: 'total' } : {}),
+      // Keep the series paint stable on hover. The axis pointer and tooltip
+      // identify the category without applying per-series emphasis styles.
+      emphasis: { disabled: true },
       connectNulls: false, showSymbol: values.length <= 16,
     })),
   };
