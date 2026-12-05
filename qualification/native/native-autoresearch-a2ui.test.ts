@@ -22,6 +22,7 @@ import { ModelRuntime } from '../../node_modules/@earendil-works/pi-coding-agent
 import { createAssistantMessageEventStream, type JsonObject } from '../../node_modules/@earendil-works/pi-ai';
 import { buildA2uiAction } from '../../runtime/src/channels/web/a2ui/action.ts';
 import { CLASSIC_A2UI_CATALOG, isA2uiSurfaceBlock } from '../../runtime/src/channels/web/a2ui/surface.ts';
+import { CLASSIC_DATA_VIEW_CATALOG } from '../../runtime/src/channels/web/a2ui/data-catalog.ts';
 
 const applicationTest = isolatedApplicationTest(import.meta.url);
 
@@ -168,7 +169,9 @@ applicationTest('packed Autoresearch binds the native tool and consumes a later 
    assert.equal(denied.headers.get('location'),'/login');
    const advertised = await discovery(true);
    assert.equal(advertised.status,200);
-   assert.deepEqual(await advertised.json(),{metadata:{a2uiAgentCapabilities:{'1.0':{...capabilities['1.0'],acceptsInlineCatalogs:false}}}});
+   assert.deepEqual(await advertised.json(),{metadata:{a2uiAgentCapabilities:{'1.0':{
+     supportedCatalogIds:[CLASSIC_A2UI_CATALOG,CLASSIC_DATA_VIEW_CATALOG],acceptsInlineCatalogs:false,
+   }}}});
    const unsupported=await issue('Unsupported catalogue request',{metadata:{a2uiRendererCapabilities:{'1.0':{supportedCatalogIds:['https://fixture.invalid/catalog']}}}});
    await waitFor(() => settled(unsupported.thread_id).total || undefined, 'unsupported catalogue turn did not settle');
    assert.equal(lookup.get(syncedForm.fallback),null);
