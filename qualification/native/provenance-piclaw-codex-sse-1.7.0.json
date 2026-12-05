@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "package": "@earendil-works/pi-ai@1.7.0",
+  "upstreamManifestSha256": "a7cf1f48c3e96eef6dfa702bf003d5e8418a94e8ed91c956661c816c7e40f7e4",
+  "patch": "patches/pi-ai@1.7.0.direct-utf8-sse.patch",
+  "patchSha256": "fe3fb15451a773cba41efe2212924b669f10ccb125b71bda59e9c62a0c57b147",
+  "files": {
+    "dist/api/openai-codex-json-bytes.js": "2ebeec0b277593badf2d958b462a4bcefc4006e962e20528b13289b0084f4ee8",
+    "dist/api/openai-codex-responses.js": "de31d3289250cc9655c05f6cf2ee494b2e2704f7940c51181a33d6b3a6e1c9e9"
+  }
+}
