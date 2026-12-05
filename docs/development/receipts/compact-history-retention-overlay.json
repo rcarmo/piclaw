@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "sourceParent": "e27543c1664ee497159c63a37946b47abb5340ca",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/native-goal-cancellation-retention-overlay.json",
+  "previousOverlaySha256": "b7fa933f700e0dc8637dde79b8358d87f43b4b8113eaaee6bb27035f86344508",
+  "scope": "Enable the optional SDK ordering projection for Classic context estimates while keeping message generation on the existing reader.",
+  "rows": [
+    {
+      "path": "runtime/durable-engine/src/application-bootstrap.ts",
+      "beforeSha256": "516bb5ea76d42fb8f3999278b86ff6857a84fb86401b88db91a377cb4fa9785d",
+      "afterSha256": "1ee09061fda719cb7374037253756e3c0c28fa45e62ab8571e11d1645fd565b2",
+      "purpose": "Enable the optional ordering projection on the private SDK storage instance."
+    },
+    {
+      "path": "runtime/durable-engine/src/host-runtime.ts",
+      "beforeSha256": "ea7459ba250695603e48449fc1619bb6d8df6231f70456d9f607b7ae87bab92c",
+      "afterSha256": "4cc62c7ba10f1120c10a67ca59912908d41653e9f8af8135777fa55ceda29e32",
+      "purpose": "Use bounded SDK history pages for committed Classic context estimates."
+    },
+    {
+      "path": "runtime/scripts/schema-ownership.json",
+      "beforeSha256": "1d86e93f2fc192fe11950a36ba2e36d43b48118cf6dc5f1c0cc1383d946148b3",
+      "afterSha256": "6b3e21d7d86b69aba7187d863c89ac84ac477711c496b612596b02129790193b",
+      "purpose": "Record the optional ordering table and index under private SDK ownership."
+    }
+  ]
+}
