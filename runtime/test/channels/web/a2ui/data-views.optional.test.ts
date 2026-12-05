@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, webkit } from 'playwright';
-import { PICLAW_A2UI_DATA_CATALOG as catalog } from '../../../../src/channels/web/a2ui/data-catalog.js';
+import { CLASSIC_DATA_VIEW_CATALOG as catalog } from '../../../../src/channels/web/a2ui/data-catalog.js';
 import { CLASSIC_A2UI_CATALOG as basic } from '../../../../src/channels/web/a2ui/surface.js';
 import { CLASSIC_CONTENT_SECURITY_POLICY } from '../../../../src/channels/web/http/security.js';
 import { applyA2uiMessages } from '../../../../src/channels/web/a2ui/express.js';

@@ -1,4 +1,4 @@
-import { PICLAW_A2UI_DATA_CATALOG, isA2uiDataComponent } from './data-catalog.js';
+import { CLASSIC_DATA_VIEW_CATALOG, isA2uiDataComponent } from './data-catalog.js';
 /** Foreground, conversation-owned A2UI publication. No arbitrary structured posting. */
 import type { Database } from 'bun:sqlite';
 import { Type, type Static } from 'typebox';
@@ -68,7 +68,7 @@ export async function publishAgentA2ui(options: {
     throw new Error('Model sync requires an owning agent conversation');
   const usesData = [prior?.surface.surface, surface].some(s => s?.components.some(item => isA2uiDataComponent(item.component)));
   const checkCatalogue = () => {
-    if (usesData && !options.offersDataCatalogue?.()) throw new Error(`This turn did not negotiate ${PICLAW_A2UI_DATA_CATALOG}.`);
+    if (usesData && !options.offersDataCatalogue?.()) throw new Error(`This turn did not negotiate ${CLASSIC_DATA_VIEW_CATALOG}.`);
   };
   checkCatalogue();
   const messageId = `a2ui:${surfaceId}`;

@@ -18,7 +18,7 @@ import { a2uiAria } from './a2ui-accessibility.js';
 import { A2uiChoicePicker } from './a2ui-choice-picker.js';
 import { A2uiImage, A2uiPlayback } from './a2ui-playback.js';
 import { A2uiChart, A2uiTable } from './a2ui-data-views.js';
-import { PICLAW_A2UI_DATA_CATALOG, readA2uiDataset, readA2uiChartData, readA2uiTableData } from '../../../src/channels/web/a2ui/data-catalog.js';
+import { CLASSIC_DATA_VIEW_CATALOG, readA2uiDataset, readA2uiChartData, readA2uiTableData } from '../../../src/channels/web/a2ui/data-catalog.js';
 import { A2uiModal } from './a2ui-modal.js';
 import { renderA2uiText } from './a2ui-text.js';
 import { A2uiTabs } from './a2ui-tabs.js';
@@ -250,7 +250,7 @@ export function A2uiSurface({ block, source, onSubmit }: {
         switch (item.component) {
             case 'Chart':
             case 'Table': {
-                if (item['@catalogId'] !== PICLAW_A2UI_DATA_CATALOG) return null;
+                if (item['@catalogId'] !== CLASSIC_DATA_VIEW_CATALOG) return null;
                 const data = readA2uiDataset(snapshot.dataModel, item.data);
                 const viewLabel = typeof item.label === 'string' ? item.label : '';
                 const chart = item.component === 'Chart' ? readA2uiChartData(data) : undefined;

@@ -1,8 +1,8 @@
 import { CLASSIC_A2UI_CATALOG } from './surface.js';
 
-import { PICLAW_A2UI_DATA_CATALOG } from './data-catalog.js';
+import { CLASSIC_DATA_VIEW_CATALOG } from './data-catalog.js';
 
-const supportedCatalogIds = Object.freeze([CLASSIC_A2UI_CATALOG, PICLAW_A2UI_DATA_CATALOG]);
+const supportedCatalogIds = Object.freeze([CLASSIC_A2UI_CATALOG, CLASSIC_DATA_VIEW_CATALOG]);
 export const CLASSIC_A2UI_RENDERER_CAPABILITIES = Object.freeze({
   '1.0': Object.freeze({ supportedCatalogIds }),
 });

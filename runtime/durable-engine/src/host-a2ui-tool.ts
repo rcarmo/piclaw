@@ -1,4 +1,4 @@
-import { PICLAW_A2UI_DATA_CATALOG } from '../../src/channels/web/a2ui/data-catalog.js';
+import { CLASSIC_DATA_VIEW_CATALOG } from '../../src/channels/web/a2ui/data-catalog.js';
 import type { Database } from 'bun:sqlite';
 import { defineTool } from '@earendil-works/pi-durable';
 import { ClassicA2uiProtocolError } from '../../src/channels/web/a2ui/protocol-errors.js';
@@ -30,7 +30,7 @@ export function createHostA2uiTool(options: {
       if (!primary || !captured.native || captured.delegateModel || !chatJid.startsWith('web:')) throw new Error('Foreground web source required');
       const authority = createHostOperationAuthority(options.root, captured, checkOwner, true);
       const recipient = { chatJid, sourceId: primary.sourceId, conversationId: api.conversationId };
-      const offersDataCatalogue = () => hasA2uiRendererOffer(options.root, recipient, PICLAW_A2UI_DATA_CATALOG);
+      const offersDataCatalogue = () => hasA2uiRendererOffer(options.root, recipient, CLASSIC_DATA_VIEW_CATALOG);
       const check = () => {
         authority.assertCurrent();
         runtime.assertCapturedSourceCurrent(captured.inputs);

@@ -1,8 +1,8 @@
 import { absoluteA2uiPointer, readA2uiPath } from './data-path.js';
 
 /** Opaque identifier; Classic never fetches a catalogue from this ID. */
-export const PICLAW_A2UI_DATA_CATALOG = 'urn:piclaw:a2ui:dataviews:1';
-export const PICLAW_A2UI_DATA_PROPERTIES = { Chart: ['data', 'label'], Table: ['data', 'label'] } as const;
+export const CLASSIC_DATA_VIEW_CATALOG = 'urn:piclaw:a2ui:dataviews:1';
+export const CLASSIC_DATA_VIEW_PROPERTIES = { Chart: ['data', 'label'], Table: ['data', 'label'] } as const;
 
 export type A2uiTableCell = string | number | boolean | null;
 type Column = { id: string; label: string; type: 'text' | 'number' | 'boolean' };
@@ -31,7 +31,7 @@ const id = (value: unknown): value is string => typeof value === 'string' && /^[
   && value !== 'constructor' && value !== 'prototype';
 const numeric = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= 1e15;
 
-export function isA2uiDataComponent(name: unknown): name is keyof typeof PICLAW_A2UI_DATA_PROPERTIES {
+export function isA2uiDataComponent(name: unknown): name is keyof typeof CLASSIC_DATA_VIEW_PROPERTIES {
   return name === 'Chart' || name === 'Table';
 }
 

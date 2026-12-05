@@ -1,7 +1,7 @@
 import '../../../helpers.ts';
 import { expect, test } from 'bun:test';
 import { getDb, getMessageByRowId, initDatabase, storeMessage } from '../../../../src/db.js';
-import { PICLAW_A2UI_DATA_CATALOG as DATA, readA2uiChartData, readA2uiTableData } from '../../../../src/channels/web/a2ui/data-catalog.js';
+import { CLASSIC_DATA_VIEW_CATALOG as DATA, readA2uiChartData, readA2uiTableData } from '../../../../src/channels/web/a2ui/data-catalog.js';
 import { CLASSIC_A2UI_CATALOG as BASIC } from '../../../../src/channels/web/a2ui/surface.js';
 import { applyA2uiMessages, compileA2uiExpress } from '../../../../src/channels/web/a2ui/express.js';
 import { publishAgentA2ui } from '../../../../src/channels/web/a2ui/publish.js';
