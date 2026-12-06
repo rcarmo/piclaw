@@ -133,5 +133,5 @@ jobs:
           PLAYWRIGHT_BROWSERS_PATH: /home/runner/.cache/ms-playwright
         run: bun run test:local --cwd runtime -- bun test --timeout=60000 test/web/cdp-pane-browser.test.ts
 
-      - name: Smoke-test isolated Git global install
+      - name: Smoke-test isolated packaged global install
         run: bun run smoke:repo-install

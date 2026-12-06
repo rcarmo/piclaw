@@ -1,23 +1,17 @@
 #!/usr/bin/env bash
-# Verify Bun can install Piclaw from a Git repository into an isolated global prefix.
+# Verify a packaged checkout can be installed into an isolated global prefix.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TMP_ROOT="$(mktemp -d)"
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
-REPO_DIR="$TMP_ROOT/repo"
-BARE_REPO="$TMP_ROOT/piclaw.git"
 GLOBAL_DIR="$TMP_ROOT/global"
 GLOBAL_BIN="$TMP_ROOT/bin"
 CACHE_DIR="$TMP_ROOT/cache"
 HOME_DIR="$TMP_ROOT/home"
 
-mkdir -p "$GLOBAL_DIR" "$GLOBAL_BIN" "$CACHE_DIR" "$HOME_DIR"
-printf '{"dependencies":{}}\n' > "$GLOBAL_DIR/package.json"
-
-git clone --no-hardlinks "$ROOT_DIR" "$REPO_DIR" >/dev/null
-git -C "$REPO_DIR" clone --bare . "$BARE_REPO" >/dev/null
+mkdir -p "$GLOBAL_DIR" "$GLOBAL_BIN" "$CACHE_DIR" "$HOME_DIR" "$TMP_ROOT/pack"
 
 export HOME="$HOME_DIR"
 export PICLAW_WORKSPACE="$TMP_ROOT/workspace"
@@ -32,8 +26,16 @@ export BUN_INSTALL_GLOBAL_DIR="$GLOBAL_DIR"
 export BUN_INSTALL_BIN="$GLOBAL_BIN"
 export BUN_INSTALL_CACHE_DIR="$CACHE_DIR"
 
-# Trust this exact first-party Git package so Bun provisions the private SDK.
-bun add -g --no-cache --trust "git+file://$BARE_REPO"
+# Bun applies overrides and patches only at the install root, not in a Git dependency.
+cd "$ROOT_DIR"
+bun pm pack --quiet --destination "$TMP_ROOT/pack"
+SOURCE_TGZ="$TMP_ROOT/pack/piclaw-$(jq -er .version package.json).tgz"
+INSTALL_TGZ="$TMP_ROOT/piclaw.tgz"
+bun run scripts/prepare-local-install.ts "$SOURCE_TGZ" "$TMP_ROOT/stage" "$INSTALL_TGZ" \
+  "$TMP_ROOT/patches" "$GLOBAL_DIR/package.json" "$(jq -er '.dependencies["@earendil-works/pi-coding-agent"]' package.json)"
+cp -R "$TMP_ROOT/patches"/. "$GLOBAL_DIR"/
+# Trust this exact first-party package so Bun provisions the private SDK.
+bun add -g --no-cache --trust "$INSTALL_TGZ"
 
 test -e "$GLOBAL_BIN/piclaw"
 test -f "$GLOBAL_DIR/node_modules/piclaw/package.json"
@@ -56,8 +58,9 @@ test "$("$GLOBAL_BIN/pi" --version)" = "$EXPECTED_PI_VERSION"
 (
   cd "$GLOBAL_DIR/node_modules/piclaw"
   test -f runtime/durable-engine/node_modules/@earendil-works/pi-ai/dist/api/openai-codex-json-bytes.js
+  bun -e 'import { version } from "zod/package.json"; import { compileA2uiExpress } from "./runtime/src/channels/web/a2ui/express.ts"; if (version !== "4.6.7" || compileA2uiExpress("root = Text(\"Hello\")", "smoke").length !== 1) throw Error("A2UI/Zod package smoke failed");'
   bun run test:local -- bun --no-env-file "$ROOT_DIR/runtime/test/agent-pool/fixtures/codex-sse-loader.ts" "$PWD"
   bun run test:local -- bun --no-env-file "$ROOT_DIR/runtime/test/agent-pool/fixtures/installed-piclaw-startup.ts" "$GLOBAL_BIN/piclaw"
 )
 
-printf '%s\n' "[repo-install-smoke] Git global install and Piclaw/Pi CLI help passed under Bun"
+printf '%s\n' "[repo-install-smoke] Packaged global install, A2UI validation and Piclaw/Pi CLI help passed under Bun"
