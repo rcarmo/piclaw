@@ -91,10 +91,14 @@ bun runtime/scripts/migrate-v3-sessions.ts \
 
 The helper preserves original names, restores complete timelines before any
 newer v4 messages, remaps same-session threads and copies available media.
-Missing attachments and thread targets appear in the report. An orphaned
-thread becomes a standalone post, and newly registered sessions are separate
-roots; this helper does not reconstruct the legacy branch tree. Existing v4
-conversation bindings remain intact.
+Missing attachments and thread targets appear in the report. References to
+missing media or media linked only to other chats are disabled so that old
+numeric IDs cannot open unrelated files in the candidate. A post with a missing
+thread root becomes its own thread root. Newly registered sessions are separate
+roots; the helper does not reconstruct the legacy branch tree. Existing v4
+conversation bindings, settings and schedules remain intact. The helper does
+not transfer v3 credentials, schedules or other application settings; arrange
+those separately if required for a cutover.
 
 The helper adds a bounded excerpt of pre-migration user and final assistant
 text to active model context in each conversation that has such dialogue. It
@@ -108,8 +112,9 @@ Completion requires reading every affected conversation through the SDK and
 verifying that its excerpt is in the active model context, with the original
 v4 model messages unchanged. No provider request is made. The command
 reports `complete: true` only after both phases pass. If either phase fails,
-do not activate the candidate. A matching rerun can verify already copied
-records without duplicating them. Test Classic's picker and timeline on the
+do not activate the candidate. A matching rerun verifies already copied
+messages without duplicating them, and refuses edited or missing copied rows.
+Test Classic's picker and timeline on the
 candidate before switching the service.
 
 ## Optional avatar settings

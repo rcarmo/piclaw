@@ -45,17 +45,23 @@ test('the first actual SDK request sees migrated old dialogue and retained newer
       INSERT INTO chat_branches VALUES('first','web:original',NULL,'original',NULL),('second','web:old',NULL,'old',NULL),('arch','web:archive',NULL,'archive','2024-01-01');
       INSERT INTO chats VALUES ('web:original','Original title'),('web:old','Old title'),('web:archive','Archived');
       INSERT INTO messages(id,chat_jid,timestamp,content,is_bot_message,is_terminal_agent_reply,is_steering_message,thread_id)
-        VALUES('first-msg','web:original','${date}','LEGACY CARRY ME /media/42',0,0,0,1),('reply','web:original','${date}','a reply',1,1,0,1),
+        VALUES('first-msg','web:original','${date}','LEGACY CARRY ME /media/42 /media/43 /media/1',0,0,0,1),('reply','web:original','${date}','a reply',1,1,0,1),
         ('inactive','web:old','${date}','INACTIVE CONTEXT',0,0,0,3),('archive','web:archive','${date}','DO NOT CARRY',0,0,0,4);
-      INSERT INTO media VALUES (42,'small.bin','application/octet-stream',X'4142',NULL,NULL,'${date}');
-      INSERT INTO message_media VALUES (1,42);`);
+      INSERT INTO media VALUES (42,'small.bin','application/octet-stream',X'4142',NULL,NULL,'${date}'),(43,'private.bin','application/octet-stream',X'4344',NULL,NULL,'${date}');
+      INSERT INTO message_media VALUES (1,42),(4,43);`);
+    const emptySessions=Array.from({length:34},(_,i)=>({sourceChatJid:`web:empty-${i}`,targetChatJid:`web:empty-${i}`,handle:`empty-${i}`}));
+    for (const {sourceChatJid,handle} of emptySessions) {
+      old.query('INSERT INTO chats VALUES (?,?)').run(sourceChatJid,handle);
+      old.query('INSERT INTO chat_branches VALUES (?,?,NULL,?,NULL)').run(handle,sourceChatJid,handle);
+    }
     old.close();const unchanged=readFileSync(source);
     using sqlite=new Database(candidate);
     initializeDatabaseSchema(sqlite);
     sqlite.exec(`INSERT INTO chats VALUES ('web:renamed','Original',NULL),('web:old','Old',NULL);
       INSERT INTO chat_branches(branch_id,chat_jid,root_chat_jid,agent_name,created_at,updated_at) VALUES
       ('v4-a','web:renamed','web:renamed','wrong-generated-name','${date}','${date}');
-      INSERT INTO messages(rowid,id,chat_jid,content,timestamp,is_bot_message) VALUES (10,'post-v4','web:renamed','NEWER V4 POST','2026-12-06T00:00:00.000Z',0);`);
+      INSERT INTO messages(rowid,id,chat_jid,content,timestamp,is_bot_message) VALUES (10,'post-v4','web:renamed','NEWER V4 POST','2026-12-06T00:00:00.000Z',0);
+      INSERT INTO media(id,filename,content_type,data) VALUES(1,'existing.bin','application/octet-stream',X'FF');`);
     sqlite.close();chmodSync(candidate,0o600);
     const models=createModels(), faux=fauxProvider({tokensPerSecond:100_000});models.setProvider(faux.provider);
     const open=()=>SqliteStorage.open(new BunSqliteDatabase(candidate,undefined,{create:false,checkpoint:'builtin'}));
@@ -70,14 +76,15 @@ test('the first actual SDK request sees migrated old dialogue and retained newer
       await tx.appendEntry(UserEntry,existing.id,{model:[{role:'user',timestamp:0,content:'V4 NEWER MESSAGE'}]});
     },context);
     await seed.close(context);
-    const sessions=[{sourceChatJid:'web:original',targetChatJid:'web:renamed',handle:'original'},{sourceChatJid:'web:old',targetChatJid:'web:old',handle:'old'}];
+    const sessions=[{sourceChatJid:'web:original',targetChatJid:'web:renamed',handle:'original'},{sourceChatJid:'web:old',targetChatJid:'web:old',handle:'old'},...emptySessions];
+    await expect(restoreLegacyTimeline({source,candidate,sessions:sessions.slice(0,32)})).rejects.toThrow('Mapping must cover every');
     const timeline=await restoreLegacyTimeline({source,candidate,sessions});
-    expect(timeline).toMatchObject({sessions:2,legacyMessages:3,preservedMessages:1,media:1,linkedMedia:1,unresolvedThreads:0});
+    expect(timeline).toMatchObject({sessions:36,legacyMessages:3,preservedMessages:1,media:1,linkedMedia:1,unresolvedThreads:0,missingMedia:1,excludedMediaReferences:1});
     expect(await restoreLegacyTimeline({source,candidate,sessions})).toMatchObject({alreadyCopied:true});
     using copied=new Database(candidate,{readonly:true});
     const output=copied.query('SELECT rowid,thread_id,content FROM messages WHERE chat_jid=? ORDER BY rowid').all('web:renamed') as {rowid:number;thread_id:number;content:string}[];
     expect(output.at(-1)).toMatchObject({rowid:10,content:'NEWER V4 POST'});
-    expect(output[0]?.content).toContain('/media/1');
+    expect(output[0]?.content).toBe('LEGACY CARRY ME /media/2 #unavailable-legacy-media-43 #unavailable-legacy-media-1');
     expect(output[1]?.thread_id).toBe(output[0]?.rowid);
     expect(copied.query('SELECT name FROM chats WHERE jid=?').values('web:renamed')).toEqual([['Original title']]);
     copied.close();
@@ -86,7 +93,7 @@ test('the first actual SDK request sees migrated old dialogue and retained newer
     expect(report.sessions[0]).toMatchObject({previousModelMessages:1,activeModelMessages:2});
     expect(report.sessions[1]).toMatchObject({previousModelMessages:0,activeModelMessages:1});
     const repeated=await restoreSessionContinuity({source,candidate,sessions});
-    expect(repeated.sessions.map(s=>s.activeModelMessages)).toEqual([2,1]);
+    expect(repeated.sessions.map(s=>s.activeModelMessages)).toEqual([2,1,...emptySessions.map(()=>0)]);
     expect(readFileSync(source)).toEqual(unchanged);
     const resumed=await Harness.open(await open(),{models,registry:createRegistry()},context);
     try {
@@ -106,5 +113,9 @@ test('the first actual SDK request sees migrated old dialogue and retained newer
       resumed.resume();
       expect((await pending.wait(context)).status).toBe('done');expect(requests).toBe(1);
     } finally {await resumed.close(context);}
+    using damage=new Database(candidate,{create:false});
+    damage.query("UPDATE messages SET content='edited since migration' WHERE id='first-msg'").run();
+    damage.close();
+    await expect(restoreLegacyTimeline({source,candidate,sessions})).rejects.toThrow('previously copied timeline differs');
   } finally {rmSync(dir,{recursive:true,force:true});}
 },15000);
