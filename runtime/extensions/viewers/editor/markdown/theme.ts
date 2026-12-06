@@ -823,7 +823,7 @@ export const markdownPreviewTheme = EditorView.theme({
         backgroundColor: 'var(--bg-secondary, #2a2a2a)',
         borderLeft: '1px solid var(--border-color, #333)',
         borderRight: '1px solid var(--border-color, #333)',
-        padding: '1px 10px !important',
+        padding: '0 10px !important',
         fontSize: '0.84em',
         lineHeight: '1.35',
         minHeight: '1.35em',
@@ -831,12 +831,12 @@ export const markdownPreviewTheme = EditorView.theme({
     '.cm-md-frontmatter-line-first': {
         borderTop: '1px solid var(--border-color, #333)',
         borderRadius: '8px 8px 0 0',
-        paddingTop: '4px !important',
+        paddingTop: '2px !important',
     },
     '.cm-md-frontmatter-line-last': {
         borderBottom: '1px solid var(--border-color, #333)',
         borderRadius: '0 0 8px 8px',
-        paddingBottom: '4px !important',
+        paddingBottom: '2px !important',
     },
     '.cm-md-frontmatter-fence': {
         height: '0 !important',
@@ -848,8 +848,10 @@ export const markdownPreviewTheme = EditorView.theme({
         minHeight: '0 !important',
         border: 'none !important',
     },
+    // A block grid breaks CodeMirror's inline cursor buffers onto separate lines.
     '.cm-md-frontmatter-row': {
-        display: 'grid',
+        display: 'inline-grid',
+        verticalAlign: 'top',
         gridTemplateColumns: 'max-content minmax(0, 1fr)',
         alignItems: 'center',
         columnGap: '8px',

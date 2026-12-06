@@ -29,6 +29,44 @@ beforeAll(async () => {
 afterAll(() => server?.stop(true));
 
 for (const [engineName, engine] of Object.entries({ chromium, webkit })) for (const skin of ['classic']) for (const bundle of [false, true]) {
+  browserTest(`${engineName} ${skin} ${bundle ? 'bundle' : 'source'}: live preview packs metadata rows without clipping wrapped values`, async () => {
+    const browser = await engine.launch();
+    const page = await browser.newPage({ viewport: { width: 1000, height: 800 } });
+    const text = '---\nfrom: Example Author\ntitle: A long title that should wrap without clipping when the editor gets narrow\ndate: 2026-11-03 20:37\ntags: [apple, macbook, hardware, linux, fedora, silverblue, ai]\n---\n\nBody text';
+    try {
+      await page.goto(`${server.url}?skin=${skin}${bundle ? '&bundle=1' : ''}`);
+      await page.waitForFunction(() => (window as any).headingFixture?.ready);
+      await page.evaluate(text => (window as any).headingFixture.setDocument(text), text);
+      const rows = page.locator('.cm-md-frontmatter-row');
+      await rows.nth(3).waitFor();
+      const metrics = () => rows.evaluateAll(rows => rows.map(row => {
+        const line = row.closest('.cm-line')!.getBoundingClientRect();
+        const box = row.getBoundingClientRect();
+        return { row: box.height, line: line.height, above: box.top - line.top, below: line.bottom - box.bottom };
+      }));
+      const expectCompactRows = (measurements: Awaited<ReturnType<typeof metrics>>) => {
+        expect(measurements).toHaveLength(4);
+        for (const { row, line, above, below } of measurements) {
+          expect(line - row).toBeLessThanOrEqual(4);
+          expect(above).toBeGreaterThanOrEqual(0);
+          expect(below).toBeGreaterThanOrEqual(0);
+        }
+      };
+      const wide = await metrics();
+      expectCompactRows(wide);
+      expect(wide[1]!.line).toBeLessThan(24);
+      await page.setViewportSize({ width: 280, height: 800 });
+      const narrow = await metrics();
+      expectCompactRows(narrow);
+      expect(narrow[1]!.row).toBeGreaterThan(wide[1]!.row);
+      expect(narrow[3]!.row).toBeGreaterThan(wide[3]!.row);
+      expect(await page.locator('.cm-md-frontmatter-tag-pill').allTextContents()).toEqual(['apple', 'macbook', 'hardware', 'linux', 'fedora', 'silverblue', 'ai']);
+      expect(await page.evaluate(() => (window as any).editorFixture.instance.view.state.doc.toString())).toBe(text);
+      await page.evaluate(text => (window as any).editorFixture.mount('raw', text), text);
+      expect(await rows.count()).toBe(0);
+      await page.locator('.cm-line').getByText('from: Example Author', { exact: true }).waitFor();
+    } finally { await browser.close(); }
+  }, 30000);
   browserTest(`${engineName} ${skin} ${bundle ? 'bundle' : 'source'}: headings use compact spacing without editor geometry drift`, async () => {
     const browser = await engine.launch();
     const page = await browser.newPage({ viewport: { width: 1000, height: 1000 } });
