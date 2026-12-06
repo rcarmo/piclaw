@@ -48,6 +48,26 @@ context**, so new turns start without the old transcript in their prompt. The
 importer still validates entry ancestry and known record shapes. It never follows
 external paths or activates imported extension state.
 
+## Planning a Classic timeline migration
+
+The JSONL importer does not transfer Classic timeline rows or preserve PiClaw
+chat handles automatically. Use the read-only planner to inventory the timelines
+and original names in a consistent offline v3 SQLite copy:
+
+```sh
+bun runtime/scripts/plan-v3-timeline-migration.ts \
+  --source /offline/v3/messages.db
+```
+
+The planner includes all non-archived web sessions, including inactive sessions
+and sessions with no timeline rows. There is no age or session-count limit.
+The JSONL command’s per-batch limit does not affect this inventory. Each
+session reports its complete timeline row count, original handle and title,
+and whether its parent is also selected. The planner reports unregistered
+chats. Missing ancestors and handle conflicts block the plan with exit status 2.
+The report contains no message bodies. This
+command does not copy data, open a destination or change the source database.
+
 ## Optional avatar settings
 
 Pass `--avatar-config /offline/v3-state/config.json` to carry only the agent
