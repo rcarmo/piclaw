@@ -127,10 +127,7 @@ import { loadHostInstructions } from "./host-instructions.js";
 import { detectChannel } from "../../src/router.js";
 import { buildChannelSystemPromptAppendix } from "../../src/channels/formatting.js";
 
-const ApplicationConversations = defineDoc({ kind: "app.application-conversations", version: 1,
-  scope: "conversation", history: "latest", fork: "initial", checkpointWhen: () => false, initial: () => ({ version: 1, domain: "", bindings: [] as { chatJid: string; branchId: string; conversationId: number; sessionId: string }[] }) });
-
-type ApplicationMapping = { version: number; domain: string; bindings: { chatJid: string; branchId: string; conversationId: number; sessionId: string }[] };
+import { ApplicationConversations, type ApplicationMapping } from './application-conversations-doc.js';
 const defaultToolNames = ["read", "bash", "edit", "write", "find", "ls", "grep"] as const;
 
 /** Decorate only this executor's public commit port. The SDK owns the SQL
