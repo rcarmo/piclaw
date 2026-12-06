@@ -65,8 +65,61 @@ The JSONL command’s per-batch limit does not affect this inventory. Each
 session reports its complete timeline row count, original handle and title,
 and whether its parent is also selected. The planner reports unregistered
 chats. Missing ancestors and handle conflicts block the plan with exit status 2.
-The report contains no message bodies. This
-command does not copy data, open a destination or change the source database.
+The report contains no message bodies. The planner changes neither store.
+
+## Restoring Classic timelines and usable model context
+
+Run this operator helper on a **separate, private offline copy** of a v4 store
+that has completed normal initialisation. Keep the original v3 store and any
+live v4 store intact. Make a consistent SQLite copy that preserves row IDs,
+including committed WAL data. This helper never switches the live service.
+
+Create a JSON array with one record per planned session. `sourceChatJid` and
+`handle` come from the v3 plan. Set `targetChatJid` to the verified existing v4
+route when keeping a post-cutover session, or to the new route to register.
+Do not guess a mapping from a generated name.
+
+```json
+[{"sourceChatJid":"web:notes","targetChatJid":"web:notes","handle":"notes"}]
+```
+
+```sh
+bun runtime/scripts/migrate-v3-sessions.ts \
+  --source /offline/v3/messages.db --candidate /private/v4-copy/messages.db \
+  --mapping /private/session-mapping.json
+```
+
+The helper preserves original names, restores complete timelines before any
+newer v4 messages, remaps same-session threads and copies available media.
+An empty timeline keeps positive legacy row IDs so the next Classic post can
+allocate a positive ID. On a populated timeline, copied rows use negative IDs
+to sort before existing posts without changing their IDs.
+Missing attachments and thread targets appear in the report. References to
+missing media or media linked only to other chats are disabled so that old
+numeric IDs cannot open unrelated files in the candidate. A post with a missing
+thread root becomes its own thread root. Newly registered sessions are separate
+roots; the helper does not reconstruct the legacy branch tree. Existing v4
+conversation bindings, settings and schedules remain intact. The helper does
+not transfer v3 credentials, schedules or other application settings; arrange
+those separately if required for a cutover.
+
+The helper adds a bounded excerpt of pre-migration user and final assistant
+text to active model context in each conversation that has such dialogue. It
+quotes the text as history; it does not restore executable instructions,
+replay calls or recreate legacy tasks. `--max-context-bytes` sets the excerpt
+budget (32 KiB by default). Choose a budget that leaves room for native
+messages, instructions and replies. The report counts omitted or clipped
+text; the full timeline remains available in Classic.
+
+Completion requires reading every affected conversation through the SDK and
+verifying that its excerpt is in the active model context, with the original
+v4 model messages unchanged. No provider request is made. The command
+reports `complete: true` only after both phases pass. If either phase fails,
+do not activate the candidate. A matching rerun verifies already copied
+messages and attachment bytes without duplicating them, and refuses edited
+or missing copied rows or files.
+Test Classic's picker and timeline on the
+candidate before switching the service.
 
 ## Optional avatar settings
 
