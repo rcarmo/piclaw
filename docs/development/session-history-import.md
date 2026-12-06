@@ -91,6 +91,9 @@ bun runtime/scripts/migrate-v3-sessions.ts \
 
 The helper preserves original names, restores complete timelines before any
 newer v4 messages, remaps same-session threads and copies available media.
+An empty timeline keeps positive legacy row IDs so the next Classic post can
+allocate a positive ID. On a populated timeline, copied rows use negative IDs
+to sort before existing posts without changing their IDs.
 Missing attachments and thread targets appear in the report. References to
 missing media or media linked only to other chats are disabled so that old
 numeric IDs cannot open unrelated files in the candidate. A post with a missing
@@ -113,7 +116,8 @@ verifying that its excerpt is in the active model context, with the original
 v4 model messages unchanged. No provider request is made. The command
 reports `complete: true` only after both phases pass. If either phase fails,
 do not activate the candidate. A matching rerun verifies already copied
-messages without duplicating them, and refuses edited or missing copied rows.
+messages and attachment bytes without duplicating them, and refuses edited
+or missing copied rows or files.
 Test Classic's picker and timeline on the
 candidate before switching the service.
 

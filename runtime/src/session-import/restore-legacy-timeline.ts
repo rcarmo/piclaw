@@ -18,6 +18,11 @@ type LegacyRow = { rid: number; id: string; chat_jid: string; sender: string | n
 // Match local, root-relative media references, not paths on external hosts.
 const refs=()=>/(?:(?<![A-Za-z0-9_./-])\/media\/|"media_id"\s*:\s*)(\d+)\b/g;
 const n=(db:Database,sql:string)=>Number(db.query(sql).values()[0]?.[0]);
+const mediaFields='filename,content_type,data,thumbnail,metadata,created_at';
+function sealMedia(hash: ReturnType<typeof createHash>, id: number, row: readonly unknown[] | undefined) {
+  hash.update(JSON.stringify([id, row?.map(cell=>cell instanceof Uint8Array ? { bytes:cell.byteLength } : cell)]));
+  for (const cell of row??[]) if (cell instanceof Uint8Array) hash.update(cell);
+}
 
 /** Copy Root timeline data into an already-native, private offline candidate.
  * Does not touch SDK store rows, old task state, credentials or provider settings. */
@@ -50,34 +55,40 @@ export async function restoreLegacyTimeline(options: {source:string;candidate:st
     return legacy.transaction(()=>db.transaction(()=>{
       check();
       if(db.query(`SELECT 1 FROM tasks WHERE status<>'terminal' UNION ALL SELECT 1 FROM submissions WHERE status NOT IN ('done','unanswered')
-        UNION ALL SELECT 1 FROM service_effect_s01_chats WHERE active_operation_id IS NOT NULL LIMIT 1`).get()) throw Error('Candidate has unsettled work');
+        UNION ALL SELECT 1 FROM service_effect_s01_chats WHERE active_operation_id IS NOT NULL
+        UNION ALL SELECT 1 FROM service_effect_s01_sources WHERE state NOT IN ('consumed','disposed')
+        UNION ALL SELECT 1 FROM service_effect_s01_operations WHERE phase<>'terminal'
+        UNION ALL SELECT 1 FROM service_effect_s01_queued_inputs WHERE state NOT IN ('consumed','disposed') LIMIT 1`).get()) throw Error('Candidate has unsettled work');
       const rows=(legacy.query(`SELECT rowid rid,${fields} FROM messages ORDER BY rowid`).all() as LegacyRow[]).filter(r=>patches.has(r.chat_jid));
       if(rows.length!==plan.sessions.reduce((sum,s)=>sum+s.timelineRows,0) || rows.some(r=>!r.id || !Number.isSafeInteger(r.rid)||r.rid<=0)) throw Error('Source timeline changed');
       const seal=createHash('sha256');seal.update(JSON.stringify(plan.sessions));for(const row of rows)seal.update(JSON.stringify(row));seal.update(JSON.stringify(options.sessions));
-      const fingerprint=seal.digest('hex');
       const copiedRowsHash = (first: number, last: number) => {
         const hash = createHash('sha256');
         for (const row of db.query(`SELECT rowid,${fields} FROM messages WHERE rowid BETWEEN ? AND ? ORDER BY rowid`).iterate(first, last)) {
           hash.update(JSON.stringify(row));
         }
+        const mediaIds = new Set<number>();
+        for (const link of db.query<{message_rowid:number;media_id:number},[number,number]>(
+          'SELECT message_rowid,media_id FROM message_media WHERE message_rowid BETWEEN ? AND ? ORDER BY message_rowid,media_id').iterate(first,last)) {
+          hash.update(JSON.stringify(link)); mediaIds.add(link.media_id);
+        }
+        const readMedia = db.query(`SELECT ${mediaFields} FROM media WHERE id=?`);
+        for (const id of mediaIds) sealMedia(hash,id,readMedia.values(id)[0]);
         return hash.digest('hex');
       };
-      const prev=db.query<{value:string},[string]>('SELECT value FROM router_state WHERE key=?').get(receiptKey);
-      if (prev) {
-        const saved=JSON.parse(prev.value);
-        if (saved.fingerprint!==fingerprint || !Number.isSafeInteger(saved.firstRow) || !Number.isSafeInteger(saved.lastRow)
-          || copiedRowsHash(saved.firstRow, saved.lastRow)!==saved.copiedRowsHash) throw Error('Source or previously copied timeline differs from receipt');
-        for (const m of options.sessions) {
-          if (!db.query('SELECT 1 FROM chat_branches WHERE chat_jid=? AND agent_name=? AND archived_at IS NULL').get(m.targetChatJid,m.handle)) throw Error('Previously copied session identity changed');
-        }
-        return {...saved,alreadyCopied:true};
-      }
+      const countBefore = n(db,'SELECT count(*) FROM messages');
       const min=Math.min(0,n(db,'SELECT coalesce(min(rowid),0) FROM messages'));
-      const offset=n(legacy,'SELECT coalesce(max(rowid),0) FROM messages')-min+1;
+      // An empty candidate can retain positive v3 row IDs. Inserting only
+      // negative IDs into an empty table would make SQLite assign the next
+      // ordinary post a nonpositive ID, which the web admission path refuses.
+      if (countBefore && n(db,'SELECT max(rowid) FROM messages') <= 0) {
+        throw Error('Candidate has no positive timeline row ID to preserve ordinary post allocation');
+      }
+      const offset=countBefore ? n(legacy,'SELECT coalesce(max(rowid),0) FROM messages')-min+1 : 0;
       const rowMap=new Map(rows.map(r=>[r.rid,{target:r.rid-offset,chat:r.chat_jid}]));
       const firstRow=rows.length ? rows[0]!.rid-offset : 0, lastRow=rows.length ? rows.at(-1)!.rid-offset : -1;
       if (!Number.isSafeInteger(firstRow) || !Number.isSafeInteger(lastRow)) throw Error('Historical row ID range is not representable');
-      const oldMedia=legacy.query('SELECT filename,content_type,data,thumbnail,metadata,created_at FROM media WHERE id=?');
+      const oldMedia=legacy.query(`SELECT ${mediaFields} FROM media WHERE id=?`);
       const links=legacy.query<{message_rowid:number;media_id:number;chat_jid:string|null},[]>(`SELECT a.message_rowid,a.media_id,m.chat_jid FROM message_media a LEFT JOIN messages m ON m.rowid=a.message_rowid ORDER BY 1,2`).all();
       const attached=new Map<number,Set<number>>(), mediaOwners=new Map<number,Set<string|null>>();
       const add=(rid:number,id:number)=>{const a=attached.get(rid)??new Set<number>();a.add(id);attached.set(rid,a);};
@@ -91,11 +102,24 @@ export async function restoreLegacyTimeline(options: {source:string;candidate:st
         if (owners && !owners.has(r.chat_jid)) { excludedMediaReferences++; continue; }
         add(r.rid,id);
       }
+      for (const [rid,ids] of attached) seal.update(JSON.stringify([rid,[...ids].sort((a,b)=>a-b)]));
+      const referencedIds = new Set([...attached.values()].flatMap(ids=>[...ids]));
+      const prev=db.query<{value:string},[string]>('SELECT value FROM router_state WHERE key=?').get(receiptKey);
+      if (prev) {
+        for (const id of referencedIds) sealMedia(seal,id,oldMedia.values(id)[0]);
+        const saved=JSON.parse(prev.value);
+        if (saved.fingerprint!==seal.digest('hex') || !Number.isSafeInteger(saved.firstRow) || !Number.isSafeInteger(saved.lastRow)
+          || copiedRowsHash(saved.firstRow, saved.lastRow)!==saved.copiedRowsHash) throw Error('Source or previously copied timeline differs from receipt');
+        for (const m of options.sessions) {
+          if (!db.query('SELECT 1 FROM chat_branches WHERE chat_jid=? AND agent_name=? AND archived_at IS NULL').get(m.targetChatJid,m.handle)) throw Error('Previously copied session identity changed');
+        }
+        return {...saved,alreadyCopied:true};
+      }
       const media=new Map<number,number>();
       const missingMedia:number[]=[];
       const insertMedia=db.prepare('INSERT INTO media(filename,content_type,data,thumbnail,metadata,created_at) VALUES (?,?,?,?,?,?)');
-      for(const id of new Set([...attached.values()].flatMap(ids=>[...ids]))){
-        const data=oldMedia.values(id)[0];if(!data){missingMedia.push(id);continue;}
+      for(const id of referencedIds){
+        const data=oldMedia.values(id)[0];sealMedia(seal,id,data);if(!data){missingMedia.push(id);continue;}
         media.set(id,Number(insertMedia.run(...data).lastInsertRowid));
       }
       // Missing and differently owned IDs must not fall through to an unrelated
@@ -113,7 +137,6 @@ export async function restoreLegacyTimeline(options: {source:string;candidate:st
         const branch=existing?renameChatBranchIdentity({chat_jid:target,agent_name:s.originalHandle}):ensureChatBranch({chat_jid:target,agent_name:s.originalHandle});
         if(branch.agent_name!==s.originalHandle)throw Error('Original session handle conflicts');
       }
-      const countBefore=n(db,'SELECT count(*) FROM messages');
       const insert=db.prepare(`INSERT INTO messages(rowid,${fields}) VALUES (${Array.from({length:16},()=>'?').join(',')})`);
       let unresolvedThreads=0, linkedMedia=0;
       for(const r of rows){
@@ -129,7 +152,7 @@ export async function restoreLegacyTimeline(options: {source:string;candidate:st
       for(const m of options.sessions)db.query('UPDATE chats SET last_message_time=(SELECT max(timestamp) FROM messages WHERE chat_jid=?) WHERE jid=?').run(m.targetChatJid,m.targetChatJid);
       if(n(db,'SELECT count(*) FROM messages')!==countBefore+rows.length)throw Error('Copy changed existing timeline rows');
       check();
-      const report={fingerprint,firstRow,lastRow,copiedRowsHash:copiedRowsHash(firstRow,lastRow),sessions:plan.sessions.length,legacyMessages:rows.length,preservedMessages:countBefore,media:media.size,linkedMedia,missingMedia:missingMedia.length,
+      const report={fingerprint:seal.digest('hex'),firstRow,lastRow,copiedRowsHash:copiedRowsHash(firstRow,lastRow),sessions:plan.sessions.length,legacyMessages:rows.length,preservedMessages:countBefore,media:media.size,linkedMedia,missingMedia:missingMedia.length,
         excludedMediaReferences,unresolvedThreads,missingAncestors:plan.blockers.filter(c=>c.reason==='missing-ancestor').length};
       db.query('INSERT INTO router_state(key,value) VALUES (?,?)').run(receiptKey,JSON.stringify(report));
       return {...report,alreadyCopied:false};

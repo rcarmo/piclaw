@@ -29,7 +29,7 @@ test('budget is based on bytes, not dates or message count; quote dialogue witho
   expect(Buffer.byteLength(long.text!.split('\n').at(-1)!)).toBeLessThan(1024);
 });
 
-test('the first actual SDK request sees migrated old dialogue and retained newer context; repeat is harmless', async()=>{
+for (const existingPost of [true,false]) test(`first SDK request sees migrated context and Classic can allocate new posts (${existingPost?'existing':'empty'} timeline)`, async()=>{
   const dir=mkdtempSync(join(process.env.PICLAW_WORKSPACE!, 'session-continuity-'));
   const source=join(dir,'legacy.db'),candidate=join(dir,'candidate.db');
   chmodSync(dir,0o700);
@@ -60,7 +60,7 @@ test('the first actual SDK request sees migrated old dialogue and retained newer
     sqlite.exec(`INSERT INTO chats VALUES ('web:renamed','Original',NULL),('web:old','Old',NULL);
       INSERT INTO chat_branches(branch_id,chat_jid,root_chat_jid,agent_name,created_at,updated_at) VALUES
       ('v4-a','web:renamed','web:renamed','wrong-generated-name','${date}','${date}');
-      INSERT INTO messages(rowid,id,chat_jid,content,timestamp,is_bot_message) VALUES (10,'post-v4','web:renamed','NEWER V4 POST','2026-12-06T00:00:00.000Z',0);
+      ${existingPost ? "INSERT INTO messages(rowid,id,chat_jid,content,timestamp,is_bot_message) VALUES (10,'post-v4','web:renamed','NEWER V4 POST','2026-12-06T00:00:00.000Z',0);" : ''}
       INSERT INTO media(id,filename,content_type,data) VALUES(1,'existing.bin','application/octet-stream',X'FF');`);
     sqlite.close();chmodSync(candidate,0o600);
     const models=createModels(), faux=fauxProvider({tokensPerSecond:100_000});models.setProvider(faux.provider);
@@ -79,11 +79,12 @@ test('the first actual SDK request sees migrated old dialogue and retained newer
     const sessions=[{sourceChatJid:'web:original',targetChatJid:'web:renamed',handle:'original'},{sourceChatJid:'web:old',targetChatJid:'web:old',handle:'old'},...emptySessions];
     await expect(restoreLegacyTimeline({source,candidate,sessions:sessions.slice(0,32)})).rejects.toThrow('Mapping must cover every');
     const timeline=await restoreLegacyTimeline({source,candidate,sessions});
-    expect(timeline).toMatchObject({sessions:36,legacyMessages:3,preservedMessages:1,media:1,linkedMedia:1,unresolvedThreads:0,missingMedia:1,excludedMediaReferences:1});
+    expect(timeline).toMatchObject({sessions:36,legacyMessages:3,preservedMessages:Number(existingPost),media:1,linkedMedia:1,unresolvedThreads:0,missingMedia:1,excludedMediaReferences:1});
     expect(await restoreLegacyTimeline({source,candidate,sessions})).toMatchObject({alreadyCopied:true});
     using copied=new Database(candidate,{readonly:true});
     const output=copied.query('SELECT rowid,thread_id,content FROM messages WHERE chat_jid=? ORDER BY rowid').all('web:renamed') as {rowid:number;thread_id:number;content:string}[];
-    expect(output.at(-1)).toMatchObject({rowid:10,content:'NEWER V4 POST'});
+    if (existingPost) expect(output.at(-1)).toMatchObject({rowid:10,content:'NEWER V4 POST'});
+    else expect(output.map(row=>row.rowid)).toEqual([1,2]);
     expect(output[0]?.content).toBe('LEGACY CARRY ME /media/2 #unavailable-legacy-media-43 #unavailable-legacy-media-1');
     expect(output[1]?.thread_id).toBe(output[0]?.rowid);
     expect(copied.query('SELECT name FROM chats WHERE jid=?').values('web:renamed')).toEqual([['Original title']]);
@@ -114,6 +115,12 @@ test('the first actual SDK request sees migrated old dialogue and retained newer
       expect((await pending.wait(context)).status).toBe('done');expect(requests).toBe(1);
     } finally {await resumed.close(context);}
     using damage=new Database(candidate,{create:false});
+    const next = damage.query("INSERT INTO messages(id,chat_jid,content,timestamp) VALUES ('next','web:renamed','new Classic post',?)").run(date);
+    expect(Number(next.lastInsertRowid)).toBeGreaterThan(existingPost?10:3);
+    damage.query("UPDATE media SET data=X'00' WHERE id=2").run();
+    await expect(restoreLegacyTimeline({source,candidate,sessions})).rejects.toThrow('previously copied timeline differs');
+    damage.query("UPDATE media SET data=X'4142' WHERE id=2").run();
+    expect(await restoreLegacyTimeline({source,candidate,sessions})).toMatchObject({alreadyCopied:true});
     damage.query("UPDATE messages SET content='edited since migration' WHERE id='first-msg'").run();
     damage.close();
     await expect(restoreLegacyTimeline({source,candidate,sessions})).rejects.toThrow('previously copied timeline differs');

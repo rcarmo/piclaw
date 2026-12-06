@@ -85,7 +85,10 @@ export async function restoreSessionContinuity(options: {
       || !v4.query(`SELECT 1 FROM documents WHERE owner_id=1 AND kind='"app.application-conversations"' AND retired_at IS NULL`).get()) throw Error('Expected a v3 source and bound v4 candidate');
     const ensureIdle = () => {
       if (v4.query(`SELECT 1 FROM tasks WHERE status<>'terminal' UNION ALL SELECT 1 FROM submissions WHERE status NOT IN ('done','unanswered')
-        UNION ALL SELECT 1 FROM service_effect_s01_chats WHERE active_operation_id IS NOT NULL LIMIT 1`).get()) throw Error('Candidate has unsettled work');
+        UNION ALL SELECT 1 FROM service_effect_s01_chats WHERE active_operation_id IS NOT NULL
+        UNION ALL SELECT 1 FROM service_effect_s01_sources WHERE state NOT IN ('consumed','disposed')
+        UNION ALL SELECT 1 FROM service_effect_s01_operations WHERE phase<>'terminal'
+        UNION ALL SELECT 1 FROM service_effect_s01_queued_inputs WHERE state NOT IN ('consumed','disposed') LIMIT 1`).get()) throw Error('Candidate has unsettled work');
     };
     ensureIdle();
     const work: Work[] = [];
