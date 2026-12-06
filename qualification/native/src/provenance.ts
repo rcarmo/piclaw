@@ -74,7 +74,8 @@ export async function verifyProvenance() {
   const erasure = await verifyOverlay("provenance-piclaw-erasure-1.7.0.json", erasurePackage, erasurePatch, upstream);
   const sse = await verifyOverlay("provenance-piclaw-codex-sse-1.7.0.json", ssePackage, ssePatch, upstream);
   const privatePackages = await verifySelection(engine, { [ssePackage]: ssePatch, [erasurePackage]: erasurePatch });
-  const rootPackages = await verifySelection(root);
+  // The Root A2UI compatibility patch must never patch the Root SDK itself.
+  const rootPackages = await verifySelection(root, { "@a2ui/web_core@0.15.0": "patches/@a2ui%2Fweb_core@0.15.0.patch" });
   equal(evidence.packages.map(p => p.name), names.map(n => `@earendil-works/${n}`), "package closure");
   for (const pkg of evidence.packages) {
     equal(pkg.version, "1.7.0", pkg.name);

@@ -4,12 +4,17 @@ The Bun repository install is experimental. [Docker](../README.md#quick-start-wi
 
 Use the Bun version pinned in [BUN_VERSION](../BUN_VERSION) for a source checkout (1.4.5 for this revision). Bun 1.3 cannot read its version 2 lockfile. Check the chosen release's requirements before installing or downgrading Bun.
 
-PiClaw can be installed directly from a tagged release with Bun. Replace `vX.Y.Z` below with an existing tag from [GitHub Releases](https://github.com/rcarmo/piclaw/releases):
+Install from a tagged checkout with Bun. Replace `vX.Y.Z` below with an existing tag from [GitHub Releases](https://github.com/rcarmo/piclaw/releases):
 
 ```bash
 RELEASE=vX.Y.Z
-bun add -g --trust "github:rcarmo/piclaw#${RELEASE}"
+git clone --depth 1 --branch "$RELEASE" https://github.com/rcarmo/piclaw.git
+cd piclaw
+bun install --production --frozen-lockfile
+bun runtime/src/index.ts --version
 ```
+
+Use the checkout as the install root. A direct `bun add -g github:…` does not apply PiClaw’s dependency overrides or its A2UI compatibility patch. Use a portable release or Docker if you want packaged launchers.
 
 Pin a tag for repeatable installs; `main` may contain packaging or dependency changes between releases. Linux and macOS are the primary targets for this experimental path. It can run on Windows, but Windows deployment is unsupported.
 
@@ -17,7 +22,7 @@ Pin a tag for repeatable installs; `main` may contain packaging or dependency ch
 
 The package exposes `piclaw`, `pi` and `imgcat`, alongside built web assets, core viewers, skills, bundled extensions such as `cdp_browser`, and the SDK-owned outbound MCP integration. The `pi` launcher runs the pinned `@earendil-works/pi-coding-agent` CLI in Bun; Node is not required and the SDK files are not modified. It preserves arguments, terminal streams, signals, the working directory and Pi’s normal configuration paths.
 
-Check the installed Pi CLI with `pi --version` or `pi --help`. Avoid separately installing `@earendil-works/pi-coding-agent` globally in the same prefix: both packages own the `pi` command. Piclaw already includes the pinned Pi dependency. `--trust` lets this first-party package's `postinstall` create its private engine dependency tree. Without it, Bun can install the launchers but skip the private engine; CLI help alone does not check this. A normal tagged install needs no development dependencies or manual rebuild.
+Check the Pi CLI from the checkout with `bun runtime/scripts/pi-cli.ts --version`. The checkout already includes the pinned Pi dependency. Its `postinstall` creates the private engine dependency tree. A normal tagged install needs no development dependencies or manual rebuild.
 
 For the pinned Pi 1.7.0 release, the `piclaw` launcher loads a small Codex SSE optimisation at the installed provider's existing module path. It checks the provider and encoder bytes and does not edit the installed SDK or the global package manifest. The standalone `pi` launcher continues to use the stock Root SDK.
 
@@ -26,7 +31,7 @@ Draw.io, the Office backend and Windows desktop automation are [optional add-ons
 ## Start the workspace
 
 ```bash
-piclaw --workspace "$HOME/piclaw-workspace" --host 127.0.0.1 --port 8080
+bun runtime/src/index.ts --workspace "$HOME/piclaw-workspace" --host 127.0.0.1 --port 8080
 ```
 
 This example uses a Unix shell. For Windows and for authentication, provider setup, persistent files and service management, follow [getting started](getting-started.md#start-a-native-workspace). Keep the loopback binding until remote access is secured.
