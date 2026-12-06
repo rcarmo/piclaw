@@ -1,6 +1,6 @@
 {
   "name": "piclaw",
-  "version": "4.0.1",
+  "version": "4.0.2",
   "description": "Personal pi coding agent assistant. Lightweight nanoclaw-style orchestrator using Bun and pi.",
   "type": "module",
   "license": "MIT",
@@ -23,6 +23,7 @@
   "files": [
     "scripts/postinstall.ts",
     "scripts/install-durable-engine.ts",
+    "patches/@a2ui%2Fweb_core@0.15.0.patch",
     "runtime/public",
     "runtime/src",
     "runtime/durable-engine/src",
@@ -166,7 +167,7 @@
     "strip-json-comments": "5.1.0",
     "typebox": "1.4.7",
     "web-push": "4.0.0",
-    "zod": "3.25.76"
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@assemblyscript/loader": "0.28.20",
@@ -213,6 +214,7 @@
   },
   "x-dependency-policy": "Pinned exact versions only (no ^/~ ranges).",
   "overrides": {
+    "zod": "4.6.7",
     "@earendil-works/chord": "1.7.0",
     "@earendil-works/pi-agent-core": "1.7.0",
     "@earendil-works/pi-ai": "1.7.0",
@@ -247,5 +249,8 @@
     "@peculiar/asn1-x509": "2.10.0",
     "@peculiar/asn1-x509-post-quantum": "2.10.0",
     "@peculiar/asn1-csr": "2.10.0"
+  },
+  "patchedDependencies": {
+    "@a2ui/web_core@0.15.0": "patches/@a2ui%2Fweb_core@0.15.0.patch"
   }
 }

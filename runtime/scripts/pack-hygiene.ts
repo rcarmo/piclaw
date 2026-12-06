@@ -4,6 +4,7 @@ const BLOCKED_PREFIXES = ["coverage/", "test/", "dist/", "runtime/generated/"];
 const BLOCKED_EXACT = new Set(["runtime/src/session-archive.ts","runtime/src/agent-pool/session-persistence.ts","runtime/src/agent-pool/session-node-modules-link.ts","runtime/src/agent-pool/retired-provider-selection.ts","coverage/lcov.info", "runtime/generated/coverage/lcov.info", "runtime/scripts/retire-historical-accounts.ts", "runtime/scripts/lib/historical-account-copies.ts", "runtime/scripts/lib/historical-account-retirement.ts", "runtime/scripts/lib/historical-account-schema.json", "runtime/src/agent-pool/session.ts", "runtime/scripts/benchmark-cold-session.ts", "runtime/src/agent-pool/sqlite-session-store.ts", "runtime/scripts/lib/sqlite-session-archive.ts", "runtime/scripts/import-jsonl-sessions.ts", "runtime/scripts/benchmark-sqlite-session-layouts.ts", "runtime/src/agent-pool/session-manager.ts", "runtime/src/agent-pool/branch-seeding.ts", "runtime/src/agent-pool/adopted-session-import.ts", "runtime/src/agent-pool/session-file-persistence.ts", "runtime/src/db/migration-input-holds.ts", "runtime/src/db/owned-forks.ts"]);
 export const REQUIRED_PACK_ENTRIES = [
   "scripts/install-durable-engine.ts",
+  "patches/@a2ui%2Fweb_core@0.15.0.patch",
   "runtime/src/runtime/durable-engine-dependencies.ts",
   "runtime/durable-engine/package.json",
   "runtime/durable-engine/bun.lock",

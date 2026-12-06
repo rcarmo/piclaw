@@ -3,7 +3,8 @@ import {
   ExpressParser,
   RendererState,
 } from "@a2ui/agent";
-import { z } from 'zod';
+// The pinned A2UI SDK still uses the compatibility API in our shared Zod 4 package.
+import { z } from 'zod/v3';
 import { Catalog } from '@a2ui/web_core/catalog';
 import { DataBindingSchema, AccessibilityAttributesSchema } from '@a2ui/web_core/v1_0';
 import { CLASSIC_DATA_VIEW_CATALOG, CLASSIC_DATA_VIEW_PROPERTIES, isA2uiDataComponent, a2uiDatasetPath, readA2uiDataset, readA2uiChartData, readA2uiTableData } from './data-catalog.js';
