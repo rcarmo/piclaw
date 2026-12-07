@@ -6,7 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import { IntelGpuMetrics } from "./intel-gpu-metrics.js";
 import type { IntelGpuSnapshot } from "./intel-gpu-accounting.js";
-import { readGpuVramUsage } from "./gpu-metrics.js";
+import { readGpuVramUsage, readGpuVramUsageForHud } from "./gpu-metrics.js";
 import type { GpuMetricsRead, GpuSamplingState } from "./gpu-metrics-cache.js";
 
 import type { AgentPoolMemoryInstrumentationSnapshot } from "../../../agent-pool.js";
@@ -332,6 +332,15 @@ export class SystemMetricsSampler {
   ) {}
 
   readSnapshot(_runtimeMemorySnapshot?: AgentPoolMemoryInstrumentationSnapshot | null, gpus: IntelGpuSnapshot[] = [], collectGpu = true): SystemMetricsSnapshot {
+    return this.collect(gpus, collectGpu ? this.gpuVramReader() : null);
+  }
+
+  async readHudSnapshot(gpus: IntelGpuSnapshot[], readGpu = readGpuVramUsageForHud): Promise<SystemMetricsSnapshot> {
+    // Take CPU and memory readings once the current GPU observation (or its deadline) arrives.
+    return this.collect(gpus, await readGpu());
+  }
+
+  private collect(gpus: IntelGpuSnapshot[], gpu: GpuMetricsRead | null): SystemMetricsSnapshot {
     const currentCpuTotals = readCpuTotals();
     let cpuPercent = 0;
     if (this.lastCpuTotals) {
@@ -346,7 +355,6 @@ export class SystemMetricsSampler {
     const ioPressure = this.ioPressureReader();
     this.ioPressureSomeSeries = ioPressure === null ? [] : pushSample(this.ioPressureSomeSeries, ioPressure.somePercent, this.maxSamples);
     this.ioPressureFullSeries = ioPressure?.fullPercent == null ? [] : pushSample(this.ioPressureFullSeries, ioPressure.fullPercent, this.maxSamples);
-    const gpu = collectGpu ? this.gpuVramReader() : null;
     const gpuVramUsage = gpu?.current;
     const gpuHistory = gpu?.history.slice(-this.maxSamples) ?? [];
     const cpuValue = roundPercent(cpuPercent);
@@ -423,6 +431,13 @@ export class SystemMetricsSampler {
 
 const defaultSampler = new SystemMetricsSampler();
 const defaultIntelGpuMetrics = new IntelGpuMetrics();
+let hudSnapshot: Promise<SystemMetricsSnapshot> | undefined;
+
+export function readSystemMetricsForHud(): Promise<SystemMetricsSnapshot> {
+  // Clients that join the same GPU wait also share one CPU delta and history entry.
+  return hudSnapshot ??= defaultSampler.readHudSnapshot(defaultIntelGpuMetrics.read())
+    .finally(() => { hudSnapshot = undefined; });
+}
 
 export function readSystemMetricsSnapshot(
   sampler: SystemMetricsSampler = defaultSampler,

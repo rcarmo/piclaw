@@ -57,7 +57,7 @@ import {
 } from "./web/agent/agent-status.js";
 import { handleAgentDebugRequest } from "./web/agent/agent-debug.js";
 import { handleAgentCommandsRequest } from "./web/agent/agent-commands.js";
-import { readSystemMetricsSnapshot } from "./web/agent/system-metrics.js";
+import { readSystemMetricsForHud, readSystemMetricsSnapshot } from "./web/agent/system-metrics.js";
 import {
   handleTimelineRequest,
   handleHashtagRequest,
@@ -440,8 +440,19 @@ export class WebChannel implements WebChannelLike {
     return await handleAgentModelsRequest(req, this.endpointContexts.agentStatus());
   }
 
-  handleSystemMetrics(_req: Request): Response {
-    return this.json(readSystemMetricsSnapshot(), 200);
+  async handleSystemMetrics(req: Request): Promise<Response> {
+    const gateway = this.authGateway;
+    const denied = () => Response.json({ error: "Metrics access denied." }, {
+      status: 403, headers: { "Cache-Control": "private, no-store" },
+    });
+    let authorise: () => void;
+    try { authorise = captureWebRequestAuthority(gateway, req); }
+    catch { return denied(); }
+    const snapshot = await readSystemMetricsForHud();
+    if (this.authGateway !== gateway) return denied();
+    try { authorise(); }
+    catch { return denied(); }
+    return this.json(snapshot, 200);
   }
 
   async handleAgentActiveChats(_req: Request): Promise<Response> {
