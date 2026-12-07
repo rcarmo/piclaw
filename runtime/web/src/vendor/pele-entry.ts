@@ -1,4 +1,4 @@
-/** Timeline renderer. The separate beautifulMermaid asset retains the legacy widget API. */
+/** Shared Mermaid renderer for timeline diagrams and generated artifacts. */
 import { render } from 'pele';
 import { sanitizeDiagramSvg } from '../ui/diagram-sanitizer';
 import { MERMAID_THEME_COLORS } from '../ui/svg-theme';

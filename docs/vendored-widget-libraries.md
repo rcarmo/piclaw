@@ -170,9 +170,9 @@ window.addEventListener('piclaw:widget-message', function (e) {
 });
 ```
 
-## Timeline diagrams (Pele)
+## Mermaid diagrams (Pele)
 
-Classic and Family render Mermaid fences with `pele@1.6.0`. The local
+Classic and Family render Mermaid fences with Pele. The local
 asset `/static/common/js/vendor/pele.js` exposes `window.piclawDiagrams.render(source)`,
 which returns an SVG string synchronously. The application passes it through
 the shared fail-closed SVG sanitizer before insertion.
@@ -191,37 +191,18 @@ the bundled DOMPurify Apache-2.0 notice at
 `bun run update:vendor:pele -- --version <exact-version>` updates the pinned
 package through the existing manifest workflow.
 
-## Legacy widget diagrams (beautiful-mermaid)
-
-The existing asset and all eight `beautifulMermaid` exports remain available
-for generated widgets and older artifacts, including the original parser
-model and theme helpers. It is not loaded by the timeline and is never an
-automatic fallback for a Pele error. Remove it only after those callers have
-an explicit, tested migration path. The post-processing helper below applies
-only to this legacy renderer, not to Pele output.
-
-**Size:** ~1.5 MB (bundled)
-**Path:** `/static/common/js/vendor/beautiful-mermaid.js`
-**Global:** `window.beautifulMermaid`
-**License:** MIT
-
-Mermaid renderer with Piclaw theming. Exposes `window.beautifulMermaid`,
-not `window.mermaid`. Do not use `mermaid.initialize()` patterns here.
+### Widget and artifact usage
 
 ```html
-<script src="/static/common/js/vendor/beautiful-mermaid.js"></script>
+<div id="diagram"></div>
+<script src="/static/common/js/vendor/pele.js"></script>
 <script>
-  const isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-  beautifulMermaid.renderMermaidSVGAsync(source, {
-    bg: isDark ? '#1e293b' : '#ffffff',
-    fg: isDark ? '#e2e8f0' : '#1f2937',
-    // ... other color options
-  }).then(svg => {
-    container.innerHTML = svg;
-    // Always post-process with fixupMermaidSVG() — see below
-  });
+  const { render, sanitize } = window.piclawDiagrams;
+  document.getElementById("diagram").innerHTML = sanitize(render("flowchart LR\nA --> B"));
 </script>
 ```
+
+The former `beautifulMermaid` global is no longer shipped. Migrate saved diagrams by passing their Mermaid source to Pele. Parser and theme helpers from the former library do not have a compatibility shim.
 
 ## Dependency provenance and rebuilding
 
@@ -283,31 +264,3 @@ file-type glyphs. Piclaw also uses it as the terminal font.
 > assets and use authenticated local endpoints. Treat widget HTML as trusted
 > code, keep host interaction explicit, and prefer the `piclawWidget` bridge
 > for returning user decisions to the chat.
-
-## Mermaid post-processing helper
-
-The `beautiful-mermaid` renderer outputs polylines with sharp 90° corners and
-uses CSS variables for colors that need explicit initialization. A helper script
-handles all required fixups:
-
-**Path:** `.pi/skills/visual-artifact-generator/scripts/mermaid-fixup.js`
-**Exposes:** `window.fixupMermaidSVG(container, options)`
-
-```html
-<script src="/static/common/js/vendor/beautiful-mermaid.js"></script>
-<script src="/workspace/.pi/skills/visual-artifact-generator/scripts/mermaid-fixup.js"></script>
-<script>
-  const isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-  beautifulMermaid.renderMermaidSVGAsync(source, { /* colors */ }).then(svg => {
-    container.innerHTML = svg;
-    fixupMermaidSVG(container, { isDark });  // fixes colors, arrows, rounded corners
-  });
-</script>
-```
-
-`fixupMermaidSVG` handles:
-1. CSS variable initialization (`--_line`, `--_arrow`, `--_accent`)
-2. Direct arrowhead marker color fixes
-3. Google Fonts `@import` removal
-4. Polyline → Q-curve path conversion (rounded edge corners)
-5. Rect corner rounding (`rx=8`)
