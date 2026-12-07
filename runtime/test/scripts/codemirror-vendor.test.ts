@@ -72,15 +72,16 @@ test("generic vendored dependency build script writes codemirror bundle + metada
 
 test("codemirror package overrides pin the singleton command/state/view/language set", () => {
   const pkg = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8")) as {
-    overrides?: Record<string, string>;
+    devDependencies: Record<string, string>;
+    overrides: Record<string, string>;
   };
 
-  expect(pkg.overrides).toMatchObject({
-    "@codemirror/commands": "6.11.0",
-    "@codemirror/state": "6.7.1",
-    "@codemirror/view": "6.43.9",
-    "@codemirror/language": "6.12.4",
-  });
+  for (const name of ["commands", "state", "view", "language"].map(part => `@codemirror/${part}`)) {
+    const installed = JSON.parse(readFileSync(join(repoRoot, "node_modules", name, "package.json"), "utf8"));
+    expect(pkg.devDependencies[name], name).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(pkg.overrides[name], name).toBe(pkg.devDependencies[name]);
+    expect(installed.version, name).toBe(pkg.devDependencies[name]);
+  }
 });
 
 test("codemirror vendor bundle keeps EditorState compatible with exported minimalSetup", async () => {

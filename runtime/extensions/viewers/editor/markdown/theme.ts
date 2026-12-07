@@ -64,6 +64,8 @@ export const markdownPreviewTheme = EditorView.theme({
     // CodeMirror's measured line boxes; keep padding and margins off headings.
     // Line typography stays the same in editing and reading states.
     '.cm-md-h-line': { paddingBlock: '0', marginBlock: '0' },
+    // Keep the fold widget's caret buffers inside the heading's line box.
+    '.cm-md-h-line .cm-widgetBuffer': { verticalAlign: 'text-top' },
     '.cm-md-h1-line': { fontSize: '1.42em', fontWeight: '700', lineHeight: '1.24', letterSpacing: '-0.01em' },
     '.cm-md-h2-line': { fontSize: '1.28em', fontWeight: '700', lineHeight: '1.25', letterSpacing: '-0.005em' },
     '.cm-md-h3-line': { fontSize: '1.16em', fontWeight: '650', lineHeight: '1.26' },

@@ -12,10 +12,6 @@ declare global {
         __PICLAW_SANITIZE_SVG_FENCES__?: boolean;
         katex?: typeof katex;
         marked?: typeof marked;
-        beautifulMermaid?: {
-            renderMermaid: (code: string, options?: Record<string, unknown>) => Promise<string>;
-            THEMES: Record<string, Record<string, unknown>>;
-        };
     }
 }
 

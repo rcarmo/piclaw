@@ -12,22 +12,22 @@
       "repository": "https://github.com/e965/sheetjs-npm-publisher"
     },
     "chart.js": {
-      "version": "4.6.1",
+      "version": "4.6.3",
       "license": "MIT",
       "repository": "https://github.com/chartjs/Chart.js.git"
     },
     "pptxviewjs": {
-      "version": "1.1.9",
+      "version": "1.2.0",
       "license": "MIT",
       "repository": null
     },
     "jszip": {
-      "version": "3.10.1",
+      "version": "3.10.2",
       "license": "(MIT OR GPL-3.0-or-later)",
       "repository": "https://github.com/Stuk/jszip.git"
     },
     "@fontsource-variable/inter": {
-      "version": "5.3.0",
+      "version": "5.3.1",
       "license": "OFL-1.1",
       "repository": "git+https://github.com/fontsource/font-files.git"
     }
@@ -51,22 +51,22 @@
       "package_name": "chart.js",
       "package_path": "dist/chart.umd.min.js",
       "output_file": "extensions/viewers/office-viewer/vendor/chart.umd.min.js",
-      "sha256": "87364cc2b2a76a6684929e7d6b80b18a897794db38400caff1fcf1791c6925d2",
-      "size_bytes": 210082
+      "sha256": "aa7281a46b2bee72d57d87f710ff7d4e085b6c44681b0eb79556dd2513c96ea8",
+      "size_bytes": 222343
     },
     {
       "package_name": "pptxviewjs",
       "package_path": "dist/PptxViewJS.min.js",
       "output_file": "extensions/viewers/office-viewer/vendor/PptxViewJS.min.js",
-      "sha256": "f38d4b2d5fc4b526fd69eaf6da4068f466d92e12019c866f2bee4ce9a3b02681",
-      "size_bytes": 621122
+      "sha256": "6e2fa78436b6371b9f37a52342dac855840a37b37b3fdb75c2a3bc322240e1ef",
+      "size_bytes": 701257
     },
     {
       "package_name": "jszip",
       "package_path": "dist/jszip.min.js",
       "output_file": "extensions/viewers/office-viewer/vendor/jszip.min.js",
-      "sha256": "acc7e41455a80765b5fd9c7ee1b8078a6d160bbbca455aeae854de65c947d59e",
-      "size_bytes": 97630
+      "sha256": "7f839b2d4688b845c105ebf5d2f9803075f91ea0fe72bdaac176c3a04dd3d2c1",
+      "size_bytes": 97781
     },
     {
       "package_name": "@fontsource-variable/inter",
@@ -84,5 +84,5 @@
     }
   ],
   "metadata_file": "extensions/viewers/office-viewer/vendor/office-viewer-libs.meta.json",
-  "total_size_bytes": 2089589
+  "total_size_bytes": 2182136
 }

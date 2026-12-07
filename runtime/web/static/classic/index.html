@@ -125,8 +125,8 @@
             } catch(e) {}
         })();
     </script>
-    <link rel="stylesheet" href="/static/classic/dist/app.bundle.css?v=e681deb6fe60">
-    <link id="dynamic-manifest" rel="manifest" href="/manifest.json?v=e681deb6fe60">
+    <link rel="stylesheet" href="/static/classic/dist/app.bundle.css?v=c8ba6e7c6193">
+    <link id="dynamic-manifest" rel="manifest" href="/manifest.json?v=c8ba6e7c6193">
     <link id="dynamic-favicon" rel="icon" href="/favicon.ico">
     <link id="dynamic-apple-touch-icon" rel="apple-touch-icon" href="/apple-touch-icon.png">
     <link id="dynamic-apple-touch-icon-180" rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon-180x180.png">
@@ -163,25 +163,18 @@
     </script>
     <script src="/static/common/js/marked.min.js" defer></script>
     <script>
-      // Lazy-load katex and mermaid after the app has rendered its first frame.
-      // These are heavy vendor scripts (266KB + 1.5MB) only needed when rendering
-      // math blocks or mermaid diagrams. The markdown renderer guards with
-      // window.katex / window.beautifulMermaid checks, so posts rendered before
-      // load complete simply skip those features until a re-render.
-      function loadDeferredVendorScripts() {
-        var s1 = document.createElement('script');
-        s1.src = '/static/common/js/vendor/katex.min.js';
-        document.head.appendChild(s1);
-        var s2 = document.createElement('script');
-        s2.src = '/static/common/js/vendor/beautiful-mermaid.js';
-        document.head.appendChild(s2);
+      // Load math support after the first frame; Mermaid loads Pele on demand.
+      function loadDeferredKatex() {
+        var script = document.createElement('script');
+        script.src = '/static/common/js/vendor/katex.min.js';
+        document.head.appendChild(script);
       }
       // Wait for the app to paint, then load after a short delay
       if (document.readyState === 'complete') {
-        setTimeout(loadDeferredVendorScripts, 2000);
+        setTimeout(loadDeferredKatex, 2000);
       } else {
         window.addEventListener('load', function() {
-          setTimeout(loadDeferredVendorScripts, 1500);
+          setTimeout(loadDeferredKatex, 1500);
         }, { once: true });
       }
     </script>
@@ -257,11 +250,11 @@
     <script type="importmap">
     {
       "imports": {
-        "#editor-vendor/codemirror": "/editor-vendor/codemirror.js?v=cc0aa902e599"
+        "#editor-vendor/codemirror": "/editor-vendor/codemirror.js?v=d9d3276427c5"
       }
     }
     </script>
-    <link rel="modulepreload" href="/editor-vendor/codemirror.js?v=cc0aa902e599">
-    <script type="module" src="/static/classic/dist/app.bundle.js?v=e681deb6fe60"></script>
+    <link rel="modulepreload" href="/editor-vendor/codemirror.js?v=d9d3276427c5">
+    <script type="module" src="/static/classic/dist/app.bundle.js?v=c8ba6e7c6193"></script>
 </body>
 </html>

@@ -108,8 +108,8 @@ build: ## Build Docker image
 vendor: ## Build the checked-in vendored bundles + metadata
 	cd runtime && bun run build:vendor
 	@ls -lh \
-		runtime/web/static/common/js/vendor/beautiful-mermaid.js \
-		runtime/web/static/common/js/vendor/beautiful-mermaid.meta.json \
+		runtime/web/static/common/js/vendor/pele.js \
+		runtime/web/static/common/js/vendor/pele.meta.json \
 		runtime/extensions/viewers/editor/vendor/codemirror.js \
 		runtime/extensions/viewers/editor/vendor/codemirror.meta.json \
 		runtime/web/static/common/js/vendor/preact-htm.js \
@@ -135,9 +135,9 @@ vendor: ## Build the checked-in vendored bundles + metadata
 		runtime/extensions/viewers/office-viewer/vendor/inter-latin-ext.woff2 \
 		runtime/extensions/viewers/office-viewer/vendor/office-viewer-libs.meta.json
 
-update-mermaid-vendor: ## Rebuild or upgrade vendored mermaid (use MERMAID_VERSION=1.2.3 to upgrade)
-	cd runtime && bun run update:vendor:mermaid $(if $(MERMAID_VERSION),--version $(MERMAID_VERSION),)
-	@ls -lh runtime/web/static/common/js/vendor/beautiful-mermaid.js runtime/web/static/common/js/vendor/beautiful-mermaid.meta.json
+update-mermaid-vendor: ## Rebuild or upgrade Pele (set MERMAID_VERSION to an exact version)
+	cd runtime && bun run update:vendor:pele $(if $(MERMAID_VERSION),--version $(MERMAID_VERSION),)
+	@ls -lh runtime/web/static/common/js/vendor/pele.js runtime/web/static/common/js/vendor/pele.meta.json
 
 build-web: ## Build and verify web JS/CSS bundles (+ sourcemaps)
 	@bun run test:local --cwd runtime --env PICLAW_DB_IN_MEMORY=1 -- bun test --timeout $(WEB_BUILD_TEST_TIMEOUT_MS) ./test/channels/web/web-build.test.ts

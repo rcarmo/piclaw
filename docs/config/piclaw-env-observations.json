@@ -78,13 +78,13 @@
       "semanticReaderOccurrences": 0
     },
     "tooling": {
-      "referencedNames": 95,
-      "directReaderNames": 39,
-      "directReaderOccurrences": 58,
+      "referencedNames": 96,
+      "directReaderNames": 40,
+      "directReaderOccurrences": 59,
       "helperReaderNames": 0,
       "helperReaderOccurrences": 0,
-      "semanticReaderNames": 39,
-      "semanticReaderOccurrences": 58
+      "semanticReaderNames": 40,
+      "semanticReaderOccurrences": 59
     },
     "docsDeploy": {
       "referencedNames": 155,
@@ -2365,6 +2365,18 @@
             "docs/configuration.md"
           ],
           "readerFiles": []
+        },
+        "tooling": {
+          "referenced": true,
+          "directReaders": 1,
+          "helperReaders": 0,
+          "semanticReaders": 1,
+          "files": [
+            "runtime/scripts/migrate-v3-sessions.ts"
+          ],
+          "readerFiles": [
+            "runtime/scripts/migrate-v3-sessions.ts"
+          ]
         },
         "production": {
           "referenced": true,

@@ -1,11 +1,11 @@
 {
   "name": "three",
-  "version": "0.185.1",
-  "source": "https://cdn.jsdelivr.net/npm/three@0.185.1/build/",
+  "version": "0.187.0",
+  "source": "https://registry.npmjs.org/three/-/three-0.187.0.tgz",
   "license": "MIT",
   "files": [
     "three.module.min.js",
     "three.core.min.js"
   ],
-  "notes": "Vendored Three.js ESM module build. Use via <script type=\"module\"> import * as THREE from '/static/common/js/vendor/three/three.module.min.js'; </script> or the core-only build for smaller footprint."
+  "notes": "Three.js ESM from build/three.module.js and build/three.core.js; minified with esbuild 0.28.2 (--minify --format=esm --legal-comments=inline --supported:template-literal=false), preserving the local core import. Vendored Three.js ESM module build. Use via <script type=\"module\"> import * as THREE from '/static/common/js/vendor/three/three.module.min.js'; </script> or the core-only build for smaller footprint."
 }

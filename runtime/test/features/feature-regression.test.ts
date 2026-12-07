@@ -307,10 +307,14 @@ describe("feature: vendored libraries", () => {
     expect(res.text.length).toBeGreaterThan(1000);
   });
 
-  featureTest("beautiful-mermaid.js", async () => {
-    const res = await fetchText(`${base()}/static/common/js/vendor/beautiful-mermaid.js`);
-    expect(res.status).toBe(200);
-    expect(res.text.length).toBeGreaterThan(1000);
+  featureTest("Pele replaces the legacy Mermaid asset without a Classic startup fetch", async () => {
+    const pele = await fetchText(`${base()}/static/common/js/vendor/pele.js`);
+    expect(pele.status).toBe(200);
+    expect(pele.text).toContain("piclawDiagrams");
+    expect((await fetchText(`${base()}/static/common/js/vendor/beautiful-mermaid.js`)).status).toBe(404);
+    const html = await fetchText(`${base()}/`);
+    expect(html.text).not.toContain("beautiful-mermaid.js");
+    expect(html.text).not.toContain("/vendor/pele.js");
   });
 
   featureTest("preact-htm.js", async () => {

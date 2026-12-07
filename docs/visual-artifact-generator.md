@@ -27,43 +27,21 @@ for the library reference.
 
 | Library | Global | Use for |
 |---|---|---|
-| `beautiful-mermaid` | `beautifulMermaid` | Legacy widget/artifact diagrams; original public API retained |
+| Pele | `piclawDiagrams` | Mermaid diagrams as sanitised, themeable SVG |
 | ECharts 6.1 | `echarts` | Charts (bar, line, pie, heatmap, treemap, …) |
 | D3 7.9 | `d3` | Custom SVG, force layouts |
 | KaTeX | `katex` | Math typesetting |
 | IBM Plex Sans | CSS `@font-face` | Body font (OFL 1.1) |
 | JetBrains Mono NF | CSS `@font-face` | Code/mono font with Nerd Font glyphs (OFL 1.1) |
 
-Timeline Mermaid fences use Pele through a shared application renderer in
-Classic and Family. Existing generated artifacts keep the separate
-`beautiful-mermaid` asset and its public API. The application uses no automatic
-legacy fallback. See [vendored-widget-libraries.md](vendored-widget-libraries.md#timeline-diagrams-pele).
-
-> **Legacy artifact Mermaid API:** The legacy bundle exposes `window.beautifulMermaid`,
-> not `window.mermaid`. Always call `beautifulMermaid.renderMermaidSVGAsync()`
-> and post-process the result with `fixupMermaidSVG()`.
-
-## Legacy artifact post-processing helper
-
-Do not apply this helper to Pele output. Pele uses its own path geometry and
-CSS variables; its timeline theme mapping is maintained by the application.
-
-The `beautiful-mermaid` renderer requires post-processing to fix colors,
-rounded corners, and Google Fonts imports. A helper handles this in one call:
+Timeline Mermaid fences and new HTML artifacts use the same local Pele bundle.
 
 ```html
-<script src="/static/common/js/vendor/beautiful-mermaid.js"></script>
-<script src="/workspace/.pi/skills/visual-artifact-generator/scripts/mermaid-fixup.js"></script>
+<div id="diagram"></div>
+<script src="/static/common/js/vendor/pele.js"></script>
 <script>
-  const isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-  beautifulMermaid.renderMermaidSVGAsync(source, {
-    bg: isDark ? '#1e293b' : '#ffffff',
-    fg: isDark ? '#e2e8f0' : '#1f2937',
-    // ... other explicit color options
-  }).then(svg => {
-    container.innerHTML = svg;
-    fixupMermaidSVG(container, { isDark });
-  });
+  const { render, sanitize } = window.piclawDiagrams;
+  document.getElementById("diagram").innerHTML = sanitize(render("flowchart LR\nA --> B"));
 </script>
 ```
 
@@ -108,12 +86,11 @@ The full skill specification, commands, and references live under:
 │   ├── generate-slides.md
 │   └── project-recap.md
 ├── references/
-│   ├── libraries.md                  ← vendored library API and post-processing
+│   ├── libraries.md                  ← vendored library API
 │   ├── css-patterns.md               ← theme, cards, grids, tables, animations
 │   ├── responsive-nav.md             ← sticky TOC for multi-section pages
 │   └── slide-patterns.md             ← slide deck structure and navigation
 └── scripts/
-    └── mermaid-fixup.js              ← SVG post-processing helper
 ```
 
 ## See also

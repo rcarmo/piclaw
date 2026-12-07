@@ -33,12 +33,3 @@ test('Pele vendor is a deterministic classic script with truthful metadata and c
     expect(readFileSync(join(root, 'runtime/web/static/common/js/vendor/diagram-sanitizer.LICENSE.txt'), 'utf8')).toBe(readFileSync(join(root, 'node_modules/dompurify/LICENSE'), 'utf8'));
   } finally { rmSync(temp, { recursive: true, force: true }); }
 });
-
-test('legacy widget asset retains all eight public members independently of Pele', () => {
-  const context: Record<string, any> = { setTimeout, clearTimeout, console, Buffer };
-  runInNewContext(readFileSync(join(root, 'runtime/web/static/common/js/vendor/beautiful-mermaid.js'), 'utf8'), context);
-  expect(Object.keys(context.beautifulMermaid).sort()).toEqual(['renderMermaid', 'renderMermaidSync', 'renderMermaidSVG', 'renderMermaidSVGAsync', 'THEMES', 'DEFAULTS', 'fromShikiTheme', 'parseMermaid'].sort());
-  expect(context.piclawDiagrams).toBeUndefined();
-  const graph = context.beautifulMermaid.parseMermaid('flowchart LR\nA --> B');
-  expect(graph.nodes.size).toBe(2); expect(graph.edges.length).toBe(1);
-});

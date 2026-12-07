@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "sourceParent": "2f31d977b9f8718b6375ede7ccd41b0c742967de",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/a2ui-data-views-retention-overlay.json",
+  "previousOverlaySha256": "df631046d419119caa4a77fac5e288c10eeaa783f5bab90025f389518f2bdca3",
+  "scope": "Record the existing v3 continuity import from #2205. Historical retirement evidence and accounting are unchanged.",
+  "rows": [
+    {
+      "path": "runtime/durable-engine/src/default-application-runtime.ts",
+      "beforeSha256": "c1be6de02050ba96b3c42a7d6a92ff250709c9e4c499fec9ea4224efba1b55b6",
+      "afterSha256": "b72e52ee75bb658e2eb1e2668cfbb09aa4bdf0f423e6a33ee8a72f54cc288dcc",
+      "purpose": "Share the application-conversation document definition with the offline importer without changing live retention semantics."
+    }
+  ]
+}

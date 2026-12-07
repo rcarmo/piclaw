@@ -4,8 +4,8 @@
   "files": [
     {
       "path": "runtime/extensions/viewers/editor/vendor/codemirror.js",
-      "bytes": 1394341,
-      "sha256": "cc0aa902e5992d349830faaab94bca5ed007265595587609b32b4610d3d1f713",
+      "bytes": 1399522,
+      "sha256": "d9d3276427c547b9c4718c8ea94706b9a80f0f560a3bc7f491036a3c0218d611",
       "manifests": [
         "runtime/vendor-manifests/codemirror-editor.json"
       ],
@@ -300,8 +300,8 @@
     },
     {
       "path": "runtime/web/static/common/js/marked.min.js",
-      "bytes": 51675,
-      "sha256": "ba51cc32b87bb89f1c7fe1dc3c9d598919cb50648ca1f828e737efe4291b71e6",
+      "bytes": 56208,
+      "sha256": "ddc8dc30f880ca92007c4f012638fb251fda1af91a6758303ee11ef27d5cf450",
       "manifests": [
         "runtime/vendor-manifests/marked-global.json"
       ],
@@ -309,31 +309,15 @@
     },
     {
       "path": "runtime/web/static/common/js/vendor/babylon/babylon.js",
-      "bytes": 8162496,
-      "sha256": "742d47e203869b80704657d5bdb8e3824e085eb21059c6c6746d769d65bc8670",
+      "bytes": 8963369,
+      "sha256": "d7d3bb93f01d3dbdfca8a0ec8bd3baf3a8f5979ae7585535c12efc28a489686c",
       "manifests": [],
       "provenance": "unrecorded"
     },
     {
       "path": "runtime/web/static/common/js/vendor/babylon/babylon.meta.json",
       "bytes": 326,
-      "sha256": "c1a0df4c75d33505db551a2e2b77a455b067121d324e8cdf7135fdf457c7f186",
-      "manifests": [],
-      "provenance": "unrecorded"
-    },
-    {
-      "path": "runtime/web/static/common/js/vendor/beautiful-mermaid.js",
-      "bytes": 1575860,
-      "sha256": "26e15fecd47eb3a81d93eb1bed1854190c96c2455d65161dea3d7857b18f3baa",
-      "manifests": [
-        "runtime/vendor-manifests/beautiful-mermaid.json"
-      ],
-      "provenance": "manifest-linked"
-    },
-    {
-      "path": "runtime/web/static/common/js/vendor/beautiful-mermaid.meta.json",
-      "bytes": 1195,
-      "sha256": "0643f7dd507e0afc6a439ea5646b7d19de1dfeb1bc0d737294e358d8bb4dea8b",
+      "sha256": "7459cc38f5f65e9ae5bd11f1684e85f2d5e9217f060bb59adf21dd7e290ad28b",
       "manifests": [],
       "provenance": "unrecorded"
     },
@@ -347,21 +331,21 @@
     {
       "path": "runtime/web/static/common/js/vendor/d3/d3.meta.json",
       "bytes": 282,
-      "sha256": "ef98244db1c0260e1a7e3b3856b090eb95e1ded42b92518a3b1b9b2161974466",
+      "sha256": "b2293a53071a6847c11e1639951560d26494c2df5cf0b6a0fe2ac5efb040fbb2",
       "manifests": [],
       "provenance": "unrecorded"
     },
     {
       "path": "runtime/web/static/common/js/vendor/d3/d3.min.js",
-      "bytes": 279706,
-      "sha256": "f2094bbf6141b359722c4fe454eb6c4b0f0e42cc10cc7af921fc158fceb86539",
+      "bytes": 280622,
+      "sha256": "912111098ea99503a6f4967361d2bbdc9dbf58cf9c678c8e27e5b02d1a07f0c1",
       "manifests": [],
       "provenance": "unrecorded"
     },
     {
       "path": "runtime/web/static/common/js/vendor/diagram-sanitizer-license.meta.json",
       "bytes": 1143,
-      "sha256": "1d4470c697e0c001b6fb7b71ac69c4cd145527b6858a49f252b53941b5490e32",
+      "sha256": "b2a21fc4951070c04181d6cdf000f406e529300374a037b97e7ac992d73c5564",
       "manifests": [],
       "provenance": "unrecorded"
     },
@@ -425,8 +409,8 @@
     },
     {
       "path": "runtime/web/static/common/js/vendor/pele.js",
-      "bytes": 754883,
-      "sha256": "67f734cce88fb9bb66dfe41838cf18dc08535b48c749870e687dea2e0715ceaa",
+      "bytes": 755395,
+      "sha256": "fbbc1afbe9fe84709942a7750fca44fc57a3eda02e80804c3347f4cd278ad985",
       "manifests": [
         "runtime/vendor-manifests/pele.json"
       ],
@@ -435,14 +419,14 @@
     {
       "path": "runtime/web/static/common/js/vendor/pele.meta.json",
       "bytes": 1215,
-      "sha256": "fecb59c286cd416dbc19a42c4162ab2a074bcf7e527cb87797f48a81ce456bec",
+      "sha256": "689579af9d076b0eead620a20d060f728a975a71f784a87da417a16c58f7c0de",
       "manifests": [],
       "provenance": "unrecorded"
     },
     {
       "path": "runtime/web/static/common/js/vendor/preact-htm.js",
-      "bytes": 16055,
-      "sha256": "0329d6fda6e0b16bf6a92af4a607f00ae62d1790ff2263af36e3f7d5bcfc11ea",
+      "bytes": 16053,
+      "sha256": "79314e81d7fe42c2310dd00bcd50f40d09d8514217f1c47ef3e3c6d9f59bf1b0",
       "manifests": [
         "runtime/vendor-manifests/preact-htm.json"
       ],
@@ -451,7 +435,7 @@
     {
       "path": "runtime/web/static/common/js/vendor/preact-htm.meta.json",
       "bytes": 1207,
-      "sha256": "7da70d4030782144c1ab40075a66e8bdcc16161f5125c4d240c7235b0444d853",
+      "sha256": "021695bc9e6386bc862b3f8c22973fd3e22c92f868c656ae5db4ef22caaf7b98",
       "manifests": [],
       "provenance": "unrecorded"
     },
@@ -471,22 +455,22 @@
     },
     {
       "path": "runtime/web/static/common/js/vendor/three/three.core.min.js",
-      "bytes": 385386,
-      "sha256": "05b2609338c76cd65daf74f3ac515bc9a5045e1b3b33edc07d8c9bd55250fa90",
+      "bytes": 396408,
+      "sha256": "bd933b389480513c8bd854b9468b2b34b98ae5187ebcf2673bd0fe2bb22649f4",
       "manifests": [],
       "provenance": "unrecorded"
     },
     {
       "path": "runtime/web/static/common/js/vendor/three/three.meta.json",
-      "bytes": 416,
-      "sha256": "308311cc2ec2e758359e3bf2865d53c3800d203e95a1703978bdadceef268022",
+      "bytes": 631,
+      "sha256": "207b4b2a0c726c02e9d04ca17832197c110b52ec915090407cce2972505aebdf",
       "manifests": [],
       "provenance": "unrecorded"
     },
     {
       "path": "runtime/web/static/common/js/vendor/three/three.module.min.js",
-      "bytes": 365552,
-      "sha256": "86bcee248b64f44bcfc23c331ae74619061957d59cab040171dcb6fb5900beb6",
+      "bytes": 380927,
+      "sha256": "a07906b46dec1e460aa05de955313921eb28aa323a6d406b0b3ad71bf1dde63d",
       "manifests": [],
       "provenance": "unrecorded"
     },
@@ -927,7 +911,6 @@
     "runtime/web/static/common/fonts/vendor/jetbrains-mono.meta.json",
     "runtime/web/static/common/js/vendor/babylon/babylon.js",
     "runtime/web/static/common/js/vendor/babylon/babylon.meta.json",
-    "runtime/web/static/common/js/vendor/beautiful-mermaid.meta.json",
     "runtime/web/static/common/js/vendor/codemirror.js",
     "runtime/web/static/common/js/vendor/d3/d3.meta.json",
     "runtime/web/static/common/js/vendor/d3/d3.min.js",

@@ -360,7 +360,7 @@ For visual artifacts, always load and follow:
 - `/workspace/.pi/skills/visual-artifact-generator/SKILL.md`
 - `/workspace/.pi/skills/visual-design/SKILL.md`
 
-Use the `mermaid-fixup.js` helper for any artifact that renders Mermaid diagrams.
+Use the [local Pele renderer and SVG sanitizer](vendored-widget-libraries.md#mermaid-diagrams-pele) for Mermaid artifacts.
 
 ## Adding new HTTP endpoints
 

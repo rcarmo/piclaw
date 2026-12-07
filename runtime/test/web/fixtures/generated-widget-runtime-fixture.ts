@@ -11,8 +11,9 @@ addEventListener('securitypolicyviolation', event => violations.push(event.effec
   result.answer = instance.exports.answer();
   const three = await import('/static/common/js/vendor/three/three.module.min.js');
   result.module = new three.Vector3(1, 2, 3).lengthSq() === 14;
-  await import('/static/common/js/vendor/beautiful-mermaid.js');
-  result.mermaid = (await globalThis.beautifulMermaid.renderMermaid('graph TD\\n A-->B')).includes('<svg');
+  await import('/static/common/js/vendor/pele.js');
+  const diagram = globalThis.piclawDiagrams;
+  result.mermaid = diagram.sanitize(diagram.render('flowchart TD\\nA --> B')).includes('<svg');
   await WebAssembly.compileStreaming(fetch('/static/common/js/vendor/remote-display-decoder.wasm'));
   try { await fetch('http://localhost:1/blocked'); result.crossOrigin = 'allowed'; }
   catch { result.crossOrigin = 'blocked'; }

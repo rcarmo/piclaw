@@ -6,7 +6,7 @@
   "package_repository": "git+https://github.com/obsidianmd/pele.git",
   "package_versions": {
     "pele": "1.13.0",
-    "dompurify": "3.5.0"
+    "dompurify": "3.5.1"
   },
   "package_licenses": {
     "pele": "MIT",
@@ -22,13 +22,13 @@
     {
       "package_path": null,
       "output_file": "web/static/common/js/vendor/pele.js",
-      "sha256": "67f734cce88fb9bb66dfe41838cf18dc08535b48c749870e687dea2e0715ceaa",
-      "size_bytes": 754883
+      "sha256": "fbbc1afbe9fe84709942a7750fca44fc57a3eda02e80804c3347f4cd278ad985",
+      "size_bytes": 755395
     }
   ],
   "metadata_file": "web/static/common/js/vendor/pele.meta.json",
-  "sha256": "67f734cce88fb9bb66dfe41838cf18dc08535b48c749870e687dea2e0715ceaa",
-  "size_bytes": 754883,
+  "sha256": "fbbc1afbe9fe84709942a7750fca44fc57a3eda02e80804c3347f4cd278ad985",
+  "size_bytes": 755395,
   "build_command": [
     "bun",
     "build",
