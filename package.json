@@ -204,7 +204,7 @@
     "codemirror": "6.0.2",
     "dompurify": "3.5.1",
     "esbuild": "0.28.2",
-    "glob": "14.0.6",
+    "glob": "15.0.0",
     "oxlint": "1.94.0",
     "playwright": "1.65.1",
     "ts-prune": "0.10.3",
