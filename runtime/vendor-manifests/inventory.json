@@ -4,8 +4,8 @@
   "files": [
     {
       "path": "runtime/extensions/viewers/editor/vendor/codemirror.js",
-      "bytes": 1399019,
-      "sha256": "11184992541b8cef4f0497c7cc3f618ab36abf30e68dedf7301db0532d6d4310",
+      "bytes": 1399522,
+      "sha256": "d9d3276427c547b9c4718c8ea94706b9a80f0f560a3bc7f491036a3c0218d611",
       "manifests": [
         "runtime/vendor-manifests/codemirror-editor.json"
       ],
