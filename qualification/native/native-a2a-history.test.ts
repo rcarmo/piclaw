@@ -42,7 +42,7 @@ for (const state of ['completed', 'task', 'submission', 'source'] as const) appl
     // Historical data preparation only: no retired constructor/service or SDK table writes.
     const payload = readNativeBackgroundPayload({ ...baseline, policy: { ...baseline.policy, origin, sourceId: nativeBackgroundSourceId(origin) } });
     const identity = nativeBackgroundIdentity(payload.policy);
-    const application = f.root.query(`SELECT id FROM documents WHERE kind='"app.application-conversations"' AND owner_id=1 AND retired_at IS NULL`).get() as { id: number };
+    const application = f.root.query(`SELECT id FROM documents WHERE kind='app.application-conversations' AND owner_id=1 AND retired_at IS NULL`).get() as { id: number };
     const domain = storedBackgroundDocument(f.root, application.id).domain;
     const conversationId = await harness.commit(async tx => {
       const mapping = await tx.doc(NativeBackgroundContexts, 1 as ConversationId);

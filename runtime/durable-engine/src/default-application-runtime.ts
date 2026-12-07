@@ -1,3 +1,4 @@
+import { durableIndexedText } from '../../src/db/durable-indexed-text.js';
 import { buildRecoverySurface } from "../../src/channels/web/a2ui/recovery.js";
 import { resolveAcceptedMessageThread } from "./host-message-thread.js";
 import { modelFailureNotice, parseModelFailure, GoalRequestDenied, ScheduledSourceLost } from "./host-model-failure.js";
@@ -168,10 +169,11 @@ function assertToolUpgradeIdle(root: ReturnType<typeof getDb>): void {
   if (root.inTransaction) throw Error("Root connection transaction active");
   if (root.query("SELECT 1 FROM tasks WHERE status <> 'terminal' UNION ALL SELECT 1 FROM submissions WHERE status IN ('queued','placed') LIMIT 1").get())
     throw Error("Host tool upgrade requires idle SDK work");
-  const docs = root.query(`SELECT id, kind FROM documents WHERE kind IN ('"pi.inbox"','"pi.live"') AND retired_at IS NULL`).all() as { id: number; kind: string }[];
+  const indexed = durableIndexedText(root);
+  const docs = root.query(`SELECT id, kind FROM documents WHERE kind IN (?,?) AND retired_at IS NULL`).all(indexed('pi.inbox'), indexed('pi.live')) as { id: number; kind: string }[];
   for (const doc of docs) {
-    const state = storedDocument(root, doc.id, doc.kind === '"pi.live"' ? LiveDoc.definition.version : 1);
-    if (doc.kind === '"pi.inbox"' ? state.items?.length : state.run) throw Error("Host tool upgrade requires idle SDK work");
+    const state = storedDocument(root, doc.id, doc.kind === indexed('pi.live') ? LiveDoc.definition.version : 1);
+    if (doc.kind === indexed('pi.inbox') ? state.items?.length : state.run) throw Error("Host tool upgrade requires idle SDK work");
   }
   const exists = (table: string) => !!root.query("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(table);
   if (exists("service_effect_s01_chats") && root.query(`SELECT 1 FROM service_effect_s01_chats WHERE active_operation_id IS NOT NULL
@@ -211,7 +213,8 @@ export function assertNativeApplicationHistory(root: ReturnType<typeof getDb>): 
   let mapping: ApplicationMapping | undefined;
   if (sdkTables.some(exists)) {
     if (!sdkTables.every(exists)) throw Error("Unsupported partial native store; use a fresh separate destination");
-    const docs = root.query("SELECT id FROM documents WHERE kind='\"app.application-conversations\"' AND scope_kind='conversation' AND owner_id=1 AND retired_at IS NULL").all() as { id: number }[];
+    const indexed = durableIndexedText(root);
+    const docs = root.query("SELECT id FROM documents WHERE kind=? AND scope_kind='conversation' AND owner_id=1 AND retired_at IS NULL").all(indexed('app.application-conversations')) as { id: number }[];
     if (docs.length === 0 && readCompletedSessionImport(root)) return;
     if (docs.length !== 1) throw Error("Invalid native application manifest or incomplete import");
     const revisions = root.query("SELECT kind, version, content FROM document_revisions WHERE document_id=? ORDER BY seq").all(docs[0]!.id) as { kind: string; version: number; content: string }[];
@@ -225,7 +228,7 @@ export function assertNativeApplicationHistory(root: ReturnType<typeof getDb>): 
     mapping = materialized as ApplicationMapping;
     validateApplicationMapping(root, mapping);
     for (const b of mapping.bindings) {
-      const rows = root.query(`SELECT r.kind,r.version,r.content FROM documents d JOIN document_revisions r ON r.document_id=d.id WHERE d.kind='"app.application-identity"' AND d.scope_kind='conversation' AND d.owner_id=? AND d.retired_at IS NULL ORDER BY r.seq`).all(b.conversationId) as { kind: string; version: number; content: string }[];
+      const rows = root.query(`SELECT r.kind,r.version,r.content FROM documents d JOIN document_revisions r ON r.document_id=d.id WHERE d.kind=? AND d.scope_kind='conversation' AND d.owner_id=? AND d.retired_at IS NULL ORDER BY r.seq`).all(indexed('app.application-identity'), b.conversationId) as { kind: string; version: number; content: string }[];
       if (rows.length !== 1 || rows[0]!.kind !== "base" || rows[0]!.version !== 1 || rows[0]!.content !== JSON.stringify({ domain: mapping.domain, chatJid: b.chatJid, branchId: b.branchId, sessionId: b.sessionId })) throw Error("Invalid durable application identity");
     }
   }
@@ -454,7 +457,7 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
             AND published.is_bot_message=1 AND published.is_terminal_agent_reply=1
           JOIN messages thread ON thread.chat_jid=s.chat_jid AND thread.rowid=coalesce(m.thread_id,m.rowid)
             AND (thread.thread_id IS NULL OR thread.thread_id=thread.rowid)
-          WHERE sdk.id=b.submission_id AND sdk.conversation_id=b.conversation_id AND sdk.request_id=json_quote(b.request_id)
+          WHERE sdk.id=b.submission_id AND sdk.conversation_id=b.conversation_id AND sdk.request_id=b.request_id
             AND sdk.status='done' AND json_extract(sdk.record,'$.type')='input'
             AND json_type(sdk.record,'$.answer')='integer' AND json_extract(sdk.record,'$.answer')>0
             AND json_extract(sdk.record,'$.answer') < ?
@@ -892,7 +895,8 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
   const instructionUpgrades = new Map<number, string>();
   // Validate stored choices without opening/writing SDK documents or bundle ports.
   if (root.query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='documents'").get()) {
-    const manifest = root.query(`SELECT id FROM documents WHERE kind='"app.application-conversations"' AND owner_id=1 AND retired_at IS NULL`).get() as { id: number };
+    const indexed = durableIndexedText(root);
+    const manifest = root.query(`SELECT id FROM documents WHERE kind=? AND owner_id=1 AND retired_at IS NULL`).get(indexed('app.application-conversations')) as { id: number };
     if (manifest) {
     const mapping = storedDocument(root, manifest.id) as ApplicationMapping;
     const active = new Set([1, ...mapping.bindings.map(binding => binding.conversationId)]);
@@ -901,7 +905,7 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
     // without becoming execution authority.
     const privateIds = new Set(readNativeBackgroundContexts(root, mapping.domain).map(binding => binding.conversationId));
     if ([...privateIds].some(id => active.has(id))) throw Error('Private background context overlaps a public route');
-    const docs = root.query(`SELECT id, owner_id, scope_kind FROM documents WHERE kind='"pi.agent"' AND retired_at IS NULL`).all() as { id: number; owner_id: number; scope_kind: string }[];
+    const docs = root.query(`SELECT id, owner_id, scope_kind FROM documents WHERE kind=? AND retired_at IS NULL`).all(indexed('pi.agent')) as { id: number; owner_id: number; scope_kind: string }[];
     for (const doc of docs) {
       const stored = storedDocument(root, doc.id) as { model?: { provider: string; modelId: string }; tools?: unknown; extensions?: unknown; instructions?: string };
       if (doc.scope_kind !== "conversation" || !active.has(doc.owner_id)) continue;
@@ -910,7 +914,7 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
       // Array equality cannot prove factory ownership. Every persisted SDK
       // tool/modelTools/extension filter remains authoritative, even an old default.
       const desired = instructionsFor(mapping.bindings.find(b => b.conversationId === doc.owner_id)?.chatJid);
-      const metadata = root.query(`SELECT id FROM documents WHERE kind='"app.host-managed-instructions"' AND scope_kind='conversation' AND owner_id=? AND retired_at IS NULL`).get(doc.owner_id) as { id: number } | null;
+      const metadata = root.query(`SELECT id FROM documents WHERE kind=? AND scope_kind='conversation' AND owner_id=? AND retired_at IS NULL`).get(indexed('app.host-managed-instructions'), doc.owner_id) as { id: number } | null;
       const managedHash = metadata ? storedDocument(root, metadata.id).managedHash : undefined;
       if (shouldManageInstructions(stored.instructions, managedHash) &&
         (stored.instructions !== desired || managedHash !== instructionHash(desired))) instructionUpgrades.set(doc.owner_id, desired);
@@ -1332,7 +1336,7 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
     harness = await Harness.open(await SqliteStorage.open(storage), harnessOptions, context);
     // One application publication: root config, every initial conversation,
     // creation anchor and populated manifest share the public root-creation commit.
-    const initial = !root.query("SELECT 1 FROM documents WHERE kind='\"app.application-conversations\"' AND scope_kind='conversation' AND owner_id=1 AND retired_at IS NULL").get();
+    const initial = !root.query("SELECT 1 FROM documents WHERE kind='app.application-conversations' AND scope_kind='conversation' AND owner_id=1 AND retired_at IS NULL").get();
     const importedChats = new Map<string, number>();
     if (initial) {
       // Validate before writing any host metadata, and reserve the default handle.
@@ -1518,7 +1522,7 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
         assertInputAdmission(chat, _content, conversationId) {
           assertAdmission();
           if (modelSelectionRequired.has(conversationId)) {
-            const doc = root.query<{id: number}, [number]>(`SELECT id FROM documents WHERE owner_id=? AND scope_kind='conversation' AND kind='"pi.agent"' AND retired_at IS NULL`).get(conversationId);
+            const doc = root.query<{id: number}, [number]>(`SELECT id FROM documents WHERE owner_id=? AND scope_kind='conversation' AND kind='pi.agent' AND retired_at IS NULL`).get(conversationId);
             if (!doc) throw Error("Missing persisted Agent document during model admission");
             const model = storedDocument(root, doc.id).model;
             if (!model) throw new ModelSelectionRequiredError();

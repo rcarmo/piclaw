@@ -61,6 +61,6 @@ test('expired scheduled prompt authority does not abort a concurrent foreground 
     await f.until(()=>occurrence()?.state==='completed');
     expect(occurrence()).toEqual({state:'completed',result_status:'error',error_code:'scheduled_run_interrupted'});
     expect(f.calls()).toBe(before+1);expect(sent).toEqual([]);
-    expect(f.root.query("SELECT count(*) AS n FROM submissions WHERE json_extract(request_id,'$') LIKE 'scheduled:%'").get()).toEqual({n:1});
+    expect(f.root.query("SELECT count(*) AS n FROM submissions WHERE request_id LIKE 'scheduled:%'").get()).toEqual({n:1});
   }finally{expired.release();f.held.release();captureSpy.mockRestore();storeSpy.mockRestore();await stop?.();await stopSchedulerLoop();await f.close();}
 },30_000);

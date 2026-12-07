@@ -5,11 +5,11 @@ import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 
 const base = resolve(import.meta.dir, "..");
-const manifestPath = join(base, "provenance-1.7.0.json");
-const erasurePackage = "@earendil-works/pi-durable@1.7.0";
-const erasurePatch = "patches/pi-durable@1.7.0.piclaw-session-erase.patch";
-const ssePackage = "@earendil-works/pi-ai@1.7.0";
-const ssePatch = "patches/pi-ai@1.7.0.direct-utf8-sse.patch";
+const manifestPath = join(base, "provenance-1.8.0.json");
+const erasurePackage = "@earendil-works/pi-durable@1.8.0";
+const erasurePatch = "patches/pi-durable@1.8.0.piclaw-session-erase.patch";
+const ssePackage = "@earendil-works/pi-ai@1.8.0";
+const ssePatch = "patches/pi-ai@1.8.0.direct-utf8-sse.patch";
 const root = resolve(base, "../..");
 const engine = join(root, "runtime/durable-engine");
 const names = ["chord", "pi-ai", "pi-codemode", "pi-durable", "pi-mcp", "pi-telemetry"];
@@ -27,9 +27,9 @@ async function filesAt(dir: string, allowBunPatchMarker = false): Promise<Record
       if (entry.isDirectory()) await walk(path);
       else if (entry.isFile()) {
         const bytes = await readFile(join(dir, path));
-        // Bun uses an install-specific empty cache marker for patched packages.
+        // Bun uses an install-specific unpadded hexadecimal empty cache marker for patched packages.
         // Admit no other sidecar or changed payload, and only at package root.
-        if (allowBunPatchMarker && !relative && /^\.bun-tag-[a-f0-9]{16}$/.test(entry.name) && bytes.length === 0 && !markerSeen) markerSeen = true;
+        if (allowBunPatchMarker && !relative && /^\.bun-tag-[a-f0-9]{1,16}$/.test(entry.name) && bytes.length === 0 && !markerSeen) markerSeen = true;
         else files[path] = digest(bytes);
       } else throw new Error(`Unexpected non-file package entry: ${path}`);
     }
@@ -71,14 +71,14 @@ async function verifySelection(dir: string, selection?: Record<string, string>) 
 export async function verifyProvenance() {
   const upstream = await readFile(manifestPath);
   const evidence: Evidence = JSON.parse(upstream.toString("utf8"));
-  const erasure = await verifyOverlay("provenance-piclaw-erasure-1.7.0.json", erasurePackage, erasurePatch, upstream);
-  const sse = await verifyOverlay("provenance-piclaw-codex-sse-1.7.0.json", ssePackage, ssePatch, upstream);
+  const erasure = await verifyOverlay("provenance-piclaw-erasure-1.8.0.json", erasurePackage, erasurePatch, upstream);
+  const sse = await verifyOverlay("provenance-piclaw-codex-sse-1.8.0.json", ssePackage, ssePatch, upstream);
   const privatePackages = await verifySelection(engine, { [ssePackage]: ssePatch, [erasurePackage]: erasurePatch });
   // The Root A2UI compatibility patch must never patch the Root SDK itself.
   const rootPackages = await verifySelection(root, { "@a2ui/web_core@0.15.0": "patches/@a2ui%2Fweb_core@0.15.0.patch" });
   equal(evidence.packages.map(p => p.name), names.map(n => `@earendil-works/${n}`), "package closure");
   for (const pkg of evidence.packages) {
-    equal(pkg.version, "1.7.0", pkg.name);
+    equal(pkg.version, "1.8.0", pkg.name);
     equal(privatePackages[pkg.name]?.at(-1), pkg.integrity, `${pkg.name} lock integrity`);
     const key = `${pkg.name}@${pkg.version}`;
     const overlay = key === erasurePackage ? erasure : key === ssePackage ? sse : undefined;
@@ -117,13 +117,18 @@ if (import.meta.main) {
   if (process.argv[2] !== "--record") throw new Error("Use --record for explicit registry acquisition");
   const scratch = await mkdtemp(join(tmpdir(), "native-sdk-provenance-"));
   try {
+    const overlays = new Map([
+      [erasurePackage, { patch: erasurePatch, filename: "provenance-piclaw-erasure-1.8.0.json" }],
+      [ssePackage, { patch: ssePatch, filename: "provenance-piclaw-codex-sse-1.8.0.json" }],
+    ]);
+    const receipts = [];
     const evidence: Evidence = { registry: "https://registry.npmjs.org", recordedAt: new Date().toISOString(), packages: [] };
     for (const name of names) {
       const fullName = `@earendil-works/${name}`;
-      const response = await fetch(`${evidence.registry}/${fullName}/1.7.0`);
+      const response = await fetch(`${evidence.registry}/${fullName}/1.8.0`);
       if (!response.ok) throw new Error(`Registry metadata HTTP ${response.status}`);
       const metadata = await response.json() as { name: string; version: string; dist: { tarball: string; shasum: string; integrity: string } };
-      equal(metadata.name, fullName, "registry name"); equal(metadata.version, "1.7.0", "registry version");
+      equal(metadata.name, fullName, "registry name"); equal(metadata.version, "1.8.0", "registry version");
       if (!metadata.dist.tarball.startsWith(`${evidence.registry}/`)) throw new Error("Non-registry tarball");
       const archiveResponse = await fetch(metadata.dist.tarball);
       if (!archiveResponse.ok) throw new Error(`Registry archive HTTP ${archiveResponse.status}`);
@@ -134,13 +139,31 @@ if (import.meta.main) {
       await Bun.write(archivePath, archive);
       const child = Bun.spawn(["tar", "-xzf", archivePath, "-C", scratch], { env: { PATH: "/usr/bin:/bin" }, stdout: "ignore", stderr: "pipe" });
       if (await child.exited !== 0) throw new Error("Registry archive extraction failed");
-      const files = await filesAt(join(scratch, "package"));
-      equal(await filesAt(join(engine, "node_modules", fullName)), files, `${name} extracted vs installed all files`);
+      const extracted = join(scratch, "package");
+      const files = await filesAt(extracted);
+      const pkg = `${fullName}@${metadata.version}`;
+      const overlay = overlays.get(pkg);
+      let expected = files;
+      if (overlay) {
+        const patchFile = join(engine, overlay.patch);
+        const patch = await readFile(patchFile);
+        const applied = Bun.spawnSync(["git", "apply", patchFile], { cwd: extracted, env: { PATH: "/usr/bin:/bin" } });
+        if (applied.exitCode !== 0) throw new Error(`Cannot apply ${overlay.patch}: ${applied.stderr}`);
+        expected = await filesAt(extracted);
+        const changed = Object.fromEntries(Object.entries(expected).filter(([path, hash]) => files[path] !== hash));
+        receipts.push({ filename: overlay.filename, package: pkg, patch: overlay.patch, patchSha256: digest(patch), files: changed });
+      }
+      equal(await filesAt(join(engine, "node_modules", fullName), !!overlay), expected, `${name} extracted vs installed all files`);
       evidence.packages.push({ name: fullName, version: metadata.version, tarball: metadata.dist.tarball, sha1: metadata.dist.shasum, integrity: metadata.dist.integrity, files });
-      await rm(join(scratch, "package"), { recursive: true });
-      console.log(`${fullName}@1.7.0: verified ${Object.keys(files).length} files; SHA1 ${metadata.dist.shasum}; ${metadata.dist.integrity}`);
+      await rm(extracted, { recursive: true });
+      console.log(`${fullName}@1.8.0: verified ${Object.keys(files).length} files; SHA1 ${metadata.dist.shasum}; ${metadata.dist.integrity}`);
     }
-    await Bun.write(manifestPath, JSON.stringify(evidence, null, 2) + "\n");
+    const manifest = JSON.stringify(evidence, null, 2) + "\n";
+    await Bun.write(manifestPath, manifest);
+    const upstreamManifestSha256 = digest(Buffer.from(manifest));
+    for (const { filename, ...receipt } of receipts) {
+      await Bun.write(join(base, filename), JSON.stringify({ version: 1, upstreamManifestSha256, ...receipt }, null, 2) + "\n");
+    }
     await verifyProvenance();
   } finally { await rm(scratch, { recursive: true, force: true }); }
 }

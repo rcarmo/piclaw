@@ -1,3 +1,4 @@
+import { durableIndexedText } from '../../src/db/durable-indexed-text.js';
 import type { Database } from "bun:sqlite";
 import { admitSqliteWrite } from "../../src/db/sqlite-async-admission.js";
 import { apply } from "@earendil-works/chord/delta";
@@ -36,8 +37,8 @@ export function createApplicationHostInput(options: {
   const { root } = options;
   const canonical = (s: unknown): s is string => typeof s === "string" && !!s && s.trim() === s;
   function mapping(): { domain: string; bindings: Route[] } | undefined {
-    const docs = root.query(`SELECT id FROM documents WHERE kind='"app.application-conversations"'
-      AND scope_kind='conversation' AND owner_id=1 AND retired_at IS NULL`).all() as { id: number }[];
+    const docs = root.query(`SELECT id FROM documents WHERE kind=?
+      AND scope_kind='conversation' AND owner_id=1 AND retired_at IS NULL`).all(durableIndexedText(root)('app.application-conversations')) as { id: number }[];
     if (!docs.length) return undefined; // copied public-SDK bundles have an explicit manifest instead
     if (docs.length !== 1) throw Error("Ambiguous application mapping");
     let value: any;

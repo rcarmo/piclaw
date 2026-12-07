@@ -19,7 +19,7 @@ for(const fault of [false,true])applicationTest(`actual native tool and next mod
     const accepted=await f.send('Write the explicitly approved fixture output and reply');await f.entered.promise;expect(existsSync(file)).toBe(false);f.held.release();
     await f.until(()=>f.root.query("SELECT 1 FROM messages WHERE is_bot_message=1 AND content='Native tool completed without financial admission'").get()!==null);
     expect(f.status(accepted.submission_id)).toBe('done');expect(f.calls()).toBe(2);expect(readFileSync(file,'utf8')).toBe('One owned native tool effect');
-    const tools=f.root.query("SELECT record FROM tasks WHERE kind=json_quote('pi.tool')").all() as {record:string}[];
+    const tools=f.root.query("SELECT record FROM tasks WHERE kind='pi.tool'").all() as {record:string}[];
     expect(tools).toHaveLength(1);expect(JSON.parse(tools[0]!.record).state).toMatchObject({status:'terminal',outcome:{status:'completed'}});
     const assistants=(f.root.query("SELECT record FROM entries WHERE json_extract(record,'$.kind')='pi.assistant' ORDER BY id").all() as {record:string}[]).map(row=>JSON.parse(row.record).model[0]);
     expect(assistants.map(message=>message.usage.totalTokens)).toEqual([2,2]);expect(assistants.map(message=>message.stopReason)).toEqual(['toolUse','stop']);

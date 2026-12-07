@@ -52,7 +52,7 @@ for(const reportingFault of [false,true])applicationTest(`actual factory manual 
     expect(await position.compact!('Retain the accepted decision')).toEqual({compacted:true});
     expect(position.sessionId).toBe(identity);expect(await position.readModel!()).toBe(model);
     expect(f.calls()).toBe(beforeCalls+1);expect(checked.length).toBeGreaterThan(0);expect(checked.every(scope=>scope.conversationId===id)).toBe(true);
-    const tasks=f.root.query("SELECT record FROM tasks WHERE kind=json_quote('pi.compaction')").all() as {record:string}[];expect(tasks).toHaveLength(1);
+    const tasks=f.root.query("SELECT record FROM tasks WHERE kind='pi.compaction'").all() as {record:string}[];expect(tasks).toHaveLength(1);
     const task=JSON.parse(tasks[0]!.record);expect(task).toMatchObject({conversationId:id,input:{reason:'manual'},state:{status:'terminal',outcome:{status:'completed'}}});
     expect(checked.every(scope=>scope.taskId===task.id)).toBe(true);
     expect(f.root.query("SELECT count(*) n FROM entries WHERE json_extract(record,'$.kind')='pi.compaction'").get()).toEqual({n:1});
@@ -89,7 +89,7 @@ for(const threshold of ['blocking','background'] as const)for(const reportingFau
     if(reportingFault)f.root.exec("CREATE TEMP TRIGGER fail_auto_compaction_report BEFORE INSERT ON token_usage BEGIN SELECT RAISE(ABORT,'Synthetic passive automatic report fault'); END");
     enabled=true;const accepted=await f.send('Continue after native automatic compaction');await f.until(()=>f.status(accepted.submission_id)==='done');
     await f.until(()=>(f.root.query("SELECT count(*) n FROM entries WHERE json_extract(record,'$.kind')='pi.compaction'").get() as {n:number}).n===1);
-    const tasks=f.root.query("SELECT record FROM tasks WHERE kind=json_quote('pi.compaction')").all() as {record:string}[];expect(tasks).toHaveLength(1);
+    const tasks=f.root.query("SELECT record FROM tasks WHERE kind='pi.compaction'").all() as {record:string}[];expect(tasks).toHaveLength(1);
     const task=JSON.parse(tasks[0]!.record);expect(task).toMatchObject({conversationId:id,input:{reason:'threshold'},background:threshold==='background',state:{status:'terminal',outcome:{status:'completed'}}});
     if(threshold==='blocking')expect(task.owner).toBeGreaterThan(0);else expect(task.owner).toBeUndefined();
     expect(captures).toEqual([{taskId:task.id,conversationId:id}]);expect(f.calls()).toBe(beforeCalls+2);
@@ -167,7 +167,7 @@ applicationTest('actual factory resumes only the original paused manual SDK task
     const financial=()=>historicalExpenseRows(f.root,['budget_work','budget_request_reservations','budget_usage_events']),before=financial();
     await f.reopen();await f.backend.sessionOptions.getDurableSession!('web:default')!.reconcileMaintenance!();
     await f.until(()=>f.root.query("SELECT 1 FROM tasks WHERE id=? AND json_extract(record,'$.state.status')='terminal'").get(taskId!)!==null);
-    const tasks=f.root.query("SELECT id,record FROM tasks WHERE kind=json_quote('pi.compaction')").all() as {id:number;record:string}[];expect(tasks.map(task=>task.id)).toEqual([taskId!]);expect(JSON.parse(tasks[0]!.record).state).toMatchObject({status:'terminal',outcome:{status:'completed'}});
+    const tasks=f.root.query("SELECT id,record FROM tasks WHERE kind='pi.compaction'").all() as {id:number;record:string}[];expect(tasks.map(task=>task.id)).toEqual([taskId!]);expect(JSON.parse(tasks[0]!.record).state).toMatchObject({status:'terminal',outcome:{status:'completed'}});
     expect(f.calls()).toBe(beforeCalls+1);expect(financial()).toEqual(before);expect(f.root.query('SELECT * FROM service_effect_s01_sources ORDER BY source_seq').all()).toEqual(sources);
     const sdk=f.root.query('SELECT * FROM submissions ORDER BY id').all(),entries=f.root.query('SELECT * FROM entries ORDER BY id').all();await f.reopen();expect(f.calls()).toBe(beforeCalls+1);expect(f.root.query('SELECT * FROM submissions ORDER BY id').all()).toEqual(sdk);expect(f.root.query('SELECT * FROM entries ORDER BY id').all()).toEqual(entries);expect(financial()).toEqual(before);
     expect(f.root.query('SELECT * FROM service_effect_s01_operations').all()).toEqual([]);expect(f.root.query('SELECT * FROM service_effect_s02_commits').all()).toEqual([]);

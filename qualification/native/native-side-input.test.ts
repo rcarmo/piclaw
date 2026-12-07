@@ -51,7 +51,7 @@ applicationTest('actual factory side request preserves isolated SDK history, cur
     expect(s.history()).toEqual(parent);expect(s.financial()).toEqual(financial);expect(position.sessionId).toBe(identity);expect(await position.readModel!()).toBe(model);
     // Readonly Core Plan context may accompany a live SDK side generation, but
     // must not create active Plan state or restore a legacy Plan writer.
-    expect(f.root.query('SELECT id FROM documents WHERE kind=?').all(JSON.stringify('app.plan'))).toEqual([]);
+    expect(f.root.query('SELECT id FROM documents WHERE kind=?').all('app.plan')).toEqual([]);
     expect(f.root.query("SELECT * FROM extension_kv WHERE extension_id='plan-sidebar'").all()).toEqual([]);
     const side=f.root.query("SELECT conversation_id,request_id,source_id FROM piclaw_durable_bindings_v1 WHERE source_id LIKE 'side-prompt:%'").get() as {conversation_id:number;request_id:string;source_id:string};expect(side.conversation_id).not.toBe(s.parent);expect(side.request_id).toBe(side.source_id);
     expect(await f.pool.runSidePrompt('web:default','Isolated side request',{requestId:options.requestId,systemPrompt:options.systemPrompt})).toEqual(result);expect(state.calls).toBe(1);
@@ -129,7 +129,7 @@ applicationTest('actual side SDK tool uses its isolated source and leaves the pa
     const result=await f.pool.runSidePrompt('web:default','USE_SIDE_TOOL read the selected fixture file',{requestId:'owned-side-tool'});
     expect(result).toMatchObject({status:'success',result:'Native isolated side reply'});expect(state.calls).toBe(2);expect(JSON.stringify(state.contexts.at(-1))).toContain('NATIVE_SIDE_TOOL_SOURCE');
     expect(s.history()).toEqual(parent);expect(s.financial()).toEqual(financial);expect(await f.backend.sessionOptions.getDurableSession!('web:default')!.readPosition()).toBe(position);
-    const tools=f.root.query("SELECT record FROM tasks WHERE kind=json_quote('pi.tool')").all() as {record:string}[];expect(tools).toHaveLength(1);const tool=JSON.parse(tools[0]!.record);expect(tool.conversationId).not.toBe(s.parent);expect(tool.state).toMatchObject({status:'terminal',outcome:{status:'completed'}});
+    const tools=f.root.query("SELECT record FROM tasks WHERE kind='pi.tool'").all() as {record:string}[];expect(tools).toHaveLength(1);const tool=JSON.parse(tools[0]!.record);expect(tool.conversationId).not.toBe(s.parent);expect(tool.state).toMatchObject({status:'terminal',outcome:{status:'completed'}});
   }finally{await s.close();}
 },30000);
 
@@ -171,7 +171,7 @@ applicationTest('actual side automatic compaction stays in the exact private SDK
     await f.reopen();const parent=s.history(),financial=s.financial();enabled=true;
     const result=await f.pool.runSidePrompt('web:default','Side request with native automatic compaction',{requestId:'private-auto-summary',systemPrompt:'SIDE_SYSTEM_PREFIX'});expect(result).toMatchObject({status:'success',result:'Native isolated side reply'});expect(state.calls).toBe(2);expect(s.history()).toEqual(parent);expect(s.financial()).toEqual(financial);
     const side=f.root.query("SELECT conversation_id FROM piclaw_durable_bindings_v1 WHERE source_id LIKE 'side-prompt:%'").get() as {conversation_id:number};expect(side.conversation_id).not.toBe(s.parent);
-    const tasks=f.root.query("SELECT record FROM tasks WHERE kind=json_quote('pi.compaction')").all() as {record:string}[];expect(tasks).toHaveLength(1);const task=JSON.parse(tasks[0]!.record);expect(task).toMatchObject({conversationId:side.conversation_id,input:{reason:'threshold'},background:false,state:{status:'terminal',outcome:{status:'completed'}}});expect(task.owner).toBeGreaterThan(0);
+    const tasks=f.root.query("SELECT record FROM tasks WHERE kind='pi.compaction'").all() as {record:string}[];expect(tasks).toHaveLength(1);const task=JSON.parse(tasks[0]!.record);expect(task).toMatchObject({conversationId:side.conversation_id,input:{reason:'threshold'},background:false,state:{status:'terminal',outcome:{status:'completed'}}});expect(task.owner).toBeGreaterThan(0);
     const generation=JSON.parse((f.root.query('SELECT record FROM tasks WHERE id=?').get(task.owner) as {record:string}).record);expect(generation).toMatchObject({kind:'pi.generation',conversationId:side.conversation_id,state:{status:'terminal',outcome:{status:'completed'}}});
     expect(await f.pool.runSidePrompt('web:default','Side request with native automatic compaction',{requestId:'private-auto-summary',systemPrompt:'SIDE_SYSTEM_PREFIX'})).toEqual(result);expect(state.calls).toBe(2);enabled=false;
     const sdk=f.root.query('SELECT * FROM submissions ORDER BY id').all(),entries=f.root.query('SELECT * FROM entries ORDER BY id').all();await f.reopen();expect(await f.pool.runSidePrompt('web:default','Side request with native automatic compaction',{requestId:'private-auto-summary',systemPrompt:'SIDE_SYSTEM_PREFIX'})).toEqual(result);expect(state.calls).toBe(2);expect(f.root.query('SELECT * FROM submissions ORDER BY id').all()).toEqual(sdk);expect(f.root.query('SELECT * FROM entries ORDER BY id').all()).toEqual(entries);expect(s.history()).toEqual(parent);expect(s.financial()).toEqual(financial);

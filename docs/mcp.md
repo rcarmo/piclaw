@@ -2,7 +2,7 @@
 
 Core uses the public `pi-mcp` client through its existing `pi-durable` Harness. MCP calls share the conversation's SDK execution, cancellation, persistence and recovery. Connection setup has a bounded discovery pool; remote tool effects are never retried automatically.
 
-This page covers outbound connections. The inbound CLI/control MCP server is outside this integration. The standalone `pi` CLI is unchanged.
+This page covers outbound connections. The inbound CLI/control MCP server is outside this integration. The standalone `pi` CLI reads its own `mcp.json`; use `"$schema": "https://pi.dev/schemas/mcp.schema.json"` for editor completion and `"protocol": "2026-07-28"` on a server to force that revision. Classic Settings continues to store its own connections in SQLite.
 
 ## Add a connection
 
@@ -13,7 +13,7 @@ Open **Settings → MCP**. Use **Server** to choose an existing server, or **Add
 - Stdio still runs on the configured instance with its bound working directory and command credentials.
 - New server names must be unique in the instance. Up to 100 servers can be configured.
 
-The adapter exposes tool calls, resource and template listings, and resource reads. The pinned SDK negotiates MCP `2025-11-25`, `2025-06-18`, `2025-03-26` and `2024-11-05`. Legacy HTTP+SSE, protocol prompt list/get, sampling, elicitation and resource subscriptions are not exposed. Protocol prompts are distinct from Piclaw’s Code Mode guidance.
+The adapter exposes tool calls, resource and template listings, and resource reads. It starts with MCP `initialize` for compatibility with existing servers. If a server rejects it, the SDK can negotiate stateless MCP `2026-07-28` through `server/discover`. Discovery grants no permission to invoke tools or read resources. Legacy HTTP+SSE, protocol prompt list/get, sampling, elicitation and subscriptions are not exposed. Protocol prompts are distinct from Piclaw’s Code Mode guidance.
 
 Enabled servers are available instance-wide. Older workspace and Agent grants no longer limit enabled servers. Disabled servers stay disabled; credentials and server IDs are unchanged. SDK tool filters and Delegate capability limits still apply. Task-owned children and unrouted SDK forks do not acquire MCP access through their parent.
 

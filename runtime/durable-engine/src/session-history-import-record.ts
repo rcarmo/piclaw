@@ -1,3 +1,4 @@
+import { durableIndexedText } from '../../src/db/durable-indexed-text.js';
 import { defineDoc } from '@earendil-works/pi-durable';
 import { importSessionName, SESSION_IMPORT_LIMITS } from '../../src/session-import/source.js';
 import type { Database } from 'bun:sqlite';
@@ -16,8 +17,8 @@ export const SessionHistoryImportDoc = defineDoc<{ complete: SessionHistoryImpor
 /** Already-native completion/provenance only. No v3 reader, path discovery,
  * source-file access, SDK open, actor configuration or mutation. */
 export function readCompletedSessionImport(database: Database): SessionHistoryImport[] | undefined {
-  const docs = database.query(`SELECT id FROM documents WHERE kind='"app.session-history-import"'
-    AND scope_kind='session' AND retired_at IS NULL`).all() as { id: number }[];
+  const docs = database.query(`SELECT id FROM documents WHERE kind=?
+    AND scope_kind='session' AND retired_at IS NULL`).all(durableIndexedText(database)('app.session-history-import')) as { id: number }[];
   if (!docs.length) return undefined;
   const fail = () => { throw Error('Invalid or incomplete native session import; use a fresh separate destination'); };
   if (docs.length !== 1) return fail();

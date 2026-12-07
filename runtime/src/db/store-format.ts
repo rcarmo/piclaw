@@ -1,3 +1,4 @@
+import { durableIndexedText } from './durable-indexed-text.js';
 import { Database } from 'bun:sqlite';
 import { statSync } from 'node:fs';
 
@@ -28,10 +29,11 @@ export function assertNativeStoreFormat(database: Database, allowEmpty: boolean)
   }
   // Already-supported native stores predate PIC4. Preserve their reopen; do not
   // convert v3 tables or interpret an old importer/cutover record as authority.
-  if (database.query(`SELECT 1 FROM documents WHERE kind='"app.application-conversations"'
-      AND scope_kind='conversation' AND owner_id=1 AND retired_at IS NULL LIMIT 1`).get()) return;
-  const imported = database.query(`SELECT id FROM documents WHERE kind='"app.session-history-import"'
-    AND scope_kind='session' AND retired_at IS NULL LIMIT 1`).get() as { id: number } | null;
+  const indexed = durableIndexedText(database);
+  if (database.query(`SELECT 1 FROM documents WHERE kind=?
+      AND scope_kind='conversation' AND owner_id=1 AND retired_at IS NULL LIMIT 1`).get(indexed('app.application-conversations'))) return;
+  const imported = database.query(`SELECT id FROM documents WHERE kind=?
+    AND scope_kind='session' AND retired_at IS NULL LIMIT 1`).get(indexed('app.session-history-import')) as { id: number } | null;
   if (imported) {
     const revision = database.query("SELECT content FROM document_revisions WHERE document_id=? AND kind='base' AND version=1 ORDER BY seq DESC LIMIT 1").get(imported.id) as { content: string } | null;
     if (revision) {

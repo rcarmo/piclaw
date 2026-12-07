@@ -45,7 +45,7 @@ applicationTest("deferred MCP preserves explicit SDK restrictions and one-shot m
     try {
       const app = await harness.root(context);
       return await app.commit(async tx => {
-        const ids=(root.query(`SELECT owner_id FROM documents WHERE kind='"pi.agent"' AND scope_kind='conversation' AND retired_at IS NULL`).all() as {owner_id:number}[]).map(row=>row.owner_id);
+        const ids=(root.query(`SELECT owner_id FROM documents WHERE kind='pi.agent' AND scope_kind='conversation' AND retired_at IS NULL`).all() as {owner_id:number}[]).map(row=>row.owner_id);
         for(const id of ids){const doc=await tx.doc(AgentDoc,id as typeof app.id);if(selection!==undefined)doc.tools=selection;if(explicitSelection!==undefined)expect(JSON.parse(JSON.stringify(doc.tools))).toEqual(explicitSelection);}
         const doc=await tx.doc(AgentDoc,app.id);return doc.tools===undefined?undefined:JSON.parse(JSON.stringify(doc.tools));
       }, context);
@@ -84,7 +84,7 @@ applicationTest("deferred MCP preserves explicit SDK restrictions and one-shot m
     expect(await inspect()).toEqual(['mcp_x']);
     // A future live-document format must fail before recovery/configuration;
     // accepting current SDK versions must not turn this preflight permissive.
-    const revision = root.query(`SELECT r.document_id,r.seq,r.version FROM document_revisions r JOIN documents d ON d.id=r.document_id WHERE d.kind='"pi.live"' ORDER BY r.seq DESC LIMIT 1`).get() as {document_id:number;seq:number;version:number};
+    const revision = root.query(`SELECT r.document_id,r.seq,r.version FROM document_revisions r JOIN documents d ON d.id=r.document_id WHERE d.kind='pi.live' ORDER BY r.seq DESC LIMIT 1`).get() as {document_id:number;seq:number;version:number};
     expect(revision).toBeDefined();
     writeFileSync(join(workspace, "AGENTS.md"), "DEFERRED_POLICY_THREE");
     root.query('UPDATE document_revisions SET version=99 WHERE document_id=? AND seq=?').run(revision.document_id,revision.seq);

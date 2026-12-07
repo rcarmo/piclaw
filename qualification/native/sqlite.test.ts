@@ -506,7 +506,7 @@ describe("public Harness on actual disk SQLite", () => {
 
 // Upgrade qualification only: the immutable v1 migration is the real 1.3
 // producer. No live store or downloaded old implementation is opened.
-test("SDK 1.4 upgrades v1 task storage losslessly and refuses down-level reopen", () => disk(async path => {
+test("SDK 1.8 upgrades v1 task storage losslessly and refuses down-level reopen", () => disk(async path => {
   const db = new BunSqliteDatabase(path);
   let storage: SqliteStorage | undefined;
   try {
@@ -532,18 +532,32 @@ test("SDK 1.4 upgrades v1 task storage losslessly and refuses down-level reopen"
     try {
       const before = readSchemaInventory(root);
       storage = await SqliteStorage.open(db);
-      expect(await db.get("SELECT version FROM durable_schema WHERE singleton=1")).toEqual({ version: 2 });
-      expect(await db.all("SELECT * FROM tasks ORDER BY id")).toEqual(rows);
+      expect(await db.get("SELECT version FROM durable_schema WHERE singleton=1")).toEqual({ version: 3 });
+      const migrated = rows.map((row, i) => ({ ...row, kind: records[i]!.kind }));
+      expect(await db.all("SELECT * FROM tasks ORDER BY id")).toEqual(migrated);
       for (const record of records) expect(await storage.task(record.id as TaskId, context)).toEqual(JSON.parse(JSON.stringify(record)));
       const after = readSchemaInventory(root);
       expect(after.filter(object => !before.some(prior => JSON.stringify(prior) === JSON.stringify(object))).map(object => `${object.kind}:${object.name}`)).toEqual(["table:tasks"]);
-      console.log("SDK_140_TASK_SCHEMA=" + JSON.stringify(after.find(object => object.name === "tasks")));
-      await expect(applySqliteMigrations(db, SQLITE_MIGRATIONS.slice(0, 1))).rejects.toThrow("newer");
-      expect(await db.all("SELECT * FROM tasks ORDER BY id")).toEqual(rows);
+      await expect(applySqliteMigrations(db, SQLITE_MIGRATIONS.slice(0, 2))).rejects.toThrow("newer");
+      expect(await db.all("SELECT * FROM tasks ORDER BY id")).toEqual(migrated);
       expect(root.query("PRAGMA integrity_check").get()).toEqual({ integrity_check: "ok" });
       expect(root.query("PRAGMA foreign_key_check").all()).toEqual([]);
     } finally { root.close(); }
   } finally { if (storage) await storage.close(context); else await db.close(); }
+}));
+
+test("SDK 1.8 refuses a lossy indexed-string migration without changing v2 rows", () => disk(async path => {
+  const db = new BunSqliteDatabase(path);
+  try {
+    await applySqliteMigrations(db, SQLITE_MIGRATIONS.slice(0, 2));
+    const kind = JSON.stringify('app.retained');
+    const key = JSON.stringify('key\u0000with-nul');
+    await db.run("INSERT INTO documents VALUES(1,?,1,?,'session',0,1,NULL,'{}')", kind, key);
+    await expect(applySqliteMigrations(db, SQLITE_MIGRATIONS)).rejects.toThrow('lone surrogate or NUL');
+    expect(await db.get('SELECT version FROM durable_schema')).toEqual({ version: 2 });
+    expect(await db.get('SELECT kind,key_value FROM documents WHERE id=1')).toEqual({ kind, key_value: key });
+    expect(await db.get("SELECT name FROM sqlite_schema WHERE name='durable_schema_v3_check'")).toBeUndefined();
+  } finally { await db.close(); }
 }));
 
 test("SDK 1.4 sleeping task preserves deadline and next phase across cold reopen without replay", () => disk(async path => {

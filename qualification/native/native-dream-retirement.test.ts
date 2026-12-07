@@ -218,7 +218,7 @@ applicationTest('Dream automatic compaction retains its exact SDK task and input
     await Promise.race([f.entered.promise, caught.then(result => { throw Error('Dream model not reached: ' + String(result.error)); })]);
     f.held.release(); const result = await caught; expect(result.error).toBeNull(); expect(result.value?.status).toBe('success');
     expect(compactions).toBeGreaterThan(0);
-    const tasks = f.root.query("SELECT record FROM tasks WHERE kind=json_quote('pi.compaction')").all() as { record: string }[];
+    const tasks = f.root.query("SELECT record FROM tasks WHERE kind='pi.compaction'").all() as { record: string }[];
     expect(tasks).toHaveLength(1); expect(JSON.parse(tasks[0]!.record)).toMatchObject({ input: { reason: 'threshold' }, state: { status: 'terminal', outcome: { status: 'completed' } } });
     for (const table of ['service_effect_s01_operations', 'service_effect_s02_commits']) expect(table.startsWith('budget_') ? historicalExpenseRows(f.root,[table])[0] : f.root.query(`SELECT * FROM ${table}`).all()).toEqual([]);
   } finally { source.mockRestore(); settings.mockRestore(); await f.close(); }

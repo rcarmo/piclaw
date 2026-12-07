@@ -1,3 +1,4 @@
+import { durableIndexedText } from '../../src/db/durable-indexed-text.js';
 import type { Database } from "bun:sqlite";
 import { apply } from "@earendil-works/chord/delta";
 import { configure,defineDoc,type ConversationId,type Extension,type ToolRegistration,type Tx } from "@earendil-works/pi-durable";
@@ -28,8 +29,9 @@ export function validateNativeBackgroundContexts(root:Database,domain:string,val
 }
 /** Read-only SDK document materialisation; no live grant, provider or schema IO. */
 export function readNativeBackgroundContexts(root:Database,domain:string):readonly NativeBackgroundContext[]{
-  const docs=root.query(`SELECT id,family,key_value FROM documents WHERE kind='"app.background-contexts"' AND scope_kind='conversation' AND owner_id=1 AND retired_at IS NULL`).all() as {id:number;family:number;key_value:string}[];
-  if(!docs.length)return[];if(docs.length!==1||Number(docs[0]!.family)!==0||docs[0]!.key_value!==JSON.stringify(''))throw Error('Ambiguous background context manifest');
+  const indexed=durableIndexedText(root);
+  const docs=root.query(`SELECT id,family,key_value FROM documents WHERE kind=? AND scope_kind='conversation' AND owner_id=1 AND retired_at IS NULL`).all(indexed('app.background-contexts')) as {id:number;family:number;key_value:string}[];
+  if(!docs.length)return[];if(docs.length!==1||Number(docs[0]!.family)!==0||docs[0]!.key_value!==indexed(''))throw Error('Ambiguous background context manifest');
   let value:any;
   for(const row of root.query('SELECT kind,version,content FROM document_revisions WHERE document_id=? ORDER BY seq').all(docs[0]!.id) as {kind:string;version:number;content:string}[]){
     if(Number(row.version)!==1)throw Error('Unsupported background context version');
@@ -48,20 +50,22 @@ export function storedBackgroundDocument(root:Database,id:number):any {
 /** Synchronous effect fence over the same public document materialisation used
  * by read-only recovery. No await separates this proof from a host syscall. */
 export function assertStoredBackgroundExecution(root:Database,conversationId:number,payload:NativeBackgroundPayload):void{
-  const agents=root.query(`SELECT id,family,key_value FROM documents WHERE kind='"pi.agent"' AND scope_kind='conversation' AND owner_id=? AND retired_at IS NULL`).all(conversationId) as {id:number;family:number;key_value:string}[];
-  const policies=root.query(`SELECT id,family,key_value FROM documents WHERE kind='"app.background-policy"' AND scope_kind='conversation' AND owner_id=? AND key_value=? AND retired_at IS NULL`).all(conversationId,JSON.stringify(payload.policy.sourceId)) as {id:number;family:number;key_value:string}[];
-  if(agents.length!==1||Number(agents[0]!.family)!==0||agents[0]!.key_value!==JSON.stringify('')||policies.length!==1||Number(policies[0]!.family)!==1)throw Error('Exact background execution documents required');
+  const indexed=durableIndexedText(root);
+  const agents=root.query(`SELECT id,family,key_value FROM documents WHERE kind=? AND scope_kind='conversation' AND owner_id=? AND retired_at IS NULL`).all(indexed('pi.agent'),conversationId) as {id:number;family:number;key_value:string}[];
+  const policies=root.query(`SELECT id,family,key_value FROM documents WHERE kind=? AND scope_kind='conversation' AND owner_id=? AND key_value=? AND retired_at IS NULL`).all(indexed('app.background-policy'),conversationId,indexed(payload.policy.sourceId)) as {id:number;family:number;key_value:string}[];
+  if(agents.length!==1||Number(agents[0]!.family)!==0||agents[0]!.key_value!==indexed('')||policies.length!==1||Number(policies[0]!.family)!==1)throw Error('Exact background execution documents required');
   const agent=storedBackgroundDocument(root,agents[0]!.id);
   assertNativeBackgroundAgentData(agent,payload.policy);assertNativeBackgroundBindingData(storedBackgroundDocument(root,policies[0]!.id),payload.policy);
   if(!Array.isArray(agent.extensions)||JSON.stringify([...agent.extensions].sort())!==JSON.stringify(['app.host-background-policy','app.host-builtins']))throw Error('Background execution extensions changed');
 }
 function listBackgroundBindings(root:Database,contexts:readonly NativeBackgroundContext[]){
   const result:{context:NativeBackgroundContext;state:any;sourceId:string}[]=[],present=new Set<number>(),seen=new Set<string>();
-  const docs=root.query(`SELECT id,owner_id,family,key_value FROM documents WHERE kind='"app.background-policy"' AND scope_kind='conversation' AND retired_at IS NULL`).all() as {id:number;owner_id:number;family:number;key_value:string}[];
+  const indexed=durableIndexedText(root);
+  const docs=root.query(`SELECT id,owner_id,family,key_value FROM documents WHERE kind=? AND scope_kind='conversation' AND retired_at IS NULL`).all(indexed('app.background-policy')) as {id:number;owner_id:number;family:number;key_value:string}[];
   for(const doc of docs){
     const context=contexts.find(entry=>entry.conversationId===Number(doc.owner_id));if(!context||Number(doc.family)!==1)throw Error('Unowned background policy document');
     const state=storedBackgroundDocument(root,doc.id);
-    if(typeof state.sourceId!=='string'||!/^background:[a-f0-9]{64}$/.test(state.sourceId)||doc.key_value!==JSON.stringify(state.sourceId)||seen.has(state.sourceId))throw Error('Background policy reference mismatch');
+    if(typeof state.sourceId!=='string'||!/^background:[a-f0-9]{64}$/.test(state.sourceId)||doc.key_value!==indexed(state.sourceId)||seen.has(state.sourceId))throw Error('Background policy reference mismatch');
     result.push({context,state,sourceId:state.sourceId});seen.add(state.sourceId);present.add(Number(doc.owner_id));
   }
   if(contexts.some(entry=>!present.has(entry.conversationId)))throw Error('Background context policy missing');return result;
@@ -82,8 +86,10 @@ export function readNativeBackgroundPayloads(root:Database,contexts:readonly Nat
 }
 /** Offline recovery references also cover staged contexts before S01 admission. */
 export function backgroundRecoveryBindings(root:Database){
-  if(!root.query(`SELECT 1 FROM sqlite_schema WHERE type='table' AND name='documents'`).get()||!root.query(`SELECT 1 FROM documents WHERE kind IN ('"app.background-policy"','"app.background-contexts"') AND retired_at IS NULL`).get())return[];
-  const app=root.query(`SELECT id FROM documents WHERE kind='"app.application-conversations"' AND scope_kind='conversation' AND owner_id=1 AND retired_at IS NULL`).all() as {id:number}[];
+  if(!root.query(`SELECT 1 FROM sqlite_schema WHERE type='table' AND name='documents'`).get())return[];
+  const indexed=durableIndexedText(root);
+  if(!root.query(`SELECT 1 FROM documents WHERE kind IN (?,?) AND retired_at IS NULL`).get(indexed('app.background-policy'),indexed('app.background-contexts')))return[];
+  const app=root.query(`SELECT id FROM documents WHERE kind=? AND scope_kind='conversation' AND owner_id=1 AND retired_at IS NULL`).all(indexed('app.application-conversations')) as {id:number}[];
   if(app.length!==1)throw Error('Background recovery domain unavailable');
   const domain=storedBackgroundDocument(root,app[0]!.id).domain;
   return listBackgroundBindings(root,readNativeBackgroundContexts(root,domain));

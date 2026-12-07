@@ -46,7 +46,7 @@ export function createRootDashboardReader(options: {
         !Number.isInteger(request.limit) || request.limit < 1 || request.limit > 12) throw new Error("Root dashboard scope/options rejected");
   };
   function usage(conversationId: number): unknown | null {
-    const docs = options.root.query(`SELECT id FROM documents WHERE kind='"pi.usage"'
+    const docs = options.root.query(`SELECT id FROM documents WHERE kind='pi.usage'
       AND scope_kind='conversation' AND owner_id=? AND retired_at IS NULL`).all(conversationId) as { id: number }[];
     if (docs.length > 1) throw Error("Ambiguous Root usage document");
     if (!docs.length) return null; // absent telemetry is unknown, not zero spend
