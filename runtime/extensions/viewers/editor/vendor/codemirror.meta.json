@@ -19,13 +19,13 @@
     {
       "package_path": null,
       "output_file": "extensions/viewers/editor/vendor/codemirror.js",
-      "sha256": "cc0aa902e5992d349830faaab94bca5ed007265595587609b32b4610d3d1f713",
-      "size_bytes": 1394341
+      "sha256": "11184992541b8cef4f0497c7cc3f618ab36abf30e68dedf7301db0532d6d4310",
+      "size_bytes": 1399019
     }
   ],
   "metadata_file": "extensions/viewers/editor/vendor/codemirror.meta.json",
-  "sha256": "cc0aa902e5992d349830faaab94bca5ed007265595587609b32b4610d3d1f713",
-  "size_bytes": 1394341,
+  "sha256": "11184992541b8cef4f0497c7cc3f618ab36abf30e68dedf7301db0532d6d4310",
+  "size_bytes": 1399019,
   "build_command": [
     "bun",
     "build",

@@ -1,11 +1,11 @@
 {
   "manifest_id": "preact-htm",
   "package_name": "preact",
-  "package_version": "11.2.0",
+  "package_version": "11.3.0",
   "package_license": "MIT",
   "package_repository": "git+https://github.com/preactjs/preact.git",
   "package_versions": {
-    "preact": "11.2.0",
+    "preact": "11.3.0",
     "htm": "3.1.1"
   },
   "package_licenses": {
@@ -22,13 +22,13 @@
     {
       "package_path": null,
       "output_file": "web/static/common/js/vendor/preact-htm.js",
-      "sha256": "0329d6fda6e0b16bf6a92af4a607f00ae62d1790ff2263af36e3f7d5bcfc11ea",
-      "size_bytes": 16055
+      "sha256": "79314e81d7fe42c2310dd00bcd50f40d09d8514217f1c47ef3e3c6d9f59bf1b0",
+      "size_bytes": 16053
     }
   ],
   "metadata_file": "web/static/common/js/vendor/preact-htm.meta.json",
-  "sha256": "0329d6fda6e0b16bf6a92af4a607f00ae62d1790ff2263af36e3f7d5bcfc11ea",
-  "size_bytes": 16055,
+  "sha256": "79314e81d7fe42c2310dd00bcd50f40d09d8514217f1c47ef3e3c6d9f59bf1b0",
+  "size_bytes": 16053,
   "build_command": [
     "bun",
     "build",

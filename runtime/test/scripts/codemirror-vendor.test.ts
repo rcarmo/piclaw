@@ -76,9 +76,9 @@ test("codemirror package overrides pin the singleton command/state/view/language
   };
 
   expect(pkg.overrides).toMatchObject({
-    "@codemirror/commands": "6.11.0",
+    "@codemirror/commands": "6.11.2",
     "@codemirror/state": "6.7.1",
-    "@codemirror/view": "6.43.9",
+    "@codemirror/view": "6.44.2",
     "@codemirror/language": "6.12.4",
   });
 });

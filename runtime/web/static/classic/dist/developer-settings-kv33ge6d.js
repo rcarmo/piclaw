@@ -1,4 +1,4 @@
-import{t,r,e}from"./app-e1412673.js";import{Ve}from"./app-p2rtkn5s.js";import{s,S}from"./app-gjz8m8fh.js";import{f}from"./app-qqbbamh8.js";function d(l,o){try{let a=localStorage.getItem(l);return a===null?o:a==="true"}catch{return o}}function c(l,o){try{localStorage.setItem(l,String(o))}catch(a){}}function g(l,o){try{return localStorage.getItem(l)||o}catch{return o}}function p(l,o){try{localStorage.setItem(l,o)}catch(a){}}function U(){let l=f("developer"),{t:o}=s(),[a,h]=t(()=>d("piclaw_dev_mode",!1)),[w,m]=t(()=>g("piclaw_addons_catalog_url","")),[_,b]=t(()=>g("piclaw_addons_catalog_urls","")),[y,x]=t(()=>g("piclaw_addons_repo_url","")),[v,C]=t(()=>d("piclaw_debug_sse",!1)),[u,k]=t(()=>d("piclaw_debug_tool_calls",!1)),I=r(()=>{let n=!a;h(n),c("piclaw_dev_mode",n)},[a]);return e`
+import{t,r,e}from"./app-mvtv6den.js";import{Ve}from"./app-pvfx95n9.js";import{s,S}from"./app-68tkd5qn.js";import{f}from"./app-m71ng9fa.js";function d(l,o){try{let a=localStorage.getItem(l);return a===null?o:a==="true"}catch{return o}}function c(l,o){try{localStorage.setItem(l,String(o))}catch(a){}}function g(l,o){try{return localStorage.getItem(l)||o}catch{return o}}function p(l,o){try{localStorage.setItem(l,o)}catch(a){}}function U(){let l=f("developer"),{t:o}=s(),[a,h]=t(()=>d("piclaw_dev_mode",!1)),[w,m]=t(()=>g("piclaw_addons_catalog_url","")),[_,b]=t(()=>g("piclaw_addons_catalog_urls","")),[y,x]=t(()=>g("piclaw_addons_repo_url","")),[v,C]=t(()=>d("piclaw_debug_sse",!1)),[u,k]=t(()=>d("piclaw_debug_tool_calls",!1)),I=r(()=>{let n=!a;h(n),c("piclaw_dev_mode",n)},[a]);return e`
         <div class="settings-section">
             <h3>${o("settings.developer.heading")}</h3>
             <div class="settings-row settings-dense-row settings-dense-row-checkbox">
@@ -58,4 +58,4 @@ import{t,r,e}from"./app-e1412673.js";import{Ve}from"./app-p2rtkn5s.js";import{s,
     `}S({id:"developer",label:"Developer",icon:Ve,component:U,order:900});
 
 //# debugId=259C16F914D7D16764756E2164756E21
-//# sourceMappingURL=developer-settings-zr977v7t.js.map
+//# sourceMappingURL=developer-settings-kv33ge6d.js.map
