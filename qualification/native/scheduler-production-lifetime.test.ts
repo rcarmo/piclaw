@@ -55,7 +55,7 @@ test('one hundred SDK-scheduled agents bypass a held host lane and renew through
     const original=globalThis.setTimeout;timerSpy=spyOn(globalThis,'setTimeout').mockImplementation(((fn:any,delay:number,...args:any[])=>{const t=original(fn,delay,...args);if(delay===20000){clearTimeout(t);renewals.push(async()=>{await fn(...args);});}return t;})as any);
     const due=new Date(Date.now()-1000).toISOString();for(let i=0;i<100;i++)createTask({id:`native-capacity:${i}`,chat_jid:f.chat,prompt:'independent scheduled result',task_kind:'agent',schedule_type:'once',schedule_value:due,next_run:due,status:'active',notify_on_complete:false,created_at:due});
     stop=startSchedulerLoop({queue,agentPool:pool,sendMessage:async(_chat,text)=>{sent.push(text);}}as SchedulerDeps);
-    await until(()=>(f.root.query("SELECT count(*) n FROM submissions WHERE json_extract(request_id,'$') LIKE 'scheduled:%'").get() as {n:number}).n===100,30000);
+    await until(()=>(f.root.query("SELECT count(*) n FROM submissions WHERE request_id LIKE 'scheduled:%'").get() as {n:number}).n===100,30000);
     await stop();expect(queue.getMetrics().enqueued).toBe(1);expect(queue.getMetrics().started).toBe(1);expect(f.base.host.modelCalls).toBe(0);expect(renewals).toHaveLength(100);
     expect(f.root.query('SELECT active_operation_id FROM service_effect_s01_chats WHERE chat_jid=?').get(f.chat)).toEqual({active_operation_id:null});
     expect(f.root.query('SELECT count(*) n FROM service_effect_s01_operations WHERE harness_operation_id IS NOT NULL').get()).toEqual({n:0});
@@ -148,7 +148,7 @@ for(const mode of modes)test(`direct production scheduled SDK invocation: ${mode
       expect(f.base.host.modelCalls).toBe(calls);expect(f.root.query('SELECT count(*) n FROM entries').get()).toEqual(entries);
     }else{
       expect(sent).toEqual([]);expect(getTaskRunLogs('task:production-sdk')).toEqual([]);expect(f.base.host.effects).toBe(0);expect(f.base.host.modelCalls).toBe(before||pendingModel?0:1);
-      const records=f.root.query("SELECT status FROM submissions WHERE json_extract(request_id,'$') LIKE 'scheduled:%'").all();expect(records).toEqual(before?[]:[{status:'unanswered'}]);
+      const records=f.root.query("SELECT status FROM submissions WHERE request_id LIKE 'scheduled:%'").all();expect(records).toEqual(before?[]:[{status:'unanswered'}]);
       if(mode==='actual-expiry'){expect(Date.now()).toBeGreaterThanOrEqual(expiry);expect(writer!.inTransaction).toBe(false);expect(await expiryObservation).toEqual({leaseAborted:true,aborted:true,writerHeld:true});}
       if(mode.startsWith('revision'))expect(f.root.query("SELECT current_revision FROM service_effect_s07_tasks WHERE task_id='task:production-sdk'").get()).toEqual({current_revision:2});
     }

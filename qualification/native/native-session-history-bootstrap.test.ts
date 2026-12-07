@@ -63,11 +63,19 @@ applicationTest('completed native session import binds to Core histories without
     }
     expect(root.query("SELECT id,record FROM entries WHERE json_extract(record,'$.kind')='app.imported-history' ORDER BY id").all()).toEqual(historicalRows);
     expect(root.query('SELECT COUNT(*) AS count FROM tasks').get()).toEqual({ count: 0 }); expect(root.query('SELECT COUNT(*) AS count FROM submissions').get()).toEqual({ count: 0 });
-    const identities = root.query(`SELECT owner_id,content FROM documents JOIN document_revisions ON document_id=documents.id WHERE documents.kind='"app.application-identity"' ORDER BY owner_id`).all();
+    const identities = root.query(`SELECT owner_id,content FROM documents JOIN document_revisions ON document_id=documents.id WHERE documents.kind='app.application-identity' ORDER BY owner_id`).all();
     for (const item of imported) for (const leaf of item.leaves) expect(JSON.stringify(identities)).toContain(String(leaf.conversationId));
     await backend.close(); await pool.shutdown();
+    // Migration 3 changes only these indexed values, not schema objects or records.
+    // Reconstruct the v2 encoding on this disposable store before the real startup path.
+    root.transaction(() => root.exec(`UPDATE tasks SET kind=json_quote(kind);
+      UPDATE submissions SET request_id=json_quote(request_id) WHERE request_id IS NOT NULL;
+      UPDATE documents SET kind=json_quote(kind), key_value=json_quote(key_value);
+      UPDATE durable_schema SET version=2 WHERE singleton=1;`))();
+    expect(root.query("SELECT id FROM documents WHERE owner_id=1 AND kind=?").get(JSON.stringify('app.application-conversations'))).not.toBeNull();
     backend = await createDefaultApplicationRuntime(owner, async () => services);
-    expect(root.query(`SELECT owner_id,content FROM documents JOIN document_revisions ON document_id=documents.id WHERE documents.kind='"app.application-identity"' ORDER BY owner_id`).all()).toEqual(identities);
+    expect(root.query('SELECT version FROM durable_schema').get()).toEqual({ version: 3 });
+    expect(root.query(`SELECT owner_id,content FROM documents JOIN document_revisions ON document_id=documents.id WHERE documents.kind='app.application-identity' ORDER BY owner_id`).all()).toEqual(identities);
     expect(listBranches()).toEqual(chats);
     expect(readFileSync(source).equals(sourceBefore)).toBe(true); expect(readFileSync(second).equals(secondBefore)).toBe(true); expect(modelCalls).toBe(0);
   } finally { await backend?.close(); await pool?.shutdown(); await base.queue.shutdown(); await closeDatabase(); owner.release(); }

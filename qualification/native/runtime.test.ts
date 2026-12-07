@@ -1486,7 +1486,7 @@ for (const state of ['dispatched', 'unresolved'] as const) test(`runtime: interr
   await f.runtime.close(); f.runtime = await f.drain();
   expect((await f.runtime.reconcile(input)).status).toMatchObject({ status: 'unanswered', reason: 'model_error' });
   const task = f.db.query("SELECT id,conversation_id FROM tasks WHERE kind=? AND status='terminal'")
-    .get(JSON.stringify('pi.generation')) as { id: number; conversation_id: number };
+    .get('pi.generation') as { id: number; conversation_id: number };
   expect(task.conversation_id).toBe(input.conversationId);
   const parentWorkId = `durable-operation:${input.operationId}`;
   const binding = { id: 'lost-modern-terminal', workId: 'durable-request:lost-modern-terminal', chatJid: input.chatJid,

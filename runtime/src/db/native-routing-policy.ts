@@ -1,3 +1,4 @@
+import { durableIndexedText } from './durable-indexed-text.js';
 import type Database from "bun:sqlite";
 
 const exists = (db: Database, name: string) => !!db.query("SELECT 1 FROM main.sqlite_schema WHERE type='table' AND name=?").get(name);
@@ -20,7 +21,7 @@ export function hasNativeRouting(db: Database): boolean {
 }
 function hasNativeApplicationManifest(db: Database): boolean {
   return exists(db, "documents") && !!db.query(`SELECT 1 FROM main.documents
-    WHERE kind='"app.application-conversations"' AND scope_kind='conversation' AND owner_id=1 AND retired_at IS NULL`).get();
+    WHERE kind=? AND scope_kind='conversation' AND owner_id=1 AND retired_at IS NULL`).get(durableIndexedText(db)('app.application-conversations'));
 }
 
 /** A new host root is metadata only; the live native owner separately allocates
@@ -70,8 +71,8 @@ export function assertNativeBranchPolicyIdle(db: Database, branchId: string): vo
   // Immutable base anchors may also be inherited by operation forks. Include
   // every match conservatively; a first/parent/default match is never selected.
   const anchors = db.query(`SELECT d.owner_id FROM main.documents d JOIN main.document_revisions r ON r.document_id=d.id
-    WHERE d.kind='"app.application-identity"' AND d.scope_kind='conversation' AND d.retired_at IS NULL AND r.kind='base'
-      AND json_extract(r.content,'$.branchId') IN (${branchMarks})`).all(...ids) as { owner_id: number }[];
+    WHERE d.kind=? AND d.scope_kind='conversation' AND d.retired_at IS NULL AND r.kind='base'
+      AND json_extract(r.content,'$.branchId') IN (${branchMarks})`).all(durableIndexedText(db)('app.application-identity'), ...ids) as { owner_id: number }[];
   for (const row of anchors) conversations.add(row.owner_id);
   for (const table of ["piclaw_durable_bindings_v1", "piclaw_durable_intent_bindings_v1"]) {
     if (exists(db, table)) for (const row of db.query(`SELECT conversation_id FROM main.${table} WHERE branch_id IN (${branchMarks})`).all(...ids) as { conversation_id: number }[])

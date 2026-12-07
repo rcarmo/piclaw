@@ -1,3 +1,4 @@
+import { durableIndexedText, durableUsesPlainIndexedText } from '../../src/db/durable-indexed-text.js';
 import Database from 'bun:sqlite';
 import { createHash } from 'node:crypto';
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context';
@@ -26,7 +27,8 @@ export async function assertPiclawArchiveSchema(db: Database) {
   if (Number(application?.application_id) !== NATIVE_STORE_APPLICATION_ID) refuse('a native PIC4 application store is required');
   const schema = await Bun.file(new URL('../../scripts/schema-ownership.json', import.meta.url)).json() as SchemaContract;
   assertSchemaInventory(readSchemaInventory(db), schema, 'native');
-  if (db.query(`SELECT 1 FROM documents WHERE kind IN ('"app.session-history-import"','"app.copied-legacy-import"','"app.copied-legacy-tree-import"','"app.background-contexts"') LIMIT 1`).get())
+  if (db.query(`SELECT 1 FROM documents WHERE kind IN (?,?,?,?) LIMIT 1`)
+    .get(...["app.session-history-import","app.copied-legacy-import","app.copied-legacy-tree-import","app.background-contexts"].map(durableIndexedText(db))))
     refuse('copied/imported history and private background contexts are not supported');
 }
 
@@ -91,9 +93,10 @@ function proof(db: Database, selectors: ReadonlyMap<string, string>, params: rea
 export function erasePiclawArchiveRows(db: Database, target: PiclawArchiveTarget, domain: string) {
   if (!db.inTransaction) refuse('host erasure requires the staged transaction');
   const {chatJid: chat, branchId, conversationId: cid} = target;
+  const requestId = durableUsesPlainIndexedText(db) ? 'b.request_id' : 'json_quote(b.request_id)';
   const bindings = db.query<{source_seq:number; source_id:string; payload_ref:string; submission_id:number}, [string,string,number,string]>(`SELECT b.source_seq,b.source_id,b.payload_ref,b.submission_id FROM piclaw_durable_bindings_v1 b
     JOIN service_effect_s01_sources s ON s.chat_jid=b.chat_jid AND s.source_seq=b.source_seq AND s.source_id=b.source_id AND s.payload_ref=b.payload_ref
-    JOIN submissions q ON q.id=b.submission_id AND q.conversation_id=b.conversation_id AND q.request_id=json_quote(b.request_id)
+    JOIN submissions q ON q.id=b.submission_id AND q.conversation_id=b.conversation_id AND q.request_id=${requestId}
     JOIN messages m ON m.chat_jid=b.chat_jid AND m.id=b.source_id AND m.is_bot_message=0
     WHERE b.chat_jid=?1 AND b.branch_id=?2 AND b.conversation_id=?3 AND b.incarnation=?4 AND b.domain=?4
       AND b.operation_id='native-message:' || ?3 || ':' || b.source_seq

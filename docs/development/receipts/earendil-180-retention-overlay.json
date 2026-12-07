@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "sourceParent": "cce09148961ab224f9cfa9fab3a0f48425a5d4fc",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/v3-session-continuity-retention-overlay.json",
+  "previousOverlaySha256": "0a3a91c464b97d33cba2b649b8a37b1830497667f921af9791a3cbc7a8c483d2",
+  "scope": "Record the Earendil 1.8.0 indexed-text compatibility changes. Historical retirement evidence and accounting are unchanged.",
+  "rows": [
+    {
+      "path": "runtime/durable-engine/src/default-application-runtime.ts",
+      "beforeSha256": "b72e52ee75bb658e2eb1e2668cfbb09aa4bdf0f423e6a33ee8a72f54cc288dcc",
+      "afterSha256": "333bc6b7e36ceab734001538f65aac64aa47c573f670dc81098fb92863d14e0a",
+      "purpose": "Read legacy indexed strings before the SDK migration and plain indexed text after the upgrade, preserving persisted session and operation identities."
+    },
+    {
+      "path": "runtime/src/db/native-routing-policy.ts",
+      "beforeSha256": "fa047473557512f5f2732badf7b45a86840ebedd1e83f9c930096e988cedc03d",
+      "afterSha256": "c1e4d4e0917443f6a129dd37b02f5319490e33df00aa78dac6a6d09a7ad8df10",
+      "purpose": "Preserve the host branch control fence for both the legacy indexed encoding and plain document kinds."
+    }
+  ]
+}

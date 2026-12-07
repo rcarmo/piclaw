@@ -24,11 +24,14 @@ const denyBootstrap = () => { bootstrapRequests++; throw new Error("Unexpected p
 globalThis.fetch = Object.assign(denyBootstrap, { preconnect: denyBootstrap });
 
 const root = import.meta.resolve("@earendil-works/pi-ai");
-assert.equal(JSON.parse(await readFile(fileURLToPath(new URL("../package.json", root)), "utf8")).version, "1.6.0");
+const { version } = JSON.parse(await readFile(fileURLToPath(new URL("../package.json", root)), "utf8"));
+assert.ok(version === "1.6.0" || version === "1.8.0", "Exact measured pi-ai release required");
 const fingerprints = {
   "anthropic.js":"835268caed5dab6a0c7f157c551ed59a00635c76305e6e0c41b579c41aa07bc5",
   "openrouter.js":"b69e807ed855095aa17b2c0d1a15f350c77e3a49f2a66853f227916daacb4703",
-  "callback-server.js":"2dda468f4937edcf7bb5e8528de4bf7753efbe5b48610a3f9ea47ff2c4908ede",
+  "callback-server.js": version === "1.8.0"
+    ? "751bc256b9ec676fbc3f22b84f686013da5429e23dc343af213eaa429111e473"
+    : "2dda468f4937edcf7bb5e8528de4bf7753efbe5b48610a3f9ea47ff2c4908ede",
   "pkce.js":"d54668654e89d6fe6994a09a7f9399e732a411fcb31c99eb8b5e60349763708c",
 };
 for (const [file, expected] of Object.entries(fingerprints)) assert.equal(createHash("sha256").update(await readFile(fileURLToPath(new URL(`auth/oauth/${file}`, root)))).digest("hex"), expected);
@@ -223,7 +226,7 @@ try {
     }
   }
   const copyCodeResults = await runCopyCodeCases(anthropicProvider().auth.oauth);
-  console.log(JSON.stringify({ version: "1.6.0", runtime: `Bun ${Bun.version}`,
+  console.log(JSON.stringify({ version, runtime: `Bun ${Bun.version}`,
     scope: "public_anthropic_browser_copy_code_and_openrouter_methods_only", results, copyCodeResults, sdkFileSha256: fingerprints,
     credentialPersistence: "none", inference: "not_invoked", bootstrapRequests, networkGuard: "distinct_loopback_only_os_namespace_guarded_fetch_and_owned_ipv4_callbacks" }));
 } finally { globalThis.fetch = originalFetch; }

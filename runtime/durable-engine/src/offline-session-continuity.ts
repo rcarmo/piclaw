@@ -1,3 +1,4 @@
+import { durableIndexedText } from '../../src/db/durable-indexed-text.js';
 import { Database } from 'bun:sqlite';
 import { createHash, randomUUID } from 'node:crypto';
 import { lstatSync, realpathSync } from 'node:fs';
@@ -82,7 +83,7 @@ export async function restoreSessionContinuity(options: {
     target = openRead(candidate);
     const v3=legacy, v4=target;
     if (scalar(v3, 'PRAGMA application_id') !== 0 || !v3.query("SELECT 1 FROM pragma_table_info('chat_cursors') WHERE name='inflight_message_id'").get()
-      || !v4.query(`SELECT 1 FROM documents WHERE owner_id=1 AND kind='"app.application-conversations"' AND retired_at IS NULL`).get()) throw Error('Expected a v3 source and bound v4 candidate');
+      || !v4.query(`SELECT 1 FROM documents WHERE owner_id=1 AND kind=? AND retired_at IS NULL`).get(durableIndexedText(v4)('app.application-conversations'))) throw Error('Expected a v3 source and bound v4 candidate');
     const ensureIdle = () => {
       if (v4.query(`SELECT 1 FROM tasks WHERE status<>'terminal' UNION ALL SELECT 1 FROM submissions WHERE status NOT IN ('done','unanswered')
         UNION ALL SELECT 1 FROM service_effect_s01_chats WHERE active_operation_id IS NOT NULL
