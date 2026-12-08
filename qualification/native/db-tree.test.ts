@@ -67,6 +67,21 @@ test("only the adjacent audited imported compaction/baseline pair is deduplicate
   expect(projectPublicHistory(rows, customBinding).map(n => n.entry.type)).toEqual(["compaction", "custom"]);
 });
 
+test("queue-steer bookkeeping is validated and omitted from public history", () => {
+  const rows = [{ id: 8, conversationId: 1, kind: "app.queue-steer", data: { submissionId: 17 }, model: [] }] as unknown as Parameters<typeof projectPublicHistory>[0];
+  expect(projectPublicHistory(rows, null)).toEqual([]);
+  const invalids: unknown[] = [
+    { ...rows[0]!, data: undefined },
+    { ...rows[0]!, data: {} },
+    { ...rows[0]!, data: { submissionId: 0 } },
+    { ...rows[0]!, data: { submissionId: -1 } },
+    { ...rows[0]!, data: { submissionId: 1.5 } },
+    { ...rows[0]!, data: { submissionId: "17" } },
+    { ...rows[0]!, model: [{ role: "assistant", content: "not bookkeeping", timestamp: 1 }] },
+  ];
+  for (const invalid of invalids) expect(() => projectPublicHistory([invalid as typeof rows[number]], null)).toThrow("Invalid queue-steer bookkeeping entry");
+});
+
 test("historical system instructions stay private and must match immutable import provenance", () => {
   const source = { type: "message", id: "historical-system", parentId: null,
     message: { role: "system", content: "Private historical instructions", timestamp: 1 } };
