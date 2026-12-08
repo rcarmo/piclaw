@@ -44,6 +44,12 @@ Only single-user mode is supported for Docker and native installation. See [Acce
 
 Pi Durable 1.8.0 advances the SDK SQLite ledger to version 3 when opened. Before deploying, stop the owner and establish a complete matching checkpoint. Do not try an older binary against the migrated database. See [SQLite compatibility](development/pi-1.8.0-qualification.md#sqlite-compatibility).
 
+### Activate a staged Linux package directory
+
+For a Linux service that installs PiClaw as a package directory, stop the service and hold its deployment lock before exchanging the staged and live directories. Both must exist on the same filesystem. Run `scripts/exchange-installed-package.sh STAGE LIVE EXPECTED_VERSION` with permission to rename both directories. This requires a GNU `mv` that supports `--exchange`, a filesystem that supports atomic directory exchange, and `jq`.
+
+The helper treats both arguments as exact paths. On success, the previous package is available at `STAGE`. If the new live version cannot be verified, the helper attempts the same exchange in reverse. Check the live version before starting the service after any failed activation. Do not retry a failed activation on every service start.
+
 ## Post-install: update AGENTS.md
 
 The seeded `AGENTS.md` describes a Debian container. On any native installation, update:
