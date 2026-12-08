@@ -30,7 +30,10 @@ export function createHostCommandPolicy(root: Database, assertCurrent: () => voi
     // Don't hold full transcripts for every conversation between turns.
     contextRetentionMs: 0,
     afterFailedRun: "continue" as const, // Drain distinct accepted inputs; never retry the failed run.
-    get retry() { return {enabled: read().autoRetry}; },
+    // A provider throttle commonly clears after one minute. Keep the existing
+    // opt-out, but give enabled retry enough bounded attempts to cross a normal
+    // rate-limit window without repeating committed tool effects.
+    get retry() { return {enabled: read().autoRetry, maxRetries: 5, baseDelayMs: 2_000, maxAgentDelayMs: 60_000}; },
     get compaction() { return {enabled: read().autoCompact}; },
   }};
 }
