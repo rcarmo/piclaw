@@ -42,6 +42,13 @@ export function projectPublicHistory(rows: readonly EntryRecord[], binding: Lega
     if (row.kind === "pi.system" && !original) continue; // private baseline, never a UI message
     if (row.kind === hostPlanContextKind) { assertHostPlanContext(row); continue; }
     if (row.kind === hostGoalContextKind) { assertHostGoalContext(row); continue; }
+    // Queue steering is an admission receipt, not public conversation content.
+    if (row.kind === "app.queue-steer") {
+      const data = row.data as { submissionId?: unknown } | undefined;
+      if (!data || !Number.isSafeInteger(data.submissionId) || Number(data.submissionId) <= 0 || row.model?.length)
+        throw Error("Invalid queue-steer bookkeeping entry");
+      continue;
+    }
     // Historical bookkeeping is inert; never traverse its anchors or expose it.
     if (row.kind === "host.goal-system-authority") continue;
     if (original?.type === "message" && (original.message as { role?: unknown } | undefined)?.role === "system" &&

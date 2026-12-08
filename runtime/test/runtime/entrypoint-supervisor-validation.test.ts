@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -78,6 +78,33 @@ SUPERVISOR_VALIDATE_SCRIPT=${JSON.stringify(VALIDATE_SCRIPT_PATH)} validate_supe
 
     expect(proc.exitCode).not.toBe(0);
   } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test("validate_supervisor_config uses owned unique scratch and preserves the fixed log path", () => {
+  const base = mkdtempSync(join(tmpdir(), "piclaw-validate-"));
+  const fixed = "/tmp/piclaw-supervisord-validate.log";
+  const existed = existsSync(fixed);
+  const prior = existed ? readFileSync(fixed) : undefined;
+  try {
+    const fakeConf = join(base, "supervisord.conf");
+    writeFileSync(fakeConf, "[program:piclaw]\ncommand=/usr/bin/true\n", "utf8");
+    writeFileSync(fixed, "SYNTHETIC_EXISTING_FIXED_LOG\n", { mode: 0o600 });
+    const proc = Bun.spawnSync([TEST_SHELL, "-lc", `${sourceEntrypointFunctions()}
+TMPDIR=${JSON.stringify(base)} SUPERVISOR_VALIDATE_SCRIPT=${JSON.stringify(VALIDATE_SCRIPT_PATH)}
+if validate_supervisor_config ${JSON.stringify(fakeConf)}; then exit 91; fi
+[ -n "$SUPERVISOR_VALIDATION_OUTPUT" ]
+printf '%s' "$SUPERVISOR_VALIDATION_OUTPUT"`], {
+      cwd: base, stdout: "pipe", stderr: "pipe",
+    });
+    expect(proc.exitCode, proc.stderr.toString()).toBe(0);
+    expect(proc.stdout.toString()).toContain("supervisord");
+    expect(readFileSync(fixed, "utf8")).toBe("SYNTHETIC_EXISTING_FIXED_LOG\n");
+    expect(readdirSync(base).filter(name => name.startsWith("piclaw-supervisord-validate."))).toEqual([]);
+  } finally {
+    if (existed && prior) writeFileSync(fixed, prior, { mode: 0o600 });
+    else rmSync(fixed, { force: true });
     rmSync(base, { recursive: true, force: true });
   }
 });
