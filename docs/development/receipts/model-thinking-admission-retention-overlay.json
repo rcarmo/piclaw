@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "sourceParent": "752ad0bece40417dca196d18b0175a45669324ec",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/earendil-180-retention-overlay.json",
+  "previousOverlaySha256": "e932a881045d1e2e379dcaa13dc7b8572a96abdd5292523870585240120da5de",
+  "scope": "Record atomic model and thinking-level selection for durable sessions. Historical retirement evidence and accounting are unchanged.",
+  "rows": [
+    {
+      "path": "runtime/durable-engine/src/host-runtime.ts",
+      "beforeSha256": "4cc62c7ba10f1120c10a67ca59912908d41653e9f8af8135777fa55ceda29e32",
+      "afterSha256": "78477041e9d28ddbc7e7f529c72eefaafb6562ea8b9dcef81a9f027918ac8669",
+      "purpose": "Resolve an effective destination thinking level before admission and commit model plus level atomically, preserving explicit invalid-command rejection."
+    }
+  ]
+}
