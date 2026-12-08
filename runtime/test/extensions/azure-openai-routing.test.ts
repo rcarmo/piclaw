@@ -199,6 +199,44 @@ describe("Slice 1: Responses-only routing", () => {
   });
 });
 
+describe("Foundry completions transport", () => {
+  test("preserves the registered model API and awaits the payload hook before sending", async () => {
+    const calls: Array<{ path: string; body: Record<string, unknown> }> = [];
+    const server = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(request) {
+      calls.push({ path: new URL(request.url).pathname, body: await request.json() as Record<string, unknown> });
+      return Response.json({ error: { message: "fixture response", type: "invalid_request_error" } }, { status: 400 });
+    } });
+    try {
+      const providers: Array<{ name: string; config: any }> = [];
+      registerAzureProviders((name, config) => providers.push({ name, config }), "fixture-token");
+      const foundry = providers.find(({ name }) => name === "azure-foundry")!.config;
+      const model = { ...foundry.models[0], provider: "azure-foundry", baseUrl: `${server.url.origin}/foundry/v1/` };
+      const context = { messages: [{ role: "user", content: "fixture", timestamp: 1 }] };
+      const rejected = await foundry.streamSimple(model, context, {
+        apiKey: "fixture-token",
+        async onPayload(_payload: unknown, actual: typeof model) {
+          expect([actual.provider, actual.id, actual.api]).toEqual([model.provider, model.id, model.api]);
+          throw Error("fixture hook rejected");
+        },
+      }).result();
+      expect(rejected.errorMessage).toContain("fixture hook rejected");
+      expect(calls).toEqual([]);
+
+      const result = await foundry.streamSimple(model, context, {
+        apiKey: "fixture-token",
+        async onPayload(payload: Record<string, unknown>, actual: typeof model) {
+          expect(actual.api).toBe("azure-foundry-openai-completions-mi");
+          return { ...payload, fixture: true };
+        },
+      }).result();
+      expect(result.api).toBe("azure-foundry-openai-completions-mi");
+      expect(calls).toEqual([{ path: "/foundry/v1/chat/completions", body: expect.objectContaining({ model: model.id, fixture: true }) }]);
+    } finally {
+      server.stop(true);
+    }
+  });
+});
+
 describe("Slice 3: Foundry compat flags", () => {
   test("Foundry text models have compat flags set", () => {
     const providers: Array<{ name: string; config: any }> = [];

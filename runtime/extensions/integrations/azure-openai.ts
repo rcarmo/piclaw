@@ -1651,16 +1651,10 @@ function streamSimpleAzureOpenAIResponses(model: any, context: any, options: any
 // but we keep a custom outward-facing API name so Azure/Foundry registration
 // never overrides the global OpenAI provider handlers.
 function streamSimpleFoundryOpenAICompletions(model: any, context: any, options: any) {
-  // Foundry uses the standard OpenAI Completions transport, but we keep a custom API name
-  // so this extension doesn't override global handlers. Force the api back to openai-completions
-  // when calling the built-in stream implementation.
-  const normalizedBaseUrl = typeof model.baseUrl === "string" ? normalizeAzureOpenAIBaseUrl(model.baseUrl) : model.baseUrl;
-  const overrideModel = {
-    ...model,
-    api: "openai-completions",
-    baseUrl: normalizedBaseUrl,
-  };
-  return streamSimpleOpenAICompletions(overrideModel, context, options);
+  // The direct call selects the transport. Preserve the registered API for
+  // payload hooks and streamed assistant messages.
+  const baseUrl = typeof model.baseUrl === "string" ? normalizeAzureOpenAIBaseUrl(model.baseUrl) : model.baseUrl;
+  return streamSimpleOpenAICompletions({ ...model, baseUrl }, context, options);
 }
 
 /**
