@@ -61,6 +61,7 @@ for (const revoke of [false, true]) test(`retry policy yields under owned WAL co
     writer.exec('BEGIN IMMEDIATE');
     let current = true;
     const policy = createHostCommandPolicy(root, () => { if (!current) throw Error('revoked'); });
+    expect(policy.settings.retry).toEqual({ enabled: false, maxRetries: 5, baseDelayMs: 2_000, maxAgentDelayMs: 60_000 });
     const compact = policy.read().autoCompact;
     // This non-SQL setting must remain usable while another connection owns the writer.
     await policy.set('autoCompact', !compact);
@@ -77,6 +78,8 @@ for (const revoke of [false, true]) test(`retry policy yields under owned WAL co
     writer.exec('ROLLBACK');
     if (revoke) await expect(pending).rejects.toThrow('revoked');
     else { await pending; expect(policy.read().autoRetry).toBe(true); }
+    if (revoke) expect(() => policy.settings.retry).toThrow('revoked');
+    else expect(policy.settings.retry).toEqual({ enabled: true, maxRetries: 5, baseDelayMs: 2_000, maxAgentDelayMs: 60_000 });
     expect(root.query('SELECT * FROM router_state').all()).toHaveLength(revoke ? 0 : 1);
     expect(root.inTransaction).toBe(false);
     expect(root.query('PRAGMA busy_timeout').get()).toEqual({ timeout: 0 });
