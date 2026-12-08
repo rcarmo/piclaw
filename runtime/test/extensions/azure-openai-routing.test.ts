@@ -22,6 +22,7 @@ import {
   resolveAzureDeploymentName,
   resolveAzureModelIdForDeployment,
   formatAzureOpenAIError,
+  applyAzurePayloadHook,
 } from "../../extensions/integrations/azure-openai.ts";
 
 describe("Slice 1: Responses-only routing", () => {
@@ -53,6 +54,41 @@ describe("Slice 1: Responses-only routing", () => {
     }
   });
 
+  test("Azure payload hooks receive the model and support replacement, async rejection and undefined", async () => {
+    const model = { provider: "azure-openai", id: "gpt-fixture", api: "azure-openai-responses-mi" };
+    const payload = { model: "deployment", input: [] };
+    const seen: unknown[] = [];
+    const replacement = { ...payload, metadata: { replaced: true } };
+    expect(applyAzurePayloadHook(payload, model, (next, actual) => {
+      seen.push(next, actual);
+      return replacement;
+    })).toBe(replacement);
+    expect(seen).toEqual([payload, model]);
+    expect(await applyAzurePayloadHook(payload, model, async () => undefined)).toBe(payload);
+    expect(await applyAzurePayloadHook(payload, model, async () => replacement)).toBe(replacement);
+    await expect(applyAzurePayloadHook(payload, model, async () => { throw Error("owned payload rejected"); }))
+      .rejects.toThrow("owned payload rejected");
+  });
+
+  test("Azure Responses awaits payload hook rejection inside the turn", async () => {
+    const providers: Array<{ name: string; config: any }> = [];
+    registerAzureProviders((name, config) => providers.push({ name, config }), "test-token");
+    const azureProvider = providers.find(provider => provider.name === "azure-openai")!;
+    const catalogModel = azureProvider.config.models[0];
+    const model = { ...catalogModel, provider: "azure-openai", baseUrl: azureProvider.config.baseUrl, headers: {} };
+    let actual: any;
+    const result = await azureProvider.config.streamSimple(model, { messages: [], tools: [] }, {
+      onPayload: async (_payload: unknown, selected: unknown) => {
+        actual = selected;
+        await Promise.resolve();
+        throw Error("owned payload rejected");
+      },
+    }).result();
+    expect(actual).toBe(model);
+    expect(result.stopReason).toBe("error");
+    expect(result.errorMessage).toContain("owned payload rejected");
+  });
+
   test("Azure Responses stream payload disables server-side storage", async () => {
     const providers: Array<{ name: string; config: any }> = [];
     registerAzureProviders((name, config) => providers.push({ name, config }), "test-token");
@@ -74,7 +110,11 @@ describe("Slice 1: Responses-only routing", () => {
       { messages: [], tools: [] },
       {
         signal: controller.signal,
-        onPayload: (next: unknown) => { payload = next; },
+        onPayload: (next: unknown, actual: any) => {
+          expect(actual.id).toBe(model.id);
+          expect(actual.provider).toBe("azure-openai");
+          payload = next;
+        },
       },
     );
 

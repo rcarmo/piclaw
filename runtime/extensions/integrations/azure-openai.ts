@@ -1168,6 +1168,21 @@ function createAzureClient(baseUrl: string, headers: Record<string, string>) {
  * Azure rejects, applies proactive history trimming, then runs the stream with
  * Azure-specific retry/error heuristics.
  */
+export function applyAzurePayloadHook(
+  payload: Record<string, any>,
+  model: any,
+  hook?: (payload: Record<string, any>, model: any) => unknown,
+): Record<string, any> | Promise<Record<string, any>> {
+  if (!hook) return payload;
+  const result = hook(payload, model);
+  if (result && typeof (result as PromiseLike<unknown>).then === "function") {
+    return Promise.resolve(result).then(replacement => replacement === undefined
+      ? payload
+      : replacement as Record<string, any>);
+  }
+  return result === undefined ? payload : result as Record<string, any>;
+}
+
 function streamAzureOpenAIResponses(model: any, context: any, options: any) {
   const stream = new AssistantMessageEventStream();
 
@@ -1386,14 +1401,21 @@ function streamAzureOpenAIResponses(model: any, context: any, options: any) {
           params.reasoning = reasoning;
         }
       }
-      options?.onPayload?.(params);
+      const payloadResult = applyAzurePayloadHook(params, model, options?.onPayload);
+      // Hooks may be asynchronous and may replace the complete request body.
+      // Resolve them before creating the transport so rejection stays in the
+      // turn and cannot become an unhandled rejection after stream dispatch.
+      const resolvedPayload = payloadResult && typeof (payloadResult as Promise<unknown>).then === "function"
+        ? await payloadResult
+        : payloadResult;
+      const requestParams = resolvedPayload === undefined ? params : resolvedPayload as Record<string, any>;
 
       // Delay client creation until attempt time so refreshed tokens and any
       // per-attempt header changes are reflected on retries.
       const createStream = async () => {
         const client = createAzureClient(model.baseUrl, headers);
         return client.responses.create(
-          params,
+          requestParams,
           options?.signal ? { signal: options.signal } : undefined
         );
       };
