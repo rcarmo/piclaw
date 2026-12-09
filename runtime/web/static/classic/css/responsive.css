@@ -64,8 +64,10 @@
         margin-bottom: 0;
     }
 
+    /* Reserve the pill's first row without narrowing every text line. */
     .compose-session-trigger-top + .compose-input-main textarea {
-        padding-right: max(calc(var(--spacing-xs) + 28px), min(44vw, 156px));
+        padding-top: 30px;
+        padding-right: 0;
     }
 
     .compose-queue-stack {
@@ -237,7 +239,8 @@
     }
 
     .compose-session-trigger-top + .compose-input-main textarea {
-        padding-right: max(calc(var(--spacing-xs) + 28px), min(44vw, 156px));
+        padding-top: 30px;
+        padding-right: 0;
     }
 
     .compose-model-hint,
