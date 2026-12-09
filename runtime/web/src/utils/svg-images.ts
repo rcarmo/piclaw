@@ -29,6 +29,57 @@ export function escapeSvgSource(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
+function decodeTransportEntityLayer(text: string): string {
+  const entities: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", '#x27': "'" };
+  return text.replace(/&(amp|lt|gt|quot|#39|#x27);/gi, (match, name: string) => entities[name.toLowerCase()] ?? match);
+}
+
+/** Undo only the historical store-time web escaping around a complete SVG root. */
+export function restoreEscapedSvgFenceSource(source: string): string {
+  if (!/^\s*&lt;svg(?:\s|&gt;)/i.test(source)) return source;
+  const decoded = decodeTransportEntityLayer(source);
+  if (decoded === source) return source;
+  if (!/^\s*(?:(?:<!--[^]*?-->)\s*)*<svg(?:\s|>)/i.test(decoded)) return source;
+  if (!/<\/svg>\s*(?:(?:<!--[^]*?-->)\s*)*$/i.test(decoded)) return source;
+  return decoded;
+}
+
+/** Restore legacy agent SVG fences without changing ordinary user/entity text. */
+export function restoreEscapedSvgFences(text: string): string {
+  const lines = text.match(/[^\r\n]*(?:\r\n|\r|\n|$)/g)?.filter(Boolean) || [];
+  let fence: { char: string; length: number } | null = null;
+  let frontmatter = /^(?:\uFEFF)?---(?:\r?\n|\r)/.test(text);
+  const changes: Array<{ start: number; end: number; source: string }> = [];
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].replace(/[\r\n]+$/, '');
+    if (frontmatter) { if (i > 0 && /^(---|\.\.\.)\s*$/.test(line)) frontmatter = false; continue; }
+    if (fence) {
+      if (new RegExp(`^ {0,3}${fence.char}{${fence.length},}\\s*$`).test(line)) fence = null;
+      continue;
+    }
+    const open = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
+    if (!open) continue;
+    fence = { char: open[1][0], length: open[1].length };
+    if (!/^svg\s*$/i.test(open[2])) continue;
+    const close = new RegExp(`^ {0,3}${fence.char}{${fence.length},}\\s*$`);
+    let end = i + 1;
+    while (end < lines.length && !close.test(lines[end].replace(/[\r\n]+$/, ''))) end++;
+    const source = lines.slice(i + 1, end).join('');
+    const restored = restoreEscapedSvgFenceSource(source);
+    if (restored !== source) changes.push({ start: i + 1, end, source: restored });
+    i = end; fence = null;
+  }
+  if (!changes.length) return text;
+  const output: string[] = [];
+  let last = 0;
+  for (const change of changes) {
+    output.push(lines.slice(last, change.start).join(''), change.source);
+    last = change.end;
+  }
+  output.push(lines.slice(last).join(''));
+  return output.join('');
+}
+
 function finiteNumber(value: string): boolean {
   return NUMBER.test(value) && Number.isFinite(Number(value)) && Math.abs(Number(value)) <= 1_000_000;
 }
@@ -197,7 +248,7 @@ export function renderSvgFences(
     let end = i + 1;
     while (end < lines.length && !close.test(lines[end].replace(/[\r\n]+$/, ''))) end++;
     if (i > last) output.push(lines.slice(last, i).join(''));
-    const source = lines.slice(i + 1, end).join('');
+    const source = restoreEscapedSvgFenceSource(lines.slice(i + 1, end).join(''));
     const image = options.sanitize === false ? null : end < lines.length ? sanitizeSvgImage(source) : null;
     const code = renderSource(source);
     output.push(`\n\n${prefix}${replacements.length}END\n\n`);
