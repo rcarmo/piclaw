@@ -118,8 +118,9 @@ for (const change of ['unchanged', 'changed', 'removed', 're-added', 'reordered'
       const renderedBefore = shown.length;
       const { actual } = await differential(f, `section-${change}`);
       expect(shown.slice(renderedBefore)).toEqual([shownBefore, shownBefore]);
-      const expected = change === 'reordered' ? ['beta', 'alpha', 'instructions']
+      const expected = change === 're-added' ? ['beta', 'instructions', 'alpha']
         : change === 'removed' ? ['beta', 'instructions'] : ['alpha', 'beta', 'instructions'];
+      if (change === 'reordered') expect(systems(actual)).toHaveLength(1);
       expect(sections(actual).map(([key]) => key)).toEqual(expected);
       if (value !== undefined) expect(Object.fromEntries(sections(actual)).alpha).toBe(tag('alpha', value));
     } finally { await f.close(); }
@@ -177,7 +178,10 @@ for (const change of ['unchanged', 'description', 'parameters', 'constrainedSamp
       expect(resolved.callable.some(tool => tool.name === hidden.name)).toBe(true);
       expect(resolved.tools.some(tool => tool.name === hidden.name)).toBe(false);
       const { actual } = await differential(f, `schemas-${change}`);
-      expect(tools(actual)).toEqual(resolved.tools.map(declaration));
+      const expected = change === 'removed' ? [b] : change === 'added' ? [a, b, c]
+        : change === 're-added' || replacement !== a ? [b, replacement] : [a, b];
+      expect(tools(actual)).toEqual(expected.map(declaration));
+      if (change === 'reordered') expect(systems(actual)).toHaveLength(1);
       expect(JSON.stringify(systems(actual))).not.toContain(hidden.description);
     } finally { await f.close(); }
   });

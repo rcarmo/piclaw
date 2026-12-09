@@ -11,7 +11,7 @@ test("public Copilot and Kimi device methods execute synthetic polling, failure 
     const [exit, out, err] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()]);
     expect(exit, err).toBe(0); expect(err).toBe("");
     const executed = JSON.parse(out);
-    expect(executed.version).toBe("1.8.0");
+    expect(executed.version).toBe("1.9.0");
     expect(executed.runtime).toBe(`Bun ${Bun.version}`);
     expect(executed.scope).toBe("public_provider_device_methods_only");
     expect(executed.inference).toBe("not_invoked");

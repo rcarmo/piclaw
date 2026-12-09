@@ -1,0 +1,37 @@
+{
+  "version": "1.9.0",
+  "gitHead": "1a6ac0bd5f435e21e35f1f9314ac24765664820d",
+  "packages": [
+    {
+      "name": "@earendil-works/pi-ai",
+      "version": "1.9.0",
+      "gitHead": null,
+      "registryGitHead": "omitted",
+      "shasum": "72a580689e43a88fb704b8abe8cecb524e179bdd",
+      "integrity": "sha512-9KCbKoXv6a79bButLXfH0qShNkpVo1H4HSJYt2vd1jTvi8UZUb9TpCozy9kydn+JbAKW2e6QJ5LCF0veyPzdqQ==",
+      "tarball": "https://registry.npmjs.org/@earendil-works/pi-ai/-/pi-ai-1.9.0.tgz",
+      "treeSha256": "f91ecc79b1557b4c83c6eaa1923ee9fbc1240b1d2069b8cac3f2bb616ab7f74d",
+      "files": 955,
+      "fileCount": 955
+    },
+    {
+      "name": "@earendil-works/pi-coding-agent",
+      "version": "1.9.0",
+      "gitHead": null,
+      "registryGitHead": "omitted",
+      "shasum": "ce3d119f33761b48f6a7a660c6132dc467cca30b",
+      "integrity": "sha512-ktE3RzkYPjKoxJAOU6cthRjE9BtRmEvhEB9LCPCyQBjZfQgflcBLCHV6bf+d+Ng2Rxm5rg+bkYuRkmDcgBH4oA==",
+      "tarball": "https://registry.npmjs.org/@earendil-works/pi-coding-agent/-/pi-coding-agent-1.9.0.tgz",
+      "treeSha256": "234a59df77b9c497c02d2b6508c1f950422917a8592e2652114a62979de4c25b",
+      "files": 1351,
+      "fileCount": 1351
+    }
+  ],
+  "bin": "dist/bundle/cli.js",
+  "bundleFileCount": 93,
+  "bundleSha256": "d7d82a1993424f42f99a36f07728eb801ed0f3ca6fb7fb7c33ed8d93b1ea0ff4",
+  "sdkFileSha256": {
+    "openai-chatgpt.js": "1bb796447dfeef131a9efc3abf328c5adda5c2b03f730b29ab9214691e67eb45",
+    "openai-codex.js": "0b94a219ddb5982f0ee543ef03138ed0254ce6ee0a57c9d89d39c242e2eaf6f6"
+  }
+}

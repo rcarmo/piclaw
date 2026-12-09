@@ -22,11 +22,11 @@ async function using(run: (fixture: Awaited<ReturnType<typeof openFixture>>) => 
 }
 
 describe("Q1 public candidate MemoryStorage only", () => {
-  test("independent public package graph is exactly 1.8.0", async () => {
+  test("independent public package graph is exactly 1.9.0", async () => {
     for (const name of ["chord", "pi-ai", "pi-codemode", "pi-durable"]) {
       // Package metadata is a filesystem read, not an unexported package subpath import.
       const pkg = await Bun.file(new URL(`../../runtime/durable-engine/node_modules/@earendil-works/${name}/package.json`, import.meta.url)).json();
-      expect(pkg.version).toBe("1.8.0");
+      expect(pkg.version).toBe("1.9.0");
       expect(import.meta.resolve(`../../runtime/durable-engine/node_modules/@earendil-works/${name}`)).toStartWith(new URL("../../runtime/durable-engine/node_modules/", import.meta.url).href);
     }
   });
@@ -67,11 +67,11 @@ describe("Q1 public candidate MemoryStorage only", () => {
   test("installed closure matches registry evidence and the exact local patches offline", async () => {
     const evidence = await verifyProvenance();
     expect(evidence.packages).toHaveLength(6);
-    expect(evidence.localOverlay.package).toBe("@earendil-works/pi-durable@1.8.0");
+    expect(evidence.localOverlay.package).toBe("@earendil-works/pi-durable@1.9.0");
     expect(Object.keys(evidence.localOverlay.files)).toHaveLength(11);
     expect(evidence.localOverlay.files["dist/harness/compact-history.js"]).toMatch(/^[a-f0-9]{64}$/);
     expect(evidence.localOverlay.files["dist/harness/history-order.js"]).toMatch(/^[a-f0-9]{64}$/);
-    expect(evidence.sseOverlay.package).toBe("@earendil-works/pi-ai@1.8.0");
+    expect(evidence.sseOverlay.package).toBe("@earendil-works/pi-ai@1.9.0");
     expect(Object.keys(evidence.sseOverlay.files).sort()).toEqual([
       "dist/api/openai-codex-json-bytes.js", "dist/api/openai-codex-responses.js",
     ]);
