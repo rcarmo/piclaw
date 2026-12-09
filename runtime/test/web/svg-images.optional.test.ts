@@ -125,6 +125,35 @@ for (const skin of ['classic']) {
     });
   }, 30_000);
 
+  browserTest(`${skin}: historical escaped agent SVG renders and copies original source (031)`, async () => {
+    const escaped = safe.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    await fixture(async page => {
+      const rendered = await page.evaluate(({ skin, escaped }) => {
+        const api = (window as any).svgTest, root = document.querySelector('#post')!;
+        root.innerHTML = api[skin]('```svg\n' + escaped + '```', null);
+        const imageCount = root.querySelectorAll('.model-svg-image').length;
+        const code = root.querySelector('pre code')!;
+        api.enhanceCodeBlocks(root);
+        document.execCommand = (command) => {
+          if (command !== 'copy') return false;
+          const data = new DataTransfer();
+          document.dispatchEvent(new ClipboardEvent('copy', { clipboardData: data, bubbles: true, cancelable: true }));
+          (window as any).copied = data.getData('text/plain') || (document.activeElement as HTMLTextAreaElement)?.value;
+          return true;
+        };
+        return { imageCount, visible: code.textContent, rawSource: code.getAttribute('data-svg-source') };
+      }, { skin, escaped });
+      expect(rendered.imageCount).toBe(1);
+      expect(rendered.visible).toBe(safe);
+      expect(rendered.rawSource).toBeTruthy();
+      await page.locator('summary').focus(); await page.keyboard.press('Enter');
+      const button = page.locator('.post-code-copy-btn');
+      await button.focus(); await page.keyboard.press('Enter');
+      await page.waitForFunction(() => (window as any).copied !== undefined);
+      expect(await page.evaluate(() => (window as any).copied)).toBe(safe);
+    });
+  }, 30_000);
+
   browserTest(`${skin}: reject hazards and malformed SVG; keep fallback and unrelated paths (001,002,004)`, async () => {
     await fixture(async (page) => {
       const outcomes = await page.evaluate((skin) => {

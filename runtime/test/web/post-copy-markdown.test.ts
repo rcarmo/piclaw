@@ -13,6 +13,14 @@ test('buildPostMarkdownCopyPayload preserves original markdown text when present
   expect(payload).toBe('Hello\n\n```js\nconst answer = 42;\n```\n\n- item');
 });
 
+test('buildPostMarkdownCopyPayload restores legacy escaped agent SVG while preserving user entities', () => {
+  const source = '<svg viewBox="0 0 10 10"><text>&lt;name&gt;</text></svg>\n';
+  const escaped = source.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const content = `Agent source\n\n\`\`\`svg\n${escaped}\`\`\``;
+  expect(buildPostMarkdownCopyPayload({ data: { type: 'agent_response', content } })).toBe(`Agent source\n\n\`\`\`svg\n${source}\`\`\``);
+  expect(buildPostMarkdownCopyPayload({ data: { type: 'user_message', content } })).toBe(content);
+});
+
 test('buildPostMarkdownCopyPayload falls back to structured blocks when raw text is absent', () => {
   const payload = buildPostMarkdownCopyPayload({
     data: {

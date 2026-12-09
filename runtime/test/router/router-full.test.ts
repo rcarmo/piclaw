@@ -132,8 +132,8 @@ describe("router", () => {
     expect(formatOutbound("hello <internal>secret</internal> world")).toBe("hello  world");
   });
 
-  test("formatOutbound escapes HTML for web", () => {
-    expect(formatOutbound("a < b & c > d", "web")).toBe("a &lt; b &amp; c &gt; d");
+  test("formatOutbound preserves raw source for the web renderer", () => {
+    expect(formatOutbound("a < b & c > d", "web")).toBe("a < b & c > d");
   });
 
   test("formatOutbound passes through for whatsapp", () => {
@@ -188,6 +188,6 @@ describe("router", () => {
 
   test("formatOutbound keeps code-span literal tags visible on web", () => {
     expect(formatOutbound("Use `<internal>` literally.", "web"))
-      .toBe("Use `&lt;internal&gt;` literally.");
+      .toBe("Use `<internal>` literally.");
   });
 });
