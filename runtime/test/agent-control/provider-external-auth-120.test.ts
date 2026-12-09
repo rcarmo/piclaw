@@ -163,19 +163,19 @@ test("public azure keeps endpoint setup separate from exact auth method metadata
   const { provider, auth } = expectAuthApisRequired("azure");
   expect({ package: `${manifest.name}@${manifest.version}`, id: provider.id, name: provider.name, baseUrl: provider.baseUrl,
     authName: auth.name, authKeys: Object.keys(auth).sort(), oauth: provider.auth.oauth }).toEqual({
-    package: "@earendil-works/pi-ai@1.8.0", id: "azure", name: "Azure", baseUrl: undefined,
+    package: "@earendil-works/pi-ai@1.9.0", id: "azure", name: "Azure", baseUrl: undefined,
     authName: "Azure OpenAI API key", authKeys: ["login", "name", "resolve"], oauth: undefined,
   });
 });
 
-// Measured installed 1.8.0 fingerprints; historical receipts remain immutable.
-test("external auth methods are bound to the exact published 1.8.0 payload", () => {
-  expect(manifest.version).toBe("1.8.0");
+// Measured installed 1.9.0 fingerprints; historical receipts remain immutable.
+test("external auth methods are bound to the exact published 1.9.0 payload", () => {
+  expect(manifest.version).toBe("1.9.0");
   const fingerprints = {
     "providers/amazon-bedrock.js": "2529299b0e820465cb3bcbec1ef4d4f2e3513385084e25b80c0e4c016779fa2e",
     "providers/google-vertex.js": "26c13449ea7b57d40878742db956210e70af0c89638cb87a1d9b4739f2bac59a",
     "providers/azure.js": "365152aaae1ffde873497da5e3af4b93faebf2628ffb7a798c989be06bda7e71",
-    "auth/helpers.js": "afa67f03895ace888d574c0c86c226cab35521cecc51fe4c0320ba710fb32a97"
+    "auth/helpers.js": "ef25e39c7894d9e385261336eff91e740c2daad0e4cd04a053bff11f6972271f"
   };
   for (const [path, hash] of Object.entries(fingerprints)) {
     const bytes = readFileSync(fileURLToPath(new URL(path, import.meta.resolve("@earendil-works/pi-ai"))));

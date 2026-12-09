@@ -11,12 +11,12 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@earendil-works/chord": "1.8.0",
-    "@earendil-works/pi-ai": "1.8.0",
-    "@earendil-works/pi-codemode": "1.8.0",
-    "@earendil-works/pi-durable": "1.8.0",
-    "@earendil-works/pi-mcp": "1.8.0",
-    "@earendil-works/pi-telemetry": "1.8.0",
+    "@earendil-works/chord": "1.9.0",
+    "@earendil-works/pi-ai": "1.9.0",
+    "@earendil-works/pi-codemode": "1.9.0",
+    "@earendil-works/pi-durable": "1.9.0",
+    "@earendil-works/pi-mcp": "1.9.0",
+    "@earendil-works/pi-telemetry": "1.9.0",
     "@noble/hashes": "2.4.0",
     "re2js": "2.10.0",
     "typebox": "1.4.3"
@@ -26,15 +26,15 @@
     "typescript": "7.0.2"
   },
   "patchedDependencies": {
-    "@earendil-works/pi-ai@1.8.0": "patches/pi-ai@1.8.0.direct-utf8-sse.patch",
-    "@earendil-works/pi-durable@1.8.0": "patches/pi-durable@1.8.0.piclaw-session-erase.patch"
+    "@earendil-works/pi-ai@1.9.0": "patches/pi-ai@1.9.0.direct-utf8-sse.patch",
+    "@earendil-works/pi-durable@1.9.0": "patches/pi-durable@1.9.0.piclaw-session-erase.patch"
   },
   "overrides": {
-    "@earendil-works/chord": "1.8.0",
-    "@earendil-works/pi-ai": "1.8.0",
-    "@earendil-works/pi-codemode": "1.8.0",
-    "@earendil-works/pi-durable": "1.8.0",
-    "@earendil-works/pi-telemetry": "1.8.0",
-    "@earendil-works/pi-mcp": "1.8.0"
+    "@earendil-works/chord": "1.9.0",
+    "@earendil-works/pi-ai": "1.9.0",
+    "@earendil-works/pi-codemode": "1.9.0",
+    "@earendil-works/pi-durable": "1.9.0",
+    "@earendil-works/pi-telemetry": "1.9.0",
+    "@earendil-works/pi-mcp": "1.9.0"
   }
 }

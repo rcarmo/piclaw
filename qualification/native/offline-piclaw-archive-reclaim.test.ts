@@ -33,7 +33,7 @@ async function archivedFixture() {
   } finally { await f.close(); }
 }
 
-test('reclaim an archived native Piclaw session and reopen the same compacted store in Piclaw 1.8.0', async () => {
+test('reclaim an archived native Piclaw session and reopen the same compacted store in Piclaw 1.9.0', async () => {
   const f = await archivedFixture();
   const dir = mkdtempSync(join(process.env.PICLAW_WORKSPACE!, 'archive-reclaim-'));
   try {
@@ -59,7 +59,7 @@ test('reclaim an archived native Piclaw session and reopen the same compacted st
     const before = digest(source);
     const options = { sourcePath:source,outputPath:output,expectedSourceSha256:before,conversationId, piclawArchive: {chatJid,branchId} };
     const receipt = await reclaimOfflineSdkHistory(options);
-    expect(receipt).toMatchObject({ sdkVersion:'1.8.0',publication:'durable',piclawArchive:{removedHostRows:{messages:2,chat_branches:1}} });
+    expect(receipt).toMatchObject({ sdkVersion:'1.9.0',publication:'durable',piclawArchive:{removedHostRows:{messages:2,chat_branches:1}} });
     expect(digest(source)).toBe(before);
     expect(readFileSync(output).includes('ERASUREWITNESS')).toBe(false);
     const dangling = join(dir,'dangling.sqlite'), danglingOutput = join(dir,'dangling-output.sqlite');
