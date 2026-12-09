@@ -180,28 +180,27 @@ async function projection(messages: any[], sections: any[], tools: any[] = [], e
 const sys = (sections: any) => ({ role: 'system' as const, content: '', sections, timestamp: 1 });
 const section = (key: string, value: string | undefined) => ({ key, tag: false, render: () => value });
 
-test('projection preserves ordered shown replay and applies changes/removals/reorder once', async () => {
+test('projection preserves shown order and emits only changed or removed sections', async () => {
   const old = sys({ a: 'A', b: 'B' });
   const sections = [section('b', 'B2'), section('a', 'A')];
   let renders = 0;
   sections[0]!.render = ((input: any) => { renders++; expect(Object.keys(input.shown)).toEqual(['a', 'b']); return 'B2'; }) as any;
   const projected = await projection([old], sections);
   expect(renders).toBe(1);
-  expect(projected).toHaveLength(3);
-  expect((projected[1] as any).sections).toEqual({ a: null, b: null });
-  expect((projected[2] as any).sections).toEqual({ b: 'B2', a: 'A' });
-  expect(await projection([old], [section('a', 'A'), section('b', 'B')])).toEqual([old]);
+  expect(projected).toHaveLength(2);
+  expect((projected[1] as any).sections).toEqual({ b: 'B2' });
+  expect(await projection([old], [section('b', 'B'), section('a', 'A')])).toEqual([old]);
   expect((await projection([old], [section('a', 'A')])).at(-1)).toMatchObject({ sections: { b: null } });
 });
 
-test('schema reorder and constrainedSampling changes remain provider-visible exactly once', async () => {
+test('tool reordering adds no delta, but a changed sampling declaration is replaced', async () => {
   const a = { name: 'a', description: 'A', parameters: {}, constrainedSampling: true };
   const b = { name: 'b', description: 'B', parameters: {} };
   const old = { ...sys({}), toolsAdded: [a, b] };
   expect(await projection([old], [], [a, b])).toEqual([old]);
-  expect((await projection([old], [], [b, a])).at(-1)).toMatchObject({ toolsRemoved: [{ name: 'a' }, { name: 'b' }], toolsAdded: [b, a] });
+  expect(await projection([old], [], [b, a])).toEqual([old]);
   const changed = { ...a, constrainedSampling: false };
-  expect((await projection([old], [], [changed, b])).at(-1)).toMatchObject({ toolsAdded: [changed, b] });
+  expect((await projection([old], [], [changed, b])).at(-1)).toMatchObject({ toolsRemoved: [{ name: 'a' }], toolsAdded: [changed] });
 });
 
 test('new oversized section on empty history is refused in SDK token units', async () => {

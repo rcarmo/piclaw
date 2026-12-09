@@ -8,7 +8,7 @@ export function modelSelectionFrame(model: Model<Api>): string {
 }
 import { estimateContextTokens } from "@earendil-works/pi-ai/utils/estimate";
 import { SystemEntry, type ContextView, type PromptInput } from "@earendil-works/pi-durable";
-import { declarationsEqual, getCurrentTools, toToolDeclaration } from "@earendil-works/pi-ai/utils/transcript";
+import { getCurrentTools, getToolStateChanges, toToolDeclaration } from "@earendil-works/pi-ai/utils/transcript";
 import { awaitWithContext } from "@earendil-works/chord/context";
 import type { Context } from "@earendil-works/chord/context";
 
@@ -70,31 +70,21 @@ export async function projectModelContext(view: ContextView, input: Omit<PromptI
     const baseline = system(Object.fromEntries(desired), { toolsRemoved: [], toolsAdded: tools });
     return leading([...view.messages.filter(message => !removed.has(message)), baseline], baseline);
   }
-  const patches: Record<string, string | null>[] = [];
-  const desiredKeys = [...desired.keys()];
-  const order = [...[...shown.keys()].filter(key => desired.has(key)), ...desiredKeys.filter(key => !shown.has(key))];
-  if (order.some((key, index) => key !== desiredKeys[index])) {
-    patches.push(Object.fromEntries([...shown.keys()].map(key => [key, null])), Object.fromEntries(desired));
-  } else {
-    const patch: Record<string, string | null> = Object.create(null);
-    for (const [key, value] of shown) if (desired.get(key) !== value) patch[key] = desired.get(key) ?? null;
-    for (const [key, value] of desired) if (!shown.has(key)) patch[key] = value;
-    if (Object.keys(patch).length) patches.push(patch);
-  }
-  const offered = getCurrentTools(view.messages);
-  const kept = offered.filter(tool => tools.some(next => next.name === tool.name && declarationsEqual(tool, next)));
-  const added = tools.filter(tool => !kept.some(old => old.name === tool.name));
-  const reordered = [...kept, ...added].some((tool, index) => tool.name !== tools[index]?.name);
-  const changes = reordered ? { toolsRemoved: offered.map(({ name }) => ({ name })), toolsAdded: tools }
-    : { toolsRemoved: offered.filter(tool => !kept.includes(tool)).map(({ name }) => ({ name })), toolsAdded: added };
-  if (!patches.length && !changes.toolsAdded.length && !changes.toolsRemoved.length) return view.messages;
-  const additions = patches.length ? patches.map((patch, index) => system(patch, index === patches.length - 1 ? changes : undefined)) : [system(undefined, changes)];
+  // The SDK keeps the shown order until compaction. Reordering alone is not
+  // a change; new sections and replaced tool declarations append.
+  const patch: Record<string, string | null> = Object.create(null);
+  for (const [key, value] of shown) if (desired.get(key) !== value) patch[key] = desired.get(key) ?? null;
+  for (const [key, value] of desired) if (!shown.has(key)) patch[key] = value;
+  const sections = Object.keys(patch).length ? patch : undefined;
+  const changes = getToolStateChanges(getCurrentTools(view.messages), tools);
+  if (!sections && !changes.toolsAdded.length && !changes.toolsRemoved.length) return view.messages;
+  const addition = system(sections, changes);
   // The first native system contribution is an initial baseline even after
   // existing dialogue. An earlier edited/omitted system still owns that slot.
   const initial = !view.head && !view.entries.some(entry => SystemEntry.is(entry) ||
     entry.model?.some(message => message.role === "system") ||
     entry.edits?.some(edit => edit.action === "replace" && edit.messages.some(message => message.role === "system")));
-  return leading([...view.messages, ...additions], initial ? additions[0] : undefined);
+  return leading([...view.messages, addition], initial ? addition : undefined);
 }
 
 /** Per-image allowance for images no reported usage has measured yet. Encoded
