@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "sourceParent": "0eb9b20a077fecb75ea2be1ce17a17da6d35aeeb",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/hud-gpu-refresh-retention-overlay.json",
+  "previousOverlaySha256": "07611dfc09d8c2f83907495f29511ef019ee101af2c34c88ec9de490b1a4cf12",
+  "scope": "Record guarded expiry reconciliation for unused scheduled Durable bindings without changing historical accounting.",
+  "rows": [
+    {
+      "path": "runtime/src/service-effects/current-piclaw/scheduled-run-store.ts",
+      "beforeSha256": "5ce78b8663291e56111662d10bd00899f0f113736de98bd9112e8767148c18ce",
+      "afterSha256": "0874528f3d6dfe734de5b969b6072dbc675721057565fb387e7828aca1d8eda2",
+      "purpose": "Settle an expired unacknowledged binding only when an unused SDK conversation and a departed scheduler owner are proved under the writer lock."
+    },
+    {
+      "path": "runtime/src/task-scheduler.ts",
+      "beforeSha256": "fde3f376a3efdd4936537efdc08af5f8775c632c9373fbb2ef8758291bd51539",
+      "afterSha256": "6eefec6f120716d079bbdbe29315dd672baa9e5d936a625e4c00f1bd9e0cce5e",
+      "purpose": "Require the original local scheduler process to be gone before settling an unsubmitted occurrence."
+    }
+  ]
+}

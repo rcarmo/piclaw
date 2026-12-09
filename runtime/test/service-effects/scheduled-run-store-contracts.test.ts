@@ -626,12 +626,12 @@ describe("EF-S07 SQLite hardening", () => {
 
 // Synthetic historical state: the scheduler lost its lease after source binding,
 // while the host interrupted and disposed the never-harness-bound source.
-async function interruptedScheduledFixture() {
+async function interruptedScheduledFixture(native = false) {
   const root=mkdtempSync(join(tmpdir(),"piclaw-s07-reconcile-"));
   const f=openSqliteSubject(join(root,"store.sqlite"),root);
   await f.authority.create(authorityTask('task:interrupted',{kind:'agent',executionRepeatability:'agent_source',scheduleType:'cron',scheduleValue:'0 1 * * *'}));
   const lease=(await f.store.claimDue(dueClaim('interrupted'))).value![0]!;
-  const operationId='operation:interrupted';
+  const operationId=native?`native-scheduled:${lease.record.runId}`:'operation:interrupted';
   f.acceptAgentSource({runId:lease.record.runId,chatJid:lease.task.chatJid,sourceSeq:1,operationId});
   const bind={effect:{idempotencyKey:'bind:interrupted',requestHash:'',operationId,sourceSeq:1,provenanceRef:lease.record.runId,redactionClass:'private' as const},runId:lease.record.runId,workerId:lease.record.workerId,expectedAttempt:lease.record.attempt,expectedTaskRevision:lease.record.taskRevision,leaseToken:lease.leaseToken,now:'2026-08-16T01:00:01.000Z',boundAt:'2026-08-16T01:00:01.000Z',sourceSeq:1,operationId};
   bind.effect.requestHash=hashCanonicalRequest(bind as unknown as CanonicalJsonValue);
@@ -711,6 +711,45 @@ describe('expired interrupted agent terminal reconciliation',()=>{
   });
 });
 
+
+for (const condition of ['unused', 'worker-alive', 'unknown-worker', 'acknowledged', 'durable-input', 'entry', 'task', 'other-binding', 'owned-child'] as const)
+  test(`expired unacknowledged binding: ${condition}`, async () => {
+    const f = await interruptedScheduledFixture(true);
+    try {
+      f.database.exec(`CREATE TABLE conversations(id INTEGER PRIMARY KEY,owner_conversation_id INTEGER,owner_task_id INTEGER);
+        CREATE TABLE entries(conversation_id INTEGER);
+        CREATE TABLE tasks(conversation_id INTEGER);
+        CREATE TABLE submissions(conversation_id INTEGER);
+        CREATE TABLE piclaw_durable_bindings_v1(domain TEXT,incarnation TEXT,conversation_id INTEGER,operation_id TEXT,chat_jid TEXT,source_seq INTEGER,source_id TEXT,request_id TEXT,payload_ref TEXT,submission_id INTEGER);
+        INSERT INTO conversations VALUES(42,NULL,NULL);`);
+      f.database.query('INSERT INTO piclaw_durable_bindings_v1 VALUES(?,?,?,?,?,?,?,?,?,?)').run(
+        'domain','domain',42,f.request.effect.operationId,f.lease.task.chatJid,1,f.request.runId,`scheduled:${f.request.runId}`,f.lease.task.payloadRef,condition==='acknowledged'?10:null);
+      if (condition === 'durable-input') f.database.exec('INSERT INTO submissions VALUES (42)');
+      if (condition === 'entry') f.database.exec('INSERT INTO entries VALUES (42)');
+      if (condition === 'task') f.database.exec('INSERT INTO tasks VALUES (42)');
+      if (condition === 'other-binding') f.database.exec("INSERT INTO piclaw_durable_bindings_v1(conversation_id,operation_id) VALUES (42,'other-operation')");
+      if (condition === 'owned-child') f.database.exec('INSERT INTO conversations VALUES(43,42,NULL)');
+      if (condition !== 'unknown-worker') f.runtime.canReconcileUnsubmitted = id => {
+        expect(id).toBe(f.lease.record.workerId);
+        expect(f.database.inTransaction).toBe(true);
+        return condition !== 'worker-alive';
+      };
+      const before = f.snapshot(), immutable = f.immutable();
+      const outcome = await f.native.reconcileInterruptedAgentSource(f.seal());
+      if (condition === 'unused') {
+        expect(outcome).toMatchObject({ok:true,value:{state:'completed',status:'error',errorCode:'scheduled_run_interrupted',nextRunAt:'2026-08-21T01:00:00.000Z'}});
+        expect((await f.native.get(f.request.runId)).value).toEqual(outcome.value);
+        expect(f.inspect()).toMatchObject({occurrences:1,runLogs:1,nextDecisions:1,outboxRows:0});
+        const settled = f.snapshot();
+        expect(await f.native.reconcileInterruptedAgentSource(f.seal())).toEqual(outcome);
+        expect(f.snapshot()).toEqual(settled);
+      } else {
+        expect(outcome).toMatchObject({ok:false,error:{_tag:'invalid_transition'}});
+        expect(f.snapshot()).toEqual(before);
+      }
+      expect(f.immutable()).toEqual(immutable);
+    } finally { f.dispose(); }
+  });
 
 test('terminal reconciliation preserves a newer task revision',async()=>{
   const f=await interruptedScheduledFixture();try{
