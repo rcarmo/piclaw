@@ -23,7 +23,7 @@ const retryButton = element<HTMLButtonElement>("retry-options");
 let policy: LoginPolicy | null = null;
 let submitting = false;
 
-const base64UrlToBuffer = (value: string): Uint8Array => {
+const base64UrlToBuffer = (value: string): Uint8Array<ArrayBuffer> => {
   const pad = "=".repeat((4 - (value.length % 4)) % 4);
   const base64 = (value + pad).replace(/-/g, "+").replace(/_/g, "/");
   const raw = atob(base64);
@@ -53,11 +53,7 @@ const credentialToJSON = (cred: PublicKeyCredential) => ({
   },
 });
 
-type LoginAllowCredential = {
-  id: string;
-  type?: string;
-  transports?: string[];
-};
+type LoginAllowCredential = Omit<PublicKeyCredentialDescriptor, "id"> & { id: string };
 
 type LoginOptionsPayload = {
   challenge: string;

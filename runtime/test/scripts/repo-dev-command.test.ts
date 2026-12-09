@@ -24,6 +24,7 @@ test("createRepoDevCommandPlan resolves repo-root binaries for build, lint, and 
   const scriptTypecheckPlan = createRepoDevCommandPlan("typecheck:scripts", runtime);
   const webSettingsTypecheckPlan = createRepoDevCommandPlan("typecheck:web-settings", runtime);
   const webPanesTypecheckPlan = createRepoDevCommandPlan("typecheck:web-panes", runtime);
+  const webLoginTypecheckPlan = createRepoDevCommandPlan("typecheck:web-login", runtime);
 
   expect(buildPlan.cwd).toBe(runtime);
   expect(buildPlan.binaryPath).toBe(tsc);
@@ -68,6 +69,10 @@ test("createRepoDevCommandPlan resolves repo-root binaries for build, lint, and 
   expect(webPanesTypecheckPlan.cwd).toBe(runtime);
   expect(webPanesTypecheckPlan.binaryPath).toBe(tsc);
   expect(webPanesTypecheckPlan.args).toEqual(["--noEmit", "-p", "tsconfig.web-panes.json"]);
+
+  expect(webLoginTypecheckPlan.cwd).toBe(runtime);
+  expect(webLoginTypecheckPlan.binaryPath).toBe(tsc);
+  expect(webLoginTypecheckPlan.args).toEqual(["--noEmit", "-p", "tsconfig.web-login.json"]);
 });
 
 test("resolveRepoBinary points at the repo-local node_modules bin directory", () => {
