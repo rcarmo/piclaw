@@ -22,6 +22,7 @@ SUPERVISOR_DEFAULTS_DIR="/usr/local/share/piclaw/supervisor"
 WORKSPACE_SUPERVISOR_MANIFEST="$WORKSPACE_SUPERVISOR_DIR/.defaults-manifest"
 SUPERVISOR_PID=""
 SUPERVISOR_SHUTDOWN_REQUESTED=0
+SUPERVISOR_VALIDATION_OUTPUT=""
 
 log() {
     echo "[entrypoint] $*"
@@ -250,8 +251,12 @@ validate_supervisor_config() {
         return 0
     fi
     local exit_code=0
-    bun "$SUPERVISOR_VALIDATE_SCRIPT" "$conf" >/tmp/piclaw-supervisord-validate.log 2>&1
-    exit_code=$?
+    local validation_log
+    validation_log="$(mktemp "${TMPDIR:-/tmp}/piclaw-supervisord-validate.XXXXXX")"
+    SUPERVISOR_VALIDATION_OUTPUT=""
+    bun "$SUPERVISOR_VALIDATE_SCRIPT" "$conf" >"$validation_log" 2>&1 || exit_code=$?
+    SUPERVISOR_VALIDATION_OUTPUT="$(cat "$validation_log" 2>/dev/null || true)"
+    rm -f "$validation_log"
     if [ $exit_code -eq 0 ]; then
         return 0
     fi
@@ -309,19 +314,19 @@ resolve_supervisor_conf() {
 
     if [ "$SUPERVISOR_CONF_ENV_SET" = "x" ]; then
         echo "Supervisor config validation failed for explicit SUPERVISOR_CONF=$requested" >&2
-        cat /tmp/piclaw-supervisord-validate.log >&2 2>/dev/null || true
+        [ -z "$SUPERVISOR_VALIDATION_OUTPUT" ] || printf '%s\n' "$SUPERVISOR_VALIDATION_OUTPUT" >&2
         return 1
     fi
 
     if [ "$requested" != "$DEFAULT_SUPERVISOR_CONF" ] && validate_supervisor_config "$DEFAULT_SUPERVISOR_CONF"; then
         log "Supervisor config $requested failed validation; falling back to $DEFAULT_SUPERVISOR_CONF"
-        cat /tmp/piclaw-supervisord-validate.log >&2 2>/dev/null || true
+        [ -z "$SUPERVISOR_VALIDATION_OUTPUT" ] || printf '%s\n' "$SUPERVISOR_VALIDATION_OUTPUT" >&2
         printf '%s\n' "$DEFAULT_SUPERVISOR_CONF"
         return 0
     fi
 
     echo "Supervisor config validation failed for $requested" >&2
-    cat /tmp/piclaw-supervisord-validate.log >&2 2>/dev/null || true
+    [ -z "$SUPERVISOR_VALIDATION_OUTPUT" ] || printf '%s\n' "$SUPERVISOR_VALIDATION_OUTPUT" >&2
     return 1
 }
 

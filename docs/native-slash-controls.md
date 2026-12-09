@@ -8,7 +8,7 @@ These commands use the current durable conversation binding and host ownership. 
 | `/bash <command>` | Run a tracked shell command from the service working directory. Save command, output and exit status in native conversation context without starting a model request. Require shared idle authority. Limit execution to 30 seconds and capture 20,000 output characters. |
 | `/abort-bash` | Cancel this conversation's current user shell. Leave model/tool runs and other chats alone. |
 | `/auto-compact [on\|off]` | Read or change runtime-wide automatic compaction through the existing compaction configuration. |
-| `/auto-retry [on\|off]` | Read or change runtime-wide SDK retry policy. Store the choice in `router_state`; default to disabled when no choice exists. |
+| `/auto-retry [on\|off]` | Read or change runtime-wide SDK retry policy. Store the choice in `router_state`; default to enabled when no choice exists. Enabled runs use five bounded retries with exponential 2–60 s backoff, and do not repeat committed tool effects. |
 | `/abort-retry` | Cancel the exact active generation only while its committed checkpoint is in retry backoff. Recheck task identity, conversation and checkpoint in the cancellation transaction. |
 
 `/restart` differs from `/exit`, which requests process shutdown through the global idle controls. `/bash` differs from `/shell`, which returns shell output without adding it to model context.

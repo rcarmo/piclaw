@@ -20,7 +20,7 @@ export function archivedEraseTarget(db: Database, chat: string): ChatBranchRecor
 
 function routeDocument(db: Database, domain: string): { id: number; value: RouteDocument } {
   const docs = db.query<{ id: number }, []>(`SELECT id FROM documents WHERE owner_id=1 AND scope_kind='conversation'
-    AND kind='"app.application-conversations"' AND retired_at IS NULL`).all();
+    AND kind='app.application-conversations' AND retired_at IS NULL`).all();
   if (docs.length !== 1) throw Error("Native routing document unavailable");
   const { id } = docs[0]!;
   const revisions = db.query<{ kind: string; version: number; content: string }, [number]>(
@@ -51,7 +51,7 @@ export function planHostErasure(db: Database, branch: ChatBranchRecord, domain: 
   if (route) {
     const anchors = db.query<{ kind: string; version: number; content: string }, [number]>(`SELECT r.kind,r.version,r.content FROM documents d
       JOIN document_revisions r ON r.document_id=d.id WHERE d.scope_kind='conversation' AND d.owner_id=?
-      AND d.kind='"app.application-identity"' AND d.retired_at IS NULL`).all(route.conversationId);
+      AND d.kind='app.application-identity' AND d.retired_at IS NULL`).all(route.conversationId);
     if (anchors.length !== 1 || anchors[0]!.kind !== "base" || anchors[0]!.version !== 1 ||
         anchors[0]!.content !== JSON.stringify({ domain, chatJid: chat, branchId, sessionId: route.sessionId })) {
       throw Error("Archived session identity anchor changed");

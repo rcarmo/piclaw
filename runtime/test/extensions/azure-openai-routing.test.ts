@@ -22,6 +22,7 @@ import {
   resolveAzureDeploymentName,
   resolveAzureModelIdForDeployment,
   formatAzureOpenAIError,
+  applyAzurePayloadHook,
 } from "../../extensions/integrations/azure-openai.ts";
 
 describe("Slice 1: Responses-only routing", () => {
@@ -53,6 +54,41 @@ describe("Slice 1: Responses-only routing", () => {
     }
   });
 
+  test("Azure payload hooks receive the model and support replacement, async rejection and undefined", async () => {
+    const model = { provider: "azure-openai", id: "gpt-fixture", api: "azure-openai-responses-mi" };
+    const payload = { model: "deployment", input: [] };
+    const seen: unknown[] = [];
+    const replacement = { ...payload, metadata: { replaced: true } };
+    expect(applyAzurePayloadHook(payload, model, (next, actual) => {
+      seen.push(next, actual);
+      return replacement;
+    })).toBe(replacement);
+    expect(seen).toEqual([payload, model]);
+    expect(await applyAzurePayloadHook(payload, model, async () => undefined)).toBe(payload);
+    expect(await applyAzurePayloadHook(payload, model, async () => replacement)).toBe(replacement);
+    await expect(applyAzurePayloadHook(payload, model, async () => { throw Error("owned payload rejected"); }))
+      .rejects.toThrow("owned payload rejected");
+  });
+
+  test("Azure Responses awaits payload hook rejection inside the turn", async () => {
+    const providers: Array<{ name: string; config: any }> = [];
+    registerAzureProviders((name, config) => providers.push({ name, config }), "test-token");
+    const azureProvider = providers.find(provider => provider.name === "azure-openai")!;
+    const catalogModel = azureProvider.config.models[0];
+    const model = { ...catalogModel, provider: "azure-openai", baseUrl: azureProvider.config.baseUrl, headers: {} };
+    let actual: any;
+    const result = await azureProvider.config.streamSimple(model, { messages: [], tools: [] }, {
+      onPayload: async (_payload: unknown, selected: unknown) => {
+        actual = selected;
+        await Promise.resolve();
+        throw Error("owned payload rejected");
+      },
+    }).result();
+    expect(actual).toBe(model);
+    expect(result.stopReason).toBe("error");
+    expect(result.errorMessage).toContain("owned payload rejected");
+  });
+
   test("Azure Responses stream payload disables server-side storage", async () => {
     const providers: Array<{ name: string; config: any }> = [];
     registerAzureProviders((name, config) => providers.push({ name, config }), "test-token");
@@ -74,7 +110,11 @@ describe("Slice 1: Responses-only routing", () => {
       { messages: [], tools: [] },
       {
         signal: controller.signal,
-        onPayload: (next: unknown) => { payload = next; },
+        onPayload: (next: unknown, actual: any) => {
+          expect(actual.id).toBe(model.id);
+          expect(actual.provider).toBe("azure-openai");
+          payload = next;
+        },
       },
     );
 
@@ -155,6 +195,44 @@ describe("Slice 1: Responses-only routing", () => {
 
     for (const model of foundryProvider.config.models) {
       expect(model.api).toBe("azure-foundry-openai-completions-mi");
+    }
+  });
+});
+
+describe("Foundry completions transport", () => {
+  test("preserves the registered model API and awaits the payload hook before sending", async () => {
+    const calls: Array<{ path: string; body: Record<string, unknown> }> = [];
+    const server = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(request) {
+      calls.push({ path: new URL(request.url).pathname, body: await request.json() as Record<string, unknown> });
+      return Response.json({ error: { message: "fixture response", type: "invalid_request_error" } }, { status: 400 });
+    } });
+    try {
+      const providers: Array<{ name: string; config: any }> = [];
+      registerAzureProviders((name, config) => providers.push({ name, config }), "fixture-token");
+      const foundry = providers.find(({ name }) => name === "azure-foundry")!.config;
+      const model = { ...foundry.models[0], provider: "azure-foundry", baseUrl: `${server.url.origin}/foundry/v1/` };
+      const context = { messages: [{ role: "user", content: "fixture", timestamp: 1 }] };
+      const rejected = await foundry.streamSimple(model, context, {
+        apiKey: "fixture-token",
+        async onPayload(_payload: unknown, actual: typeof model) {
+          expect([actual.provider, actual.id, actual.api]).toEqual([model.provider, model.id, model.api]);
+          throw Error("fixture hook rejected");
+        },
+      }).result();
+      expect(rejected.errorMessage).toContain("fixture hook rejected");
+      expect(calls).toEqual([]);
+
+      const result = await foundry.streamSimple(model, context, {
+        apiKey: "fixture-token",
+        async onPayload(payload: Record<string, unknown>, actual: typeof model) {
+          expect(actual.api).toBe("azure-foundry-openai-completions-mi");
+          return { ...payload, fixture: true };
+        },
+      }).result();
+      expect(result.api).toBe("azure-foundry-openai-completions-mi");
+      expect(calls).toEqual([{ path: "/foundry/v1/chat/completions", body: expect.objectContaining({ model: model.id, fixture: true }) }]);
+    } finally {
+      server.stop(true);
     }
   });
 });

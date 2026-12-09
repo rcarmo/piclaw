@@ -10,7 +10,10 @@ export function createHostCommandPolicy(root: Database, assertCurrent: () => voi
     assertCurrent();
     const saved = root.query('SELECT value FROM router_state WHERE key=?').get(key) as {value:string} | null;
     if (saved && !['on', 'off'].includes(saved.value)) throw Error('Native retry policy is unreadable');
-    return { autoCompact: getCompactionRuntimeConfig().autoCompactionEnabled, autoRetry: saved?.value === 'on' };
+    // Retry transient provider failures by default. A saved 'off' remains an
+    // explicit runtime-wide opt-out, which is required for operator control and
+    // for upgrade compatibility with existing profiles.
+    return { autoCompact: getCompactionRuntimeConfig().autoCompactionEnabled, autoRetry: saved == null ? true : saved.value === 'on' };
   };
   const set = async (name: 'autoCompact' | 'autoRetry', enabled: boolean): Promise<void> => {
     assertCurrent();
@@ -30,7 +33,10 @@ export function createHostCommandPolicy(root: Database, assertCurrent: () => voi
     // Don't hold full transcripts for every conversation between turns.
     contextRetentionMs: 0,
     afterFailedRun: "continue" as const, // Drain distinct accepted inputs; never retry the failed run.
-    get retry() { return {enabled: read().autoRetry}; },
+    // A provider throttle commonly clears after one minute. Keep the existing
+    // opt-out, but give enabled retry enough bounded attempts to cross a normal
+    // rate-limit window without repeating committed tool effects.
+    get retry() { return {enabled: read().autoRetry, maxRetries: 5, baseDelayMs: 2_000, maxAgentDelayMs: 60_000}; },
     get compaction() { return {enabled: read().autoCompact}; },
   }};
 }

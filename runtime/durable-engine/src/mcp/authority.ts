@@ -5,7 +5,7 @@ type Invocation={kind:'call';check():void}|{kind:'cleanup'};
 /** Invocation-local effect fences around the public SDK transport; the SDK remains the executor. */
 export function createMcpAuthority(options:{assertOwner():void;assertCleanupOwner?():void;assertConnection():void;captureSource(api:ToolExecutionApi):Promise<()=>void>}){
  const scopes=new AsyncLocalStorage<Invocation>();
- const metadata=new Set(['initialize','notifications/initialized','ping','tools/list','resources/list','resources/templates/list']);
+ const metadata=new Set(['initialize','server/discover','notifications/initialized','ping','tools/list','resources/list','resources/templates/list']);
  return{
   async invoke<T>(api:ToolExecutionApi,context:Context,body:()=>Promise<T>):Promise<T>{
    options.assertOwner();options.assertConnection();context.abortSignal?.throwIfAborted();

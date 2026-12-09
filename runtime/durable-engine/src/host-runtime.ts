@@ -819,17 +819,30 @@ export class HostConversationRuntime {
       const conversation = await this.harness.conversation(id!, this.context); check();
       if (!conversation) throw new Error("Missing existing conversation");
       const selectingModel = thinkingLevel === undefined;
-      const selected = selectingModel ? (await conversation.agent(this.context)).model : choice; check();
-      const needsContextCheck = selectingModel && (selected?.provider !== choice.provider || selected?.modelId !== choice.modelId);
+      const currentAgent = await conversation.agent(this.context); check();
+      const selected = selectingModel ? currentAgent.model : choice;
+      const changesModel = selected?.provider !== choice.provider || selected?.modelId !== choice.modelId;
+      const supportedLevels = getSupportedThinkingLevels(target);
+      const inheritedLevel = currentAgent.thinkingLevel;
+      // A model-only command keeps the inherited level when valid. If the
+      // destination cannot represent it, resolve one deterministic effective
+      // level before admission and commit the model plus level atomically.
+      let effectiveLevel = thinkingLevel ?? inheritedLevel;
+      if (selectingModel && changesModel && effectiveLevel !== undefined && !supportedLevels.includes(effectiveLevel as ModelThinkingLevel)) {
+        effectiveLevel = supportedLevels.find(level => level === "off") ?? supportedLevels[0];
+        if (effectiveLevel === undefined) throw Error("Unsupported thinking level for the selected model; specify a supported thinking level.");
+      }
+      const needsContextCheck = selectingModel && changesModel;
       // Thinking-only choices preserve the model limits and must not re-run
       // conservative candidate admission against an already accepted context.
-      const admission = needsContextCheck ? await this.prepareContextAdmission(conversation, choice, thinkingLevel) : undefined; check();
+      const admission = needsContextCheck ? await this.prepareContextAdmission(conversation, choice, effectiveLevel) : undefined; check();
       await conversation.commit(async tx => {
         check();
         const agent = await tx.doc(AgentDoc, id!);
-        const level = thinkingLevel ?? agent.thinkingLevel;
-        if (level !== undefined && !getSupportedThinkingLevels(target).some(supported => supported === level)) throw Error("Unsupported thinking level for the selected model; specify a supported thinking level.");
-        const changesModel = agent.model?.provider !== choice.provider || agent.model?.modelId !== choice.modelId;
+        const persistedChangesModel = agent.model?.provider !== choice.provider || agent.model?.modelId !== choice.modelId;
+        if (persistedChangesModel !== changesModel) throw Error("Model selection changed while preparing admission");
+        const level = effectiveLevel;
+        if (level !== undefined && !supportedLevels.some(supported => supported === level)) throw Error("Unsupported thinking level for the selected model; specify a supported thinking level.");
         if (selectingModel && changesModel) {
           if (!admission) throw new Error("Host model changed");
           await admission.assertCurrent(tx, agent); check();
@@ -838,6 +851,8 @@ export class HostConversationRuntime {
         if (thinkingLevel !== undefined) {
           if (agent.model?.provider !== choice.provider || agent.model.modelId !== choice.modelId) throw new Error("Thinking model changed");
           await configure(tx, id!, { thinkingLevel: thinkingLevel as ModelThinkingLevel });
+        } else if (changesModel) {
+          await configure(tx, id!, { model: choice, ...(level !== undefined && level !== agent.thinkingLevel ? { thinkingLevel: level as ModelThinkingLevel } : {}) });
         } else await configure(tx, id!, { model: choice });
         admission?.assertScopeCurrent(); check();
       }, this.context);

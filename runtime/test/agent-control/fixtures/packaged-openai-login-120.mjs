@@ -25,13 +25,13 @@ const { builtinProviders } = await import("@earendil-works/pi-ai/providers/all")
 assert.equal(bootstrapRequests, 0);
 
 const manifest = JSON.parse(await readFile(fileURLToPath(new URL("../package.json", import.meta.resolve("@earendil-works/pi-ai"))), "utf8"));
-assert.equal(manifest.version, "1.7.0", "Exact published pi-ai required");
+assert.equal(manifest.version, "1.8.0", "Exact published pi-ai required");
 
 // Leave the callback port free inside the owned namespace; no browser/account is opened.
 const sdkFileSha256 = {
-  "openai-chatgpt.js":"4cf9fc758a07ffe4ee022326404b5dcc86767ee4154945c0417c7f95eaecdcc2",
+  "openai-chatgpt.js":"1bb796447dfeef131a9efc3abf328c5adda5c2b03f730b29ab9214691e67eb45",
   "openai-codex.js":"0b94a219ddb5982f0ee543ef03138ed0254ce6ee0a57c9d89d39c242e2eaf6f6",
-  "callback-server.js":"2dda468f4937edcf7bb5e8528de4bf7753efbe5b48610a3f9ea47ff2c4908ede",
+  "callback-server.js":"751bc256b9ec676fbc3f22b84f686013da5429e23dc343af213eaa429111e473",
   "pkce.js":"d54668654e89d6fe6994a09a7f9399e732a411fcb31c99eb8b5e60349763708c",
 };
 for (const [file, hash] of Object.entries(sdkFileSha256)) {

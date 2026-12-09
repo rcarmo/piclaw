@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "sourceParent": "c6da5cd9966465dbfd5376d3811a184d8b10986a",
+  "sourceParent": "b58cf1f7b771e9e59bad96207f9a13e8b74e379c",
   "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
   "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
-  "previousOverlay": "docs/development/receipts/v3-session-continuity-retention-overlay.json",
-  "previousOverlaySha256": "0a3a91c464b97d33cba2b649b8a37b1830497667f921af9791a3cbc7a8c483d2",
+  "previousOverlay": "docs/development/receipts/native-retry-default-retention-overlay.json",
+  "previousOverlaySha256": "8cd48e5915d1b9ef756530b558a7fa9c5efed14b6dab71fffa83dd8bbf222de7",
   "scope": "Align Classic system-metric transport with a bounded on-demand NVML sample. Historical retention and accounting remain unchanged.",
   "rows": [
     {

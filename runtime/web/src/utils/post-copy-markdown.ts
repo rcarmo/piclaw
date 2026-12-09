@@ -1,3 +1,5 @@
+import { restoreEscapedSvgFences } from './svg-images.js';
+
 function cleanString(value: unknown): string {
   return typeof value === 'string' ? value.trim() : '';
 }
@@ -80,7 +82,7 @@ function buildStructuredBlocksMarkdown(blocks: any[], mediaIds: Array<string | n
 export function buildPostMarkdownCopyPayload(post: any): string {
   const data = post?.data || {};
   const rawContent = typeof data.content === 'string' ? data.content.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trimEnd() : '';
-  if (rawContent.trim()) return rawContent;
+  if (rawContent.trim()) return data.type === 'agent_response' ? restoreEscapedSvgFences(rawContent) : rawContent;
 
   const blocks = Array.isArray(data.content_blocks) ? data.content_blocks : [];
   const mediaIds = Array.isArray(data.media_ids) ? data.media_ids : [];

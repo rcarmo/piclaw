@@ -518,7 +518,9 @@ test('removal/retention witness binds every original Core path through explicit 
  expect(a2uiDataViews.previousOverlaySha256).toBe(sha(compactHistoryBytes));
  const a2uiDataViewsRows=indexRows<Change>(a2uiDataViews);
  expect([...a2uiDataViewsRows.keys()]).toEqual(['docs/runtime-flows.md']);
- const v3Continuity=JSON.parse(readFileSync(resolve(root,'docs/development/receipts/v3-session-continuity-retention-overlay.json'),'utf8'));
+ const v3ContinuityPath='docs/development/receipts/v3-session-continuity-retention-overlay.json';
+ const v3ContinuityBytes=readFileSync(resolve(root,v3ContinuityPath));
+ const v3Continuity=JSON.parse(v3ContinuityBytes.toString('utf8'));
  expect(v3Continuity.sourceParent).toBe('2f31d977b9f8718b6375ede7ccd41b0c742967de');
  expect(v3Continuity.baseManifest).toBe(manifestPath);
  expect(v3Continuity.baseManifestSha256).toBe(sha(manifestBytes));
@@ -526,14 +528,43 @@ test('removal/retention witness binds every original Core path through explicit 
  expect(v3Continuity.previousOverlaySha256).toBe(sha(a2uiDataViewsBytes));
  const v3ContinuityRows=indexRows<Change>(v3Continuity);
  expect([...v3ContinuityRows.keys()]).toEqual([defaultRuntimePath]);
+ const sdk180=JSON.parse(readFileSync(resolve(root,'docs/development/receipts/earendil-180-retention-overlay.json'),'utf8'));
+ expect(sdk180.sourceParent).toBe('cce09148961ab224f9cfa9fab3a0f48425a5d4fc');
+ expect(sdk180.baseManifest).toBe(manifestPath);
+ expect(sdk180.baseManifestSha256).toBe(sha(manifestBytes));
+ expect(sdk180.previousOverlay).toBe(v3ContinuityPath);
+ expect(sdk180.previousOverlaySha256).toBe(sha(v3ContinuityBytes));
+ const sdk180Rows=indexRows<Change>(sdk180);
+ expect([...sdk180Rows.keys()]).toEqual([defaultRuntimePath,'runtime/src/db/native-routing-policy.ts']);
+ const modelThinkingPath='docs/development/receipts/model-thinking-admission-retention-overlay.json';
+ const modelThinkingBytes=readFileSync(resolve(root,modelThinkingPath));
+ const modelThinking=JSON.parse(modelThinkingBytes.toString('utf8'));
+ expect(modelThinking.sourceParent).toBe('752ad0bece40417dca196d18b0175a45669324ec');
+ expect(modelThinking.baseManifest).toBe(manifestPath);
+ expect(modelThinking.baseManifestSha256).toBe(sha(manifestBytes));
+ expect(modelThinking.previousOverlay).toBe('docs/development/receipts/earendil-180-retention-overlay.json');
+ expect(modelThinking.previousOverlaySha256).toBe(sha(readFileSync(resolve(root,modelThinking.previousOverlay))));
+ const modelThinkingRows=indexRows<Change>(modelThinking);
+ expect([...modelThinkingRows.keys()]).toEqual([hostRuntimePath]);
+ const nativeRetryDefaultPath='docs/development/receipts/native-retry-default-retention-overlay.json';
+ const nativeRetryDefaultBytes=readFileSync(resolve(root,nativeRetryDefaultPath));
+ const nativeRetryDefault=JSON.parse(nativeRetryDefaultBytes.toString('utf8'));
+ expect(nativeRetryDefault.sourceParent).toBe('4b0af6c5ae4979bd9f6a50359977f6a4bc9a6446');
+ expect(nativeRetryDefault.baseManifest).toBe(manifestPath);
+ expect(nativeRetryDefault.baseManifestSha256).toBe(sha(manifestBytes));
+ expect(nativeRetryDefault.previousOverlay).toBe(modelThinkingPath);
+ expect(nativeRetryDefault.previousOverlaySha256).toBe(sha(modelThinkingBytes));
+ const nativeRetryDefaultRows=indexRows<Change>(nativeRetryDefault);
+ expect([...nativeRetryDefaultRows.keys()]).toEqual(['runtime/durable-engine/src/host-model-failure.ts']);
  const hudGpuRefresh=JSON.parse(readFileSync(resolve(root,'docs/development/receipts/hud-gpu-refresh-retention-overlay.json'),'utf8'));
- expect(hudGpuRefresh.sourceParent).toBe('c6da5cd9966465dbfd5376d3811a184d8b10986a');
+ expect(hudGpuRefresh.sourceParent).toBe('b58cf1f7b771e9e59bad96207f9a13e8b74e379c');
  expect(hudGpuRefresh.baseManifest).toBe(manifestPath);
  expect(hudGpuRefresh.baseManifestSha256).toBe(sha(manifestBytes));
- expect(hudGpuRefresh.previousOverlay).toBe('docs/development/receipts/v3-session-continuity-retention-overlay.json');
- expect(hudGpuRefresh.previousOverlaySha256).toBe(sha(readFileSync(resolve(root,hudGpuRefresh.previousOverlay))));
+ expect(hudGpuRefresh.previousOverlay).toBe(nativeRetryDefaultPath);
+ expect(hudGpuRefresh.previousOverlaySha256).toBe(sha(nativeRetryDefaultBytes));
  const hudGpuRefreshRows=indexRows<Change>(hudGpuRefresh);
  expect([...hudGpuRefreshRows.keys()]).toEqual(['runtime/src/channels/web/core/web-channel-contracts.ts']);
+
  expect(goalCore.sourceParent).toBe('6859b3e6a53b8a0f13f362ad169041f3318d1643');
  expect(goalCore.previousOverlay).toBe(importNamesPath);
  expect(goalCore.previousOverlaySha256).toBe(sha(importNamesBytes));
@@ -586,7 +617,7 @@ test('removal/retention witness binds every original Core path through explicit 
      expect(delegateResolution.afterSha256,row.path).not.toBe(incomingTip);
     }
    }
-   mergedTip=advance(row.path,mergedTip,[delegateMergeRows,ownedRows,generationContextRows,planRequestRows,erasureRows,terminalProjectionRows,startupDocumentRows,coldStartupRows,goalRevocationRows,toolFilterResetRows,scheduledSourceIsolationRows,classicSessionListRows,unconfiguredStartupRows,copilotGeminiRows,releasedAddonAdmissionRows,legacyToolFactoryRows,batchImportRows,importNamesRows,goalCoreRows,durableChatRows,classicMissingModelRows,nativeAnswerAttachmentRows,classicAttachmentPillRows,nativeAddonCompatibilityRows,nativeGoalCancellationRows,compactHistoryRows,a2uiDataViewsRows,v3ContinuityRows,hudGpuRefreshRows]);
+   mergedTip=advance(row.path,mergedTip,[delegateMergeRows,ownedRows,generationContextRows,planRequestRows,erasureRows,terminalProjectionRows,startupDocumentRows,coldStartupRows,goalRevocationRows,toolFilterResetRows,scheduledSourceIsolationRows,classicSessionListRows,unconfiguredStartupRows,copilotGeminiRows,releasedAddonAdmissionRows,legacyToolFactoryRows,batchImportRows,importNamesRows,goalCoreRows,durableChatRows,classicMissingModelRows,nativeAnswerAttachmentRows,classicAttachmentPillRows,nativeAddonCompatibilityRows,nativeGoalCancellationRows,compactHistoryRows,a2uiDataViewsRows,v3ContinuityRows,sdk180Rows,modelThinkingRows,nativeRetryDefaultRows,hudGpuRefreshRows]);
    expect(sha(readFileSync(path)),row.path).toBe(mergedTip);
    expect(row.currentPurpose.length).toBeGreaterThan(20);
   }

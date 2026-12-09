@@ -65,7 +65,11 @@ test("arbitrary, legacy and forged diagnostics cannot enter the timeline", () =>
   }
 });
 
-test("timeout, conversion and accounting notices explain different failure stages", () => {
+test("timeout, rate limit, conversion and accounting notices explain different failure stages", () => {
+  const rateLimit = modelFailureNotice(modelFailureDetail({ phase: "provider", category: "rate_limit", httpStatus: 429 }), 1);
+  expect(rateLimit).toContain("rate-limited");
+  expect(rateLimit).toContain("Automatic retries are exhausted");
+  expect(rateLimit).not.toContain("This turn will not be retried automatically");
   expect(modelFailureNotice(modelFailureDetail({ phase: "provider", category: "timeout" }), 1)).toContain("model request timed out");
   expect(modelFailureNotice(modelFailureDetail({ phase: "conversion", category: "unknown" }), 1)).toContain("response could not be processed safely");
   expect(modelFailureNotice(modelFailureDetail({ phase: "accounting", category: "unknown" }), 1)).toContain("outcome may be uncertain");

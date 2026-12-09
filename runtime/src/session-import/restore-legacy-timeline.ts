@@ -1,3 +1,4 @@
+import { durableIndexedText } from '../db/durable-indexed-text.js';
 import { Database } from 'bun:sqlite';
 import { createHash } from 'node:crypto';
 import { lstatSync, realpathSync } from 'node:fs';
@@ -47,7 +48,7 @@ export async function restoreLegacyTimeline(options: {source:string;candidate:st
     const legacy = sourceDb = new Database(source,{readonly:true,create:false});
     {
       using inspect = new Database(candidate,{readonly:true,create:false});
-      if (!inspect.query(`SELECT 1 FROM documents WHERE owner_id=1 AND kind='"app.application-conversations"' AND retired_at IS NULL`).get()) throw Error('Candidate must already have a native application manifest');
+      if (!inspect.query(`SELECT 1 FROM documents WHERE owner_id=1 AND kind=? AND retired_at IS NULL`).get(durableIndexedText(inspect)('app.application-conversations'))) throw Error('Candidate must already have a native application manifest');
     }
     initDatabase({...getRuntimeConfigPaths(),databasePath:candidate,storeDir:dir});
     rootOpened = true;

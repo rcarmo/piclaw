@@ -15,9 +15,10 @@ import {ModelRuntime} from '../../../node_modules/@earendil-works/pi-coding-agen
 import {createAssistantMessageEventStream} from '../../../node_modules/@earendil-works/pi-ai';
 
 const barrier=()=>{let release!:()=>void;const promise=new Promise<void>(resolve=>{release=resolve;});return {promise,release};};
-export async function nativeGoalFixture(completeReplacement=false,holdGoalAuth=false,program?:(attempt:number,transcript:any)=>any[],beforeAttach?:(channel:WebChannel)=>void,onAuth?:()=>void|Promise<void>){
+export async function nativeGoalFixture(completeReplacement=false,holdGoalAuth=false,program?:(attempt:number,transcript:any)=>any[],beforeAttach?:(channel:WebChannel)=>void,onAuth?:()=>void|Promise<void>,autoRetry?:boolean){
   const workspace=process.env.PICLAW_WORKSPACE!;
   process.env.PICLAW_DB_IN_MEMORY='0';initDatabase();const root=getDb();
+  if(autoRetry!==undefined)root.query('INSERT OR REPLACE INTO router_state(key,value) VALUES (?,?)').run('native.auto-retry.v1',autoRetry?'on':'off');
   const owner=acquireRuntimeLock({lockPath:join(workspace,'native-goal-lifecycle.lock'),strictOwnership:true,disabled:false});
   const credentials=createTestCredentialStore({});
   const model:any={provider:'fixture',id:'lifecycle',name:'Fixture',api:'openai-completions',baseUrl:'https://fixture.invalid',input:['text'],reasoning:false,contextWindow:100000,maxTokens:1000,cost:{input:0,output:0,cacheRead:0,cacheWrite:0}};

@@ -49,3 +49,39 @@ for(const finalLevel of ['off','max'] as const)test(`busy native model/thinking 
     expect(f.root.query('SELECT * FROM service_effect_s01_operations').all()).toEqual([]);expect(f.root.query('SELECT * FROM service_effect_s02_commits').all()).toEqual([]);
   }finally{release.release();await f.close();}
 },10000);
+
+test("model-only choice falls back atomically when the destination cannot represent inherited thinking", async () => {
+  const f = await nativeMessageFixture();
+  const original = f.base.models.getModel("qualification", "synthetic")!;
+  const reasoningLevels = { off: "off", minimal: "minimal", low: "low", medium: "medium", high: "high", xhigh: "xhigh", max: "max" };
+  const offOnly = { off: "off", minimal: null, low: null, medium: null, high: null, xhigh: null, max: null };
+  const models = [
+    { ...original, reasoning: true, thinkingLevelMap: reasoningLevels },
+    { ...original, id: "off-only", name: "Off only", reasoning: false, thinkingLevelMap: offOnly },
+  ];
+  const stream = (_model: typeof original) => {
+    const output = createAssistantMessageEventStream();
+    const message: AssistantMessage = { role: "assistant", api: original.api, provider: original.provider, model: original.id, timestamp: Date.now(), stopReason: "stop", content: [{ type: "text", text: "fixture" }], usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } } };
+    queueMicrotask(() => { output.push({ type: "done", reason: "stop", message }); output.end(message); });
+    return output;
+  };
+  f.base.models.setProvider(createProvider({ id: original.provider, models, auth: { apiKey: { name: "synthetic", resolve: async () => ({ auth: {}, source: "fixture" }) } }, api: { stream, streamSimple: stream } }));
+  try {
+    await f.open();
+    await f.runtime.setSessionThinkingLevel(f.binding, "high");
+    const runtime = f.runtime as unknown as { projectContext: (...args: any[]) => Promise<any> };
+    const projectContext = runtime.projectContext;
+    runtime.projectContext = async () => [{ role: "user", content: "x".repeat(original.contextWindow * 7), timestamp: Date.now() }];
+    try {
+      await expect(f.runtime.setSessionModel(f.binding, { provider: "qualification", modelId: "off-only" })).rejects.toThrow("compact first");
+      expect(await f.runtime.readSessionModel(f.binding)).toBe("qualification/synthetic");
+      expect(await f.runtime.readSessionThinkingLevel(f.binding)).toBe("high");
+    } finally { runtime.projectContext = projectContext; }
+    await f.runtime.setSessionModel(f.binding, { provider: "qualification", modelId: "off-only" });
+    expect(await f.runtime.readSessionModel(f.binding)).toBe("qualification/off-only");
+    expect(await f.runtime.readSessionThinkingLevel(f.binding)).toBe("off");
+    await expect(f.runtime.setSessionThinkingLevel(f.binding, "high")).rejects.toThrow("Unsupported thinking level");
+    expect(await f.runtime.readSessionModel(f.binding)).toBe("qualification/off-only");
+    expect(await f.runtime.readSessionThinkingLevel(f.binding)).toBe("off");
+  } finally { await f.close(); }
+});

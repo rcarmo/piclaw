@@ -56,7 +56,7 @@ for (const leaves of [['a'], ['a', 'b']]) test(`fresh SDK history-only import pr
     try {
       expect(inspection.query('SELECT COUNT(*) AS count FROM tasks').get()).toEqual({ count: 0 });
       expect(inspection.query('SELECT COUNT(*) AS count FROM submissions').get()).toEqual({ count: 0 });
-      expect(inspection.query("SELECT kind FROM documents WHERE kind IN ('\"pi.agent\"','\"pi.live\"','\"app.copied-legacy-import\"','\"app.copied-legacy-tree-import\"')").all()).toEqual([]);
+      expect(inspection.query("SELECT kind FROM documents WHERE kind IN ('pi.agent','pi.live','app.copied-legacy-import','app.copied-legacy-tree-import')").all()).toEqual([]);
       expect(inspection.query("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('messages','chats','chat_cursors','extension_kv','host_cutover_manifest')").all()).toEqual([]);
     } finally { inspection.close(); }
     await expect(importSessionHistory({ sourceFile, destinationFile, leaves })).rejects.toThrow();

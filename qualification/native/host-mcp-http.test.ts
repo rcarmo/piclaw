@@ -31,6 +31,42 @@ test('current native HTTP sends require source authority and retain endpoint con
   revoked=true;await expect(authority.invoke({} as never,context,()=>connected.client.callTool('echo',{message:'FORBIDDEN'}))).rejects.toThrow();expect(calls).toBe(1);
  }finally{await authority.cleanup(()=>connected.client.close());restore();}
 });
+test('stateless HTTP discovery retains endpoint and tool invocation authority', async () => {
+  const methods: string[] = [];
+  const authority = createMcpAuthority({ assertOwner() {}, assertConnection() {}, captureSource: async () => () => {} });
+  const connected = await connectMcpHttp(config, async (input, init) => {
+    const request = new Request(input, init);
+    expect(request.url).toBe(config.url);
+    expect(request.redirect).toBe('error');
+    expect(request.headers.get('authorization')).toBe('Bearer ' + config.bearer);
+    if (request.method !== 'POST') return new Response(null, { status: 405 });
+    const rpc = await request.json() as { id: number; method: string };
+    methods.push(rpc.method);
+    if (rpc.method === 'initialize') {
+      return Response.json({ jsonrpc: '2.0', id: rpc.id, error: { code: -32601, message: 'Method not found' } });
+    }
+    expect(request.headers.get('mcp-protocol-version')).toBe('2026-07-28');
+    expect(request.headers.get('mcp-method')).toBe(rpc.method);
+    expect(request.headers.has('mcp-session-id')).toBe(false);
+    let result: unknown;
+    switch (rpc.method) {
+      case 'server/discover': result = { supportedVersions: ['2026-07-28'], capabilities: { tools: {} } }; break;
+      case 'tools/list': result = { tools: [{ name: 'echo', inputSchema: { type: 'object' } }] }; break;
+      case 'tools/call': result = { content: [{ type: 'text', text: 'stateless reply' }] }; break;
+      default: throw Error(`Unexpected outbound method ${rpc.method}`);
+    }
+    return Response.json({ jsonrpc: '2.0', id: rpc.id, result });
+  }, undefined, undefined, authority);
+  try {
+    expect(connected.client.protocolVersion).toBe('2026-07-28');
+    expect(connected.tools.map(tool => tool.name)).toEqual(['echo']);
+    await expect(connected.client.callTool('echo', {})).rejects.toThrow();
+    expect(methods).toEqual(['initialize', 'server/discover', 'tools/list']);
+    const result = await authority.invoke({} as never, context, () => connected.client.callTool('echo', {}));
+    expect(result.content).toEqual([{ type: 'text', text: 'stateless reply' }]);
+    expect(methods).toEqual(['initialize', 'server/discover', 'tools/list', 'tools/call']);
+  } finally { await authority.cleanup(() => connected.client.close()); }
+});
 for(const mode of ['abort','revocation'] as const)test(`current native HTTP concurrent calls keep ${mode} and source authority invocation-local`,async()=>{
  const entered=Promise.withResolvers<void>(),release=Promise.withResolvers<void>(),calls:string[]=[],first={},second={},abort=new AbortController();let revoked=false;
  const restore=endpoint(async message=>{calls.push(message);if(message==='held'){entered.resolve();await release.promise;}}),authority=createMcpAuthority({assertOwner(){},assertConnection(){},captureSource:async api=>()=>{if(api===first&&revoked)throw Error('First source revoked');}});

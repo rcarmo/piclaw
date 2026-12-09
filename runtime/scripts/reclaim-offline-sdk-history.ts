@@ -7,8 +7,8 @@ const usage = `Usage: bun runtime/scripts/reclaim-offline-sdk-history.ts \\
   --conversation-id <id> --expected-sha256 <64-lowercase-hex> \\
   [--piclaw-chat-jid <jid> --piclaw-branch-id <branch-id>]
 
-Standalone copies require Durable SDK 1.6.1 or 1.7.0. Both Piclaw flags opt in
-to native archived-session reclamation with SDK 1.7.0 only. Live stores,
+Standalone copies require Durable SDK 1.6.1, 1.7.0 or 1.8.0. Both Piclaw flags opt in
+to native archived-session reclamation with SDK 1.7.0 or 1.8.0. Live stores,
 in-place operation, symlinks and SQLite sidecars are refused.`;
 
 async function main(args: string[]) {

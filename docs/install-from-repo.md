@@ -24,7 +24,7 @@ The package exposes `piclaw`, `pi` and `imgcat`, alongside built web assets, cor
 
 Check the Pi CLI from the checkout with `bun runtime/scripts/pi-cli.ts --version`. The checkout already includes the pinned Pi dependency. Its `postinstall` creates the private engine dependency tree. A normal tagged install needs no development dependencies or manual rebuild.
 
-For the pinned Pi 1.7.0 release, the `piclaw` launcher loads a small Codex SSE optimisation at the installed provider's existing module path. It checks the provider and encoder bytes and does not edit the installed SDK or the global package manifest. The standalone `pi` launcher continues to use the stock Root SDK.
+For the pinned Pi 1.8.0 release, the `piclaw` launcher loads a small Codex SSE optimisation at the installed provider's existing module path. It checks the provider and encoder bytes and does not edit the installed SDK or the global package manifest. The standalone `pi` launcher uses the stock SDK; see the [1.8.0 CLI compatibility notes](development/pi-1.8.0-qualification.md).
 
 Draw.io, the Office backend and Windows desktop automation are [optional add-ons](settings-and-addons.md); the core installer does not install them. npm installation parity is outside this experimental path's scope.
 
@@ -42,7 +42,13 @@ The first start seeds missing workspace files from `skel/`, including `AGENTS.md
 
 Only single-user mode is supported for Docker and native installation. See [Access modes](access-modes.md); preserve database, configuration, session files and key material in backups.
 
-Pi Durable 1.4.0 automatically upgrades SQLite task storage to format 2 when opened. SDK 1.3.0 cannot open the upgraded store. Before deploying this dependency upgrade, establish a quiescent ownership boundary and a complete matching checkpoint; do not try an older binary against the migrated database. Source dependency updates and Bun upgrades alone do not authorise opening or migrating a live store.
+Pi Durable 1.8.0 advances the SDK SQLite ledger to version 3 when opened. Before deploying, stop the owner and establish a complete matching checkpoint. Do not try an older binary against the migrated database. See [SQLite compatibility](development/pi-1.8.0-qualification.md#sqlite-compatibility).
+
+### Activate a staged Linux package directory
+
+For a Linux service that installs PiClaw as a package directory, stop the service and hold its deployment lock before exchanging the staged and live directories. Both must exist on the same filesystem. Run `scripts/exchange-installed-package.sh STAGE LIVE EXPECTED_VERSION` with permission to rename both directories. This requires a GNU `mv` that supports `--exchange`, a filesystem that supports atomic directory exchange, and `jq`.
+
+The helper treats both arguments as exact paths. On success, the previous package is available at `STAGE`. If the new live version cannot be verified, the helper attempts the same exchange in reverse. Check the live version before starting the service after any failed activation. Do not retry a failed activation on every service start.
 
 ## Post-install: update AGENTS.md
 

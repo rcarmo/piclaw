@@ -108,7 +108,10 @@ export function checkMcpPublic161(repoRoot = resolve(import.meta.dir, "..")) {
 export function checkMcpPublic170(repoRoot = resolve(import.meta.dir, "..")) {
   return checkMcpPublic(repoRoot, "1.7.0", "fb0fe823539f6d04850f6e34748c01f01f212e1f");
 }
+export function checkMcpPublic180(repoRoot = resolve(import.meta.dir, "..")) {
+  return checkMcpPublic(repoRoot, "1.8.0", "867444aa64f64a5dd69efe74a620530fa5fd37ea");
+}
 if (import.meta.main) {
-  const check = process.argv.includes('--release=1.7.0') ? checkMcpPublic170 : process.argv.includes('--release=1.6.1') ? checkMcpPublic161 : checkMcpPublic160;
+  const check = process.argv.includes('--release=1.8.0') ? checkMcpPublic180 : process.argv.includes('--release=1.7.0') ? checkMcpPublic170 : process.argv.includes('--release=1.6.1') ? checkMcpPublic161 : checkMcpPublic160;
   console.log(JSON.stringify(check(), null, 2));
 }

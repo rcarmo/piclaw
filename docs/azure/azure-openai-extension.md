@@ -290,6 +290,21 @@ The extension:
 - `FOUNDRY_IMAGE_API_VERSION`
 - `FOUNDRY_RESOURCE`
 
+### Model deployments and Claude gateways
+
+Use the deployment name shown in Azure, including punctuation. Azure OpenAI Responses uses the configured model ID unless `AOAI_DEPLOYMENT_NAME_MAP` maps it to a different deployment. Foundry completions sends the configured `FOUNDRY_MODEL_IDS` value as the model ID. The image routes use `AOAI_IMAGE_MODEL_ID` and `FOUNDRY_IMAGE_MODEL_ID` independently of the text lists.
+
+For example, if these are the deployment names in your resource:
+
+```sh
+AOAI_MODEL_IDS=gpt-6-1-sol,gpt-6-luna,gpt-6-1-terra
+FOUNDRY_MODEL_IDS=model-router,mistral-large-3,deepseek-v4-1-flash,kimi-k3-1-pro
+AOAI_IMAGE_MODEL_ID=gpt-image-1.5
+FOUNDRY_IMAGE_MODEL_ID=flux-2-pro
+```
+
+Register a Claude Messages-compatible Azure gateway separately in `models.json`. Use `api: "anthropic-messages"`, its Messages-compatible base URL, and the authentication mode expected by the gateway. For a gateway that expects bearer authentication, set `authHeader: true` and use an `apiKey` reference such as `"${AZURE_CLAUDE_API_KEY}"`. Supply the secret outside the file. List only deployments available through that gateway, using their exact IDs and supported model capabilities. Keep the Claude deployment list separate from `FOUNDRY_MODEL_IDS`.
+
 ---
 
 ## User-facing commands

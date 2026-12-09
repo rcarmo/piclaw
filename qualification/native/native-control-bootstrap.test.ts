@@ -43,6 +43,7 @@ for(const scenario of ['idle','busy','queue-abort','retry','storage-recovery','s
  const branchId=(root.query('SELECT branch_id FROM chat_branches WHERE chat_jid=?').get(chat) as any).branch_id;
  const policy=createHostCommandPolicy(root,assert);const resolver=new InMemoryEffectPayloadResolver();let bundle:RuntimeBackend & {dispatchAcceptedInput:(...args:Parameters<Awaited<ReturnType<typeof createApplicationBootstrapBundle>>["dispatchAcceptedInput"]>)=>ReturnType<Awaited<ReturnType<typeof createApplicationBootstrapBundle>>["dispatchAcceptedInput"]>};
  let latest:Awaited<ReturnType<typeof createApplicationBootstrapBundle>>, writer:Database|undefined, prepares=0, storageFailures=0, reopenFailures=0, originalSubmission:number|undefined;
+ if(recovering)await policy.set('autoRetry',false);
  try{
   const prepare=async()=>{
    prepares++;let notify!:(error:unknown)=>void;const storageFailure=new Promise<unknown>(resolve=>{notify=resolve;});

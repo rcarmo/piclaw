@@ -5,7 +5,7 @@
  *   - Detecting the channel type from a chat JID (extensible via registerChannelDetector).
  *   - Formatting arrays of NewMessage objects into a compact transcript for the agent prompt.
  *   - Stripping `<internal>…</internal>` tags from agent output before delivery.
- *   - Applying channel-specific output escaping (HTML entities for web).
+ *   - Preserving raw channel text after internal-control removal.
  *
  * Consumers:
  *   - runtime/message-loop.ts calls formatMessages() to build the user-turn content.
@@ -221,13 +221,9 @@ export function stripInternalTags(text: string): string {
 
 /**
  * Prepare agent output text for delivery on the given channel.
- * Strips internal tags and applies HTML-entity escaping for the web channel.
+ * Storage and renderer boundaries own raw text; browser sanitization happens
+ * only where the text is rendered. Pre-escaping here corrupts code and copy.
  */
-export function formatOutbound(rawText: string, channel?: ChatChannel): string {
-  const text = stripInternalTags(rawText);
-  if (!text) return "";
-  if (channel === "web") {
-    return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  }
-  return text;
+export function formatOutbound(rawText: string, _channel?: ChatChannel): string {
+  return stripInternalTags(rawText);
 }

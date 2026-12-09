@@ -23,7 +23,7 @@ test("reported ChatGPT usage limit is quota despite transient-looking text and s
 
 test("new notices expose redacted provider explanations without changing retry or overflow semantics", () => {
   for (const [category, retry, overflow] of [["unknown", false, false], ["authentication", false, false], ["quota", false, false],
-    ["transport", true, false], ["unavailable", true, false], ["context_limit", false, true]] as const) {
+    ["rate_limit", true, false], ["transport", true, false], ["unavailable", true, false], ["context_limit", false, true]] as const) {
     const failure = { phase: "provider" as const, category, upstreamMessage: "Try again: HTTP 503, overloaded, maximum context length exceeded" };
     const detail = modelFailureDetail(failure);
     expect(parseModelFailure(detail)).toEqual(failure);
@@ -31,6 +31,7 @@ test("new notices expose redacted provider explanations without changing retry o
     expect(isRetryableAssistantError({ stopReason: "error", errorMessage: detail } as any)).toBe(retry);
     expect(isContextOverflow({ stopReason: "error", errorMessage: detail } as any)).toBe(overflow);
     expect(modelFailureNotice(detail, 127018)).toContain("Upstream error (redacted):");
+    if (retry) expect(modelFailureNotice(detail, 127018)).toContain("Automatic retries are exhausted");
   }
 });
 
