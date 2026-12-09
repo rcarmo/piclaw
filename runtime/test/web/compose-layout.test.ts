@@ -37,6 +37,8 @@ test("mobile compose layout keeps the session switcher floated above the textare
   expect(responsiveCss).toContain(".compose-session-trigger-top + .compose-input-main textarea");
   expect(responsiveCss).toContain("position: absolute;");
   expect(responsiveCss).toContain("z-index: 7;");
-  expect(responsiveCss).toContain("padding-right: max(calc(var(--spacing-xs) + 28px), min(44vw, 156px));");
+  expect(responsiveCss).toContain("padding-top: 30px;");
+  expect(responsiveCss).toContain("padding-right: 0;");
+  expect(responsiveCss).not.toContain("padding-right: max(calc(var(--spacing-xs) + 28px), min(44vw, 156px));");
   expect(triggerRules.every((rule) => !rule.includes("position: static;"))).toBe(true);
 });
