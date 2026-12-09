@@ -22,6 +22,40 @@ beforeAll(async () => {
 afterAll(async () => { for (const browser of browsers.values()) await browser.close(); server?.stop(true); });
 for (const engineName of ["chromium", "webkit"]) {
 const browser = () => browsers.get(engineName)!;
+browserTest(`${engineName}: phone compose uses the full width below its session label`, async () => {
+  const page = await browser().newPage({ viewport: { width: 390, height: 844 } });
+  try {
+    await page.route("**/*", route => new URL(route.request().url()).origin === server.url.origin ? route.continue() : route.abort());
+    await page.goto(`${server.url}?thinking`);
+    const input = page.getByTestId('compose-input');
+    const trigger = page.getByTestId('session-switcher');
+    await input.fill('The input field wraps too early on mobile because the session label reserves the entire textarea width.');
+    const geometry = await page.evaluate(() => {
+      const textarea = document.querySelector<HTMLTextAreaElement>('[data-testid="compose-input"]')!;
+      const label = document.querySelector<HTMLElement>('[data-testid="session-switcher"]')!;
+      const style = getComputedStyle(textarea);
+      const inputBox = textarea.getBoundingClientRect(), labelBox = label.getBoundingClientRect();
+      return {
+        clientWidth: textarea.clientWidth,
+        contentWidth: parseFloat(style.width) - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+        paddingRight: parseFloat(style.paddingRight),
+        paddingTop: parseFloat(style.paddingTop),
+        lineHeight: parseFloat(style.lineHeight),
+        scrollHeight: textarea.scrollHeight,
+        labelBottom: labelBox.bottom,
+        inputTop: inputBox.top,
+      };
+    });
+    expect(await trigger.isVisible()).toBe(true);
+    expect(geometry.paddingRight).toBe(0);
+    expect(geometry.paddingTop).toBeGreaterThanOrEqual(28);
+    expect(geometry.contentWidth).toBeCloseTo(geometry.clientWidth, 0);
+    expect(geometry.labelBottom).toBeLessThanOrEqual(geometry.inputTop + geometry.paddingTop + 1);
+    // The prose should occupy the same full width as a plain mobile textarea,
+    // while still fitting the screenshot's sentence in two compact lines.
+    expect(geometry.scrollHeight).toBeLessThanOrEqual(geometry.paddingTop + geometry.lineHeight * 2.5 + 2);
+  } finally { await page.close(); }
+}, 15000);
 browserTest(`${engineName}: phone model switches omit the off-only Thinking control and keep the session trigger tappable`, async () => {
   const context = await browser().newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
   const page = await context.newPage();
