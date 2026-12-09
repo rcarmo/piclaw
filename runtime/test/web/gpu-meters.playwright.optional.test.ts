@@ -5,14 +5,14 @@ import {chromium,webkit} from 'playwright';
 import { GpuMetricsCache } from '../../src/channels/web/agent/gpu-metrics-cache.ts';
 import { SystemMetricsSampler } from '../../src/channels/web/agent/system-metrics.ts';
 const enabled=process.env.PICLAW_RUN_OPTIONAL_BROWSER_TESTS==='1'&&process.env.PICLAW_E2E_DISPOSABLE==='1',run=enabled?test:test.skip,root=resolve(import.meta.dir,'../..');let server:ReturnType<typeof Bun.serve>;let bundle='';
-let pollingSampler: SystemMetricsSampler | null = null;
+let pollHud: (() => ReturnType<SystemMetricsSampler['readHudSnapshot']>) | null = null;
 let pollingResponses: any[] = [];
 let pollingTimes: number[] = [];
 let fixture:any={};const base={cpu_percent:24,ram_percent:46,cpu_series:[20,24],ram_series:[40,46],swap_percent:null,swap_total_bytes:0};
 const intel=()=>({id:'intel0',name:'Intel Iris Xe',provider:'intel-drm-fdinfo',driver:'i915',status:'ok',sample_time_ms:Date.now(),busy_percent:0,memory:{resident_bytes:1024,total_bytes:4096},history:[{busy_percent:0,resident_bytes:1024}],coverage:{clients:1}});
-beforeAll(async()=>{if(!enabled)return;bundle=(await build({stdin:{contents:`import{h,render}from'./web/src/vendor/preact-htm.js';import{SystemMetersHud}from'./web/src/components/system-meters-hud.ts';render(h(SystemMetersHud,{}),document.getElementById('root'));`,resolveDir:root,loader:'tsx'},bundle:true,format:'esm',platform:'browser',jsx:'automatic',jsxImportSource:'preact',write:false})).outputFiles[0].text;server=Bun.serve({hostname:'127.0.0.1',port:0,fetch(req){const u=new URL(req.url);if(u.pathname==='/agent/system-metrics') {
- if (pollingSampler) {
-  const metrics = pollingSampler.readSnapshot();
+beforeAll(async()=>{if(!enabled)return;bundle=(await build({stdin:{contents:`import{h,render}from'./web/src/vendor/preact-htm.js';import{SystemMetersHud}from'./web/src/components/system-meters-hud.ts';render(h(SystemMetersHud,{}),document.getElementById('root'));`,resolveDir:root,loader:'tsx'},bundle:true,format:'esm',platform:'browser',jsx:'automatic',jsxImportSource:'preact',write:false})).outputFiles[0].text;server=Bun.serve({hostname:'127.0.0.1',port:0,async fetch(req){const u=new URL(req.url);if(u.pathname==='/agent/system-metrics') {
+ if (pollHud) {
+  const metrics = await pollHud();
   pollingResponses.push(metrics);
   pollingTimes.push(performance.now());
   return Response.json(metrics);
@@ -63,7 +63,8 @@ run('HUD polling keeps asynchronous GPU telemetry and a continuous VRAM sparklin
   },
  };
  const cache = new GpuMetricsCache(() => worker);
- pollingSampler = new SystemMetricsSampler(30, 2000, () => cache.read());
+ const sampler = new SystemMetricsSampler();
+ pollHud = () => sampler.readHudSnapshot([], () => cache.readForHud());
  pollingResponses = [];
  pollingTimes = [];
  const browser = await chromium.launch({ headless: true });
@@ -79,17 +80,21 @@ run('HUD polling keeps asynchronous GPU telemetry and a continuous VRAM sparklin
   }, null, { timeout: 4500 });
   // Wait for five actual responses; the first multi-point path can arrive
   // sooner when optional activity history starts during async discovery.
-  const deadline = Date.now() + 6500;
+  const deadline = Date.now() + 10000;
   while (pollingResponses.length < 5 && Date.now() < deadline) await page.waitForTimeout(100);
   expect(pollingResponses.length).toBeGreaterThanOrEqual(5);
-  expect(pollingResponses[0].vram_percent).toBeNull();
-  for (let i = 1; i < pollingResponses.length; i += 1) {
+  expect(pollingResponses[0].vram_percent).toBe(50);
+  expect(pollingResponses.at(-1).gpu_sample_times.length).toBeGreaterThanOrEqual(4);
+  for (let i = 0; i < pollingResponses.length; i += 1) {
    const response = pollingResponses[i];
    expect(response.gpu_provider).toBe('nvml');
    expect(response.gpu_resident_series).toEqual(response.gpu_sample_times.map(() => 2048));
    expect(response.vram_series).toEqual(response.gpu_sample_times.map(() => 50));
    expect(response.gpu_busy_series).toEqual(response.gpu_sample_times.map(() => null));
-   expect(pollingTimes[i] - pollingTimes[i - 1]).toBeLessThan(4500);
+   if (i > 0) {
+    expect(response.gpu_sample_times.at(-1)).toBeGreaterThanOrEqual(pollingResponses[i - 1].gpu_sample_times.at(-1));
+    expect(pollingTimes[i] - pollingTimes[i - 1]).toBeLessThan(4500);
+   }
   }
   expect(await page.locator('.intel-gmem').innerText()).toContain('50%');
   expect(await page.locator('.intel-gmem path').getAttribute('d')).toContain('56.00');
@@ -104,10 +109,10 @@ run('HUD polling keeps asynchronous GPU telemetry and a continuous VRAM sparklin
   expect(errors).toEqual([]);
  } finally {
   await browser.close();
-  pollingSampler = null;
+  pollHud = null;
   cache.dispose();
  }
-}, 15000);
+}, 20000);
 
 for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}: NVML activity and VRAM remain independent in desktop and mobile meters`, async () => {
  const browser = await engine.launch({ headless: true });

@@ -53,6 +53,55 @@ test("#2172: a missed HUD poll and 1ms replies never manufacture a gap", () => {
     gpu_sample_times: [1000001, 1002001, 1004001, 1006001, 1008001, 1010001], vram_series: Array(6).fill(10) });
 });
 
+test("HUD includes the imminent NVML observation instead of trailing CPU and RAM by one refresh", async () => {
+  const h = setup();
+  const first = h.cache.readForHud();
+  h.advance(16); h.worker.reply();
+  expect(await first).toMatchObject({ current: sample });
+
+  // Classic's first interval tick can precede the worker tick by 140 ms.
+  h.advance(1860);
+  const sampler = new SystemMetricsSampler(30, 2000, () => { throw Error("HUD must use the awaited snapshot"); });
+  const response = sampler.readHudSnapshot([], () => h.cache.readForHud());
+  const concurrent = h.cache.readForHud();
+  expect(h.worker.requests).toHaveLength(1);
+  expect(h.timers.size).toBe(2); // cadence timer and a shared wait deadline
+  h.advance(2000);
+  expect(h.worker.requests).toHaveLength(2);
+  h.advance(2008); h.worker.reply({ ...sample, usedBytes: 200, percent: 20, busyPercent: 70 });
+  expect(await response).toMatchObject({ cpu_series: [0], gpu_busy_percent: 70, vram_used_bytes: 200,
+    gpu_sample_times: [1000016, 1002008], gpu_busy_series: [0, 70], vram_series: [10, 20] });
+  expect((await concurrent).current?.usedBytes).toBe(200);
+  expect(h.timers.size).toBe(1);
+});
+
+test("HUD takes the fast path between samples and falls back within 250 ms if NVML stalls", async () => {
+  const h = setup(); h.cache.read(); h.worker.reply();
+  h.advance(1000);
+  expect(await h.cache.readForHud()).toMatchObject({ state: "fresh", current: sample });
+  h.advance(1995);
+  const stalled = h.cache.readForHud();
+  h.advance(2245);
+  expect(await stalled).toMatchObject({ state: "refreshing", current: sample, history: [{ timestampMs: 1000000 }] });
+  expect(h.worker.requests).toHaveLength(2);
+  h.advance(7000);
+  expect(await h.cache.readForHud()).toMatchObject({ state: "stale", current: null });
+  expect(h.worker.requests).toHaveLength(2);
+});
+
+test("HUD returns immediately on worker failure or shutdown and does not wait through backoff", async () => {
+  const h = setup();
+  const first = h.cache.readForHud();
+  h.worker.reply(null);
+  expect(await first).toMatchObject({ state: "unavailable", current: null });
+  expect(await h.cache.readForHud()).toMatchObject({ state: "unavailable", current: null });
+  h.advance(60000);
+  const pending = h.cache.readForHud();
+  h.cache.dispose();
+  expect(await pending).toMatchObject({ state: "unavailable", current: null });
+  expect(h.timers.size).toBe(0);
+});
+
 test("jitter and multiple readers share one cadence and never duplicate observations", () => {
   const h = setup();
   for (let i = 0; i < 100; i++) expect(h.cache.read().current).toBeNull();

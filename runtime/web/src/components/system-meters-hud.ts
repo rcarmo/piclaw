@@ -6,8 +6,7 @@ import { renderDisclosureTriangle } from '../ui/disclosure-triangle.js';
 import { buildGpuCompactSummaryParts, GpuDetailsPopover, GpuMeterRows, GpuMeterHistory, getGpuMeterRows } from './intel-gpu-meters.js';
 
 export const SYSTEM_METERS_COMPACT_BREAKPOINT_PX = 600;
-// Match the metrics sampler's cadence. The general UI's 5s poll meets the
-// demand-driven GPU cache's 5s expiry, so every refresh loses VRAM history.
+// Match the demand-driven GPU sampler's cadence.
 export const SYSTEM_METERS_POLL_MS = 2000;
 
 function sanitizeSeries(input, maxPoints = 30) {
@@ -309,13 +308,17 @@ export function SystemMetersHud({ mode = 'overlay' }) {
             }
         };
 
-        const initRefreshTimer = setTimeout(() => { void refresh(); }, 140);
-        const stopVisibleInterval = createVisibleInterval(() => { void refresh(); }, SYSTEM_METERS_POLL_MS);
+        let stopVisibleInterval;
+        const initRefreshTimer = setTimeout(() => {
+            // Keep the first fetch and subsequent ticks on the same cadence.
+            if (document.visibilityState !== 'hidden') void refresh();
+            stopVisibleInterval = createVisibleInterval(() => { void refresh(); }, SYSTEM_METERS_POLL_MS);
+        }, 140);
 
         return () => {
             cancelled = true;
             clearTimeout(initRefreshTimer);
-            stopVisibleInterval();
+            stopVisibleInterval?.();
         };
     }, [isActiveInstance]);
 
