@@ -48,6 +48,21 @@ test('idle native context is discarded and the next turn rereads the same histor
   } finally { await harness.close(context); root.close(); }
 });
 
+test('retry policy defaults on but treats saved off and invalid values as disabled', () => {
+  const root = new Database(':memory:');
+  root.exec('CREATE TABLE router_state(key TEXT PRIMARY KEY,value TEXT)');
+  const policy = createHostCommandPolicy(root, () => {});
+  try {
+    expect(policy.read().autoRetry).toBe(true);
+    root.prepare('INSERT INTO router_state(key,value) VALUES (?,?)').run('native.auto-retry.v1', 'off');
+    expect(policy.read().autoRetry).toBe(false);
+    root.prepare('UPDATE router_state SET value=? WHERE key=?').run('on', 'native.auto-retry.v1');
+    expect(policy.read().autoRetry).toBe(true);
+    root.prepare('UPDATE router_state SET value=? WHERE key=?').run('invalid', 'native.auto-retry.v1');
+    expect(() => policy.read()).toThrow('Native retry policy is unreadable');
+  } finally { root.close(); }
+});
+
 for (const revoke of [false, true]) test(`retry policy yields under owned WAL contention; revoke=${revoke}`, async () => {
   const dir = await mkdtemp(join(tmpdir(), 'policy-admission-'));
   const root = new Database(join(dir, 'root.sqlite'));
@@ -61,7 +76,7 @@ for (const revoke of [false, true]) test(`retry policy yields under owned WAL co
     writer.exec('BEGIN IMMEDIATE');
     let current = true;
     const policy = createHostCommandPolicy(root, () => { if (!current) throw Error('revoked'); });
-    expect(policy.settings.retry).toEqual({ enabled: false, maxRetries: 5, baseDelayMs: 2_000, maxAgentDelayMs: 60_000 });
+    expect(policy.settings.retry).toEqual({ enabled: true, maxRetries: 5, baseDelayMs: 2_000, maxAgentDelayMs: 60_000 });
     const compact = policy.read().autoCompact;
     // This non-SQL setting must remain usable while another connection owns the writer.
     await policy.set('autoCompact', !compact);

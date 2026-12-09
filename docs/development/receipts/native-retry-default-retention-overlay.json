@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "sourceParent": "4b0af6c5ae4979bd9f6a50359977f6a4bc9a6446",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/model-thinking-admission-retention-overlay.json",
+  "previousOverlaySha256": "a4251b3a8fe82b972d7898c88e05962a03914b17f90ab923452079410b3c6a1e",
+  "scope": "Record truthful native retry exhaustion reporting and rate-limit classification. Historical retirement evidence and accounting are unchanged.",
+  "rows": [
+    {
+      "path": "runtime/durable-engine/src/host-model-failure.ts",
+      "beforeSha256": "772eec31a5ec27945a04eeac9461df6808ba064035d820a8e92dd7cb5141a6dc",
+      "afterSha256": "3861fe61cfcea20505150984bae28ab03f590e4f153a70d8d840e58c139d498f",
+      "purpose": "Carry retryable rate-limit failures privately and distinguish exhausted automatic retries from failures that were never eligible for retry."
+    }
+  ]
+}

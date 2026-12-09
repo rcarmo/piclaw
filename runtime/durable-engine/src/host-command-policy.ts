@@ -10,7 +10,10 @@ export function createHostCommandPolicy(root: Database, assertCurrent: () => voi
     assertCurrent();
     const saved = root.query('SELECT value FROM router_state WHERE key=?').get(key) as {value:string} | null;
     if (saved && !['on', 'off'].includes(saved.value)) throw Error('Native retry policy is unreadable');
-    return { autoCompact: getCompactionRuntimeConfig().autoCompactionEnabled, autoRetry: saved?.value === 'on' };
+    // Retry transient provider failures by default. A saved 'off' remains an
+    // explicit runtime-wide opt-out, which is required for operator control and
+    // for upgrade compatibility with existing profiles.
+    return { autoCompact: getCompactionRuntimeConfig().autoCompactionEnabled, autoRetry: saved == null ? true : saved.value === 'on' };
   };
   const set = async (name: 'autoCompact' | 'autoRetry', enabled: boolean): Promise<void> => {
     assertCurrent();

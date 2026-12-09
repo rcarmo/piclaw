@@ -84,7 +84,9 @@ export function modelFailureDetail(failure: ModelFailure): string {
   // ordinary HTTP status and UUID for public notices; old receipts still parse.
   const wireEvidence = evidence?.replace(/-/g, "").match(/.{2}/g)?.join(":");
   const http = failure.httpStatus === undefined ? "" : "; http=" + String(failure.httpStatus).split("").join(":");
-  const retry = failure.category === "quota" || failure.category === 'budget' ? "; retry=insufficient_quota" : failure.category === "transport" ? "; retry=connection error"
+  const retry = failure.category === "quota" || failure.category === 'budget' ? "; retry=insufficient_quota"
+    : failure.category === "transport" ? "; retry=connection error"
+    : failure.category === "rate_limit" ? "; retry=rate limit"
     : failure.category === "unavailable" ? "; retry=service unavailable" : "";
   const context = failure.category === "context_limit" ? "; context=maximum context length exceeded" : "";
   const upstream = failure.upstreamMessage;
@@ -102,10 +104,13 @@ export function parseModelFailure(detail: unknown): ModelFailure | undefined {
   // Accept that exact envelope once; never search arbitrary provider text.
   const compactionPrefix='Compaction failed: Summarization failed: ';
   const body=detail.startsWith(compactionPrefix)?detail.slice(compactionPrefix.length):detail;
-  const match = body.match(/^Host model request failed \[phase=(\w+); category=(\w+)(?:; http=([45](?:\d\d|:\d:\d)))?(?:; evidence=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|hex:(?:[0-9a-f]{2}:){15}[0-9a-f]{2}))?(?:; retry=(connection error|service unavailable|insufficient_quota))?(?:; context=(maximum context length exceeded))?(?:; upstream=hex:((?:[0-9a-f]{2}:){0,527}[0-9a-f]{2}))?\]$/);
+  const match = body.match(/^Host model request failed \[phase=(\w+); category=(\w+)(?:; http=([45](?:\d\d|:\d:\d)))?(?:; evidence=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|hex:(?:[0-9a-f]{2}:){15}[0-9a-f]{2}))?(?:; retry=(connection error|rate limit|service unavailable|insufficient_quota))?(?:; context=(maximum context length exceeded))?(?:; upstream=hex:((?:[0-9a-f]{2}:){0,527}[0-9a-f]{2}))?\]$/);
   if (!match || !phases.includes(match[1] as ModelFailurePhase) || !categories.includes(match[2] as ModelFailure["category"])) return;
   if ((match[2] === "goal_lifecycle" || match[2] === "scheduled_source_lost" || match[2] === "source_integrity") && match[1] !== "source") return;
-  if (match[5] && (match[5] === "insufficient_quota" ? match[2] !== "quota" && match[2] !== 'budget' : match[5] === "connection error" ? match[2] !== "transport" : match[2] !== "unavailable")) return;
+  if (match[5] && (match[5] === "insufficient_quota" ? match[2] !== "quota" && match[2] !== 'budget'
+    : match[5] === "connection error" ? match[2] !== "transport"
+    : match[5] === "rate limit" ? match[2] !== "rate_limit"
+    : match[2] !== "unavailable")) return;
   if (match[6] && match[2] !== "context_limit") return;
   const hex = match[4]?.startsWith("hex:") ? match[4].slice(4).replace(/:/g, "") : undefined;
   const evidenceId = hex ? [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join("-") : match[4];
@@ -143,5 +148,9 @@ export function modelFailureNotice(detail: unknown, submissionId: number): strin
   const upstream = failure?.upstreamMessage ? `\n\n${failure.category === "source_integrity" ? "Local check" : "Upstream error"} (redacted): ${failure.upstreamMessage.replace(/[\\`*_{}\[\]<>#!|]/g, "\\$&")}` : "";
   const recovery = failure?.category === "source_integrity" ? "\n\nRestore the add-on version supported by this Core release, then safely reload the application to revalidate it. Continue from recorded progress after checking earlier tool results. Other inputs in the same active turn may share this failure reference." : "";
   const http = failure?.httpStatus ? ` HTTP ${failure.httpStatus}.` : "";
-  return `**Turn failed**\n\n${reason}${classified}${http}${upstream}${recovery}\n\nTool actions may already have completed. Check their results before continuing; resending the whole request could repeat them. This turn will not be retried automatically.\n\nReference: native submission ${submissionId}.${retained}`;
+  const retryable = failure?.phase === "provider" && ["timeout", "transport", "unavailable", "rate_limit"].includes(failure.category);
+  const retryNote = retryable
+    ? " Automatic retries are exhausted. The next attempt can continue safely only after checking the completed tool results."
+    : " This turn will not be retried automatically.";
+  return `**Turn failed**\n\n${reason}${classified}${http}${upstream}${recovery}\n\nTool actions may already have completed. Check their results before continuing; resending the whole request could repeat them.${retryNote}\n\nReference: native submission ${submissionId}.${retained}`;
 }

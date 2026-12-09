@@ -51,7 +51,7 @@ test('native policy getters drive current SDK settings and retry persists withou
  const db=new Database(':memory:');db.exec('CREATE TABLE router_state(key TEXT PRIMARY KEY,value TEXT)');let owner=true;
  const policy=createHostCommandPolicy(db,()=>{if(!owner)throw Error('owner lost');});
  try {
-  expect(resolveSettings(policy.settings).retry.enabled).toBe(false);
+  expect(resolveSettings(policy.settings).retry.enabled).toBe(true);
   await policy.set('autoRetry',true);expect(resolveSettings(policy.settings).retry.enabled).toBe(true);
   const reopened=createHostCommandPolicy(db,()=>{});expect(reopened.read().autoRetry).toBe(true);
   await policy.set('autoRetry',false);expect(resolveSettings(policy.settings).retry.enabled).toBe(false);
