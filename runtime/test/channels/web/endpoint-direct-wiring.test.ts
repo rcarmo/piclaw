@@ -44,13 +44,25 @@ test("post/reply entry keeps request, target defaults and response identity with
 
 test("standalone system metrics serializes the fresh snapshot with status 200", async () => {
   const f = await fixture(), fresh = { fixture: true } as unknown as metrics.SystemMetricsSnapshot;
-  const reader = spyOn(metrics, "readSystemMetricsSnapshot").mockImplementation((...args) => { expect(args).toEqual([]); return fresh; });
+  const reader = spyOn(metrics, "readSystemMetricsForHud").mockResolvedValue(fresh);
   const json = spyOn(f.channel, "json");
   restores.push(() => reader.mockRestore(), () => json.mockRestore());
   const response = await f.channel.handleRequest(new Request("https://fixture.invalid/agent/system-metrics"));
   expect(response.status).toBe(200); expect(await response.json()).toEqual(fresh);
   expect(reader).toHaveBeenCalledTimes(1); expect(json).toHaveBeenCalledTimes(1);
   expect(json).toHaveBeenCalledWith(fresh, 200);
+});
+
+test("system metrics do not publish after request authority expires during the GPU wait", async () => {
+  const f = await fixture(), req = new AbortController();
+  const entered = Promise.withResolvers<void>(), finish = Promise.withResolvers<metrics.SystemMetricsSnapshot>();
+  const reader = spyOn(metrics, "readSystemMetricsForHud").mockImplementation(() => { entered.resolve(); return finish.promise; });
+  restores.push(() => reader.mockRestore());
+  const response = f.channel.handleSystemMetrics(new Request("https://fixture.invalid/agent/system-metrics", { signal: req.signal }));
+  await entered.promise;
+  req.abort();
+  finish.resolve({ fixture: true } as unknown as metrics.SystemMetricsSnapshot);
+  expect((await response).status).toBe(403);
 });
 
 test("UI status keeps partial errors and never renews GPU sampling or adds another JSON boundary", async () => {

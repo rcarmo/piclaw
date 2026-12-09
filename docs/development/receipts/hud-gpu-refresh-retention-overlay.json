@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "sourceParent": "b58cf1f7b771e9e59bad96207f9a13e8b74e379c",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/native-retry-default-retention-overlay.json",
+  "previousOverlaySha256": "8cd48e5915d1b9ef756530b558a7fa9c5efed14b6dab71fffa83dd8bbf222de7",
+  "scope": "Align Classic system-metric transport with a bounded on-demand NVML sample. Historical retention and accounting remain unchanged.",
+  "rows": [
+    {
+      "path": "runtime/src/channels/web/core/web-channel-contracts.ts",
+      "beforeSha256": "bd8af0c38510d5eaa20b7c6679e1528cf4544ffa90522744fc5e62711aff9875",
+      "afterSha256": "043a53bb9b7e9a8cde28a961988e3fdf418166549142c1861a9c9929085c201d",
+      "purpose": "Make the HUD metrics route await its bounded GPU sample and recheck request authority before returning."
+    }
+  ]
+}

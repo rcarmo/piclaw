@@ -20,6 +20,9 @@ const STALE_MS = 5000;
 const RETRY_MS = 60000;
 const DEMAND_MS = 10000;
 const HISTORY_LIMIT = 30;
+// Browser and worker clocks run independently; only wait near a worker tick.
+const HUD_LOOKAHEAD_MS = 200;
+const HUD_WAIT_MS = 250;
 
 export type GpuSamplingState = "initialising" | "refreshing" | "idle" | "fresh" | "stale" | "unavailable";
 export type GpuObservation = Readonly<{ timestampMs: number; snapshot: Readonly<GpuVramUsageSnapshot> | null }>;
@@ -66,6 +69,7 @@ export class GpuMetricsCache {
   private demandUntil = -Infinity;
   private pending: { id: number; startedAt: number } | null = null;
   private cancelTimer: (() => void) | null = null;
+  private hudWait: { promise: Promise<void>; finish: () => void } | null = null;
   private sequence = 0;
   private disabled = false;
   private failed = false;
@@ -87,6 +91,27 @@ export class GpuMetricsCache {
       this.demandUntil = now + DEMAND_MS;
       this.pump();
     }
+    return this.snapshotAt(now, resumed);
+  }
+
+  /** Prefer an imminent observation without moving the worker cadence or waiting indefinitely. */
+  async readForHud(): Promise<GpuMetricsRead> {
+    const cached = this.read();
+    const now = this.clock.now();
+    if (this.failed || this.disabled || (this.pending
+      ? now - this.pending.startedAt >= HUD_WAIT_MS
+      : this.nextAt - now > HUD_LOOKAHEAD_MS)) return cached;
+    if (!this.hudWait) {
+      const { promise, resolve } = Promise.withResolvers<void>();
+      const finish = () => { cancel(); this.hudWait = null; resolve(); };
+      const cancel = this.clock.schedule(finish, HUD_WAIT_MS);
+      this.hudWait = { promise, finish };
+    }
+    await this.hudWait.promise;
+    return this.snapshotAt(this.clock.now(), cached.state === "idle");
+  }
+
+  private snapshotAt(now: number, resumed: boolean): GpuMetricsRead {
     const current = !this.failed && !this.disabled && now - this.capturedAt < STALE_MS ? this.snapshot : null;
     const state = this.disabled || this.failed ? "unavailable" :
       current ? this.pending ? "refreshing" : "fresh" :
@@ -142,6 +167,7 @@ export class GpuMetricsCache {
     this.failed = true;
     this.pending = null;
     this.nextAt = now + RETRY_MS;
+    this.hudWait?.finish();
   }
 
   private complete(value: unknown): void {
@@ -170,6 +196,7 @@ export class GpuMetricsCache {
       this.failed = false;
       this.append(timestamp, sample);
       this.nextAt = started + SAMPLE_MS;
+      this.hudWait?.finish();
     }
     this.pump();
   }
@@ -180,6 +207,7 @@ export class GpuMetricsCache {
     this.cancelTimer = null;
     this.snapshot = null;
     this.pending = null;
+    this.hudWait?.finish();
     const worker = this.worker;
     this.worker = null;
     if (worker) {

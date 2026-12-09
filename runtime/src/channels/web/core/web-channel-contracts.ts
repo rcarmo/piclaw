@@ -222,7 +222,7 @@ export interface WebChannelLike
   handleAgentToolAbort(req: Request): Promise<Response>;
   handleAgentQueueReorder(req: Request): Promise<Response>;
   handleAgentModels(req: Request): Promise<Response>;
-  handleSystemMetrics(req: Request): Response;
+  handleSystemMetrics(req: Request): Promise<Response>;
   handleAgentActiveChats(req: Request): Promise<Response>;
   handleAgentBranches(req: Request): Promise<Response>;
   handleAgentBranchFork(req: Request): Promise<Response>;

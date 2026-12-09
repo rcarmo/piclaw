@@ -556,6 +556,15 @@ test('removal/retention witness binds every original Core path through explicit 
  expect(nativeRetryDefault.previousOverlaySha256).toBe(sha(modelThinkingBytes));
  const nativeRetryDefaultRows=indexRows<Change>(nativeRetryDefault);
  expect([...nativeRetryDefaultRows.keys()]).toEqual(['runtime/durable-engine/src/host-model-failure.ts']);
+ const hudGpuRefresh=JSON.parse(readFileSync(resolve(root,'docs/development/receipts/hud-gpu-refresh-retention-overlay.json'),'utf8'));
+ expect(hudGpuRefresh.sourceParent).toBe('b58cf1f7b771e9e59bad96207f9a13e8b74e379c');
+ expect(hudGpuRefresh.baseManifest).toBe(manifestPath);
+ expect(hudGpuRefresh.baseManifestSha256).toBe(sha(manifestBytes));
+ expect(hudGpuRefresh.previousOverlay).toBe(nativeRetryDefaultPath);
+ expect(hudGpuRefresh.previousOverlaySha256).toBe(sha(nativeRetryDefaultBytes));
+ const hudGpuRefreshRows=indexRows<Change>(hudGpuRefresh);
+ expect([...hudGpuRefreshRows.keys()]).toEqual(['runtime/src/channels/web/core/web-channel-contracts.ts']);
+
  expect(goalCore.sourceParent).toBe('6859b3e6a53b8a0f13f362ad169041f3318d1643');
  expect(goalCore.previousOverlay).toBe(importNamesPath);
  expect(goalCore.previousOverlaySha256).toBe(sha(importNamesBytes));
@@ -608,7 +617,7 @@ test('removal/retention witness binds every original Core path through explicit 
      expect(delegateResolution.afterSha256,row.path).not.toBe(incomingTip);
     }
    }
-   mergedTip=advance(row.path,mergedTip,[delegateMergeRows,ownedRows,generationContextRows,planRequestRows,erasureRows,terminalProjectionRows,startupDocumentRows,coldStartupRows,goalRevocationRows,toolFilterResetRows,scheduledSourceIsolationRows,classicSessionListRows,unconfiguredStartupRows,copilotGeminiRows,releasedAddonAdmissionRows,legacyToolFactoryRows,batchImportRows,importNamesRows,goalCoreRows,durableChatRows,classicMissingModelRows,nativeAnswerAttachmentRows,classicAttachmentPillRows,nativeAddonCompatibilityRows,nativeGoalCancellationRows,compactHistoryRows,a2uiDataViewsRows,v3ContinuityRows,sdk180Rows,modelThinkingRows,nativeRetryDefaultRows]);
+   mergedTip=advance(row.path,mergedTip,[delegateMergeRows,ownedRows,generationContextRows,planRequestRows,erasureRows,terminalProjectionRows,startupDocumentRows,coldStartupRows,goalRevocationRows,toolFilterResetRows,scheduledSourceIsolationRows,classicSessionListRows,unconfiguredStartupRows,copilotGeminiRows,releasedAddonAdmissionRows,legacyToolFactoryRows,batchImportRows,importNamesRows,goalCoreRows,durableChatRows,classicMissingModelRows,nativeAnswerAttachmentRows,classicAttachmentPillRows,nativeAddonCompatibilityRows,nativeGoalCancellationRows,compactHistoryRows,a2uiDataViewsRows,v3ContinuityRows,sdk180Rows,modelThinkingRows,nativeRetryDefaultRows,hudGpuRefreshRows]);
    expect(sha(readFileSync(path)),row.path).toBe(mergedTip);
    expect(row.currentPurpose.length).toBeGreaterThan(20);
   }
