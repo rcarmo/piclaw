@@ -16,7 +16,7 @@ for(const stop of [false,true])applicationTest(`actual native SDK post-provider 
     writer=new Database(path);writer.exec('PRAGMA busy_timeout=0;BEGIN IMMEDIATE');startedAt=performance.now();
     releaseTimer=setTimeout(()=>{writer!.exec('COMMIT');releasedAt=performance.now();},10500);
     return [{type:'text',text:'Original native response after contention'}];
-  });
+  },undefined,undefined,false);
   const spy=spyOn(Database.prototype,'exec').mockImplementation(function(this:Database,...args:Parameters<typeof exec>){
     const begin=/^BEGIN IMMEDIATE\s*;?$/i.test(args[0]),sdk=begin&&writer?.inTransaction&&this!==f.root&&this!==writer&&/bun-sqlite\.[tj]s/.test(new Error().stack??'');
     try{const result=exec.apply(this,args);if(this===candidate&&begin)acquiredAt=performance.now();return result;}
