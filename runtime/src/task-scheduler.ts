@@ -365,7 +365,17 @@ async function executeScheduledTask(
 
 const SCHEDULED_LEASE_DURATION_MS = 60_000;
 const SCHEDULED_LEASE_RENEW_MS = 20_000;
-const schedulerWorkerId = `scheduler:${hostname()}:${process.pid}:${randomUUID()}`;
+const schedulerWorkerPrefix = `scheduler:${hostname()}:`;
+const schedulerWorkerId = `${schedulerWorkerPrefix}${process.pid}:${randomUUID()}`;
+
+function previousSchedulerHasExited(workerId: string): boolean {
+  if (!workerId.startsWith(schedulerWorkerPrefix)) return false;
+  const match = /^([1-9]\d*):[0-9a-f-]{36}$/.exec(workerId.slice(schedulerWorkerPrefix.length));
+  const pid = Number(match?.[1]);
+  if (!Number.isSafeInteger(pid) || pid > 0x7fffffff || pid === process.pid) return false;
+  try { process.kill(pid, 0); return false; }
+  catch (error) { return (error as NodeJS.ErrnoException).code === 'ESRCH'; }
+}
 let claimSequence = 0;
 
 function scheduledEffect(
@@ -433,6 +443,10 @@ function productionScheduledRunStore(mayClaim: () => boolean, deps: SchedulerDep
       hitFault: () => false,
       recordTrace: () => undefined,
       liveRenewalNow: () => new Date().toISOString(),
+      canReconcileUnsubmitted: workerId => {
+        assertBinding();
+        return mayClaim() && canRunLegacyScheduledWork() && previousSchedulerHasExited(workerId);
+      },
       prepareInterruptedHarness: async identity => {
         const check = () => { assertBinding(); if (!mayClaim() || !canRunLegacyScheduledWork()) throw Error("Scheduled reconciliation owner revoked"); };
         check();

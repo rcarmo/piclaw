@@ -18,6 +18,8 @@ The private engine reads public `Storage` records. It does not open or resume a 
 
 Without the native proof port, SDK-attached reconciliation remains refused. A harness ID, expired lease, terminal host operation or terminal submission alone is insufficient. Never clear attachment fields to make a run look undispatched.
 
+A native scheduled run can also fail before submitting its reserved Durable input. For an unacknowledged binding, the scheduler requires the original local worker process to have exited. Under the SQLite completion transaction it verifies the exact binding and confirms that its exclusively bound, ownerless conversation has no submissions, entries, tasks or owned conversations. A missing acknowledgement alone is insufficient: if any Durable work exists, this path refuses to settle the occurrence. It never submits or replays input.
+
 ## Settlement and recovery
 
 The reconciler records an error with `scheduled_run_interrupted`, creates one run log and recurrence decision, and skips missed cron occurrences. It creates no delivery outbox entries and makes no assertion that prior tool effects were absent. Existing task-head changes still win over stale completion.

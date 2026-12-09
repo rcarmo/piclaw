@@ -83,6 +83,8 @@ export interface ScheduledRunAdapterRuntime {
   /** Trusted native reader captures immutable failed SDK receipts, never input
    * admission. The returned synchronous fence is repeated under writer lock. */
   prepareInterruptedHarness?(identity: InterruptedHarnessIdentity): Promise<(() => void) | undefined>;
+  /** Called under the writer lock. Refuse if the previous lease owner could still submit. */
+  canReconcileUnsubmitted?(workerId: string): boolean;
   hitFault(point: "before_effect" | "effect_then_lost_acknowledgement", method: MutationMethod): boolean;
   afterStatement?(statement: ScheduledRunStatement): void;
   recordTrace(input: NormalisedTraceInput): void;
@@ -576,6 +578,8 @@ class CurrentPiclawScheduledRunStore implements ScheduledRunStore, ScheduledRunR
       if(run.operation_id!==request.effect.operationId||run.accepted_source_seq!==request.effect.sourceSeq)throw new AbortMutation(errorOf('invalid_request'));
       const snapshot=this.readSnapshot(run.task_id,run.task_revision), proof=this.interruptedSourceProof(run,snapshot);
       if(!proof||proof.version!==request.expectedOperationVersion||proof.committedAt>request.now||proof.committedAt<run.claimed_at)throw new AbortMutation(errorOf('invalid_transition'));
+      if (proof.unsubmitted && (!run.worker_id || !this.runtime.canReconcileUnsubmitted?.(run.worker_id)))
+        throw new AbortMutation(errorOf('invalid_transition'));
       if (proof.harness) {
         if (!captured || JSON.stringify(captured.identity) !== JSON.stringify(proof.harness)) throw new AbortMutation(errorOf('invalid_transition'));
         try {
@@ -589,7 +593,7 @@ class CurrentPiclawScheduledRunStore implements ScheduledRunStore, ScheduledRunR
   }
 
   /** Immutable host evidence only; never claim, submit or replay the agent source. */
-  private interruptedSourceProof(run: RunRow,snapshot: ScheduledTaskSnapshot): {version:number;committedAt:string;harness:InterruptedHarnessIdentity|null}|null {
+  private interruptedSourceProof(run: RunRow,snapshot: ScheduledTaskSnapshot): {version:number;committedAt:string;harness:InterruptedHarnessIdentity|null;unsubmitted?:true}|null {
     if(snapshot.kind!=='agent'||snapshot.executionRepeatability!=='agent_source'||!run.operation_id||run.accepted_source_seq===null)return null;
     const row=this.database.query(`SELECT o.version,o.terminal_committed_at,o.harness_session_id,o.harness_operation_id FROM service_effect_s01_operations o
       JOIN service_effect_s01_sources s ON s.chat_jid=o.chat_jid AND s.source_seq=o.primary_source_seq
@@ -605,15 +609,33 @@ class CurrentPiclawScheduledRunStore implements ScheduledRunStore, ScheduledRunR
     if (!row || !Number.isSafeInteger(row.version) || row.version<=0 || !committedAt) return null;
     let sessionId=row.harness_session_id,submissionId=row.harness_operation_id;
     if(run.operation_id===`native-scheduled:${run.run_id}`){
-      // A native input has no host harness lifecycle. Its immutable routing ACK
-      // still requires actual public SDK terminal proof; missing ACK stays unknown.
+      // A native input has no host harness lifecycle. An acknowledged binding
+      // still requires the public SDK terminal receipt.
       if(!this.database.query("SELECT 1 FROM main.sqlite_schema WHERE type='table' AND name='piclaw_durable_bindings_v1'").get())return null;
-      const binding=this.database.query("SELECT incarnation,submission_id FROM main.piclaw_durable_bindings_v1 WHERE operation_id=? AND chat_jid=? AND source_seq=? AND source_id=? AND request_id=? AND payload_ref=?").get(run.operation_id,snapshot.chatJid,run.accepted_source_seq,run.run_id,`scheduled:${run.run_id}`,snapshot.payloadRef) as {incarnation:string;submission_id:number|null}|null;
-      if(!binding||!binding.incarnation||!Number.isSafeInteger(binding.submission_id)||(binding.submission_id??0)<=0)return null;
+      const bindings=this.database.query("SELECT domain,incarnation,conversation_id,submission_id FROM main.piclaw_durable_bindings_v1 WHERE operation_id=? AND chat_jid=? AND source_seq=? AND source_id=? AND request_id=? AND payload_ref=? LIMIT 2").all(run.operation_id,snapshot.chatJid,run.accepted_source_seq,run.run_id,`scheduled:${run.run_id}`,snapshot.payloadRef) as {domain:string;incarnation:string;conversation_id:number;submission_id:number|null}[];
+      const [binding]=bindings;
+      if(bindings.length!==1||!binding?.incarnation)return null;
+      if(binding.submission_id===null){
+        if(sessionId!==null||submissionId!==null||binding.domain!==binding.incarnation||!this.isUnusedScheduledConversation(binding.conversation_id,run.operation_id))return null;
+        return {version:row.version,committedAt,harness:null,unsubmitted:true};
+      }
+      if(!Number.isSafeInteger(binding.submission_id)||binding.submission_id<=0)return null;
       sessionId=binding.incarnation;submissionId=String(binding.submission_id);
     }
     const harness=sessionId===null?null:Object.freeze({sessionId,submissionId:submissionId!,runId:run.run_id,operationId:run.operation_id,sourceSeq:run.accepted_source_seq,chatJid:snapshot.chatJid});
     return {version:row.version,committedAt,harness};
+  }
+
+  /** An ACK can be lost after SDK commit. Require a wholly unused, exclusively
+   * bound conversation, and re-read the evidence inside the completion write. */
+  private isUnusedScheduledConversation(conversationId:number, operationId:string): boolean {
+    return !!this.database.query(`SELECT 1 FROM main.conversations c
+      WHERE c.id=? AND c.owner_conversation_id IS NULL AND c.owner_task_id IS NULL
+      AND NOT EXISTS (SELECT 1 FROM main.piclaw_durable_bindings_v1 b WHERE b.conversation_id=c.id AND b.operation_id<>?)
+      AND NOT EXISTS (SELECT 1 FROM main.submissions s WHERE s.conversation_id=c.id)
+      AND NOT EXISTS (SELECT 1 FROM main.entries e WHERE e.conversation_id=c.id)
+      AND NOT EXISTS (SELECT 1 FROM main.tasks t WHERE t.conversation_id=c.id)
+      AND NOT EXISTS (SELECT 1 FROM main.conversations child WHERE child.owner_conversation_id=c.id)`).get(conversationId,operationId);
   }
 
   private finishCompletion(request: Pick<CompleteScheduledRunRequest,'effect'|'status'|'durationMs'|'resultRef'|'errorCode'|'completedAt'|'outboxIntents'>,run: RunRow,snapshot: ScheduledTaskSnapshot,skipMissedOccurrences=false): ResultValue<ScheduledRunRecord,ScheduledRunStoreError> {
