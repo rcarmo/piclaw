@@ -337,6 +337,7 @@ export function renderMainShell(options: MainShellRenderOptions): any {
           sessionInventoryStatus=${sessionInventoryStatus}
           currentChatJid=${currentChatJid}
           currentAgentStatus=${agentStatus}
+          currentModel=${activeModel}
           onSwitchChat=${handleBranchPickerChange}
           appShellRef=${appShellRef}
           onRefreshSessions=${refreshActiveChatAgents}

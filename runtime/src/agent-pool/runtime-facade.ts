@@ -5,6 +5,7 @@
  * so AgentPool can remain a thinner orchestrator.
  */
 
+import { createSubscriptionAllowances } from "./subscription-allowances/index.js";
 import { revokeAddonLocalAgent } from "../addons/local-context.js";
 import type { ModelRegistry, ModelRuntime, SettingsManager } from "@earendil-works/pi-coding-agent";
 import { getSupportedThinkingLevels, type Api, type Model, type Provider } from "@earendil-works/pi-ai";
@@ -211,6 +212,7 @@ export interface AgentRuntimeFacadeOptions {
 export class AgentRuntimeFacade {
   // ModelRuntime auth is instance-wide, so provider id is also the credential scope here.
   // provider-usage.ts fingerprints that credential and discards superseded refresh results.
+  readonly getSubscriptionAllowances: ReturnType<typeof createSubscriptionAllowances>;
   private readonly getDurableSession: NonNullable<AgentRuntimeFacadeOptions["getDurableSession"]>;
   private readonly providerUsageRefreshInFlight = new Map<string, Promise<void>>();
   private readonly nativeProviderAuthContexts = new Map<string, NativeProviderAuthContext>();
@@ -225,6 +227,7 @@ export class AgentRuntimeFacade {
       throw new Error("Durable runtime lookup must be callable");
     }
     this.providerUsageRefreshListener = options.onProviderUsageRefresh;
+    this.getSubscriptionAllowances = createSubscriptionAllowances(options.modelRuntime, options.authPath);
     // Capture routing before any session factory is entered. Never fall back on port failure.
     const rawDurableLookup = options.getDurableSession?.bind(options) ?? (() => undefined);
     const validateDurableRuntimeMethod = (

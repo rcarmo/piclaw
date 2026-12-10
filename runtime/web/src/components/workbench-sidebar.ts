@@ -24,7 +24,8 @@ import {
   readSessionPickerPreferences,
   togglePinnedSessionChatJid,
 } from '../ui/session-picker-preferences.js';
-import { getLocalStorageItem, setLocalStorageItem } from '../utils/storage.js';
+import { allowanceIcon, SubscriptionAllowances, useSubscriptionAllowances } from './subscription-allowances.js';
+import { getLocalStorageBoolean, getLocalStorageItem, setLocalStorageItem } from '../utils/storage.js';
 import { useTranslation } from '../utils/i18n.js';
 import { getShellWidth, occupiedPaneWidth } from '../ui/use-splitters.js';
 import { SystemMetersHud } from './system-meters-hud.js';
@@ -282,6 +283,7 @@ export function WorkbenchSidebar({
   sessionInventoryStatus = 'ready',
   currentChatJid,
   currentAgentStatus = null,
+  currentModel = null,
   onSwitchChat,
   appShellRef,
   chatMinWidth = 320,
@@ -312,6 +314,10 @@ export function WorkbenchSidebar({
   const open = storedOpen && (!autoHidden || override);
   // Shown: the view host is visible (desktop side bar or narrow drawer).
   const shown = drawerMode ? drawerOpen : open;
+  const [allowancesOn, setAllowancesOn] = useState(() => getLocalStorageBoolean('piclaw:allowances-open', true));
+  const allowancesVisible = allowancesOn && shown;
+  const allowances = useSubscriptionAllowances(allowancesVisible, drawerMode && !shown ? null : currentModel);
+  const allowance = allowanceIcon(allowances.active, currentModel, allowances.now);
   const [query, setQuery] = useState('');
   const [pinned, setPinned] = useState(() => readSessionPickerPreferences().pinnedChatJids);
   // widthRef is the saved preference; the rendered width may be narrower when space is short.
@@ -789,6 +795,17 @@ export function WorkbenchSidebar({
           title=${metersOn ? 'Hide system meters' : 'Show system meters'} aria-label="System meters" onClick=${() => toggleMetersCollapsed()}>
           ${ACTIVITY_ICONS.meters}
         </button>
+        ${!allowances.denied && html`
+          <button type="button" class=${`workbench-activity-button workbench-activity-allowances${allowancesVisible ? ' is-on' : ''}`}
+            aria-pressed=${allowancesVisible ? 'true' : 'false'} aria-controls=${allowancesVisible ? 'workbench-allowances' : undefined}
+            aria-label=${`Subscription allowances. ${allowance.text}`} title=${`${allowancesVisible ? 'Hide' : 'Show'} subscription allowances\n${allowance.text}`}
+            onClick=${() => {
+              const next = !allowancesVisible;
+              setAllowancesOn(next);
+              setLocalStorageItem('piclaw:allowances-open', String(next));
+              if (next && !shown) setShown(true);
+            }}>${allowance.graphic}</button>
+        `}
         <span class="workbench-activity-spacer"></span>
         ${onOpenSettings && html`
           <button type="button" class="workbench-activity-button workbench-activity-settings" title="Settings" aria-label="Settings" onClick=${() => onOpenSettings()}>
@@ -899,7 +916,12 @@ export function WorkbenchSidebar({
       <section id="workbench-view-explorer" class="workbench-view workbench-view-explorer" role="tabpanel" aria-label="Explorer" hidden=${view !== 'explorer'}>
         ${explorer}
       </section>
-      ${shown && metersOn && html`<footer class="workbench-sidebar-footer"><${SystemMetersHud} mode="sidebar" /></footer>`}
+      ${shown && (metersOn || (allowancesVisible && !allowances.denied)) && html`
+        <footer class="workbench-sidebar-footer">
+          ${allowancesVisible && !allowances.denied && html`<${SubscriptionAllowances} state=${allowances} />`}
+          ${metersOn && html`<${SystemMetersHud} mode="sidebar" />`}
+        </footer>
+      `}
       </div>
     </aside>
     ${!drawerMode && html`

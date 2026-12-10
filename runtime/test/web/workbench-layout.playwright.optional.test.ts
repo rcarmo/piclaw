@@ -15,6 +15,7 @@ beforeAll(async () => {
   const js = await build.outputs[0].text();
   server = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch(req) {
     const url = new URL(req.url);
+    if (url.pathname === '/agent/subscription-allowances') return Response.json({ accounts: [] });
     if (url.pathname === '/fixture.js') return new Response(js, { headers: { 'content-type': 'text/javascript' } });
     if (url.pathname.startsWith('/static/')) return new Response(Bun.file(join(import.meta.dir, '../../web', url.pathname)));
     if (url.pathname === '/') return new Response('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/static/classic/dist/app.bundle.css"><style>html,body,#app{height:100%;margin:0}</style><div id="app"></div><script type="module" src="/fixture.js"></script>', { headers: { 'content-type': 'text/html' } });
@@ -196,6 +197,7 @@ for (const engine of ['chromium', 'webkit']) {
       expect((await rect(page, '.workbench-sidebar-footer .system-meters-spark'))!.width).toBeGreaterThan(host.width / 2);
       // Off and on from the activity bar.
       const meters = page.locator('.workbench-activity-meters');
+      await page.locator('.workbench-activity-allowances').click();
       expect(await meters.getAttribute('aria-pressed')).toBe('true');
       await meters.click(); await settle(page);
       expect(await meters.getAttribute('aria-pressed')).toBe('false');
@@ -719,4 +721,101 @@ for (const engine of ['chromium', 'webkit']) {
     } finally { await page.close(); }
   }, 30000);
 
+}
+
+for (const engine of ['chromium', 'webkit']) {
+  browserTest(`${engine}: allowance icon follows the active model, refreshes the tooltip and toggles only its panel`, async () => {
+    const { page, errors } = await open(engine, 1440, 900, '?allowances=1');
+    await page.route('**/agent/system-metrics*', route => route.fulfill({ json: { cpu_percent: 12, ram_percent: 40 } }));
+    const checkedAt = new Date().toISOString();
+    const reset = (remainingSeconds: number) => new Date(Date.now() + remainingSeconds * 1000).toISOString();
+    let used = 64;
+    await page.route('**/agent/subscription-allowances?*', async route => {
+      const params = new URL(route.request().url()).searchParams;
+      if (params.get('refresh') === '1') used = 77;
+      await route.fulfill({ json: { accounts: [
+        { provider: 'openai-codex', usage: { checkedAt, plan: 'Plus', windows: [
+          { limitName: 'Codex', meteredFeature: null, usedPercent: used, durationSeconds: 18000, resetsAt: reset(8000) },
+          { limitName: 'Code review', meteredFeature: 'code_review', usedPercent: 0, durationSeconds: 604800, resetsAt: null },
+        ] } },
+        { provider: 'anthropic', usage: { checkedAt, plan: null, windows: [
+          { limitName: 'Claude', meteredFeature: null, usedPercent: 40, durationSeconds: 604800, resetsAt: reset(350000) },
+          { limitName: 'Opus', meteredFeature: 'opus', usedPercent: 96, durationSeconds: 604800, resetsAt: reset(350000) },
+        ] } },
+      ].filter(account => !params.has('provider') || account.provider === params.get('provider')) } });
+    });
+    try {
+      const toggle = page.locator('.workbench-activity-allowances');
+      const meters = page.getByRole('button', { name: 'System meters', exact: true });
+      const panel = page.getByRole('region', { name: 'Allowances', exact: true });
+      const refresh = page.getByRole('button', { name: 'Refresh allowances', exact: true });
+      const metersPressed = await meters.getAttribute('aria-pressed');
+      await refresh.click();
+      await page.waitForFunction(() => document.querySelector('.workbench-activity-allowances')?.getAttribute('title')?.includes('77% used'));
+      expect(await toggle.innerText()).toBe('5h');
+      expect(await toggle.getAttribute('title')).toMatch(/77% used; .* elapsed\nResets in .*\n.* of pace · Est. runs out in/);
+      expect(await panel.isVisible()).toBe(true);
+      const codex = panel.locator('.allowance-account > summary').filter({ hasText: 'ChatGPT / Codex' });
+      const details = codex.locator('..');
+      if (!(await details.evaluate(el => (el as HTMLDetailsElement).open))) await codex.click();
+      await panel.getByText('Unused limits (1)', { exact: true }).click();
+      expect(await panel.getByText('Code review · 7d', { exact: true }).isVisible()).toBe(true);
+      await page.evaluate(() => (window as any).workbench.setAllowanceModel('anthropic/claude-opus-fixture'));
+      expect(await toggle.getAttribute('title')).toContain('Opus · 7d: 96% used');
+      await toggle.press('Enter');
+      expect(await panel.count()).toBe(0);
+      expect(await meters.getAttribute('aria-pressed')).toBe(metersPressed);
+      expect(await page.getByRole('searchbox', { name: 'Search sessions' }).isVisible()).toBe(true);
+      expect(await toggle.getAttribute('title')).toContain('96% used');
+      await page.evaluate(() => (window as any).workbench.setAllowanceModel('unsupported/model'));
+      expect(await toggle.getAttribute('title')).toContain('No allowance gauge for the active session');
+      expect(await toggle.locator('svg circle').count()).toBe(1);
+      await toggle.press('Space');
+      expect(await panel.isVisible()).toBe(true);
+      const footer = page.locator('.workbench-sidebar-footer');
+      const meterHud = footer.locator('.system-meters-hud-sidebar');
+      expect(await footer.locator('.allowances-panel').count()).toBe(1);
+      await meterHud.waitFor({ state: 'visible' });
+      const measureStack = () => Promise.all([panel.boundingBox(), meterHud.boundingBox()]);
+      const [quotaBox, meterBox] = await measureStack();
+      expect(quotaBox!.y + quotaBox!.height).toBeLessThanOrEqual(meterBox!.y);
+      expect(quotaBox!.width).toBeCloseTo(meterBox!.width, 0);
+      await meters.click();
+      expect(await panel.isVisible()).toBe(true);
+      expect(await meterHud.count()).toBe(0);
+      await page.locator(explorerButton).click();
+      expect(await panel.isVisible()).toBe(true);
+      await toggle.click();
+      expect(await footer.count()).toBe(0);
+      await toggle.click();
+      expect(await panel.isVisible()).toBe(true);
+      expect((await state(page)).view).toBe('explorer');
+      await noOverflow(page);
+      expect(errors).toEqual([]);
+    } finally { await page.close(); }
+  }, 30000);
+
+  browserTest(`${engine}: allowances remain accessible and independently toggleable in the 390px drawer`, async () => {
+    const { page, errors } = await open(engine, 390, 844, '?allowances=1');
+    await page.route('**/agent/system-metrics*', route => route.fulfill({ json: { cpu_percent: 12, ram_percent: 40 } }));
+    try {
+      await page.locator('[data-testid="hamburger"]').tap();
+      await page.getByRole('menuitemcheckbox', { name: /Sessions/ }).tap();
+      const toggle = page.locator('.workbench-activity-allowances');
+      const panel = page.getByRole('region', { name: 'Allowances', exact: true });
+      expect(await panel.isVisible()).toBe(true);
+      await panel.getByText('No supported accounts connected.', { exact: true }).waitFor({ state: 'visible' });
+      const meterHud = page.locator('.workbench-sidebar-footer .system-meters-hud-sidebar');
+      await meterHud.waitFor({ state: 'visible' });
+      const panelBox = (await panel.boundingBox())!, meterBox = (await meterHud.boundingBox())!;
+      expect(panelBox.y + panelBox.height).toBeLessThanOrEqual(meterBox.y);
+      expect(meterBox.y + meterBox.height).toBeLessThanOrEqual(844);
+      await toggle.tap();
+      expect(await panel.count()).toBe(0);
+      await toggle.tap();
+      expect(await panel.isVisible()).toBe(true);
+      await noOverflow(page);
+      expect(errors).toEqual([]);
+    } finally { await page.close(); }
+  }, 30000);
 }
