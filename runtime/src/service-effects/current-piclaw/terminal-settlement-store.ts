@@ -116,23 +116,23 @@ const REQUIRED_TRIGGERS = Object.freeze([
   "messages_au",
 ]);
 const REQUIRED_SCHEMA_PROBES = Object.freeze([
-  "SELECT jid,name,last_message_time FROM chats LIMIT 1",
-  "SELECT rowid,id,chat_jid,sender,sender_name,content,content_blocks,thread_id,timestamp,is_from_me,is_bot_message,is_terminal_agent_reply,is_steering_message FROM messages LIMIT 1",
-  "SELECT rowid,content,chat_jid,sender,sender_name,timestamp,is_bot_message FROM messages_fts LIMIT 1",
-  "SELECT id,filename,content_type,data,metadata FROM media LIMIT 1",
-  "SELECT message_rowid,media_id FROM message_media LIMIT 1",
-  "SELECT message_rowid,kind,ref,media_id FROM message_inline_media LIMIT 1",
-  "SELECT chat_jid,next_source_seq,consumed_through_source_seq,active_operation_id FROM service_effect_s01_chats LIMIT 1",
-  "SELECT chat_jid,source_seq,state,kind,target_operation_id,accepted_at,disposition_reason FROM service_effect_s01_sources LIMIT 1",
-  "SELECT operation_id,chat_jid,primary_source_seq,version,phase,cancellation_source_id,cancellation_source_seq,cancellation_cause,cancellation_requested_at,harness_session_id,harness_operation_id,terminal_disposition,terminal_message_row_id,terminal_error_code,terminal_committed_at FROM service_effect_s01_operations LIMIT 1",
-  "SELECT chat_jid,operation_id,source_seq FROM service_effect_s01_operation_sources LIMIT 1",
-  "SELECT chat_jid,operation_id,source_seq,state FROM service_effect_s01_queued_inputs LIMIT 1",
-  "SELECT operation_id,media_id,role FROM service_effect_operation_media LIMIT 1",
-  "SELECT idempotency_key,request_hash,operation_id,chat_jid,operation_version,disposition,message_row_id,consumed_through_source_seq,outbox_count,media_count,committed_at,terminal_authority_present FROM service_effect_s02_commits LIMIT 1",
-  "SELECT operation_id,ordinal,outbox_id FROM service_effect_s02_commit_outbox LIMIT 1",
-  "SELECT outbox_id,kind,state,idempotency_key,request_hash,operation_id,source_seq,provenance_ref,redaction_class,payload_ref,destination_ref,available_at,enqueued_at,state_changed_at,repeatability,attempt,certainty FROM service_effect_s05_outbox LIMIT 1",
-  "SELECT decision_key,method,request_hash,outcome,outbox_id,attempt FROM service_effect_s05_decisions LIMIT 1",
-  "SELECT write_type,operation_id,revision,message_rowid,chat_jid FROM service_effect_timeline_writes LIMIT 1",
+  "SELECT jid,name,last_message_time FROM chats LIMIT 0",
+  "SELECT rowid,id,chat_jid,sender,sender_name,content,content_blocks,thread_id,timestamp,is_from_me,is_bot_message,is_terminal_agent_reply,is_steering_message FROM messages LIMIT 0",
+  "SELECT rowid,content,chat_jid,sender,sender_name,timestamp,is_bot_message FROM messages_fts LIMIT 0",
+  "SELECT id,filename,content_type,data,metadata FROM media LIMIT 0",
+  "SELECT message_rowid,media_id FROM message_media LIMIT 0",
+  "SELECT message_rowid,kind,ref,media_id FROM message_inline_media LIMIT 0",
+  "SELECT chat_jid,next_source_seq,consumed_through_source_seq,active_operation_id FROM service_effect_s01_chats LIMIT 0",
+  "SELECT chat_jid,source_seq,state,kind,target_operation_id,accepted_at,disposition_reason FROM service_effect_s01_sources LIMIT 0",
+  "SELECT operation_id,chat_jid,primary_source_seq,version,phase,cancellation_source_id,cancellation_source_seq,cancellation_cause,cancellation_requested_at,harness_session_id,harness_operation_id,terminal_disposition,terminal_message_row_id,terminal_error_code,terminal_committed_at FROM service_effect_s01_operations LIMIT 0",
+  "SELECT chat_jid,operation_id,source_seq FROM service_effect_s01_operation_sources LIMIT 0",
+  "SELECT chat_jid,operation_id,source_seq,state FROM service_effect_s01_queued_inputs LIMIT 0",
+  "SELECT operation_id,media_id,role FROM service_effect_operation_media LIMIT 0",
+  "SELECT idempotency_key,request_hash,operation_id,chat_jid,operation_version,disposition,message_row_id,consumed_through_source_seq,outbox_count,media_count,committed_at,terminal_authority_present FROM service_effect_s02_commits LIMIT 0",
+  "SELECT operation_id,ordinal,outbox_id FROM service_effect_s02_commit_outbox LIMIT 0",
+  "SELECT outbox_id,kind,state,idempotency_key,request_hash,operation_id,source_seq,provenance_ref,redaction_class,payload_ref,destination_ref,available_at,enqueued_at,state_changed_at,repeatability,attempt,certainty FROM service_effect_s05_outbox LIMIT 0",
+  "SELECT decision_key,method,request_hash,outcome,outbox_id,attempt FROM service_effect_s05_decisions LIMIT 0",
+  "SELECT write_type,operation_id,revision,message_rowid,chat_jid FROM service_effect_timeline_writes LIMIT 0",
 ]);
 
 export type TerminalSettlementStatement =
@@ -264,7 +264,7 @@ class CurrentPiclawTerminalSettlementStore
     payloads: EffectPayloadResolver,
     runtime: TerminalSettlementAdapterRuntime,
   ): CurrentPiclawTerminalSettlementStore {
-    validateConstruction(database);
+    validateSettlementSchema(database);
     let observe: (statement: ServiceOutboxEnqueueStatement) => void = () => {
       throw new Error("EF-S02 outbox observer is not initialised.");
     };
@@ -1341,7 +1341,7 @@ type Reconciliation =
   | { readonly kind: "replay"; readonly commit: TerminalCommit }
   | { readonly kind: "error"; readonly error: TerminalSettlementError };
 
-function validateConstruction(database: Database): void {
+function validateSettlementSchema(database: Database): void {
   const foreignKeys = database.query("PRAGMA foreign_keys").get() as
     | { foreign_keys?: number }
     | undefined;
@@ -1395,16 +1395,20 @@ function validateConstruction(database: Database): void {
     throw new Error("triggers");
   }
   for (const sql of REQUIRED_SCHEMA_PROBES) database.query(sql).get();
-  // Inspect every required table, including FTS shadow tables, without a
-  // database-wide scan of unrelated SDK/history tables. Names are static, not
-  // caller input. Keep FK and structural/CHECK validation fail-closed.
+}
+
+/** Explicit maintenance scan. Run on a closed store or a consistent backup,
+ * never before the listener. Schema checks and write-time constraints still
+ * apply when the settlement store opens and commits. */
+export function auditTerminalSettlementIntegrity(database: Database): void {
+  validateSettlementSchema(database);
   for (const table of REQUIRED_SCHEMA) {
-    if (database.query(`PRAGMA foreign_key_check("${table}")`).all().length !== 0)
-      throw new Error("foreign key state");
-    const checks = database.query(`PRAGMA quick_check("${table}")`).all() as
+    if (database.query(`PRAGMA main.foreign_key_check("${table}")`).get())
+      throw new Error(`Settlement foreign key check failed: ${table}`);
+    const checks = database.query(`PRAGMA main.quick_check("${table}")`).all() as
       { quick_check?: unknown }[];
     if (checks.length !== 1 || checks[0]?.quick_check !== "ok")
-      throw new Error("database state");
+      throw new Error(`Settlement integrity check failed: ${table}`);
   }
 }
 
