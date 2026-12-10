@@ -4,7 +4,7 @@ import { createCurrentPiclawServiceOutboxStore, createServiceOutboxEnqueueInsert
 import { installServiceOutboxSchema } from "../../src/service-effects/current-piclaw/service-outbox-schema.js";
 import { installServiceWorkSchema } from "../../src/service-effects/current-piclaw/service-work-schema.js";
 import { installTerminalSettlementCompositionSchema } from "../../src/service-effects/current-piclaw/terminal-settlement-schema.js";
-import { createCurrentPiclawTerminalSettlementStore } from "../../src/service-effects/current-piclaw/terminal-settlement-store.js";
+import { auditTerminalSettlementIntegrity, createCurrentPiclawTerminalSettlementStore } from "../../src/service-effects/current-piclaw/terminal-settlement-store.js";
 import { installTimelineMediaAdapterTestSchema } from "../../src/service-effects/current-piclaw/timeline-media-test-schema.js";
 import { Payloads, Runtime } from "./terminal-settlement-test-support.js";
 
@@ -159,7 +159,7 @@ describe("EF-S02 composition schema and construction hardening", () => {
     }
   });
 
-  test("construction checks every owned table without scanning unrelated SDK history", () => {
+  test("construction runs no integrity scans; the explicit audit scans required tables only", () => {
     const database = new Database(":memory:", { strict: true });
     try {
       installTerminalSettlementCompositionSchema(database);
@@ -169,14 +169,16 @@ describe("EF-S02 composition schema and construction hardening", () => {
       const observed: string[] = [];
       const probe = spyOn(database, "query").mockImplementation((sql: string) => {
         observed.push(sql);
-        if (/^PRAGMA (foreign_key_check|quick_check)\s*$/i.test(sql)) throw Error("Unscoped database scan");
+        if (/^PRAGMA (?:main\.)?(foreign_key_check|quick_check)\s*$/i.test(sql)) throw Error("Unscoped database scan");
         return query(sql);
       });
       try {
         expect(createCurrentPiclawTerminalSettlementStore(database, new Payloads(), new Runtime()).ok).toBeTrue();
+        expect(observed.some(sql => /foreign_key_check|quick_check/i.test(sql))).toBeFalse();
+        auditTerminalSettlementIntegrity(database);
         for (const pragma of ["foreign_key_check", "quick_check"]) {
           const checked = observed.flatMap(sql => {
-            const match = sql.match(new RegExp(`^PRAGMA ${pragma}\\("([a-z_0-9]+)"\\)$`));
+            const match = sql.match(new RegExp(`^PRAGMA main\\.${pragma}\\("([a-z_0-9]+)"\\)$`));
             return match ? [match[1]!] : [];
           }).sort();
           expect(checked).toEqual(owned);
@@ -185,7 +187,7 @@ describe("EF-S02 composition schema and construction hardening", () => {
     } finally { database.close(); }
   });
 
-  test("owned table CHECK corruption still rejects terminal construction", () => {
+  test("offline audit rejects owned table CHECK corruption without mutating it", () => {
     const database = new Database(":memory:", { strict: true });
     try {
       installTerminalSettlementCompositionSchema(database);
@@ -197,12 +199,12 @@ describe("EF-S02 composition schema and construction hardening", () => {
       `);
       expect(database.query('PRAGMA foreign_key_check("chats")').all()).toEqual([]);
       expect(database.query('PRAGMA quick_check("chats")').all()).not.toEqual([{ quick_check: "ok" }]);
-      expect(createCurrentPiclawTerminalSettlementStore(database, new Payloads(), new Runtime()).ok).toBeFalse();
+      expect(() => auditTerminalSettlementIntegrity(database)).toThrow("Settlement integrity check failed: chats");
       expect(database.query("SELECT integrity_guard FROM chats WHERE jid='corrupt'").get()).toEqual({ integrity_guard: -1 });
     } finally { database.close(); }
   });
 
-  test("required S02 and S05 table FK violations still reject terminal construction", () => {
+  test("offline audit rejects required S02 and S05 table FK violations", () => {
     for (const table of ["service_effect_s02_commit_outbox", "service_effect_s05_decisions"]) {
       const database = new Database(":memory:", { strict: true });
       try {
@@ -220,7 +222,7 @@ describe("EF-S02 composition schema and construction hardening", () => {
         }
         database.exec("PRAGMA foreign_keys=ON");
         expect(database.query("PRAGMA foreign_key_check").all().length).toBeGreaterThan(0);
-        expect(createCurrentPiclawTerminalSettlementStore(database, new Payloads(), new Runtime()).ok).toBeFalse();
+        expect(() => auditTerminalSettlementIntegrity(database)).toThrow(`Settlement foreign key check failed: ${table}`);
       } finally {
         database.close();
       }
