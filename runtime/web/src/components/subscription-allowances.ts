@@ -1,4 +1,4 @@
-import { html, useEffect, useRef, useState } from '../vendor/preact-htm.js';
+import { html, useEffect, useLayoutEffect, useRef, useState } from '../vendor/preact-htm.js';
 import { createVisibleInterval } from '../ui/visible-interval.js';
 import { estimatedTimeToHitLimitSeconds, selectPacingWindow, usageWindowTiming } from '../../../src/agent-pool/subscription-allowances/usage-window.js';
 import type { AllowanceAccount, AllowanceProvider } from '../../../src/agent-pool/subscription-allowances/index.js';
@@ -134,7 +134,13 @@ function WindowDetail({ window, now, allowance }: { window: Window; now: number;
   </div>`;
 }
 
-function Account({ account, initiallyOpen, now }: { account: AllowanceAccount; initiallyOpen: boolean; now: number }) {
+function Account({ account, activeChatJid, now }: { account: AllowanceAccount; activeChatJid: string | null; now: number }) {
+  const disclosure = useRef<HTMLDetailsElement>(null);
+  // Reopen on session changes, including when both sessions use the same provider.
+  // Keep native disclosure state untouched on refreshes and clock ticks.
+  useLayoutEffect(() => {
+    if (activeChatJid !== null && disclosure.current) disclosure.current.open = true;
+  }, [activeChatJid]);
   const [name, subtitle] = providers[account.provider];
   const { usage } = account;
   const windows = usage?.windows ?? [];
@@ -151,7 +157,7 @@ function Account({ account, initiallyOpen, now }: { account: AllowanceAccount; i
   if (balance && balance.monthSpend !== null) info.push(['Spent this month', money(balance.currency, balance.monthSpend)]);
   if (usage?.limitReached) info.push(['Account status', 'Limit reached']);
   const quotaFor = (window: Window) => usage?.allowances?.find(entry => entry.quotaId === window.meteredFeature);
-  return html`<details class="allowance-account" open=${initiallyOpen}>
+  return html`<details class="allowance-account" ref=${disclosure} open=${activeChatJid !== null}>
     <summary><span class="allowance-name">${name} <small>· ${usage?.plan || subtitle}</small></span>
       <span class="allowance-indicators">${shown.slice(0, 3).map(window => html`<${Ring} view=${windowView(window, now)} />`)}
       ${shown.length > 3 && html`<small>+${shown.length - 3}</small>`}
@@ -219,18 +225,25 @@ export function useSubscriptionAllowances(panelVisible: boolean, model: string |
   return { ...state, loading, now, refresh: () => setManual(value => value + 1), active: state.accounts.find(account => account.provider === provider) };
 }
 
-export function SubscriptionAllowances({ state }: { state: ReturnType<typeof useSubscriptionAllowances> }) {
+export function SubscriptionAllowances({ state, chatJid }: { state: ReturnType<typeof useSubscriptionAllowances>; chatJid: string }) {
+  const active = state.active;
+  const accounts = active ? [active, ...state.accounts.filter(account => account.provider !== active.provider)] : state.accounts;
+  const stack = useRef<HTMLDivElement>(null);
+  const activeProvider = active?.provider;
+  useLayoutEffect(() => {
+    if (activeProvider && stack.current) stack.current.scrollTop = 0;
+  }, [activeProvider, chatJid]);
   return html`<section class="allowances-panel" id="workbench-allowances" aria-labelledby="workbench-allowances-title">
-    <header class="allowances-header"><div><h2 id="workbench-allowances-title">Allowances</h2><small>Across sessions and tools</small></div>
+    <header class="allowances-header"><h2 id="workbench-allowances-title">Allowances</h2>
       <div class="allowances-actions"><small role="status">${state.loading ? 'Checking…' : state.error ? 'Unavailable' : ''}</small>
         <button type="button" class="sessions-sidebar-tool" title="Refresh allowances" aria-label="Refresh allowances" disabled=${state.loading} onClick=${state.refresh}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5" /></svg>
         </button>
       </div>
     </header>
-    <div class="allowances-stack" tabindex="0" aria-label="Account allowances" aria-busy=${state.loading ? 'true' : 'false'}>
-      ${state.accounts.map((account, index) => html`<${Account} key=${account.provider} account=${account} initiallyOpen=${index === 0} now=${state.now} />`)}
-      ${!state.accounts.length && html`<p>${state.loading ? 'Checking connected accounts…' : state.error ? 'Could not check allowances.' : 'No supported accounts connected.'}</p>`}
+    <div class="allowances-stack" ref=${stack} tabindex="0" aria-label="Account allowances" aria-busy=${state.loading ? 'true' : 'false'}>
+      ${accounts.map(account => html`<${Account} key=${account.provider} account=${account} activeChatJid=${account.provider === activeProvider ? chatJid : null} now=${state.now} />`)}
+      ${!accounts.length && html`<p>${state.loading ? 'Checking connected accounts…' : state.error ? 'Could not check allowances.' : 'No supported accounts connected.'}</p>`}
     </div>
     <div class="allowances-legend">Coloured gap: <span class="allowance-ahead">ahead of pace</span> · <span class="allowance-behind">behind pace</span></div>
   </section>`;

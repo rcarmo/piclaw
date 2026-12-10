@@ -918,7 +918,7 @@ export function WorkbenchSidebar({
       </section>
       ${shown && (metersOn || (allowancesVisible && !allowances.denied)) && html`
         <footer class="workbench-sidebar-footer">
-          ${allowancesVisible && !allowances.denied && html`<${SubscriptionAllowances} state=${allowances} />`}
+          ${allowancesVisible && !allowances.denied && html`<${SubscriptionAllowances} state=${allowances} chatJid=${currentChatJid} />`}
           ${metersOn && html`<${SystemMetersHud} mode="sidebar" />`}
         </footer>
       `}
