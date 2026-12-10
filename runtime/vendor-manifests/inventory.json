@@ -308,20 +308,6 @@
       "provenance": "manifest-linked"
     },
     {
-      "path": "runtime/web/static/common/js/vendor/babylon/babylon.js",
-      "bytes": 8963369,
-      "sha256": "d7d3bb93f01d3dbdfca8a0ec8bd3baf3a8f5979ae7585535c12efc28a489686c",
-      "manifests": [],
-      "provenance": "unrecorded"
-    },
-    {
-      "path": "runtime/web/static/common/js/vendor/babylon/babylon.meta.json",
-      "bytes": 326,
-      "sha256": "7459cc38f5f65e9ae5bd11f1684e85f2d5e9217f060bb59adf21dd7e290ad28b",
-      "manifests": [],
-      "provenance": "unrecorded"
-    },
-    {
       "path": "runtime/web/static/common/js/vendor/codemirror.js",
       "bytes": 898709,
       "sha256": "9e61cc5de3335148b3d0e18bd1b9e17050dd26701d8daacc1ce0d6076c681c45",
@@ -909,8 +895,6 @@
     "runtime/web/static/common/fonts/vendor/jetbrains-mono-latin-ext-700-italic.woff2",
     "runtime/web/static/common/fonts/vendor/jetbrains-mono-latin-ext-700-normal.woff2",
     "runtime/web/static/common/fonts/vendor/jetbrains-mono.meta.json",
-    "runtime/web/static/common/js/vendor/babylon/babylon.js",
-    "runtime/web/static/common/js/vendor/babylon/babylon.meta.json",
     "runtime/web/static/common/js/vendor/codemirror.js",
     "runtime/web/static/common/js/vendor/d3/d3.meta.json",
     "runtime/web/static/common/js/vendor/d3/d3.min.js",

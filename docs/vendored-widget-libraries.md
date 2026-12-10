@@ -6,32 +6,6 @@ These are trusted agent-authored widgets. The existing `allow-scripts allow-same
 
 The following libraries are vendored as static assets. Dashboard widgets and generated HTML artifacts from the `visual-artifact-generator` skill can load them explicitly from the paths below; the iframe does not inherit scripts or styles from the host page.
 
-## Babylon.js 9.16
-
-**Size:** 7.8 MiB (UMD)
-**Path:** `/static/common/js/vendor/babylon/babylon.js`
-**Global:** `BABYLON`
-**License:** Apache-2.0
-
-3D engine with PBR materials, GlowLayer, MeshBuilder, ArcRotateCamera,
-SceneLoader (STL, glTF), physics, particles, and post-processing.
-
-```html
-<canvas id="renderCanvas"></canvas>
-<script src="/static/common/js/vendor/babylon/babylon.js"></script>
-<script>
-  var canvas = document.getElementById('renderCanvas');
-  var engine = new BABYLON.Engine(canvas, true);
-  var scene = new BABYLON.Scene(engine);
-  var camera = new BABYLON.ArcRotateCamera('cam', -Math.PI/4, Math.PI/3, 10,
-    BABYLON.Vector3.Zero(), scene);
-  camera.attachControl(canvas, true);
-  new BABYLON.HemisphericLight('light', new BABYLON.Vector3(0, 1, 0), scene);
-  engine.runRenderLoop(function () { scene.render(); });
-  window.addEventListener('resize', function () { engine.resize(); });
-</script>
-```
-
 ## ECharts 6.1
 
 **Size:** 1.1 MB (minified UMD)

@@ -44,19 +44,6 @@ Vendored libraries (served from \`/static/common/js/vendor/\`):
 
 Widgets load these on demand via \`<script src>\` inside the iframe — they are NOT pre-loaded by the host page. Each widget only pays for the libraries it actually uses.
 
-- **Babylon.js 9.16** — UMD global build (exposes \`BABYLON\` global):
-  \`\`\`html
-  <script src="/static/common/js/vendor/babylon/babylon.js"></script>
-  <script>
-  var canvas = document.getElementById('renderCanvas');
-  var engine = new BABYLON.Engine(canvas, true);
-  var scene = new BABYLON.Scene(engine);
-  var camera = new BABYLON.ArcRotateCamera('cam', -Math.PI/4, Math.PI/3, 10, BABYLON.Vector3.Zero(), scene);
-  camera.attachControl(canvas, true);
-  scene.add(new BABYLON.HemisphericLight('light', new BABYLON.Vector3(0,1,0), scene));
-  engine.runRenderLoop(function(){ scene.render(); });
-  </script>
-  \`\`\`
 - **ECharts 6.1** — rich charting (bar, line, pie, heatmap, treemap, radar, geo, etc.):
   \`\`\`html
   <script src="/static/common/js/vendor/echarts/echarts.min.js"></script>
