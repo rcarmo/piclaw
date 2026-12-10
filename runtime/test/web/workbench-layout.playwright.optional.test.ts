@@ -197,6 +197,7 @@ for (const engine of ['chromium', 'webkit']) {
       expect((await rect(page, '.workbench-sidebar-footer .system-meters-spark'))!.width).toBeGreaterThan(host.width / 2);
       // Off and on from the activity bar.
       const meters = page.locator('.workbench-activity-meters');
+      await page.locator('.workbench-activity-allowances').click();
       expect(await meters.getAttribute('aria-pressed')).toBe('true');
       await meters.click(); await settle(page);
       expect(await meters.getAttribute('aria-pressed')).toBe('false');
@@ -725,6 +726,7 @@ for (const engine of ['chromium', 'webkit']) {
 for (const engine of ['chromium', 'webkit']) {
   browserTest(`${engine}: allowance icon follows the active model, refreshes the tooltip and toggles only its panel`, async () => {
     const { page, errors } = await open(engine, 1440, 900, '?allowances=1');
+    await page.route('**/agent/system-metrics*', route => route.fulfill({ json: { cpu_percent: 12, ram_percent: 40 } }));
     const checkedAt = new Date().toISOString();
     const reset = (remainingSeconds: number) => new Date(Date.now() + remainingSeconds * 1000).toISOString();
     let used = 64;
@@ -770,8 +772,24 @@ for (const engine of ['chromium', 'webkit']) {
       expect(await toggle.locator('svg circle').count()).toBe(1);
       await toggle.press('Space');
       expect(await panel.isVisible()).toBe(true);
-      const aboveList = await panel.evaluate(el => !!(el.compareDocumentPosition(document.querySelector('.sessions-sidebar-list')!) & Node.DOCUMENT_POSITION_FOLLOWING));
-      expect(aboveList).toBe(true);
+      const footer = page.locator('.workbench-sidebar-footer');
+      const meterHud = footer.locator('.system-meters-hud-sidebar');
+      expect(await footer.locator('.allowances-panel').count()).toBe(1);
+      await meterHud.waitFor({ state: 'visible' });
+      const measureStack = () => Promise.all([panel.boundingBox(), meterHud.boundingBox()]);
+      const [quotaBox, meterBox] = await measureStack();
+      expect(quotaBox!.y + quotaBox!.height).toBeLessThanOrEqual(meterBox!.y);
+      expect(quotaBox!.width).toBeCloseTo(meterBox!.width, 0);
+      await meters.click();
+      expect(await panel.isVisible()).toBe(true);
+      expect(await meterHud.count()).toBe(0);
+      await page.locator(explorerButton).click();
+      expect(await panel.isVisible()).toBe(true);
+      await toggle.click();
+      expect(await footer.count()).toBe(0);
+      await toggle.click();
+      expect(await panel.isVisible()).toBe(true);
+      expect((await state(page)).view).toBe('explorer');
       await noOverflow(page);
       expect(errors).toEqual([]);
     } finally { await page.close(); }
@@ -779,6 +797,7 @@ for (const engine of ['chromium', 'webkit']) {
 
   browserTest(`${engine}: allowances remain accessible and independently toggleable in the 390px drawer`, async () => {
     const { page, errors } = await open(engine, 390, 844, '?allowances=1');
+    await page.route('**/agent/system-metrics*', route => route.fulfill({ json: { cpu_percent: 12, ram_percent: 40 } }));
     try {
       await page.locator('[data-testid="hamburger"]').tap();
       await page.getByRole('menuitemcheckbox', { name: /Sessions/ }).tap();
@@ -786,6 +805,11 @@ for (const engine of ['chromium', 'webkit']) {
       const panel = page.getByRole('region', { name: 'Allowances', exact: true });
       expect(await panel.isVisible()).toBe(true);
       await panel.getByText('No supported accounts connected.', { exact: true }).waitFor({ state: 'visible' });
+      const meterHud = page.locator('.workbench-sidebar-footer .system-meters-hud-sidebar');
+      await meterHud.waitFor({ state: 'visible' });
+      const panelBox = (await panel.boundingBox())!, meterBox = (await meterHud.boundingBox())!;
+      expect(panelBox.y + panelBox.height).toBeLessThanOrEqual(meterBox.y);
+      expect(meterBox.y + meterBox.height).toBeLessThanOrEqual(844);
       await toggle.tap();
       expect(await panel.count()).toBe(0);
       await toggle.tap();

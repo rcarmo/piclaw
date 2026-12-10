@@ -188,6 +188,9 @@ html[data-iphone-standalone-compose-inset="1"] .app-shell:has(> .workbench-statu
 }
 
 .workbench-sidebar-footer {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
     flex: 0 0 auto;
     padding: 6px 8px;
     border-top: 1px solid var(--border-color);
@@ -684,7 +687,7 @@ html[data-iphone-standalone-compose-inset="1"] .app-shell:has(> .workbench-statu
     }
 }
 
-.workbench-sidebar-footer:not(:has(.system-meters-hud)) {
+.workbench-sidebar-footer:not(:has(.system-meters-hud, .allowances-panel)) {
     display: none;
 }
 
@@ -1401,8 +1404,7 @@ html[data-iphone-standalone-compose-inset="1"] .app-shell:has(> .workbench-statu
     flex-direction: column;
     flex: 0 1 auto;
     min-height: 0;
-    max-height: 60%;
-    margin: 0 8px 4px;
+    max-height: min(360px, calc(var(--app-height, 100dvh) * 0.4));
     border: 1px solid var(--border-color);
     border-radius: 8px;
     background: var(--bg-primary);

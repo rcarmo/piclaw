@@ -315,7 +315,7 @@ export function WorkbenchSidebar({
   // Shown: the view host is visible (desktop side bar or narrow drawer).
   const shown = drawerMode ? drawerOpen : open;
   const [allowancesOn, setAllowancesOn] = useState(() => getLocalStorageBoolean('piclaw:allowances-open', true));
-  const allowancesVisible = allowancesOn && shown && view === 'sessions';
+  const allowancesVisible = allowancesOn && shown;
   const allowances = useSubscriptionAllowances(allowancesVisible, drawerMode && !shown ? null : currentModel);
   const allowance = allowanceIcon(allowances.active, currentModel, allowances.now);
   const [query, setQuery] = useState('');
@@ -803,7 +803,7 @@ export function WorkbenchSidebar({
               const next = !allowancesVisible;
               setAllowancesOn(next);
               setLocalStorageItem('piclaw:allowances-open', String(next));
-              if (next && (!shown || view !== 'sessions')) selectView('sessions');
+              if (next && !shown) setShown(true);
             }}>${allowance.graphic}</button>
         `}
         <span class="workbench-activity-spacer"></span>
@@ -829,7 +829,6 @@ export function WorkbenchSidebar({
         ${query && html`<button type="button" class="sessions-sidebar-search-clear" title="Clear session search" aria-label="Clear session search"
           onMouseDown=${(event) => event.preventDefault()} onClick=${() => { setQuery(''); searchRef.current?.focus(); }}>×</button>`}
       </div>
-      ${allowancesVisible && !allowances.denied && html`<${SubscriptionAllowances} state=${allowances} />`}
       <nav class="sessions-sidebar-list" aria-label="Session list" aria-busy=${sessionInventoryStatus === 'loading' ? 'true' : undefined}>
         ${total === 0 && html`<div class="sessions-sidebar-empty">${sessionInventoryStatus === 'loading' ? t('compose.loadingSessions') : sessionInventoryStatus === 'unavailable' ? t('compose.sessionsUnavailable') : query ? `No sessions match “${query}”.` : 'No sessions.'}</div>`}
         ${sections.map((section) => html`
@@ -917,7 +916,12 @@ export function WorkbenchSidebar({
       <section id="workbench-view-explorer" class="workbench-view workbench-view-explorer" role="tabpanel" aria-label="Explorer" hidden=${view !== 'explorer'}>
         ${explorer}
       </section>
-      ${shown && metersOn && html`<footer class="workbench-sidebar-footer"><${SystemMetersHud} mode="sidebar" /></footer>`}
+      ${shown && (metersOn || (allowancesVisible && !allowances.denied)) && html`
+        <footer class="workbench-sidebar-footer">
+          ${allowancesVisible && !allowances.denied && html`<${SubscriptionAllowances} state=${allowances} />`}
+          ${metersOn && html`<${SystemMetersHud} mode="sidebar" />`}
+        </footer>
+      `}
       </div>
     </aside>
     ${!drawerMode && html`
