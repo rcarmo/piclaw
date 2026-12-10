@@ -1,0 +1,1301 @@
+[
+  {
+    "bugs": {
+      "url": "https://github.com/earendil-works/pi/issues"
+    },
+    "dist": {
+      "shasum": "eb40aafe2b4f5f6558623f7189a6178f0050f725",
+      "tarball": "https://registry.npmjs.org/@earendil-works/chord/-/chord-1.9.1.tgz",
+      "fileCount": 1551,
+      "integrity": "sha512-lnKKkVTbUOTk4O/rJt2RTDd0RHL8LUd5BloPrWUNCVPpN/uf+iUZzIfwugcGo2YkmPPlg4C/tiAXa93XWH2JnQ==",
+      "signatures": [
+        {
+          "sig": "MEUCIQD6f8Pw5lQ2mUX1x7mGEdneARTCk+Z6gNkzQ2uJidbiuAIgWeoqtsIfhp49w4i6vHEKATJnrKyNFKRZNTvdRUugduA=",
+          "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+        },
+        {
+          "sig": "MEQCIG11jC5+lF/mD1NBequ/vaORKmpTUl8oN+7SH7wI9O48AiATRwur2+nGOMoQoNW3ufKbHQzf0Pb12wZseCu33JEWPA==",
+          "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+        }
+      ],
+      "attestations": {
+        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@earendil-works%2fchord@1.9.1",
+        "provenance": {
+          "predicateType": "https://slsa.dev/provenance/v1"
+        }
+      },
+      "unpackedSize": 15571536
+    },
+    "main": "./dist/index.js",
+    "name": "@earendil-works/chord",
+    "type": "module",
+    "_from": "file:/tmp/pi-package-artifacts-fRqOFT/tarballs/earendil-works-chord-1.9.1-96728a9154db.tgz",
+    "types": "./dist/index.d.ts",
+    "author": {
+      "name": "Earendil Works"
+    },
+    "engines": {
+      "node": ">=22.19.0"
+    },
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js",
+        "source": "./src/index.ts"
+      },
+      "./app": {
+        "types": "./dist/node/app/index.d.ts",
+        "import": "./dist/node/app/index.js",
+        "source": "./src/node/app/index.ts"
+      },
+      "./tui": {
+        "types": "./dist/tui/index.d.ts",
+        "import": "./dist/tui/index.js",
+        "source": "./src/tui/index.ts"
+      },
+      "./web": {
+        "types": "./dist/web/index.d.ts",
+        "import": "./dist/web/index.js",
+        "source": "./src/web/index.ts"
+      },
+      "./http": {
+        "types": "./dist/node/http/index.d.ts",
+        "import": "./dist/node/http/index.js",
+        "source": "./src/node/http/index.ts"
+      },
+      "./json": {
+        "types": "./dist/json.d.ts",
+        "import": "./dist/json.js",
+        "source": "./src/json.ts"
+      },
+      "./sync": {
+        "types": "./dist/sync/index.d.ts",
+        "import": "./dist/sync/index.js",
+        "source": "./src/sync/index.ts"
+      },
+      "./delta": {
+        "types": "./dist/delta/index.d.ts",
+        "import": "./dist/delta/index.js",
+        "source": "./src/delta/index.ts"
+      },
+      "./react": {
+        "types": "./dist/react/index.d.ts",
+        "import": "./dist/react/index.js",
+        "source": "./src/react/index.ts"
+      },
+      "./watch": {
+        "types": "./dist/watch.d.ts",
+        "import": "./dist/watch.js",
+        "source": "./src/watch.ts"
+      },
+      "./output": {
+        "types": "./dist/output.d.ts",
+        "import": "./dist/output.js",
+        "source": "./src/output.ts"
+      },
+      "./sqlite": {
+        "types": "./dist/sqlite/index.d.ts",
+        "import": "./dist/sqlite/index.js",
+        "source": "./src/sqlite/index.ts"
+      },
+      "./context": {
+        "types": "./dist/context/index.d.ts",
+        "import": "./dist/context/index.js",
+        "source": "./src/context/index.ts"
+      },
+      "./plugins": {
+        "types": "./dist/node/plugins/index.d.ts",
+        "import": "./dist/node/plugins/index.js",
+        "source": "./src/node/plugins/index.ts"
+      },
+      "./workers": {
+        "types": "./dist/node/workers/index.d.ts",
+        "import": "./dist/node/workers/index.js",
+        "source": "./src/node/workers/index.ts"
+      },
+      "./surfaces": {
+        "types": "./dist/node/surfaces/index.d.ts",
+        "import": "./dist/node/surfaces/index.js",
+        "source": "./src/node/surfaces/index.ts"
+      },
+      "./app/files": {
+        "types": "./dist/node/app/files-entry.d.ts",
+        "import": "./dist/node/app/files-entry.js",
+        "source": "./src/node/app/files-entry.ts"
+      },
+      "./compression": {
+        "types": "./dist/node/compression.d.ts",
+        "import": "./dist/node/compression.js",
+        "source": "./src/node/compression.ts"
+      },
+      "./sqlite/node": {
+        "types": "./dist/sqlite/node.d.ts",
+        "import": "./dist/sqlite/node.js",
+        "source": "./src/sqlite/node.ts"
+      },
+      "./package.json": "./package.json",
+      "./tui/launcher": {
+        "types": "./dist/node/tui/index.d.ts",
+        "import": "./dist/node/tui/index.js",
+        "source": "./src/node/tui/index.ts"
+      },
+      "./workers/child": {
+        "types": "./dist/node/workers/child.d.ts",
+        "import": "./dist/node/workers/child.js",
+        "source": "./src/node/workers/child.ts"
+      },
+      "./plugins/runtime": {
+        "types": "./dist/node/plugins/runtime.d.ts",
+        "import": "./dist/node/plugins/runtime.js",
+        "source": "./src/node/plugins/runtime.ts"
+      },
+      "./telemetry-ingest": {
+        "types": "./dist/telemetry-ingest/index.d.ts",
+        "import": "./dist/telemetry-ingest/index.js",
+        "source": "./src/telemetry-ingest/index.ts"
+      },
+      "./telemetry-sqlite": {
+        "types": "./dist/telemetry-sqlite/index.d.ts",
+        "import": "./dist/telemetry-sqlite/index.js",
+        "source": "./src/telemetry-sqlite/index.ts"
+      },
+      "./sqlite/cloudflare": {
+        "types": "./dist/sqlite/cloudflare.d.ts",
+        "import": "./dist/sqlite/cloudflare.js",
+        "source": "./src/sqlite/cloudflare.ts"
+      },
+      "./telemetry-sqlite/node": {
+        "types": "./dist/telemetry-sqlite/node.d.ts",
+        "import": "./dist/telemetry-sqlite/node.js",
+        "source": "./src/telemetry-sqlite/node.ts"
+      }
+    },
+    "license": "MIT",
+    "scripts": {
+      "test": "vitest --run",
+      "build": "tsc -p tsconfig.build.json",
+      "clean": "node ../../scripts/package-files.mjs clean dist",
+      "prepublishOnly": "npm run clean && npm run build"
+    },
+    "_npmUser": {
+      "name": "GitHub Actions",
+      "email": "npm-oidc-no-reply@github.com",
+      "trustedPublisher": {
+        "id": "github",
+        "oidcConfigId": "9bb344c7-1b64-4b2b-a054-25c1ef29c6d7"
+      }
+    },
+    "homepage": "https://github.com/earendil-works/pi#readme",
+    "keywords": [
+      "application",
+      "plugins",
+      "rpc",
+      "contracts",
+      "state"
+    ],
+    "_resolved": "/tmp/pi-package-artifacts-fRqOFT/tarballs/earendil-works-chord-1.9.1-96728a9154db.tgz",
+    "_integrity": "sha512-lnKKkVTbUOTk4O/rJt2RTDd0RHL8LUd5BloPrWUNCVPpN/uf+iUZzIfwugcGo2YkmPPlg4C/tiAXa93XWH2JnQ==",
+    "repository": {
+      "url": "git+https://github.com/earendil-works/pi.git",
+      "type": "git",
+      "directory": "packages/chord"
+    },
+    "_npmVersion": "11.16.0",
+    "description": "Object runtime for apps across processes: contracts, documents, a store, links, plugins with hot reload, HTTP, workers, web and terminal clients",
+    "directories": {},
+    "maintainers": [
+      {
+        "name": "mitsuhiko",
+        "email": "armin.ronacher@active-4.com"
+      },
+      {
+        "name": "badlogic",
+        "email": "mario@badlogicgames.com"
+      },
+      {
+        "name": "rwachtler",
+        "email": "r.wachtler@outlook.com"
+      }
+    ],
+    "sideEffects": false,
+    "_nodeVersion": "22.23.5",
+    "dependencies": {
+      "@earendil-works/pi-schema": "1.9.1",
+      "@earendil-works/pi-telemetry": "1.9.1"
+    },
+    "_hasShrinkwrap": false,
+    "devDependencies": {
+      "ws": "8.21.0",
+      "react": "19.3.0",
+      "vitest": "4.1.12",
+      "@types/ws": "8.18.2",
+      "miniflare": "5.20261023.2-beta",
+      "react-dom": "19.3.0",
+      "@types/react": "19.2.14",
+      "@types/react-dom": "19.2.3"
+    },
+    "peerDependencies": {
+      "ws": "^8.21.0",
+      "react": "^19.3.0",
+      "esbuild": "^0.28.2"
+    },
+    "peerDependenciesMeta": {
+      "ws": {
+        "optional": true
+      },
+      "react": {
+        "optional": true
+      },
+      "esbuild": {
+        "optional": true
+      }
+    },
+    "_npmOperationalInternal": {
+      "tmp": "tmp/chord_1.9.1_1796939336539_0.37113914634836176",
+      "host": "s3://npm-registry-packages-npm-production"
+    },
+    "_id": "@earendil-works/chord@1.9.1",
+    "version": "1.9.1"
+  },
+  {
+    "bin": {
+      "pi-ai": "dist/cli.js"
+    },
+    "bugs": {
+      "url": "https://github.com/earendil-works/pi/issues"
+    },
+    "dist": {
+      "shasum": "4adccb6f08537573f90cf77a6fc99cb5b94246b2",
+      "tarball": "https://registry.npmjs.org/@earendil-works/pi-ai/-/pi-ai-1.9.1.tgz",
+      "fileCount": 955,
+      "integrity": "sha512-FggSmghKAXQ6eV+Miyh92BND/T8/4ovgffeQfdylMNHtu9Rfw06ziRUtPhByNKPGKnOphytIyrHzFZZl6pkLdQ==",
+      "signatures": [
+        {
+          "sig": "MEQCIHiA8oUf6g4RLLU5MUR7zttowDKhxWbS+b8zAPj/fsTqAiBfYAd2GvNinWYVdgpj0fnLziyTavGNWCUogKIwUlMqpA==",
+          "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+        },
+        {
+          "sig": "MEUCIQC5AljVRMVS7vI3Z9thRmSIe8tIINi2bFn2TGf0VfnAFgIgZeOXQIPHjp69ifvrl0mCQZHAxK4yb6OEAxrajLuI5pU=",
+          "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+        }
+      ],
+      "attestations": {
+        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@earendil-works%2fpi-ai@1.9.1",
+        "provenance": {
+          "predicateType": "https://slsa.dev/provenance/v1"
+        }
+      },
+      "unpackedSize": 4899894
+    },
+    "main": "./dist/index.js",
+    "name": "@earendil-works/pi-ai",
+    "type": "module",
+    "_from": "file:/tmp/pi-package-artifacts-fRqOFT/tarballs/earendil-works-pi-ai-1.9.1-1608129a084a.tgz",
+    "types": "./dist/index.d.ts",
+    "author": {
+      "name": "Mario Zechner"
+    },
+    "engines": {
+      "node": ">=22.19.0"
+    },
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js"
+      },
+      "./api/*": {
+        "types": "./dist/api/*.d.ts",
+        "import": "./dist/api/*.js"
+      },
+      "./oauth": {
+        "types": "./dist/oauth.d.ts",
+        "import": "./dist/oauth.js"
+      },
+      "./compat": {
+        "types": "./dist/compat.d.ts",
+        "import": "./dist/compat.js"
+      },
+      "./models": {
+        "types": "./dist/models.d.ts",
+        "import": "./dist/models.js"
+      },
+      "./utils/*": {
+        "types": "./dist/utils/*.d.ts",
+        "import": "./dist/utils/*.js"
+      },
+      "./bun-oauth": {
+        "types": "./dist/bun-oauth.d.ts",
+        "import": "./dist/bun-oauth.js"
+      },
+      "./lazy-oauth": {
+        "types": "./dist/lazy-oauth.d.ts",
+        "import": "./dist/lazy-oauth.js"
+      },
+      "./providers/*": {
+        "types": "./dist/providers/*.d.ts",
+        "import": "./dist/providers/*.js"
+      },
+      "./bedrock-provider": {
+        "types": "./dist/bedrock-provider.d.ts",
+        "import": "./dist/bedrock-provider.js"
+      },
+      "./session-resources": {
+        "types": "./dist/session-resources.d.ts",
+        "import": "./dist/session-resources.js"
+      },
+      "./lazy-bedrock-provider": {
+        "types": "./dist/lazy-bedrock-provider.d.ts",
+        "import": "./dist/lazy-bedrock-provider.js"
+      }
+    },
+    "license": "MIT",
+    "scripts": {
+      "test": "vitest --run",
+      "build": "npm run generate-models && npm run build:offline",
+      "clean": "node ../../scripts/package-files.mjs clean dist",
+      "build:offline": "npm run check:model-data && tsc -p tsconfig.build.json && node ../../scripts/package-files.mjs clean dist/providers/data && node ../../scripts/package-files.mjs copy src/providers/data dist/providers",
+      "prepublishOnly": "npm run clean && npm run build",
+      "generate-models": "node catalog/generate.ts --strict",
+      "check:model-data": "node scripts/check-model-data.ts",
+      "hydrate-model-data": "node catalog/generate.ts --strict --data-only",
+      "generate-model-catalog": "node catalog/generate.ts --strict --json-only --json-output ../../.artifacts/model-catalog"
+    },
+    "_npmUser": {
+      "name": "GitHub Actions",
+      "email": "npm-oidc-no-reply@github.com",
+      "trustedPublisher": {
+        "id": "github",
+        "oidcConfigId": "975b2765-9d44-42ba-a322-c1cbbce03f36"
+      }
+    },
+    "homepage": "https://github.com/earendil-works/pi#readme",
+    "keywords": [
+      "ai",
+      "llm",
+      "openai",
+      "anthropic",
+      "gemini",
+      "bedrock",
+      "unified",
+      "api"
+    ],
+    "_resolved": "/tmp/pi-package-artifacts-fRqOFT/tarballs/earendil-works-pi-ai-1.9.1-1608129a084a.tgz",
+    "_integrity": "sha512-FggSmghKAXQ6eV+Miyh92BND/T8/4ovgffeQfdylMNHtu9Rfw06ziRUtPhByNKPGKnOphytIyrHzFZZl6pkLdQ==",
+    "repository": {
+      "url": "git+https://github.com/earendil-works/pi.git",
+      "type": "git",
+      "directory": "packages/ai"
+    },
+    "_npmVersion": "11.16.0",
+    "description": "Unified LLM API with automatic model discovery and provider configuration",
+    "directories": {},
+    "maintainers": [
+      {
+        "name": "mitsuhiko",
+        "email": "armin.ronacher@active-4.com"
+      },
+      {
+        "name": "badlogic",
+        "email": "mario@badlogicgames.com"
+      },
+      {
+        "name": "rwachtler",
+        "email": "r.wachtler@outlook.com"
+      }
+    ],
+    "sideEffects": [
+      "./dist/compat.js",
+      "./dist/images.js",
+      "./dist/providers/images/register-builtins.js"
+    ],
+    "_nodeVersion": "22.23.5",
+    "dependencies": {
+      "openai": "7.59.0",
+      "partial-json": "0.1.7",
+      "@google/genai": "3.6.1",
+      "http-proxy-agent": "9.1.0",
+      "@anthropic-ai/sdk": "0.129.0",
+      "https-proxy-agent": "9.1.0",
+      "@earendil-works/pi-schema": "1.9.1",
+      "@smithy/node-http-handler": "4.12.1",
+      "@earendil-works/pi-telemetry": "1.9.1",
+      "@aws-sdk/client-bedrock-runtime": "3.1127.0",
+      "@aws-sdk/credential-provider-node": "3.972.82"
+    },
+    "_hasShrinkwrap": false,
+    "devDependencies": {
+      "canvas": "3.2.3",
+      "vitest": "4.1.12",
+      "typebox": "1.3.27",
+      "@types/node": "22.19.19"
+    },
+    "_npmOperationalInternal": {
+      "tmp": "tmp/pi-ai_1.9.1_1796939134036_0.8780565593001183",
+      "host": "s3://npm-registry-packages-npm-production"
+    },
+    "_id": "@earendil-works/pi-ai@1.9.1",
+    "version": "1.9.1"
+  },
+  {
+    "bugs": {
+      "url": "https://github.com/earendil-works/pi/issues"
+    },
+    "dist": {
+      "shasum": "fbc40ab2e851fc43c7ba28a3f57af85b8ca4af75",
+      "tarball": "https://registry.npmjs.org/@earendil-works/pi-agent-core/-/pi-agent-core-1.9.1.tgz",
+      "fileCount": 26,
+      "integrity": "sha512-CYdxI3X4+q3SBQ4ry/hybpkTr/7SO+EwcWBYgd1pfxfsjazum/u580A/qVU80TC70urepi/h/BmEc0xKy8p6Bw==",
+      "signatures": [
+        {
+          "sig": "MEUCIE6qGvbG2Z/NfbzdlMVE6e4akGHkdnKRIh/8bCyLKZMZAiEAlJls5p0WZN2FK7kZHFNCFHpXHAjpEtSpkOjW6gpZMHU=",
+          "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+        },
+        {
+          "sig": "MEUCIQDuo01P/hTaWw9jbgEoAJYNW0N3lNj2AcrDYYH89d9Q9QIgL44OOStlgTHwXMcXnmJK3kzNwCGEAhVGJEEzhPymGwQ=",
+          "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+        }
+      ],
+      "attestations": {
+        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@earendil-works%2fpi-agent-core@1.9.1",
+        "provenance": {
+          "predicateType": "https://slsa.dev/provenance/v1"
+        }
+      },
+      "unpackedSize": 274342
+    },
+    "main": "./dist/index.js",
+    "name": "@earendil-works/pi-agent-core",
+    "type": "module",
+    "_from": "file:/tmp/pi-package-artifacts-fRqOFT/tarballs/earendil-works-pi-agent-core-1.9.1-0987712375f8.tgz",
+    "types": "./dist/index.d.ts",
+    "author": {
+      "name": "Mario Zechner"
+    },
+    "engines": {
+      "node": ">=22.19.0"
+    },
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js"
+      },
+      "./package.json": "./package.json"
+    },
+    "license": "MIT",
+    "scripts": {
+      "test": "vitest --run",
+      "build": "tsc -p tsconfig.build.json",
+      "clean": "node ../../scripts/package-files.mjs clean dist",
+      "prepublishOnly": "npm run build"
+    },
+    "_npmUser": {
+      "name": "GitHub Actions",
+      "email": "npm-oidc-no-reply@github.com",
+      "trustedPublisher": {
+        "id": "github",
+        "oidcConfigId": "88950ed8-2b60-49c0-8df2-7770367a49eb"
+      }
+    },
+    "homepage": "https://github.com/earendil-works/pi#readme",
+    "keywords": [
+      "ai",
+      "agent",
+      "llm",
+      "transport",
+      "state-management"
+    ],
+    "_resolved": "/tmp/pi-package-artifacts-fRqOFT/tarballs/earendil-works-pi-agent-core-1.9.1-0987712375f8.tgz",
+    "_integrity": "sha512-CYdxI3X4+q3SBQ4ry/hybpkTr/7SO+EwcWBYgd1pfxfsjazum/u580A/qVU80TC70urepi/h/BmEc0xKy8p6Bw==",
+    "repository": {
+      "url": "git+https://github.com/earendil-works/pi.git",
+      "type": "git",
+      "directory": "packages/agent"
+    },
+    "_npmVersion": "11.16.0",
+    "description": "General-purpose agent with transport abstraction, state management, and attachment support",
+    "directories": {},
+    "maintainers": [
+      {
+        "name": "mitsuhiko",
+        "email": "armin.ronacher@active-4.com"
+      },
+      {
+        "name": "badlogic",
+        "email": "mario@badlogicgames.com"
+      },
+      {
+        "name": "rwachtler",
+        "email": "r.wachtler@outlook.com"
+      }
+    ],
+    "_nodeVersion": "22.23.5",
+    "dependencies": {
+      "@earendil-works/pi-ai": "1.9.1",
+      "@earendil-works/pi-schema": "1.9.1"
+    },
+    "_hasShrinkwrap": false,
+    "devDependencies": {
+      "vitest": "4.1.12",
+      "@types/node": "22.19.19"
+    },
+    "_npmOperationalInternal": {
+      "tmp": "tmp/pi-agent-core_1.9.1_1796939047118_0.3420805537378936",
+      "host": "s3://npm-registry-packages-npm-production"
+    },
+    "_id": "@earendil-works/pi-agent-core@1.9.1",
+    "version": "1.9.1"
+  },
+  {
+    "bugs": {
+      "url": "https://github.com/earendil-works/pi/issues"
+    },
+    "dist": {
+      "shasum": "818a9b765bf234cefe4ee4c6481d43e0de33e3b6",
+      "tarball": "https://registry.npmjs.org/@earendil-works/pi-codemode/-/pi-codemode-1.9.1.tgz",
+      "fileCount": 74,
+      "integrity": "sha512-hl5xmJAuHgJFcn/5L3TXqu3ylsJDyskHrwGEQXDt9YLE7PB6764hwUrkjyrc9XaD30Cs/bO+rwy99fFlW3Fg8w==",
+      "signatures": [
+        {
+          "sig": "MEYCIQCpRLksXSSYfmMZGBEbFwvM0152BMah8KW60Ky5RVRFTAIhAPhPt1Kz0hlbtaABzBoG9yZxJIFHeGvtlHCIrcVza0y2",
+          "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+        },
+        {
+          "sig": "MEUCIA/daGfinkydET/5M7y6LOeC72HWH8cSZqR5j9MOXg4eAiEAzqUJoH0qGx08nQQC+jzE4onOdYswfCqZ6gHr3eG0Gj0=",
+          "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+        }
+      ],
+      "attestations": {
+        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@earendil-works%2fpi-codemode@1.9.1",
+        "provenance": {
+          "predicateType": "https://slsa.dev/provenance/v1"
+        }
+      },
+      "unpackedSize": 524218
+    },
+    "main": "./dist/index.js",
+    "name": "@earendil-works/pi-codemode",
+    "type": "module",
+    "_from": "file:/tmp/pi-package-artifacts-fRqOFT/tarballs/earendil-works-pi-codemode-1.9.1-865e7198902e.tgz",
+    "types": "./dist/index.d.ts",
+    "author": {
+      "name": "Earendil Works"
+    },
+    "engines": {
+      "node": ">=22.19.0"
+    },
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js",
+        "source": "./src/index.ts"
+      },
+      "./source": {
+        "types": "./dist/source.d.ts",
+        "import": "./dist/source.js",
+        "source": "./src/source.ts"
+      },
+      "./worker": {
+        "types": "./dist/runtime/worker.d.ts",
+        "import": "./dist/runtime/worker.js",
+        "source": "./src/runtime/worker.ts"
+      },
+      "./portable": {
+        "types": "./dist/portable.d.ts",
+        "import": "./dist/portable.js",
+        "source": "./src/portable.ts"
+      },
+      "./discovery": {
+        "types": "./dist/discovery.d.ts",
+        "import": "./dist/discovery.js",
+        "source": "./src/discovery.ts"
+      },
+      "./cloudflare": {
+        "types": "./dist/cloudflare.d.ts",
+        "import": "./dist/cloudflare.js",
+        "source": "./src/cloudflare.ts"
+      },
+      "./declarations": {
+        "types": "./dist/declarations.d.ts",
+        "import": "./dist/declarations.js",
+        "source": "./src/declarations.ts"
+      }
+    },
+    "license": "MIT",
+    "scripts": {
+      "test": "vitest --run",
+      "build": "tsc -p tsconfig.build.json",
+      "clean": "node ../../scripts/package-files.mjs clean dist",
+      "prepublishOnly": "npm run clean && npm run build"
+    },
+    "_npmUser": {
+      "name": "GitHub Actions",
+      "email": "npm-oidc-no-reply@github.com",
+      "trustedPublisher": {
+        "id": "github",
+        "oidcConfigId": "9bbccde5-b504-4513-80eb-7a9dfb6d8e46"
+      }
+    },
+    "homepage": "https://github.com/earendil-works/pi#readme",
+    "keywords": [
+      "pi",
+      "codemode",
+      "sandbox",
+      "quickjs",
+      "wasm",
+      "cloudflare",
+      "durable-objects"
+    ],
+    "_resolved": "/tmp/pi-package-artifacts-fRqOFT/tarballs/earendil-works-pi-codemode-1.9.1-865e7198902e.tgz",
+    "_integrity": "sha512-hl5xmJAuHgJFcn/5L3TXqu3ylsJDyskHrwGEQXDt9YLE7PB6764hwUrkjyrc9XaD30Cs/bO+rwy99fFlW3Fg8w==",
+    "repository": {
+      "url": "git+https://github.com/earendil-works/pi.git",
+      "type": "git",
+      "directory": "packages/codemode"
+    },
+    "_npmVersion": "11.16.0",
+    "description": "Sandboxed JavaScript execution where the only capability is calling injected tools",
+    "directories": {},
+    "maintainers": [
+      {
+        "name": "mitsuhiko",
+        "email": "armin.ronacher@active-4.com"
+      },
+      {
+        "name": "badlogic",
+        "email": "mario@badlogicgames.com"
+      },
+      {
+        "name": "rwachtler",
+        "email": "r.wachtler@outlook.com"
+      }
+    ],
+    "_nodeVersion": "22.23.5",
+    "dependencies": {
+      "quickjs-wasi": "3.6.2"
+    },
+    "_hasShrinkwrap": false,
+    "devDependencies": {
+      "vitest": "4.1.12"
+    },
+    "_npmOperationalInternal": {
+      "tmp": "tmp/pi-codemode_1.9.1_1796939106453_0.9827021056844609",
+      "host": "s3://npm-registry-packages-npm-production"
+    },
+    "_id": "@earendil-works/pi-codemode@1.9.1",
+    "version": "1.9.1"
+  },
+  {
+    "bin": {
+      "pi": "dist/bundle/cli.js"
+    },
+    "bugs": {
+      "url": "https://github.com/earendil-works/pi/issues"
+    },
+    "dist": {
+      "shasum": "c6fd37caed21aeeba7b13591f0f56ccfe6f5ec93",
+      "tarball": "https://registry.npmjs.org/@earendil-works/pi-coding-agent/-/pi-coding-agent-1.9.1.tgz",
+      "fileCount": 1355,
+      "integrity": "sha512-IAzHs+gTRro5W8vYKXeiP2MX6XgfjcTdTO/bflQQRRdlYz5j3cQHAS1wpJne1/kBCOyTxnGMxqmk5DpQHZkmLw==",
+      "signatures": [
+        {
+          "sig": "MEUCIHKafF7w4t1tNjViD3Z7ygl47gYvOFrSf9WeczAakgdJAiEA3yltswDW8fcpHXewheddCQpuPRR9m9SdealQIgLMAUY=",
+          "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+        },
+        {
+          "sig": "MEQCIDPtfQGJKRdaNrIQ1ovitKGWWfPfTRVlCjn4flDDyiuFAiB7seBp2iVphQ4q8uSF/+q5FB1fDiu0m6bsX38sQaB7Tg==",
+          "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+        }
+      ],
+      "attestations": {
+        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@earendil-works%2fpi-coding-agent@1.9.1",
+        "provenance": {
+          "predicateType": "https://slsa.dev/provenance/v1"
+        }
+      },
+      "unpackedSize": 25354951
+    },
+    "main": "./dist/index.js",
+    "name": "@earendil-works/pi-coding-agent",
+    "type": "module",
+    "_from": "file:/tmp/pi-package-artifacts-fRqOFT/tarballs/earendil-works-pi-coding-agent-1.9.1-200cc7b3e813.tgz",
+    "types": "./dist/index.d.ts",
+    "author": {
+      "name": "Mario Zechner"
+    },
+    "engines": {
+      "node": ">=22.19.0"
+    },
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js"
+      },
+      "./rpc-entry": {
+        "import": "./dist/bundle/rpc-entry.js"
+      }
+    },
+    "license": "MIT",
+    "scripts": {
+      "test": "vitest --run",
+      "build": "npm run build:unbundled && node ../../scripts/build-coding-agent-bundle.mjs",
+      "clean": "node ../../scripts/package-files.mjs clean dist",
+      "copy-assets": "node ../../scripts/package-files.mjs copy \"src/modes/interactive/theme/*.json\" dist/modes/interactive/theme && node ../../scripts/package-files.mjs copy \"src/modes/interactive/assets/*.png\" dist/modes/interactive/assets && node ../../scripts/package-files.mjs copy src/core/export-html/template.html src/core/export-html/template.css src/core/export-html/template.js dist/core/export-html && node ../../scripts/package-files.mjs copy \"src/core/export-html/vendor/*.js\" dist/core/export-html/vendor",
+      "build:binary": "npm --prefix ../tui run build && npm --prefix ../telemetry run build && npm --prefix ../ai run build && npm --prefix ../agent run build && npm run build && bun build --compile --no-compile-autoload-bunfig --no-compile-autoload-dotenv --compile-autoload-package-json ./dist/bun/cli.js ./src/utils/image-resize-worker.ts ./src/extensions/codemode/worker.ts --outfile dist/pi && npm run copy-binary-assets",
+      "prepublishOnly": "npm run clean && npm run build",
+      "build:unbundled": "tsc -p tsconfig.build.json && node ../../scripts/package-files.mjs executable dist/cli.js dist/rpc-entry.js && npm run copy-assets",
+      "generate:schemas": "node --import ./src/experimental/source-resolver.ts scripts/generate-schemas.ts",
+      "copy-binary-assets": "node ../../scripts/package-files.mjs copy package.json README.md CHANGELOG.md docs examples ../../node_modules/@silvia-odwyer/photon-node/photon_rs_bg.wasm dist && node ../../scripts/package-files.mjs copy \"src/modes/interactive/theme/*.json\" dist/theme && node ../../scripts/package-files.mjs copy \"src/modes/interactive/assets/*.png\" dist/assets && node ../../scripts/package-files.mjs copy src/core/export-html/template.html dist/export-html && node ../../scripts/package-files.mjs copy \"src/core/export-html/vendor/*.js\" dist/export-html/vendor",
+      "generate:references": "node --import ./src/experimental/source-resolver.ts scripts/generate-references.ts"
+    },
+    "_npmUser": {
+      "name": "GitHub Actions",
+      "email": "npm-oidc-no-reply@github.com",
+      "trustedPublisher": {
+        "id": "github",
+        "oidcConfigId": "d271bff4-7c51-4c80-b055-5629ead5d835"
+      }
+    },
+    "homepage": "https://github.com/earendil-works/pi#readme",
+    "keywords": [
+      "coding-agent",
+      "ai",
+      "llm",
+      "cli",
+      "tui",
+      "agent"
+    ],
+    "piConfig": {
+      "configDir": ".pi"
+    },
+    "_resolved": "/tmp/pi-package-artifacts-fRqOFT/tarballs/earendil-works-pi-coding-agent-1.9.1-200cc7b3e813.tgz",
+    "overrides": {
+      "protobufjs": "7.6.6"
+    },
+    "_integrity": "sha512-IAzHs+gTRro5W8vYKXeiP2MX6XgfjcTdTO/bflQQRRdlYz5j3cQHAS1wpJne1/kBCOyTxnGMxqmk5DpQHZkmLw==",
+    "repository": {
+      "url": "git+https://github.com/earendil-works/pi.git",
+      "type": "git",
+      "directory": "packages/coding-agent"
+    },
+    "_npmVersion": "11.16.0",
+    "description": "Coding agent CLI with read, bash, edit, write tools and session management",
+    "directories": {},
+    "maintainers": [
+      {
+        "name": "mitsuhiko",
+        "email": "armin.ronacher@active-4.com"
+      },
+      {
+        "name": "badlogic",
+        "email": "mario@badlogicgames.com"
+      },
+      {
+        "name": "rwachtler",
+        "email": "r.wachtler@outlook.com"
+      }
+    ],
+    "_nodeVersion": "22.23.5",
+    "dependencies": {
+      "diff": "8.0.4",
+      "jiti": "2.7.0",
+      "yaml": "2.9.0",
+      "chalk": "6.0.0",
+      "ignore": "7.0.8",
+      "semver": "7.8.5",
+      "undici": "8.12.4",
+      "typebox": "1.3.27",
+      "minimatch": "11.0.9",
+      "cross-spawn": "7.1.2",
+      "highlight.js": "10.7.3",
+      "quickjs-wasi": "3.6.2",
+      "lovely-mermaid": "0.3.3",
+      "brace-expansion": "5.0.12",
+      "hosted-git-info": "9.0.3",
+      "proper-lockfile": "4.1.2",
+      "@earendil-works/pi-ai": "1.9.1",
+      "@earendil-works/pi-mcp": "1.9.1",
+      "@earendil-works/pi-tui": "1.9.1",
+      "@earendil-works/pi-schema": "1.9.1",
+      "@silvia-odwyer/photon-node": "0.3.4",
+      "@earendil-works/pi-codemode": "1.9.1",
+      "@earendil-works/pi-agent-core": "1.9.1"
+    },
+    "_hasShrinkwrap": false,
+    "devDependencies": {
+      "marked": "18.0.11",
+      "vitest": "4.1.12",
+      "@types/node": "22.19.19",
+      "@types/semver": "7.7.1",
+      "@types/cross-spawn": "6.0.6",
+      "@types/hosted-git-info": "3.0.5",
+      "@types/proper-lockfile": "4.1.4"
+    },
+    "_npmOperationalInternal": {
+      "tmp": "tmp/pi-coding-agent_1.9.1_1796939536446_0.9102271137225374",
+      "host": "s3://npm-registry-packages-npm-production"
+    },
+    "_id": "@earendil-works/pi-coding-agent@1.9.1",
+    "version": "1.9.1"
+  },
+  {
+    "bugs": {
+      "url": "https://github.com/earendil-works/pi/issues"
+    },
+    "dist": {
+      "shasum": "1b40d4d073f49ddc35225bd7de4ee3ec6a3dc62a",
+      "tarball": "https://registry.npmjs.org/@earendil-works/pi-mcp/-/pi-mcp-1.9.1.tgz",
+      "fileCount": 136,
+      "integrity": "sha512-Qn0CeWLMIGk6OZwZMiQQ7VOdZH81NkMvqVrHCmSVhmmZERbBTgc8xbSKQI/5Kb2/zbkjvRbn+yNReKP7Sr9/Kw==",
+      "signatures": [
+        {
+          "sig": "MEUCIGo7qI58+jImRXOGg56N5ktNZJUYiGY760RMIMv4mSDSAiEAjgIwqXnlM+hq4So3dq/hSOtd40uYLYFv/zFRMIwtjBU=",
+          "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+        },
+        {
+          "sig": "MEUCID/hVVxwCKxmInzZoNRe72/66upqACu3PyaRNAm4JKE3AiEAiiN4Eplm7uIln5HYbqnVR/1SJAjSEjF9CAUkaRSl1ec=",
+          "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+        }
+      ],
+      "attestations": {
+        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@earendil-works%2fpi-mcp@1.9.1",
+        "provenance": {
+          "predicateType": "https://slsa.dev/provenance/v1"
+        }
+      },
+      "unpackedSize": 762928
+    },
+    "main": "./dist/index.js",
+    "name": "@earendil-works/pi-mcp",
+    "type": "module",
+    "_from": "file:/tmp/pi-package-artifacts-fRqOFT/tarballs/earendil-works-pi-mcp-1.9.1-427d027962cc.tgz",
+    "types": "./dist/index.d.ts",
+    "author": {
+      "name": "Earendil Works"
+    },
+    "engines": {
+      "node": ">=22.19.0"
+    },
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js",
+        "source": "./src/index.ts"
+      },
+      "./oauth": {
+        "types": "./dist/oauth/index.d.ts",
+        "import": "./dist/oauth/index.js",
+        "source": "./src/oauth/index.ts"
+      },
+      "./testing": {
+        "types": "./dist/testing/index.d.ts",
+        "import": "./dist/testing/index.js",
+        "source": "./src/testing/index.ts"
+      },
+      "./config-schema": {
+        "types": "./dist/config-schema.d.ts",
+        "import": "./dist/config-schema.js",
+        "source": "./src/config-schema.ts"
+      }
+    },
+    "license": "MIT",
+    "scripts": {
+      "test": "vitest --run",
+      "build": "tsc -p tsconfig.build.json",
+      "clean": "node ../../scripts/package-files.mjs clean dist",
+      "prepublishOnly": "npm run clean && npm run build"
+    },
+    "_npmUser": {
+      "name": "GitHub Actions",
+      "email": "npm-oidc-no-reply@github.com",
+      "trustedPublisher": {
+        "id": "github",
+        "oidcConfigId": "f490702b-168a-43b8-abc9-8ab9adf49e0b"
+      }
+    },
+    "homepage": "https://github.com/earendil-works/pi#readme",
+    "keywords": [
+      "mcp",
+      "model-context-protocol",
+      "client"
+    ],
+    "_resolved": "/tmp/pi-package-artifacts-fRqOFT/tarballs/earendil-works-pi-mcp-1.9.1-427d027962cc.tgz",
+    "_integrity": "sha512-Qn0CeWLMIGk6OZwZMiQQ7VOdZH81NkMvqVrHCmSVhmmZERbBTgc8xbSKQI/5Kb2/zbkjvRbn+yNReKP7Sr9/Kw==",
+    "repository": {
+      "url": "git+https://github.com/earendil-works/pi.git",
+      "type": "git",
+      "directory": "packages/mcp"
+    },
+    "_npmVersion": "11.16.0",
+    "description": "Standalone Model Context Protocol client for pi and other applications",
+    "directories": {},
+    "maintainers": [
+      {
+        "name": "mitsuhiko",
+        "email": "armin.ronacher@active-4.com"
+      },
+      {
+        "name": "badlogic",
+        "email": "mario@badlogicgames.com"
+      },
+      {
+        "name": "rwachtler",
+        "email": "r.wachtler@outlook.com"
+      }
+    ],
+    "sideEffects": false,
+    "_nodeVersion": "22.23.5",
+    "dependencies": {
+      "cross-spawn": "7.1.2",
+      "@earendil-works/pi-schema": "1.9.1"
+    },
+    "_hasShrinkwrap": false,
+    "devDependencies": {
+      "vitest": "4.1.12",
+      "@types/cross-spawn": "6.0.6"
+    },
+    "_npmOperationalInternal": {
+      "tmp": "tmp/pi-mcp_1.9.1_1796939158009_0.5012713706014873",
+      "host": "s3://npm-registry-packages-npm-production"
+    },
+    "_id": "@earendil-works/pi-mcp@1.9.1",
+    "version": "1.9.1"
+  },
+  {
+    "bugs": {
+      "url": "https://github.com/earendil-works/pi/issues"
+    },
+    "dist": {
+      "shasum": "0aab304f05cb6acf3402cc673f0232fbc4fd4c80",
+      "tarball": "https://registry.npmjs.org/@earendil-works/pi-schema/-/pi-schema-1.9.1.tgz",
+      "fileCount": 176,
+      "integrity": "sha512-ytlBmE+JpuitEl0Hx41mMIt1h5T9yqBd89uF8Q4KLpvibXOa58VSGEBV6X6b3WNQ2lcLZ9fENT7Yt0upiTpzCg==",
+      "signatures": [
+        {
+          "sig": "MEYCIQC8ImZyqMcdxuGBws5SIimkQBp5ng8XsLIwPTl5/cffLgIhAOpt7cRNb0UVrp9PdHpA4WAoSbfwGuZxwMbv29W2/VWZ",
+          "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+        },
+        {
+          "sig": "MEQCIEc0z3LqvjTbus1ARDKA25Ox2IYcMYB8UEkhWI5vsjCcAiBPZ32nZj3ClN+bgOkMg4h05Gavjxk4i6Y9X/jd+mlnfA==",
+          "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+        }
+      ],
+      "attestations": {
+        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@earendil-works%2fpi-schema@1.9.1",
+        "provenance": {
+          "predicateType": "https://slsa.dev/provenance/v1"
+        }
+      },
+      "unpackedSize": 660093
+    },
+    "main": "./dist/index.js",
+    "name": "@earendil-works/pi-schema",
+    "type": "module",
+    "_from": "file:/tmp/pi-package-artifacts-fRqOFT/tarballs/earendil-works-pi-schema-1.9.1-cad941984f89.tgz",
+    "types": "./dist/index.d.ts",
+    "author": {
+      "name": "Earendil Works"
+    },
+    "engines": {
+      "node": ">=22.19.0"
+    },
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js",
+        "source": "./src/index.ts"
+      },
+      "./formats": {
+        "types": "./dist/formats/index.d.ts",
+        "import": "./dist/formats/index.js",
+        "source": "./src/formats/index.ts"
+      }
+    },
+    "license": "MIT",
+    "scripts": {
+      "test": "vitest --run",
+      "bench": "node --expose-gc test/bench/all.ts",
+      "build": "tsc -p tsconfig.build.json",
+      "clean": "node ../../scripts/package-files.mjs clean dist",
+      "prepublishOnly": "npm run clean && npm run build"
+    },
+    "_npmUser": {
+      "name": "GitHub Actions",
+      "email": "npm-oidc-no-reply@github.com",
+      "trustedPublisher": {
+        "id": "github",
+        "oidcConfigId": "45e8680e-8117-4609-967c-c812664fb0cf"
+      }
+    },
+    "homepage": "https://github.com/earendil-works/pi#readme",
+    "keywords": [
+      "json-schema",
+      "validation",
+      "validator",
+      "csp"
+    ],
+    "_resolved": "/tmp/pi-package-artifacts-fRqOFT/tarballs/earendil-works-pi-schema-1.9.1-cad941984f89.tgz",
+    "_integrity": "sha512-ytlBmE+JpuitEl0Hx41mMIt1h5T9yqBd89uF8Q4KLpvibXOa58VSGEBV6X6b3WNQ2lcLZ9fENT7Yt0upiTpzCg==",
+    "repository": {
+      "url": "git+https://github.com/earendil-works/pi.git",
+      "type": "git",
+      "directory": "packages/schema"
+    },
+    "_npmVersion": "11.16.0",
+    "description": "JSON Schema validation without eval: drafts 2020-12 and 7, compiled into plain closures",
+    "directories": {},
+    "maintainers": [
+      {
+        "name": "mitsuhiko",
+        "email": "armin.ronacher@active-4.com"
+      },
+      {
+        "name": "badlogic",
+        "email": "mario@badlogicgames.com"
+      },
+      {
+        "name": "rwachtler",
+        "email": "r.wachtler@outlook.com"
+      }
+    ],
+    "sideEffects": false,
+    "_nodeVersion": "22.23.5",
+    "_hasShrinkwrap": false,
+    "devDependencies": {
+      "ajv": "8.20.0",
+      "zod": "4.6.7",
+      "vitest": "4.1.12",
+      "typebox": "1.3.27",
+      "ajv-formats": "3.0.1",
+      "ata-validator": "1.61.3",
+      "@oh-my-pi/omptype": "18.13.3",
+      "@cfworker/json-schema": "4.1.1"
+    },
+    "_npmOperationalInternal": {
+      "tmp": "tmp/pi-schema_1.9.1_1796939081870_0.39025183811928554",
+      "host": "s3://npm-registry-packages-npm-production"
+    },
+    "_id": "@earendil-works/pi-schema@1.9.1",
+    "version": "1.9.1"
+  },
+  {
+    "bugs": {
+      "url": "https://github.com/earendil-works/pi/issues"
+    },
+    "dist": {
+      "shasum": "2d849fd9a38e30bcb10b95a8ffa03f4668596744",
+      "tarball": "https://registry.npmjs.org/@earendil-works/pi-telemetry/-/pi-telemetry-1.9.1.tgz",
+      "fileCount": 34,
+      "integrity": "sha512-9uywDQ+U8pa9HXTTVKHPZkOpNFMQDstflmORF+jCCWLmquYcxkXnm70HgmAvCYStoN8VF7ktvJv99+Bso2ne7g==",
+      "signatures": [
+        {
+          "sig": "MEYCIQClYcV6QrkbVKA2ryvucOpt694ICb88aFPe6Uzgdbg+AwIhAOYj9ZA1dWg5d6FANCyiazPWT21THkEKMdc3RpO4O3Vj",
+          "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+        },
+        {
+          "sig": "MEYCIQCtNcxrr9MDEvnYFaOAz83GOMnX7E04BPwkBVxNe9v83AIhAOCtiXg8yjd5B+y/RKTfHbAEnrj6JP9qvyJrDwuJIFJG",
+          "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+        }
+      ],
+      "attestations": {
+        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@earendil-works%2fpi-telemetry@1.9.1",
+        "provenance": {
+          "predicateType": "https://slsa.dev/provenance/v1"
+        }
+      },
+      "unpackedSize": 226323
+    },
+    "main": "./dist/index.js",
+    "name": "@earendil-works/pi-telemetry",
+    "type": "module",
+    "_from": "file:/tmp/pi-package-artifacts-fRqOFT/tarballs/earendil-works-pi-telemetry-1.9.1-f6ecb00d0f94.tgz",
+    "types": "./dist/index.d.ts",
+    "author": {
+      "name": "Mario Zechner"
+    },
+    "engines": {
+      "node": ">=22.19.0"
+    },
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js",
+        "source": "./src/index.ts"
+      },
+      "./render": {
+        "types": "./dist/render.d.ts",
+        "import": "./dist/render.js",
+        "source": "./src/render.ts"
+      },
+      "./testing": {
+        "types": "./dist/testing/index.d.ts",
+        "import": "./dist/testing/index.js",
+        "source": "./src/testing/index.ts"
+      }
+    },
+    "license": "MIT",
+    "scripts": {
+      "test": "vitest --run",
+      "build": "tsc -p tsconfig.build.json",
+      "clean": "node ../../scripts/package-files.mjs clean dist",
+      "prepublishOnly": "npm run clean && npm run build"
+    },
+    "_npmUser": {
+      "name": "GitHub Actions",
+      "email": "npm-oidc-no-reply@github.com",
+      "trustedPublisher": {
+        "id": "github",
+        "oidcConfigId": "ba700089-f70a-498f-9937-b92a7210819c"
+      }
+    },
+    "homepage": "https://github.com/earendil-works/pi#readme",
+    "keywords": [
+      "telemetry",
+      "tracing",
+      "observability"
+    ],
+    "_resolved": "/tmp/pi-package-artifacts-fRqOFT/tarballs/earendil-works-pi-telemetry-1.9.1-f6ecb00d0f94.tgz",
+    "_integrity": "sha512-9uywDQ+U8pa9HXTTVKHPZkOpNFMQDstflmORF+jCCWLmquYcxkXnm70HgmAvCYStoN8VF7ktvJv99+Bso2ne7g==",
+    "repository": {
+      "url": "git+https://github.com/earendil-works/pi.git",
+      "type": "git",
+      "directory": "packages/telemetry"
+    },
+    "_npmVersion": "11.16.0",
+    "description": "Vendor-neutral telemetry contracts and typed schema utilities for pi",
+    "directories": {},
+    "maintainers": [
+      {
+        "name": "mitsuhiko",
+        "email": "armin.ronacher@active-4.com"
+      },
+      {
+        "name": "badlogic",
+        "email": "mario@badlogicgames.com"
+      },
+      {
+        "name": "rwachtler",
+        "email": "r.wachtler@outlook.com"
+      }
+    ],
+    "_nodeVersion": "22.23.5",
+    "_hasShrinkwrap": false,
+    "devDependencies": {
+      "vitest": "4.1.12",
+      "@types/node": "22.19.19"
+    },
+    "_npmOperationalInternal": {
+      "tmp": "tmp/pi-telemetry_1.9.1_1796939197917_0.7387681017898318",
+      "host": "s3://npm-registry-packages-npm-production"
+    },
+    "_id": "@earendil-works/pi-telemetry@1.9.1",
+    "version": "1.9.1"
+  },
+  {
+    "bugs": {
+      "url": "https://github.com/earendil-works/pi/issues"
+    },
+    "dist": {
+      "shasum": "d4f99d4b711e95518f4c30b734589c740fddf49d",
+      "tarball": "https://registry.npmjs.org/@earendil-works/pi-tui/-/pi-tui-1.9.1.tgz",
+      "fileCount": 208,
+      "integrity": "sha512-PPIjHWi/jsI1yqQYK+gCmozDvixuDB5A2tqP9kYI/xQp8wJnDYfDzVhtJ62pJSUknRrR/xPpdHJuGYwes2q/iA==",
+      "signatures": [
+        {
+          "sig": "MEUCIAJlqL9yTMuypY25KU7YB+4jMYISYr2x63R39clNKcWPAiEAvQRZb538vyUArRdq41xm0ZI4sq9aHnXidHzhA0a+qBA=",
+          "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+        },
+        {
+          "sig": "MEUCIG9E5+xqJxo9PgXLc9znlRIexTipE7j4xcpd5kMsROjMAiEA3nVuqhpxwY1ETLODeckVSE1WGccEAWfLJwQwr5phxGA=",
+          "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+        }
+      ],
+      "attestations": {
+        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@earendil-works%2fpi-tui@1.9.1",
+        "provenance": {
+          "predicateType": "https://slsa.dev/provenance/v1"
+        }
+      },
+      "unpackedSize": 2534965
+    },
+    "main": "dist/index.js",
+    "name": "@earendil-works/pi-tui",
+    "type": "module",
+    "_from": "file:/tmp/pi-package-artifacts-fRqOFT/tarballs/earendil-works-pi-tui-1.9.1-3cf2231d68bf.tgz",
+    "types": "./dist/index.d.ts",
+    "author": {
+      "name": "Mario Zechner"
+    },
+    "engines": {
+      "node": ">=22.19.0"
+    },
+    "license": "MIT",
+    "scripts": {
+      "test": "node --test --test-reporter=dot --test-reporter-destination=stdout test/*.test.ts",
+      "build": "tsc -p tsconfig.build.json",
+      "clean": "node ../../scripts/package-files.mjs clean dist",
+      "prepublishOnly": "npm run clean && npm run build",
+      "build:native:linux": "native/linux/build.sh",
+      "build:native:win32": "node native/win32/build.mjs",
+      "build:native:darwin": "native/darwin/build.sh"
+    },
+    "_npmUser": {
+      "name": "GitHub Actions",
+      "email": "npm-oidc-no-reply@github.com",
+      "trustedPublisher": {
+        "id": "github",
+        "oidcConfigId": "82d0e3b7-9a54-4a61-9a80-9444873f243a"
+      }
+    },
+    "homepage": "https://github.com/earendil-works/pi#readme",
+    "keywords": [
+      "tui",
+      "terminal",
+      "ui",
+      "text-editor",
+      "differential-rendering",
+      "typescript",
+      "cli"
+    ],
+    "_resolved": "/tmp/pi-package-artifacts-fRqOFT/tarballs/earendil-works-pi-tui-1.9.1-3cf2231d68bf.tgz",
+    "_integrity": "sha512-PPIjHWi/jsI1yqQYK+gCmozDvixuDB5A2tqP9kYI/xQp8wJnDYfDzVhtJ62pJSUknRrR/xPpdHJuGYwes2q/iA==",
+    "repository": {
+      "url": "git+https://github.com/earendil-works/pi.git",
+      "type": "git",
+      "directory": "packages/tui"
+    },
+    "_npmVersion": "11.16.0",
+    "description": "Terminal User Interface library with differential rendering for efficient text-based applications",
+    "directories": {},
+    "maintainers": [
+      {
+        "name": "mitsuhiko",
+        "email": "armin.ronacher@active-4.com"
+      },
+      {
+        "name": "badlogic",
+        "email": "mario@badlogicgames.com"
+      },
+      {
+        "name": "rwachtler",
+        "email": "r.wachtler@outlook.com"
+      }
+    ],
+    "_nodeVersion": "22.23.5",
+    "dependencies": {
+      "marked": "18.0.11",
+      "marked-cjk-friendly": "0.1.2",
+      "get-east-asian-width": "1.6.0"
+    },
+    "_hasShrinkwrap": false,
+    "devDependencies": {
+      "chalk": "6.0.0",
+      "@xterm/headless": "5.5.0"
+    },
+    "_npmOperationalInternal": {
+      "tmp": "tmp/pi-tui_1.9.1_1796939111669_0.48887539194987306",
+      "host": "s3://npm-registry-packages-npm-production"
+    },
+    "_id": "@earendil-works/pi-tui@1.9.1",
+    "version": "1.9.1"
+  }
+]
