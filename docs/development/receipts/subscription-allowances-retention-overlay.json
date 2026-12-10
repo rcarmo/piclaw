@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "sourceParent": "e214e47b29e30334dd045b3c4ca5d1712ee0dffe",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/scheduled-unsubmitted-retention-overlay.json",
+  "previousOverlaySha256": "b0a6c658079ba96a14f3efc809c655eda03ff6ad366991dc52dff9343aa210d4",
+  "scope": "Add the Classic account allowance viewer without changing prior retention and accounting.",
+  "rows": [
+    {
+      "path": "runtime/src/agent-pool.ts",
+      "beforeSha256": "bfeed9b640e055319c547acc56da11fa910ac2ae26f89408e82cc8635a9a91d3",
+      "afterSha256": "6b621680d9e7ecbc48e1a4f7c4edf88b1fefc00ef3ac500fe0595f47c31ca742",
+      "purpose": "Expose the existing credential owner\u2019s account allowance reader through AgentPool."
+    },
+    {
+      "path": "runtime/src/agent-pool/runtime-facade.ts",
+      "beforeSha256": "635a25162ef240a1e476b4c175d9927556d1440d953ba323a5bd1eac8ecb35ca",
+      "afterSha256": "10a8b92a432401d344c4d5bf754251e76a5564308ffb95b2c6e2cae126d0cff7",
+      "purpose": "Use the canonical model runtime and auth store for separately cached subscription allowance reads."
+    },
+    {
+      "path": "runtime/src/channels/web/http/dispatch-agent.ts",
+      "beforeSha256": "fd43126de36673853505d19928937d6b9fb2b4425ac4e4f56f0c5ad1cd9d7346",
+      "afterSha256": "eef1f77eedfe4d8cfc74b3e94c4da6c0710f4e6555649a9d66b47909d581e92c",
+      "purpose": "Register the owner-only subscription allowance read route."
+    }
+  ]
+}

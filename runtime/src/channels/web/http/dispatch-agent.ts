@@ -71,6 +71,8 @@ import { getThinkingContentForChat } from "../../../db/messages.js";
 import { handleTurnActivity } from "../handlers/turn-activity.js";
 import { readKeychainBootstrapKeyMaterial } from "../../../core/config.js";
 
+import { handleSubscriptionAllowances } from "../handlers/subscription-allowances.js";
+
 interface ExactAgentRoute {
   method: string;
   path: string;
@@ -78,6 +80,7 @@ interface ExactAgentRoute {
 }
 
 const EXACT_AGENT_ROUTES: ExactAgentRoute[] = [
+  { method: "GET", path: "/agent/subscription-allowances", handle: handleSubscriptionAllowances },
   { method: 'GET', path: '/agent/a2ui-capabilities', handle: channel =>
     isSingleUserAccess() && channel.dispatchAcceptedInput
       ? channel.json({ metadata: { a2uiAgentCapabilities: CLASSIC_A2UI_AGENT_CAPABILITIES } }, 200)

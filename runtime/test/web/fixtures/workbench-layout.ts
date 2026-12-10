@@ -65,6 +65,7 @@ function Fixture() {
   const [editorOpen] = useState(params.get('editor') === '1');
   const [menuMounted, setMenuMounted] = useState(true);
   const [current, setCurrent] = useState('web:default');
+  const [allowanceModel, setAllowanceModel] = useState(params.has('allowances') ? 'openai-codex/gpt-fixture' : null);
   const [status, setStatus] = useState<Record<string, unknown> | null>(null);
   const [sessionRows, setActiveChatAgents] = useState(chats);
   const [currentChatBranches, setCurrentChatBranches] = useState<any[]>([]);
@@ -93,10 +94,10 @@ function Fixture() {
   const splitters = useSplitters({ appShellRef: shell, sidebarWidthRef: sidebar, editorWidthRef: editor, dockHeightRef: dock });
   useAppShellShortcuts({ hasDockPanes: false, toggleDock: () => {}, toggleZenMode: () => {}, exitZenMode: () => {}, zenMode: false, toggleWorkspace });
   (window as any).workbench = { shell: () => shell.current, current: () => current, workspaceOpen: () => workspaceOpen, setMenuMounted, probes,
-    setStatus, setPeerStatus: (value: any) => { peerStatus = value; }, releaseSlowPeer: () => slowPeer.resolve(),
+    setStatus, setAllowanceModel, setPeerStatus: (value: any) => { peerStatus = value; }, releaseSlowPeer: () => slowPeer.resolve(),
   };
   return html`<div class=${buildMainShellClassName({ workspaceOpen, editorOpen, zenMode: false })} ref=${shell} style="--editor-width:320px;--sidebar-width:280px">
-    <${WorkbenchSidebar} activeChatAgents=${sessionRows} currentChatJid=${current} currentAgentStatus=${status} onSwitchChat=${setCurrent} appShellRef=${shell}
+    <${WorkbenchSidebar} activeChatAgents=${sessionRows} currentChatJid=${current} currentAgentStatus=${status} currentModel=${allowanceModel} onSwitchChat=${setCurrent} appShellRef=${shell}
       loadSessionStatus=${loadSessionStatus} onRefreshSessions=${() => { if (!mutations) probes.refreshes += 1; }}
       workspaceOpen=${workspaceOpen} setWorkspaceVisible=${setWorkspaceVisible} onOpenSettings=${() => { probes.settings += 1; }} onOpenPlan=${() => { probes.plans += 1; }} sessionActions=${mutations ? { archive: branchActions.handlePruneCurrentBranch, purge: branchActions.handlePurgeArchivedBranch } : sessionActions}
       explorer=${html`<aside class="workspace-sidebar"><div class="workspace-header"><div class="workspace-header-left"><span>Workspace</span></div></div><div class="workspace-tree">notes.md</div></aside>`} />

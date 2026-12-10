@@ -22,6 +22,9 @@ Classic uses a workbench layout. On desktop screens (at least 1024 px wide, land
 - **Chat:** keeps at least 320 px.
 - **Editor:** collapsing it keeps its tabs open.
 - **System meters:** always on. They sit at the foot of the side bar while it is visible, and in the status bar along the bottom of the window otherwise. Click them to collapse or expand.
+- **Allowances:** the gauge in the activity bar toggles the account panel above the Sessions list. It follows the active session’s provider and shows its most pressing applicable window, when one is reported. Hover for usage, pace, reset and the last check. A generic gauge appears when no window applies.
+  - The panel lists the owner’s connected Anthropic, ChatGPT / Codex, xAI, Radius and GitHub Copilot OAuth accounts, and OpenCode Go subscription keys. Usage is shared across sessions and tools using that account. The instance’s system meters are independent.
+  - The panel labels estimates and leaves unreported timings unknown. **Refresh allowances** requests an update; cached data is marked stale if the provider check fails. PiClaw respects provider back-off and does not send an inference request to measure an allowance.
 
 Below that width, the chat fills the screen and the side bar opens as a drawer from the left, for example from **Show workspace** in the global menu; the drawer has its own activity bar. On phones (under 640 px) an open editor covers the chat; **Chat** returns to the conversation and **Editor** brings the editor back. Phones have no status bar; the meters appear in the drawer.
 
