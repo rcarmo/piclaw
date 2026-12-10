@@ -1,0 +1,424 @@
+{
+  "expected": {
+    "version": "1.9.1",
+    "gitHead": "85d8aa1104042064da11f68c1f77cbd931dbb769"
+  },
+  "admitted": true,
+  "scope": "current manifest archive identity and export bytes plus installed full-tree measurement; not legacy import admission",
+  "tarballVerification": [
+    {
+      "name": "@earendil-works/chord",
+      "shasum": "eb40aafe2b4f5f6558623f7189a6178f0050f725",
+      "integrity": "sha512-lnKKkVTbUOTk4O/rJt2RTDd0RHL8LUd5BloPrWUNCVPpN/uf+iUZzIfwugcGo2YkmPPlg4C/tiAXa93XWH2JnQ==",
+      "tarball": "https://registry.npmjs.org/@earendil-works/chord/-/chord-1.9.1.tgz",
+      "installedTreeSha256": "7952ecb5d27d23e1df78ed5b9838dc00e7683570a945527ecfcb855719e255b4",
+      "archiveTreeSha256": "7952ecb5d27d23e1df78ed5b9838dc00e7683570a945527ecfcb855719e255b4",
+      "filesCompared": 1551
+    },
+    {
+      "name": "@earendil-works/pi-ai",
+      "shasum": "4adccb6f08537573f90cf77a6fc99cb5b94246b2",
+      "integrity": "sha512-FggSmghKAXQ6eV+Miyh92BND/T8/4ovgffeQfdylMNHtu9Rfw06ziRUtPhByNKPGKnOphytIyrHzFZZl6pkLdQ==",
+      "tarball": "https://registry.npmjs.org/@earendil-works/pi-ai/-/pi-ai-1.9.1.tgz",
+      "installedTreeSha256": "6615ea014a77cbefef61e77f026a78ab60361a41cbab3e35ff095a9e73f88f9b",
+      "archiveTreeSha256": "6615ea014a77cbefef61e77f026a78ab60361a41cbab3e35ff095a9e73f88f9b",
+      "filesCompared": 955
+    },
+    {
+      "name": "@earendil-works/pi-agent-core",
+      "shasum": "fbc40ab2e851fc43c7ba28a3f57af85b8ca4af75",
+      "integrity": "sha512-CYdxI3X4+q3SBQ4ry/hybpkTr/7SO+EwcWBYgd1pfxfsjazum/u580A/qVU80TC70urepi/h/BmEc0xKy8p6Bw==",
+      "tarball": "https://registry.npmjs.org/@earendil-works/pi-agent-core/-/pi-agent-core-1.9.1.tgz",
+      "installedTreeSha256": "d5dc3b5be3fc9e3e4970449b92d4c2f88ec3b87f491c6cbb84e3b68dafee34e5",
+      "archiveTreeSha256": "d5dc3b5be3fc9e3e4970449b92d4c2f88ec3b87f491c6cbb84e3b68dafee34e5",
+      "filesCompared": 26
+    },
+    {
+      "name": "@earendil-works/pi-codemode",
+      "shasum": "818a9b765bf234cefe4ee4c6481d43e0de33e3b6",
+      "integrity": "sha512-hl5xmJAuHgJFcn/5L3TXqu3ylsJDyskHrwGEQXDt9YLE7PB6764hwUrkjyrc9XaD30Cs/bO+rwy99fFlW3Fg8w==",
+      "tarball": "https://registry.npmjs.org/@earendil-works/pi-codemode/-/pi-codemode-1.9.1.tgz",
+      "installedTreeSha256": "46057dc98d6807207bea0d5865487834be2014b8b6d65bb18653637ef96ba1e7",
+      "archiveTreeSha256": "46057dc98d6807207bea0d5865487834be2014b8b6d65bb18653637ef96ba1e7",
+      "filesCompared": 74
+    },
+    {
+      "name": "@earendil-works/pi-coding-agent",
+      "shasum": "c6fd37caed21aeeba7b13591f0f56ccfe6f5ec93",
+      "integrity": "sha512-IAzHs+gTRro5W8vYKXeiP2MX6XgfjcTdTO/bflQQRRdlYz5j3cQHAS1wpJne1/kBCOyTxnGMxqmk5DpQHZkmLw==",
+      "tarball": "https://registry.npmjs.org/@earendil-works/pi-coding-agent/-/pi-coding-agent-1.9.1.tgz",
+      "installedTreeSha256": "01debf26893845f8af3fb82ed947206ec66b1aa400c160b76a6cfa795aaca481",
+      "archiveTreeSha256": "01debf26893845f8af3fb82ed947206ec66b1aa400c160b76a6cfa795aaca481",
+      "filesCompared": 1355
+    },
+    {
+      "name": "@earendil-works/pi-mcp",
+      "shasum": "1b40d4d073f49ddc35225bd7de4ee3ec6a3dc62a",
+      "integrity": "sha512-Qn0CeWLMIGk6OZwZMiQQ7VOdZH81NkMvqVrHCmSVhmmZERbBTgc8xbSKQI/5Kb2/zbkjvRbn+yNReKP7Sr9/Kw==",
+      "tarball": "https://registry.npmjs.org/@earendil-works/pi-mcp/-/pi-mcp-1.9.1.tgz",
+      "installedTreeSha256": "d97b8b5b7a23414791649a011117dfd13e2ae600541d582d6d5b823afb29e679",
+      "archiveTreeSha256": "d97b8b5b7a23414791649a011117dfd13e2ae600541d582d6d5b823afb29e679",
+      "filesCompared": 136
+    },
+    {
+      "name": "@earendil-works/pi-schema",
+      "shasum": "0aab304f05cb6acf3402cc673f0232fbc4fd4c80",
+      "integrity": "sha512-ytlBmE+JpuitEl0Hx41mMIt1h5T9yqBd89uF8Q4KLpvibXOa58VSGEBV6X6b3WNQ2lcLZ9fENT7Yt0upiTpzCg==",
+      "tarball": "https://registry.npmjs.org/@earendil-works/pi-schema/-/pi-schema-1.9.1.tgz",
+      "installedTreeSha256": "df15225a942f5f9b95e4c208f4c727de95b355b5039c3d872065034b4d9f6fb6",
+      "archiveTreeSha256": "df15225a942f5f9b95e4c208f4c727de95b355b5039c3d872065034b4d9f6fb6",
+      "filesCompared": 176
+    },
+    {
+      "name": "@earendil-works/pi-telemetry",
+      "shasum": "2d849fd9a38e30bcb10b95a8ffa03f4668596744",
+      "integrity": "sha512-9uywDQ+U8pa9HXTTVKHPZkOpNFMQDstflmORF+jCCWLmquYcxkXnm70HgmAvCYStoN8VF7ktvJv99+Bso2ne7g==",
+      "tarball": "https://registry.npmjs.org/@earendil-works/pi-telemetry/-/pi-telemetry-1.9.1.tgz",
+      "installedTreeSha256": "e8ae8810cd3eacd90441d03db62f565a81bedb1ab4e48f89955eb2d6a96f8b00",
+      "archiveTreeSha256": "e8ae8810cd3eacd90441d03db62f565a81bedb1ab4e48f89955eb2d6a96f8b00",
+      "filesCompared": 34
+    },
+    {
+      "name": "@earendil-works/pi-tui",
+      "shasum": "d4f99d4b711e95518f4c30b734589c740fddf49d",
+      "integrity": "sha512-PPIjHWi/jsI1yqQYK+gCmozDvixuDB5A2tqP9kYI/xQp8wJnDYfDzVhtJ62pJSUknRrR/xPpdHJuGYwes2q/iA==",
+      "tarball": "https://registry.npmjs.org/@earendil-works/pi-tui/-/pi-tui-1.9.1.tgz",
+      "installedTreeSha256": "d6757c47e3ce23d0847ff8c1b72110aec04ce5aa2d043780a0e0abe32d086632",
+      "archiveTreeSha256": "d6757c47e3ce23d0847ff8c1b72110aec04ce5aa2d043780a0e0abe32d086632",
+      "filesCompared": 208
+    }
+  ],
+  "registryReceipt": {
+    "packages": [
+      {
+        "name": "@earendil-works/chord",
+        "version": "1.9.1",
+        "shasum": "eb40aafe2b4f5f6558623f7189a6178f0050f725",
+        "integrity": "sha512-lnKKkVTbUOTk4O/rJt2RTDd0RHL8LUd5BloPrWUNCVPpN/uf+iUZzIfwugcGo2YkmPPlg4C/tiAXa93XWH2JnQ=="
+      },
+      {
+        "name": "@earendil-works/pi-ai",
+        "version": "1.9.1",
+        "shasum": "4adccb6f08537573f90cf77a6fc99cb5b94246b2",
+        "integrity": "sha512-FggSmghKAXQ6eV+Miyh92BND/T8/4ovgffeQfdylMNHtu9Rfw06ziRUtPhByNKPGKnOphytIyrHzFZZl6pkLdQ=="
+      },
+      {
+        "name": "@earendil-works/pi-agent-core",
+        "version": "1.9.1",
+        "shasum": "fbc40ab2e851fc43c7ba28a3f57af85b8ca4af75",
+        "integrity": "sha512-CYdxI3X4+q3SBQ4ry/hybpkTr/7SO+EwcWBYgd1pfxfsjazum/u580A/qVU80TC70urepi/h/BmEc0xKy8p6Bw=="
+      },
+      {
+        "name": "@earendil-works/pi-codemode",
+        "version": "1.9.1",
+        "shasum": "818a9b765bf234cefe4ee4c6481d43e0de33e3b6",
+        "integrity": "sha512-hl5xmJAuHgJFcn/5L3TXqu3ylsJDyskHrwGEQXDt9YLE7PB6764hwUrkjyrc9XaD30Cs/bO+rwy99fFlW3Fg8w=="
+      },
+      {
+        "name": "@earendil-works/pi-coding-agent",
+        "version": "1.9.1",
+        "shasum": "c6fd37caed21aeeba7b13591f0f56ccfe6f5ec93",
+        "integrity": "sha512-IAzHs+gTRro5W8vYKXeiP2MX6XgfjcTdTO/bflQQRRdlYz5j3cQHAS1wpJne1/kBCOyTxnGMxqmk5DpQHZkmLw=="
+      },
+      {
+        "name": "@earendil-works/pi-mcp",
+        "version": "1.9.1",
+        "shasum": "1b40d4d073f49ddc35225bd7de4ee3ec6a3dc62a",
+        "integrity": "sha512-Qn0CeWLMIGk6OZwZMiQQ7VOdZH81NkMvqVrHCmSVhmmZERbBTgc8xbSKQI/5Kb2/zbkjvRbn+yNReKP7Sr9/Kw=="
+      },
+      {
+        "name": "@earendil-works/pi-schema",
+        "version": "1.9.1",
+        "shasum": "0aab304f05cb6acf3402cc673f0232fbc4fd4c80",
+        "integrity": "sha512-ytlBmE+JpuitEl0Hx41mMIt1h5T9yqBd89uF8Q4KLpvibXOa58VSGEBV6X6b3WNQ2lcLZ9fENT7Yt0upiTpzCg=="
+      },
+      {
+        "name": "@earendil-works/pi-telemetry",
+        "version": "1.9.1",
+        "shasum": "2d849fd9a38e30bcb10b95a8ffa03f4668596744",
+        "integrity": "sha512-9uywDQ+U8pa9HXTTVKHPZkOpNFMQDstflmORF+jCCWLmquYcxkXnm70HgmAvCYStoN8VF7ktvJv99+Bso2ne7g=="
+      },
+      {
+        "name": "@earendil-works/pi-tui",
+        "version": "1.9.1",
+        "shasum": "d4f99d4b711e95518f4c30b734589c740fddf49d",
+        "integrity": "sha512-PPIjHWi/jsI1yqQYK+gCmozDvixuDB5A2tqP9kYI/xQp8wJnDYfDzVhtJ62pJSUknRrR/xPpdHJuGYwes2q/iA=="
+      }
+    ]
+  },
+  "providerAuthReceipt": {
+    "version": "1.9.1",
+    "gitHead": "85d8aa1104042064da11f68c1f77cbd931dbb769",
+    "providers": [
+      {
+        "id": "amazon-bedrock",
+        "name": "Amazon Bedrock",
+        "apiKey": true,
+        "oauth": false
+      },
+      {
+        "id": "ant-ling",
+        "name": "Ant Ling",
+        "apiKey": true,
+        "oauth": false
+      },
+      {
+        "id": "anthropic",
+        "name": "Anthropic",
+        "apiKey": true,
+        "oauth": true
+      },
+      {
+        "id": "azure",
+        "name": "Azure",
+        "apiKey": true,
+        "oauth": false
+      },
+      {
+        "id": "baseten",
+        "name": "Baseten",
+        "apiKey": true,
+        "oauth": false
+      },
+      {
+        "id": "cerebras",
+        "name": "Cerebras",
+        "apiKey": true,
+        "oauth": false
+      },
+      {
+        "id": "cloudflare-ai-gateway",
+        "name": "Cloudflare AI Gateway",
+        "apiKey": true,
+        "oauth": false
+      },
+      {
+        "id": "cloudflare-workers-ai",
+        "name": "Cloudflare Workers AI",
+        "apiKey": true,
+        "oauth": false
+      },
+      {
+        "id": "deepseek",
+        "name": "DeepSeek",
+        "apiKey": true,
+        "oauth": false
+      },
+      {
+        "id": "fireworks",
+        "name": "Fireworks",
+        "apiKey": true,
+        "oauth": false
+      },
+      {
+        "id": "github-copilot",
+        "name": "GitHub Copilot",
+        "apiKey": true,
+        "oauth": true
+      },
+      {
+        "id": "google",
+        "name": "Google",
+        "apiKey": true,
+        "oauth": false
+      },
+      {
+        "id": "google-vertex",
+        "name": "Google Vertex AI",
+        "apiKey": true,
+        "oauth": false
+      },
+      {
+        "id": "groq",
+        "name": "Groq",
+        "apiKey": true,
+        "oauth": false
+      },
+      {
+        "id": "huggingface",
+        "name": "Hugging Face",
+        "apiKey": true,
+        "oauth": false
+      },
+      {
+        "id": "kimi-coding",
+        "name": "Kimi For Coding",
+        "apiKey": true,
+        "oauth": true
+      },
+      {
+        "id": "meta",
+        "name": "Meta",
+        "apiKey": true,
+        "oauth": true
+      },
+      {
+        "id": "minimax",
+        "name": "MiniMax",
+        "apiKey": true,
+        "oauth": false
+      },
+      {
+        "id": "minimax-cn",
+        "name": "MiniMax CN",
+        "apiKey": true,
+        "oauth": false
+      },
+      {
+        "id": "mistral",
+        "name": "Mistral",
+        "apiKey": true,
+        "oauth": false
+      },
+      {
+        "id": "moonshotai",
+        "name": "Moonshot AI",
+        "apiKey": true,
+        "oauth": false
+      },
+      {
+        "id": "moonshotai-cn",
+        "name": "Moonshot AI CN",
+        "apiKey": true,
+        "oauth": false
+      },
+      {
+        "id": "nvidia",
+        "name": "NVIDIA",
+        "apiKey": true,
+        "oauth": false
+      },
+      {
+        "id": "openai",
+        "name": "OpenAI",
+        "apiKey": true,
+        "oauth": true
+      },
+      {
+        "id": "openai-codex",
+        "name": "OpenAI Codex",
+        "apiKey": false,
+        "oauth": true
+      },
+      {
+        "id": "opencode",
+        "name": "OpenCode Zen",
+        "apiKey": true,
+        "oauth": false
+      },
+      {
+        "id": "opencode-go",
+        "name": "OpenCode Go",
+        "apiKey": true,
+        "oauth": false
+      },
+      {
+        "id": "openrouter",
+        "name": "OpenRouter",
+        "apiKey": true,
+        "oauth": true
+      },
+      {
+        "id": "qwen-token-plan",
+        "name": "Qwen Token Plan Team",
+        "apiKey": true,
+        "oauth": false
+      },
+      {
+        "id": "qwen-token-plan-cn",
+        "name": "Qwen Token Plan Team CN",
+        "apiKey": true,
+        "oauth": false
+      },
+      {
+        "id": "qwen-token-plan-individual",
+        "name": "Qwen Token Plan Individual",
+        "apiKey": true,
+        "oauth": false
+      },
+      {
+        "id": "qwen-token-plan-individual-cn",
+        "name": "Qwen Token Plan Individual CN",
+        "apiKey": true,
+        "oauth": false
+      },
+      {
+        "id": "radius",
+        "name": "Radius",
+        "apiKey": true,
+        "oauth": true
+      },
+      {
+        "id": "together",
+        "name": "Together",
+        "apiKey": true,
+        "oauth": false
+      },
+      {
+        "id": "typesafe",
+        "name": "TypeSafe",
+        "apiKey": true,
+        "oauth": false
+      },
+      {
+        "id": "vercel-ai-gateway",
+        "name": "Vercel AI Gateway",
+        "apiKey": true,
+        "oauth": false
+      },
+      {
+        "id": "xai",
+        "name": "xAI",
+        "apiKey": true,
+        "oauth": true
+      },
+      {
+        "id": "xiaomi",
+        "name": "Xiaomi",
+        "apiKey": true,
+        "oauth": false
+      },
+      {
+        "id": "xiaomi-token-plan-ams",
+        "name": "Xiaomi Token Plan AMS",
+        "apiKey": true,
+        "oauth": false
+      },
+      {
+        "id": "xiaomi-token-plan-cn",
+        "name": "Xiaomi Token Plan CN",
+        "apiKey": true,
+        "oauth": false
+      },
+      {
+        "id": "xiaomi-token-plan-sgp",
+        "name": "Xiaomi Token Plan SGP",
+        "apiKey": true,
+        "oauth": false
+      },
+      {
+        "id": "zai",
+        "name": "Z.AI",
+        "apiKey": true,
+        "oauth": false
+      },
+      {
+        "id": "zai-coding-cn",
+        "name": "Z.AI Coding CN",
+        "apiKey": true,
+        "oauth": false
+      }
+    ]
+  },
+  "runtimes": [
+    {
+      "sideEffectEnforcement": {
+        "mode": "Bun assessment guard",
+        "networkDenied": true,
+        "childProcessDenied": true,
+        "networkAttempts": 0,
+        "childProcessAttempts": 0
+      }
+    }
+  ]
+}

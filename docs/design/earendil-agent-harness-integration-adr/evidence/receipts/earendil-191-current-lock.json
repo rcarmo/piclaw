@@ -1,0 +1,176 @@
+{
+  "version": "1.9.1",
+  "packages": [
+    {
+      "name": "@earendil-works/chord",
+      "lockEntry": [
+        "@earendil-works/chord@1.9.1",
+        "",
+        {
+          "dependencies": {
+            "@earendil-works/pi-schema": "1.9.1",
+            "@earendil-works/pi-telemetry": "1.9.1"
+          },
+          "peerDependencies": {
+            "esbuild": "^0.28.2",
+            "react": "^19.3.0",
+            "ws": "^8.21.0"
+          },
+          "optionalPeers": [
+            "esbuild",
+            "react",
+            "ws"
+          ]
+        },
+        "sha512-lnKKkVTbUOTk4O/rJt2RTDd0RHL8LUd5BloPrWUNCVPpN/uf+iUZzIfwugcGo2YkmPPlg4C/tiAXa93XWH2JnQ=="
+      ],
+      "integrity": "sha512-lnKKkVTbUOTk4O/rJt2RTDd0RHL8LUd5BloPrWUNCVPpN/uf+iUZzIfwugcGo2YkmPPlg4C/tiAXa93XWH2JnQ=="
+    },
+    {
+      "name": "@earendil-works/pi-ai",
+      "lockEntry": [
+        "@earendil-works/pi-ai@1.9.1",
+        "",
+        {
+          "dependencies": {
+            "@anthropic-ai/sdk": "0.129.0",
+            "@aws-sdk/client-bedrock-runtime": "3.1127.0",
+            "@aws-sdk/credential-provider-node": "3.972.82",
+            "@earendil-works/pi-schema": "1.9.1",
+            "@earendil-works/pi-telemetry": "1.9.1",
+            "@google/genai": "3.6.1",
+            "@smithy/node-http-handler": "4.12.1",
+            "http-proxy-agent": "9.1.0",
+            "https-proxy-agent": "9.1.0",
+            "openai": "7.59.0",
+            "partial-json": "0.1.7"
+          },
+          "bin": {
+            "pi-ai": "dist/cli.js"
+          }
+        },
+        "sha512-FggSmghKAXQ6eV+Miyh92BND/T8/4ovgffeQfdylMNHtu9Rfw06ziRUtPhByNKPGKnOphytIyrHzFZZl6pkLdQ=="
+      ],
+      "integrity": "sha512-FggSmghKAXQ6eV+Miyh92BND/T8/4ovgffeQfdylMNHtu9Rfw06ziRUtPhByNKPGKnOphytIyrHzFZZl6pkLdQ=="
+    },
+    {
+      "name": "@earendil-works/pi-agent-core",
+      "lockEntry": [
+        "@earendil-works/pi-agent-core@1.9.1",
+        "",
+        {
+          "dependencies": {
+            "@earendil-works/pi-ai": "1.9.1",
+            "@earendil-works/pi-schema": "1.9.1"
+          }
+        },
+        "sha512-CYdxI3X4+q3SBQ4ry/hybpkTr/7SO+EwcWBYgd1pfxfsjazum/u580A/qVU80TC70urepi/h/BmEc0xKy8p6Bw=="
+      ],
+      "integrity": "sha512-CYdxI3X4+q3SBQ4ry/hybpkTr/7SO+EwcWBYgd1pfxfsjazum/u580A/qVU80TC70urepi/h/BmEc0xKy8p6Bw=="
+    },
+    {
+      "name": "@earendil-works/pi-codemode",
+      "lockEntry": [
+        "@earendil-works/pi-codemode@1.9.1",
+        "",
+        {
+          "dependencies": {
+            "quickjs-wasi": "3.6.2"
+          }
+        },
+        "sha512-hl5xmJAuHgJFcn/5L3TXqu3ylsJDyskHrwGEQXDt9YLE7PB6764hwUrkjyrc9XaD30Cs/bO+rwy99fFlW3Fg8w=="
+      ],
+      "integrity": "sha512-hl5xmJAuHgJFcn/5L3TXqu3ylsJDyskHrwGEQXDt9YLE7PB6764hwUrkjyrc9XaD30Cs/bO+rwy99fFlW3Fg8w=="
+    },
+    {
+      "name": "@earendil-works/pi-coding-agent",
+      "lockEntry": [
+        "@earendil-works/pi-coding-agent@1.9.1",
+        "",
+        {
+          "dependencies": {
+            "@earendil-works/pi-agent-core": "1.9.1",
+            "@earendil-works/pi-ai": "1.9.1",
+            "@earendil-works/pi-codemode": "1.9.1",
+            "@earendil-works/pi-mcp": "1.9.1",
+            "@earendil-works/pi-schema": "1.9.1",
+            "@earendil-works/pi-tui": "1.9.1",
+            "@silvia-odwyer/photon-node": "0.3.4",
+            "brace-expansion": "5.0.12",
+            "chalk": "6.0.0",
+            "cross-spawn": "7.1.2",
+            "diff": "8.0.4",
+            "highlight.js": "10.7.3",
+            "hosted-git-info": "9.0.3",
+            "ignore": "7.0.8",
+            "jiti": "2.7.0",
+            "lovely-mermaid": "0.3.3",
+            "minimatch": "11.0.9",
+            "proper-lockfile": "4.1.2",
+            "quickjs-wasi": "3.6.2",
+            "semver": "7.8.5",
+            "typebox": "1.3.27",
+            "undici": "8.12.4",
+            "yaml": "2.9.0"
+          },
+          "bin": {
+            "pi": "dist/bundle/cli.js"
+          }
+        },
+        "sha512-IAzHs+gTRro5W8vYKXeiP2MX6XgfjcTdTO/bflQQRRdlYz5j3cQHAS1wpJne1/kBCOyTxnGMxqmk5DpQHZkmLw=="
+      ],
+      "integrity": "sha512-IAzHs+gTRro5W8vYKXeiP2MX6XgfjcTdTO/bflQQRRdlYz5j3cQHAS1wpJne1/kBCOyTxnGMxqmk5DpQHZkmLw=="
+    },
+    {
+      "name": "@earendil-works/pi-mcp",
+      "lockEntry": [
+        "@earendil-works/pi-mcp@1.9.1",
+        "",
+        {
+          "dependencies": {
+            "@earendil-works/pi-schema": "1.9.1",
+            "cross-spawn": "7.1.2"
+          }
+        },
+        "sha512-Qn0CeWLMIGk6OZwZMiQQ7VOdZH81NkMvqVrHCmSVhmmZERbBTgc8xbSKQI/5Kb2/zbkjvRbn+yNReKP7Sr9/Kw=="
+      ],
+      "integrity": "sha512-Qn0CeWLMIGk6OZwZMiQQ7VOdZH81NkMvqVrHCmSVhmmZERbBTgc8xbSKQI/5Kb2/zbkjvRbn+yNReKP7Sr9/Kw=="
+    },
+    {
+      "name": "@earendil-works/pi-schema",
+      "lockEntry": [
+        "@earendil-works/pi-schema@1.9.1",
+        "",
+        {},
+        "sha512-ytlBmE+JpuitEl0Hx41mMIt1h5T9yqBd89uF8Q4KLpvibXOa58VSGEBV6X6b3WNQ2lcLZ9fENT7Yt0upiTpzCg=="
+      ],
+      "integrity": "sha512-ytlBmE+JpuitEl0Hx41mMIt1h5T9yqBd89uF8Q4KLpvibXOa58VSGEBV6X6b3WNQ2lcLZ9fENT7Yt0upiTpzCg=="
+    },
+    {
+      "name": "@earendil-works/pi-telemetry",
+      "lockEntry": [
+        "@earendil-works/pi-telemetry@1.9.1",
+        "",
+        {},
+        "sha512-9uywDQ+U8pa9HXTTVKHPZkOpNFMQDstflmORF+jCCWLmquYcxkXnm70HgmAvCYStoN8VF7ktvJv99+Bso2ne7g=="
+      ],
+      "integrity": "sha512-9uywDQ+U8pa9HXTTVKHPZkOpNFMQDstflmORF+jCCWLmquYcxkXnm70HgmAvCYStoN8VF7ktvJv99+Bso2ne7g=="
+    },
+    {
+      "name": "@earendil-works/pi-tui",
+      "lockEntry": [
+        "@earendil-works/pi-tui@1.9.1",
+        "",
+        {
+          "dependencies": {
+            "get-east-asian-width": "1.6.0",
+            "marked": "18.0.11",
+            "marked-cjk-friendly": "0.1.2"
+          }
+        },
+        "sha512-PPIjHWi/jsI1yqQYK+gCmozDvixuDB5A2tqP9kYI/xQp8wJnDYfDzVhtJ62pJSUknRrR/xPpdHJuGYwes2q/iA=="
+      ],
+      "integrity": "sha512-PPIjHWi/jsI1yqQYK+gCmozDvixuDB5A2tqP9kYI/xQp8wJnDYfDzVhtJ62pJSUknRrR/xPpdHJuGYwes2q/iA=="
+    }
+  ]
+}

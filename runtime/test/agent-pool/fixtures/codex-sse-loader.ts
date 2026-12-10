@@ -13,7 +13,7 @@ const specifier = "@earendil-works/pi-ai/api/openai-codex-responses";
 const providerPath = realpathSync(Bun.resolveSync(specifier, dirname(sdk)));
 assert.equal(providerPath, realpathSync(Bun.resolveSync(specifier, app)));
 const source = pathToFileURL(providerPath).href;
-const { packages } = await Bun.file(new URL("../../../../qualification/native/provenance-1.9.0.json", import.meta.url)).json();
+const { packages } = await Bun.file(new URL("../../../../qualification/native/provenance-1.9.1.json", import.meta.url)).json();
 const stock = packages.find((pkg: { name: string }) => pkg.name === "@earendil-works/pi-ai")?.files["dist/api/openai-codex-responses.js"];
 assert.match(stock, /^[a-f0-9]{64}$/);
 const hash = () => new Bun.CryptoHasher("sha256").update(readFileSync(new URL(source))).digest("hex");

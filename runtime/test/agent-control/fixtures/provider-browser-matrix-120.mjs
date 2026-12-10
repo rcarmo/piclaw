@@ -25,7 +25,7 @@ globalThis.fetch = Object.assign(denyBootstrap, { preconnect: denyBootstrap });
 
 const root = import.meta.resolve("@earendil-works/pi-ai");
 const { version } = JSON.parse(await readFile(fileURLToPath(new URL("../package.json", root)), "utf8"));
-assert.ok(version === "1.6.0" || version === "1.8.0" || version === "1.9.0", "Exact measured pi-ai release required");
+assert.ok(version === "1.6.0" || version === "1.8.0" || version === "1.9.1", "Exact measured pi-ai release required");
 const fingerprints = {
   "anthropic.js":"835268caed5dab6a0c7f157c551ed59a00635c76305e6e0c41b579c41aa07bc5",
   "openrouter.js":"b69e807ed855095aa17b2c0d1a15f350c77e3a49f2a66853f227916daacb4703",

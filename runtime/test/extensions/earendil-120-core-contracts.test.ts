@@ -4,7 +4,7 @@ import { dirname, resolve } from "node:path";
 import { createMcpExtension, createToolSearchExtension, createCodemodeExtension, SessionManager } from "@earendil-works/pi-coding-agent";
 import { getBuiltinImageModels } from "@earendil-works/pi-ai/providers/all";
 import { mcpServerBaseProperties } from "@earendil-works/pi-mcp/config-schema";
-import { checkMcpPublic190, matchNegativeDiagnostics, missingSeams } from "../../../scripts/check-earendil-mcp-public-160.ts";
+import { checkMcpPublic191, matchNegativeDiagnostics, missingSeams } from "../../../scripts/check-earendil-mcp-public-160.ts";
 import historicalHarnessEvidence from "../../../docs/design/earendil-agent-harness-integration-adr/evidence/receipts/earendil-harness-compatibility-schema6.json";
 
 const root = resolve(import.meta.dir, "../../..");
@@ -14,22 +14,22 @@ const family = ["chord", "pi-agent-core", "pi-ai", "pi-codemode", "pi-coding-age
 
 const closure = [...family, '@earendil-works/pi-schema']; // SDK-owned exact dependency, no redundant host override.
 // Current target checks are unconditional; historical archive receipts remain immutable.
-test("exact 1.9.0 root closure includes SDK schema and excludes durable", () => {
+test("exact 1.9.1 root closure includes SDK schema and excludes durable", () => {
   for (const name of ["chord", "pi-agent-core", "pi-ai", "pi-coding-agent"].map(name => "@earendil-works/" + name)) {
-    expect(pkg.dependencies[name], name).toBe("1.9.0");
+    expect(pkg.dependencies[name], name).toBe("1.9.1");
   }
-  for (const name of family) expect(pkg.overrides[name], name).toBe("1.9.0");
+  for (const name of family) expect(pkg.overrides[name], name).toBe("1.9.1");
   // Parse Bun's JSON-with-trailing-delimiters lock and inspect package values.
   const parsed = JSON.parse(lock.replace(/,\s*([}\]])/g, "$1"));
   const resolved = Object.values(parsed.packages).map((entry: any) => entry[0] as string).filter(id => id.startsWith("@earendil-works/"));
-  expect(resolved.sort()).toEqual(closure.map(name => name + "@1.9.0").sort());
+  expect(resolved.sort()).toEqual(closure.map(name => name + "@1.9.1").sort());
   for (const name of ["chord", "pi-agent-core", "pi-ai", "pi-coding-agent"].map(name => "@earendil-works/" + name)) {
-    expect(parsed.workspaces[""].dependencies[name], name).toBe("1.9.0");
+    expect(parsed.workspaces[""].dependencies[name], name).toBe("1.9.1");
   }
   for (const name of closure) {
     const installed = JSON.parse(readFileSync(resolve(root, "node_modules", name, "package.json"), "utf8"));
     expect(installed.name).toBe(name);
-    expect(installed.version, name).toBe("1.9.0");
+    expect(installed.version, name).toBe("1.9.1");
   }
   expect(JSON.stringify({ dependencies: pkg.dependencies, devDependencies: pkg.devDependencies, overrides: pkg.overrides })).not.toContain("pi-durable");
   expect(lock).not.toContain("pi-durable");
@@ -39,7 +39,7 @@ test("exact 1.9.0 root closure includes SDK schema and excludes durable", () => 
   expect(JSON.parse(readFileSync(minimatch, "utf8")).version).toBe("11.0.9");
 });
 
-test("1.9.0 CLI extension usage stays outside model context", () => {
+test("1.9.1 CLI extension usage stays outside model context", () => {
   const session = SessionManager.inMemory();
   const usage = { input: 5, output: 2, cacheRead: 0, cacheWrite: 0, totalTokens: 7,
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
@@ -49,14 +49,14 @@ test("1.9.0 CLI extension usage stays outside model context", () => {
   expect(session.buildSessionContext().messages).toEqual([]);
 });
 
-test("1.9.0 exposes stateless MCP configuration and both OpenRouter image APIs", () => {
+test("1.9.1 exposes stateless MCP configuration and both OpenRouter image APIs", () => {
   const example = JSON.parse(readFileSync(resolve(root, "skel/.mcp.json.example"), "utf8"));
   expect(example.$schema).toBe("https://pi.dev/schemas/mcp.schema.json");
   expect(JSON.stringify(mcpServerBaseProperties.protocol)).toContain("2026-07-28");
   expect(getBuiltinImageModels("openrouter").map(model => model.api)).toEqual(expect.arrayContaining(["openrouter-chat-images", "openrouter-images"]));
 });
 
-test("1.9.0 native MCP composition excludes the retired session constructor and generic adapter", () => {
+test("1.9.1 native MCP composition excludes the retired session constructor and generic adapter", () => {
   expect(pkg.dependencies["pi-mcp-adapter"]).toBe("github:piclaw-bot/pi-mcp-adapter#dddfcf630508f42c169889c11dee94e69b746e7c");
   expect(existsSync(resolve(root, "runtime/src/agent-pool/session.ts"))).toBe(false);
   expect(existsSync(resolve(root, 'runtime/durable-engine/src/host-mcp.ts'))).toBe(false);
@@ -77,13 +77,13 @@ test("1.9.0 native MCP composition excludes the retired session constructor and 
   expect(historicalHarnessEvidence.currentRuntime.productionActivation).toBe(false);
 });
 
-test("1.9.0 public SDK, MCP and ToolLoadout.getPromptGuidelines types compile with all ten measured gaps retained", () => {
-  const receipt = checkMcpPublic190(root);
-  const fresh = JSON.parse(readFileSync(resolve(root, "docs/design/earendil-agent-harness-integration-adr/evidence/receipts/earendil-190-mcp-public.json"), "utf8"));
+test("1.9.1 public SDK, MCP and ToolLoadout.getPromptGuidelines types compile with all ten measured gaps retained", () => {
+  const receipt = checkMcpPublic191(root);
+  const fresh = JSON.parse(readFileSync(resolve(root, "docs/design/earendil-agent-harness-integration-adr/evidence/receipts/earendil-191-mcp-public.json"), "utf8"));
   expect(fresh.compile.runtime).toBe("Bun 1.4.5");
   expect(receipt).toEqual({ ...fresh.compile, runtime: `Bun ${Bun.version}` });
-  expect(receipt).toMatchObject({ version: "1.9.0", referenceGitHead: "1a6ac0bd5f435e21e35f1f9314ac24765664820d", positive: "pass", scope: "public_type_contract_only", nativeParity: "not_qualified", productionActivation: false });
-  expect(receipt.packages).toEqual(["pi-coding-agent", "pi-mcp", "pi-codemode"].map(name => ({ name: "@earendil-works/" + name, version: "1.9.0" })));
+  expect(receipt).toMatchObject({ version: "1.9.1", referenceGitHead: "85d8aa1104042064da11f68c1f77cbd931dbb769", positive: "pass", scope: "public_type_contract_only", nativeParity: "not_qualified", productionActivation: false });
+  expect(receipt.packages).toEqual(["pi-coding-agent", "pi-mcp", "pi-codemode"].map(name => ({ name: "@earendil-works/" + name, version: "1.9.1" })));
   expect(receipt.negative).toEqual([
     { symbol: "lazy", code: "TS2353", requirement: "MCP-08" },
     { symbol: "statusObserver", code: "TS2353", requirement: "MCP-12" },
@@ -100,7 +100,7 @@ test("1.9.0 public SDK, MCP and ToolLoadout.getPromptGuidelines types compile wi
   expect(receipt.negativeSourceSha256).toMatch(/^[0-9a-f]{64}$/);
 }, 65_000);
 
-test("1.9.0 diagnostic matching rejects missing, extra, changed and ambiguous gaps", () => {
+test("1.9.1 diagnostic matching rejects missing, extra, changed and ambiguous gaps", () => {
   const lines = missingSeams.map(row => `error ${row.code}: ${row.symbol}`);
   expect(matchNegativeDiagnostics(lines.join("\n"))).toEqual(missingSeams);
   expect(() => matchNegativeDiagnostics(lines.slice(1).join("\n"))).toThrow("Expected exactly 10");
