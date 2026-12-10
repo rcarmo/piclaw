@@ -3,7 +3,7 @@
  *
  * Serves an iframe-based HTML file viewer at /html-viewer/?path=...
  * Renders workspace HTML files in a sandboxed iframe with same-origin
- * script access (so vendored libs like Babylon.js/ECharts/D3 work).
+ * script access (so vendored libs like Three.js/ECharts/D3 work).
  */
 
 import { registerExtensionRoute } from "./extension-routes.js";

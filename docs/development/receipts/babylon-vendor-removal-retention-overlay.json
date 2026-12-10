@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "sourceParent": "8a944a2037994d584624543cc4e058c50131b56e",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/subscription-allowances-retention-overlay.json",
+  "previousOverlaySha256": "4b3517dc101634344c22b7b77e078d991bd698c078ac9f209a32dad6dbe80250",
+  "scope": "Remove the unused Babylon.js widget library without changing prior retention and accounting.",
+  "rows": [
+    {
+      "path": "docs/tools-and-skills.md",
+      "beforeSha256": "1c06a0b8549249e738232704459b07cecd51b1af8d2e8c0f38b8d3935d2dd2f4",
+      "afterSha256": "c41144771db037c66d642e5a5512c6969ca9bec4feed535b7754c0cb52f87770",
+      "purpose": "Stop documenting the removed Babylon.js asset; point to the existing Three.js example."
+    }
+  ]
+}
