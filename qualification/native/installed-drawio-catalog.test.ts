@@ -72,3 +72,18 @@ test("actual Draw.io with an incompatible declared Core range denied before nati
     expect(catalog.errors).toEqual([]);
   } finally { catalog?.runtime.invalidate('fixture ended'); rmSync(dir, { recursive: true, force: true }); }
 });
+
+test("Draw.io loose vendor declaration requires a packaged entry before install", async () => {
+  const dir = mkdtempSync(join(import.meta.dir, ".qualification-drawio-"));
+  try {
+    const pkg = await installDrawioFixture(dir);
+    const manifest = join(pkg, "package.json");
+    const json = JSON.parse(readFileSync(manifest, "utf8"));
+    json.files = json.files.map((file: string) => file === "vendor.tar.gz" ? "vendor" : file);
+    writeFileSync(manifest, JSON.stringify(json));
+    expect(inspectAddonInstall(json.name, json.version, pkg).problem).toContain("missing its installed vendor files");
+    mkdirSync(join(pkg, "vendor"));
+    writeFileSync(join(pkg, "vendor/index.html"), "<html></html>");
+    expect(inspectAddonInstall(json.name, json.version, pkg)).toEqual({ supportedVersion: json.version });
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

@@ -6,7 +6,7 @@ import { DefaultResourceLoader, type LoadExtensionsResult, type SettingsManager,
 import { getInstalledAddonExtensionPaths, resolveAddonPackageEntries, isRetiredCoreAddonPackage, listInstalledAddonPackageDirs, readInstalledAddonPackage } from "../../src/addons/package-entries.js";
 import { checkAddonCoreCompatibility, readDeclaredCompatibleVersions } from "../../src/addons/core-compatibility.js";
 import { basename, join, resolve, relative, isAbsolute, sep } from "node:path";
-import { existsSync, readFileSync, readdirSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { createLogger } from "../../src/utils/logger.js";
@@ -114,6 +114,14 @@ function inspectInstalledPackage(workspace: string, packageDir: string, installe
     const entry = join(packageDir, entryFile || "package.json");
     if (entryFile ? entries.length !== 1 || realpathSync(entries[0]!) !== entry || !installedEntries.some(path => resolve(path) === entry) : entries.length !== 0)
       return { problem: `${profile.label} must declare exactly ${entryFile ? `pi.extensions ["${entryFile}"]` : "no pi.extensions"}` };
+    if (kind === "open_drawio_editor" && Array.isArray(pkg.files) && pkg.files.includes("vendor")) {
+      // The loose-file package cannot fall back to the legacy archive. Check
+      // its declared layout instead of pinning the package version.
+      const index = join(packageDir, "vendor/index.html");
+      const stat = lstatSync(index, { throwIfNoEntry: false });
+      if (!stat?.isFile() || !stat.size || realpathSync(index) !== index)
+        return { problem: "Draw.io is missing its installed vendor files. Update the add-on." };
+    }
     const { files, sourceFiles } = fingerprintPackageSources(packageDir);
     if ("resourceEntry" in profile && !sourceFiles.has(profile.resourceEntry))
       return { problem: `${profile.label} is missing the required native resource descriptor ${profile.resourceEntry}. Update the add-on.` };
@@ -160,8 +168,9 @@ function qualifyInstalled(catalog: LoadExtensionsResult, cwd: string, kind: Prof
   const sources = loadedInstalledSources.get(catalog);
   if (!sources?.size) return undefined;
   const profile = profiles[kind];
-  const candidates = [...sources].filter(([extension, { source }]) => catalog.extensions.includes(extension) && source.cwd === realpathSync(cwd) &&
-    sameSource(source, captureApprovedSource(cwd, getInstalledAddonExtensionPaths(cwd), kind)));
+  const current = captureApprovedSource(cwd, getInstalledAddonExtensionPaths(cwd), kind);
+  if (!current) return undefined;
+  const candidates = [...sources].filter(([extension, { source }]) => catalog.extensions.includes(extension) && sameSource(source, current));
   if (!candidates.length) return undefined;
   if (candidates.length !== 1) throw Error(`Ambiguous installed ${profile.label} package`);
   const [extension, { source, definition, execute, declaration, handlerMap, handlers, tools, commands }] = candidates[0]!;
