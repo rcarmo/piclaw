@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "upstreamManifestSha256": "4ae3b37fd0661a65458795a7163d9cef51b03cbdd25f2d6c9abb00489b642edb",
+  "package": "@earendil-works/pi-durable@1.10.0",
+  "patch": "patches/pi-durable@1.10.0.piclaw-session-erase.patch",
+  "patchSha256": "cfcef2f90603949198d3ebfa570cc93f6b94466aac078b049ebbfbf26f26f7ba",
+  "files": {
+    "dist/harness/compact-history.js": "a7da39519a948be03516370e6299814c721e4995f9f4762fdf49144c81726749",
+    "dist/harness/harness.js": "89eb2532380f4b71ad9ba9003c0c566a8f2e13b4cab383ffae488c6f367cde5b",
+    "dist/harness/history-order.js": "3b89229681f5b3ead049f9f63b2107772ed3277a03b312d7dbe6e6eaf5fddbeb",
+    "dist/harness/scheduler.js": "68303b60c81e78590c4e77c769d86ee7290ad56b47ca2f50a09eedc2ec316d0c",
+    "dist/harness/view.js": "91b0de671dfcdf61af624ffbdaa60b2f0a995a5c3da445ce519f197fb4731d0b",
+    "dist/session/cached-storage.js": "1c2cbc8bb2004c70fceaa3e666c9cd41c51e7f95a4a6f23320516dffa785aad9",
+    "dist/session/conversation-tails.js": "148da04e1faf6294e3c8c4ae20408d745c5a9ef6b88c1a1f7cc51ee53290672d",
+    "dist/session/session.js": "a7adcf3f52a5a4962dce5ec2c1fa5c9f91090c0b01d79b0c07c47186a8100e19",
+    "dist/storage/sqlite/commit.js": "ad50fde21646db540e5f8791039afb94c7e5e847e5464d35ccfc8817668947b3",
+    "dist/storage/sqlite/storage.d.ts": "1b0a3a855ccda3b93661e10071e4898921ffb962d012a57441c4dd29dc0321dc",
+    "dist/storage/sqlite/storage.js": "cf486b6bd1c8c78c246df33d2be59889fd9ac71af476666a1be83d2cc376a896"
+  }
+}

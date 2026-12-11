@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "sdkVersion": "1.9.1",
+  "sdkVersion": "1.10.0",
   "fixtures": {
     "native": {
       "repository": "rcarmo/piclaw-addons",

@@ -42,7 +42,7 @@ The first start seeds missing workspace files from `skel/`, including `AGENTS.md
 
 Only single-user mode is supported for Docker and native installation. See [Access modes](access-modes.md); preserve database, configuration, session files and key material in backups.
 
-Pi Durable 1.8.0 advances the SDK SQLite ledger to version 3 when opened. Before deploying, stop the owner and establish a complete matching checkpoint. Do not try an older binary against the migrated database. See [the SQLite ledger migration](development/pi-1.8.0-qualification.md#sqlite-compatibility) and [1.9.1 document compatibility](development/pi-1.9.1-qualification.md#existing-stores).
+Pi Durable 1.8.0 advances the SDK SQLite ledger to version 3 when opened. Before deploying, stop the owner and establish a complete matching checkpoint. Do not try an older binary against the migrated database. See [the SQLite ledger migration](development/pi-1.8.0-qualification.md#sqlite-compatibility) and [1.10.0 document compatibility](development/pi-1.10.0-qualification.md#existing-stores).
 
 ### Activate a staged Linux package directory
 

@@ -13,7 +13,7 @@ import { assertPiclawArchiveSchema, erasePiclawArchiveRows, retirePiclawArchiveR
 const SIDECARS = ["-wal", "-shm", "-journal"] as const;
 const SDK_TABLES = ["conversations", "entries", "tasks", "submissions", "documents", "document_revisions"] as const;
 type RemovedCounts = Record<(typeof SDK_TABLES)[number], number>;
-type SupportedSdkVersion = "1.6.1" | "1.7.0" | "1.8.0" | "1.9.0" | "1.9.1";
+type SupportedSdkVersion = "1.6.1" | "1.7.0" | "1.8.0" | "1.9.0" | "1.9.1" | "1.10.0";
 export interface OfflineSdkHistoryReclaimOptions {
   sourcePath: string;
   /** Lower-case SHA-256 of the complete, closed main SQLite file. */
@@ -102,8 +102,8 @@ async function installedContract() {
   // Temporary offline overlay pending https://github.com/earendil-works/pi/issues/12641.
   // Audit the storage and ownership checks again before accepting a new SDK release.
   // Use the installed SDK to generate the exact schema rather than guessing from the input.
-  if (name !== "@earendil-works/pi-durable" || (sdkVersion !== "1.6.1" && sdkVersion !== "1.7.0" && sdkVersion !== "1.8.0" && sdkVersion !== "1.9.0" && sdkVersion !== "1.9.1"))
-    refuse("Installed SDK must be exactly 1.6.1, 1.7.0, 1.8.0, 1.9.0 or 1.9.1");
+  if (name !== "@earendil-works/pi-durable" || (sdkVersion !== "1.6.1" && sdkVersion !== "1.7.0" && sdkVersion !== "1.8.0" && sdkVersion !== "1.9.0" && sdkVersion !== "1.9.1" && sdkVersion !== "1.10.0"))
+    refuse("Installed SDK must be exactly 1.6.1, 1.7.0, 1.8.0, 1.9.0, 1.9.1 or 1.10.0");
   const adapter = await openNodeSqliteDatabase(":memory:", { walAutoCheckpointPages: 0 });
   const storage = await SqliteStorage.open(adapter);
   try {
@@ -279,7 +279,7 @@ export async function reclaimOfflineSdkHistory(options: OfflineSdkHistoryReclaim
     const contract = await installedContract();
     let domain: string | undefined, host: ReturnType<typeof erasePiclawArchiveRows> | undefined;
     if (archive) {
-      if (contract.sdkVersion !== '1.7.0' && contract.sdkVersion !== '1.8.0' && contract.sdkVersion !== '1.9.0' && contract.sdkVersion !== '1.9.1') refuse('Piclaw archive reclamation requires installed Durable SDK 1.7.0, 1.8.0, 1.9.0 or 1.9.1');
+      if (contract.sdkVersion !== '1.7.0' && contract.sdkVersion !== '1.8.0' && contract.sdkVersion !== '1.9.0' && contract.sdkVersion !== '1.9.1' && contract.sdkVersion !== '1.10.0') refuse('Piclaw archive reclamation requires installed Durable SDK 1.7.0, 1.8.0, 1.9.0, 1.9.1 or 1.10.0');
       {
         using preflight = new Database(mutable, { readonly: true, create: false, strict: true });
         sameSchema(preflight, contract, true);
