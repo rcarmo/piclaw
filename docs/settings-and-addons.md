@@ -106,7 +106,8 @@ The hamburger menu button uses `position: fixed` and appears:
 - Shows version, description, tags, bundled skills
 - **Install** / **Upgrade** / **Remove** buttons with spinner progress in status bar
 - Fetches catalog from `rcarmo/piclaw-addons` (5-minute cache)
-- Core offers only add-on versions approved by the running release. It verifies the downloaded package's pinned source before replacing files in the workspace.
+- Compatibility comes from the add-on, not from Core. Each add-on declares the Core releases it supports in `piclaw.compatibleVersions` (a semver range), and the catalogue republishes that range. Core offers an add-on when its running version satisfies the range. Before replacing files in the workspace, it checks the same declaration in the downloaded `package.json`. Core does not pin add-on versions or source digests.
+- An add-on is loaded only if Core has a native binding for it, its declared range includes the running Core version, and its package passes the structural checks (manifest name, `type: module`, `pi.extensions` entry, required native files and no source symlinks). A missing or malformed range counts as incompatible.
 - An incompatible installed add-on stays on disk but is not loaded. Core logs why; if the add-on is still in the catalogue, its Settings card shows that it is inactive and keeps **Remove** available.
 
 ## Add-on Web Settings Pane API
@@ -268,7 +269,7 @@ Add-ons use a dual manifest compatible with piclaw and agentskills.io:
 }
 ```
 
-- **`piclaw`** field: extension type, compatible versions, tags, skill paths
+- **`piclaw`** field: extension type, compatible versions, tags, skill paths. `compatibleVersions` is required for native add-ons; Core loads the add-on only when its own version satisfies the range (the range must explicitly admit prereleases to match a Core prerelease).
 - **`pi.extensions`**: runtime entry points loaded inside piclaw
 - **`pi.web.entries`**: optional browser-side add-on web modules (settings panes, lightweight web integrations)
 - **`agents`** field: [agentskills.io](https://agentskills.io) compatible, discovered by `npx skills` and 45+ coding agents
@@ -291,6 +292,7 @@ Machine-readable catalog at `rcarmo/piclaw-addons/catalog.json` (v2):
       "path": "addons/autoresearch",
       "tags": ["experiments"],
       "skills": ["autoresearch-create"],
+      "compatibleVersions": ">=1.8.0",
       "install": {
         "kind": "tarball",
         "spec": "https://rcarmo.github.io/piclaw-addons/packages/piclaw-addon-autoresearch-0.1.0.tgz"

@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { mkdtempSync, mkdirSync, copyFileSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, cpSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { SettingsManager } from "../runtime/src/durable-legacy-sdk.js";
 import { loadApplicationExtensionCatalog, qualifyInstalledAddon, bindInstalledAddon, assertApplicationExtensionCatalogSupported } from "../runtime/durable-engine/src/host-extension-catalog.js";
@@ -13,7 +13,7 @@ test("native receipt is catalog-bound, opaque and requires complete hook coverag
   const profile = installedAddonProfiles["yolo-vibe"];
   const pkg = join(cwd, ".pi/extensions/node_modules", profile.name), agentDir = join(cwd, "agent");
   mkdirSync(pkg, { recursive: true }); mkdirSync(agentDir);
-  for (const file of Object.keys(profile.files)) { const target = join(pkg, file); mkdirSync(join(target, ".."), { recursive: true }); copyFileSync(join(root, "addons/yolo-vibe", file), target); }
+  cpSync(join(root, "addons/yolo-vibe"), pkg, { recursive: true, filter: path => !path.split("/").includes("node_modules") });
   const catalog = await loadApplicationExtensionCatalog({ cwd, agentDir, settingsManager: SettingsManager.inMemory() });
   const q = (await qualifyInstalledAddon(catalog, cwd, "yolo-vibe"))!;
   const support = (receipts: any[]) => assertApplicationExtensionCatalogSupported(catalog, undefined, undefined, undefined, undefined, undefined, undefined, receipts);

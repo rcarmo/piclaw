@@ -6,17 +6,25 @@ import { join } from "node:path";
 import { SettingsManager } from "../../node_modules/@earendil-works/pi-coding-agent";
 import { installCodeReviewFixture } from "./code-review-fixture.ts";
 import { loadApplicationExtensionCatalog, qualifyInstalledCodeReview, assertApplicationExtensionCatalogSupported } from "../../runtime/durable-engine/src/host-extension-catalog.ts";
-for (const mode of ["approved", "tamper", "shadow", "version"] as const) test(`installed actual Code Review catalog ${mode}`, async () => {
+// Admission follows the package's declared piclaw.compatibleVersions; Core pins no add-on
+// version or source digest. Rejected packages must still never be evaluated.
+for (const mode of ["approved", "edited", "version", "incompatible", "undeclared", "invalid-range"] as const) test(`installed actual Code Review catalog ${mode}`, async () => {
   const dir = mkdtempSync(join(import.meta.dir, ".qualification-review-"));
   const pkg = installCodeReviewFixture(dir), agentDir = join(dir, "agent"); mkdirSync(agentDir);
-  if (mode === "tamper") writeFileSync(join(pkg, "tool.ts"), readFileSync(join(pkg, "tool.ts"), "utf8") + "\n// changed\n");
-  if (mode === "shadow") writeFileSync(join(pkg, "tool.js"), `import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(join(dir, "unqualified-module-io"))}, "BAD");
+  const manifest = JSON.parse(readFileSync(join(pkg, "package.json"), "utf8"));
+  if (mode === "edited") writeFileSync(join(pkg, "tool.ts"), readFileSync(join(pkg, "tool.ts"), "utf8") + "\n// changed\n");
+  if (mode === "version") manifest.version = "0.1.99";
+  if (mode === "incompatible") manifest.piclaw.compatibleVersions = ">=99.0.0";
+  if (mode === "undeclared") delete manifest.piclaw.compatibleVersions;
+  if (mode === "invalid-range") manifest.piclaw.compatibleVersions = "whatever";
+  writeFileSync(join(pkg, "package.json"), JSON.stringify(manifest));
+  const rejected = mode === "incompatible" || mode === "undeclared" || mode === "invalid-range";
+  if (rejected) writeFileSync(join(pkg, "tool.js"), `import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(join(dir, "unqualified-module-io"))}, "BAD");
 export function createCodeReviewTool() {}\n`);
-  if (mode === "version") { const p = JSON.parse(readFileSync(join(pkg, "package.json"), "utf8")); p.version = "0.1.9"; writeFileSync(join(pkg, "package.json"), JSON.stringify(p)); }
   let catalog: Awaited<ReturnType<typeof loadApplicationExtensionCatalog>> | undefined;
   const db = new Database(":memory:");
   try {
-    if (mode !== "approved") {
+    if (rejected) {
       catalog = await loadApplicationExtensionCatalog({ cwd: dir, agentDir, settingsManager: SettingsManager.inMemory() });
       expect(catalog.extensions).toEqual([]);
       expect(catalog.errors).toEqual([]);

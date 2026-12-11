@@ -39,6 +39,7 @@
         "proper-lockfile": "4.1.2",
         "qrcode-terminal": "0.12.0",
         "re2js": "2.10.0",
+        "semver": "7.8.5",
         "sharp": "0.35.5",
         "strip-json-comments": "5.1.0",
         "typebox": "1.4.7",
@@ -75,6 +76,7 @@
         "@replit/codemirror-vim": "6.4.0",
         "@types/bun": "1.4.5",
         "@types/proper-lockfile": "4.1.4",
+        "@types/semver": "7.8.0",
         "@uiw/codemirror-theme-github": "4.25.14",
         "ajv": "8.20.0",
         "ajv-formats": "3.0.1",
@@ -578,6 +580,8 @@
     "@types/proper-lockfile": ["@types/proper-lockfile@4.1.4", "", { "dependencies": { "@types/retry": "*" } }, "sha512-uo2ABllncSqg9F1D4nugVl9v93RmjxF6LJzQLMLDdPaXCUIDPeOJ21Gbqi43xNKzBi/WQ0Q0dICqufzQbMjipQ=="],
 
     "@types/retry": ["@types/retry@0.12.0", "", {}, "sha512-wWKOClTTiizcZhXnPY4wikVAwmdYHp8q6DmC+EJUzAMsycb7HB32Kh9RN4+0gExjmPmZSAQjgURXIGATPegAvA=="],
+
+    "@types/semver": ["@types/semver@7.8.0", "", {}, "sha512-1mAINjtQCXXeLkJ9ehXkwOcBpqtLxiVtKhpUf83DdRNdQKV0iXZpaHYqRr7nj+wvxuJzoAmAwXI+sCNMv1CzLQ=="],
 
     "@types/trusted-types": ["@types/trusted-types@2.0.7", "", {}, "sha512-ScaPdn1dQczgbl0QFTeTOmVHFULt394XJgOQNoyVhZ6r2vLnMLJfBPd53SB52T/3G36VI1/g2MZaX0cwDuXsfw=="],
 

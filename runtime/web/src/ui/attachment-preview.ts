@@ -156,3 +156,25 @@ export function getAttachmentPreviewLabel(kind: AttachmentPreviewKind): string {
       return getAddonAttachmentPreviewLabel(kind) || "Preview unavailable";
   }
 }
+
+export const EML_VIEWER_UNAVAILABLE_MESSAGE =
+  "Email preview is unavailable. Check that eml-viewer is installed and up to date in Settings → Add-ons, "
+  + "then restart Piclaw. You can still download the message.";
+
+/**
+ * Add-on-backed preview routes (such as /eml-viewer/) only exist when the
+ * add-on is installed *and* admitted by Core. An inactive or outdated add-on
+ * otherwise yields a blank 404 frame, so check the route before mounting it.
+ */
+export async function isAttachmentPreviewRouteAvailable(
+  url: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<boolean> {
+  try {
+    const response = await fetchImpl(url, { method: "HEAD", credentials: "same-origin", cache: "no-store", redirect: "error" });
+    return response.ok;
+  } catch (error) {
+    console.debug('[attachment-preview] preview route check failed:', error);
+    return false;
+  }
+}

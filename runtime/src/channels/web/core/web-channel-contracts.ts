@@ -132,8 +132,8 @@ export interface WebChannelLike
   prepareInputSourceAdmission?(chatJid: string): Promise<void>;
   a2uiRpcScope?(chatJid: string): A2uiRpcRuntimeScope | undefined;
   prepareInputText?(chatJid: string, text: string): PreparedInputText;
-  /** Read-only compatibility check from the active native source policy. */
-  inspectAddonInstall?(name: string, version?: string, directory?: string): { supportedVersion: string | null; problem?: string } | undefined;
+  /** Read-only check of the add-on's declared Core compatibility (catalog range or package.json). */
+  inspectAddonInstall?(name: string, version?: string, directory?: string, compatibleVersions?: string): { supportedVersion: string | null; problem?: string } | undefined;
   /** Trusted SQL-only source acceptance; never selected from request fields. */
   getInputSourceAdmission?(chatJid: string, provenanceRef?: string): ((stored: Parameters<NonNullable<StoreWebMessageOptions['acceptSource']>>[0],
     renderer?: A2uiRendererInput) => void) | undefined;

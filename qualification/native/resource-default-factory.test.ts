@@ -10,6 +10,7 @@ import { acquireRuntimeLock } from "../../runtime/src/runtime/single-instance.js
 import { createDefaultApplicationRuntime } from "../../runtime/durable-engine/src/default-application-runtime.js";
 import { admitAddonLocalRequest } from "../../runtime/src/addons/local-context.js";
 import { handleRegisteredAddonConfigApiRequest } from "../../runtime/src/channels/web/handlers/addon-config-api.js";
+import { handleExtensionRoutes } from "../../runtime/src/channels/web/http/extension-routes.js";
 
 applicationTest("actual eight-resource factory uses owned native Root dashboard and reopens registration", async () => {
   const source = process.env.DURABLE_ADDONS_ROOT;
@@ -33,6 +34,12 @@ applicationTest("actual eight-resource factory uses owned native Root dashboard 
   let backend: Awaited<ReturnType<typeof createDefaultApplicationRuntime>> | undefined;
   try {
     backend = await createDefaultApplicationRuntime(owner, async () => services);
+    const emlUrl = "http://fixture/eml-viewer/?media=1";
+    const emlProbe = await handleExtensionRoutes(new Request(emlUrl, { method: "HEAD" }), "/eml-viewer/");
+    expect(emlProbe?.status).toBe(200);
+    const emlPage = await handleExtensionRoutes(new Request(emlUrl), "/eml-viewer/");
+    expect(emlPage?.status).toBe(200);
+    expect(emlPage?.headers.get("content-type")).toContain("text/html");
     getDb().query("INSERT INTO messages(id,chat_jid,sender,content,timestamp,is_bot_message) VALUES (?,?,?,?,?,?)")
       .run("native-dashboard-output", "web:resource-factory", "assistant", "Native SDK 1.3 Root projection", new Date().toISOString(), 1);
     const response = await getDashboardRootCurrent(); expect(response?.status).toBe(200);

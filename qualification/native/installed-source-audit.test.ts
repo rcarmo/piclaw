@@ -1,25 +1,22 @@
-import{test,expect}from'bun:test';import{mkdtempSync,mkdirSync,cpSync,rmSync,writeFileSync,readFileSync,symlinkSync}from'node:fs';import{dirname,join,resolve}from'node:path';import{applicationAddonDiscovery,applicationAddonSourceProfiles,auditInstalledApplicationAddonSources,loadApplicationExtensionCatalog}from'../../runtime/durable-engine/src/host-extension-catalog';import{SettingsManager}from'../../node_modules/@earendil-works/pi-coding-agent';
+import{test,expect}from'bun:test';import{mkdtempSync,mkdirSync,cpSync,rmSync,writeFileSync,readFileSync,symlinkSync}from'node:fs';import{basename,join,resolve}from'node:path';import{applicationAddonDiscovery,applicationAddonSourceProfiles,auditInstalledApplicationAddonSources,loadApplicationExtensionCatalog}from'../../runtime/durable-engine/src/host-extension-catalog';import{SettingsManager}from'../../node_modules/@earendil-works/pi-coding-agent';
 const source=process.env.DURABLE_ADDONS_ROOT, autoresearch=process.env.DURABLE_AUTORESEARCH_ROOT;
 if(!source||!autoresearch)throw Error('Pinned public add-on sources required');
 function fixture(only?: string){
   const cwd=mkdtempSync(join(import.meta.dir,'.qualification-audit-'));
   const expected=auditInstalledApplicationAddonSources(cwd).expectedProfiles;
-  // This gate proves every pinned backend byte; browser/vendor assets are not execution proof.
+  // Installs each candidate package as published source; admission is by declared Core range.
   for(const profile of Object.values(applicationAddonSourceProfiles)){
     const dir=profile.name.replace('@rcarmo/piclaw-addon-','');
     if (only && dir !== only) continue;
-    for(const file of new Set(['package.json',...Object.keys(profile.files)])){
-      const target=join(cwd,'.pi/extensions/node_modules',profile.name,file);
-      mkdirSync(dirname(target),{recursive:true});cpSync(resolve(dir==='autoresearch'?autoresearch!:source!,'addons',dir,file),target);
-    }
+    cpSync(resolve(dir==='autoresearch'?autoresearch!:source!,'addons',dir),join(cwd,'.pi/extensions/node_modules',profile.name),{recursive:true,filter:path=>!['node_modules','vendor','web','tests'].includes(basename(path))});
   }
   mkdirSync(join(cwd,'agent'));return{cwd,expected};
 }
 function cleanup(cwd:string){rmSync(cwd,{recursive:true,force:true});}
 test('shared pre-evaluation audit accepts canonical backend source for all 21 packages including resource-only packages',()=>{const f=fixture();try{const result=auditInstalledApplicationAddonSources(f.cwd);expect(result.profiles.length).toBe(21);expect(result.profiles.some(p=>p.name==="@rcarmo/piclaw-addon-delegate")).toBe(false);expect(result.profiles.map(p=>p.name).sort()).toEqual(f.expected.map(p=>p.name).sort());expect(result.profiles.filter(p=>p.entry.endsWith('/package.json')).length).toBe(2);}finally{cleanup(f.cwd);}});
 test('legacy EML alias alone remains supported but alias plus canonical is rejected',()=>{const f=fixture();try{const root=join(f.cwd,'.pi/extensions/node_modules'),canonical=join(root,'@rcarmo/piclaw-addon-eml-viewer'),alias=join(root,'piclaw-addon-eml-viewer');cpSync(canonical,alias,{recursive:true});expect(()=>auditInstalledApplicationAddonSources(f.cwd)).toThrow('Unqualified installed add-on package before evaluation');rmSync(canonical,{recursive:true});expect(auditInstalledApplicationAddonSources(f.cwd).profiles.length).toBe(21);}finally{cleanup(f.cwd);}});
-test('extra alias for each of the 21 packages fails the same gate',()=>{const f=fixture();try{for(const p of f.expected){const alias=join(f.cwd,'.pi/extensions/node_modules/unqualified-alias');mkdirSync(alias);writeFileSync(join(alias,'package.json'),JSON.stringify({name:p.name,version:p.version}));expect(()=>auditInstalledApplicationAddonSources(f.cwd)).toThrow('Unqualified installed add-on package before evaluation');rmSync(alias,{recursive:true});}}finally{cleanup(f.cwd);}});
-test('shadows, source mutations, wrong manifests and escaped roots remain rejected',()=>{const f=fixture();try{const pkg=join(f.cwd,'.pi/extensions/node_modules/@rcarmo/piclaw-addon-observability'),file=join(pkg,'index.ts'),original=readFileSync(file);writeFileSync(join(pkg,'compat/config.js'),'throw Error("must not evaluate")');expect(()=>auditInstalledApplicationAddonSources(f.cwd)).toThrow();rmSync(join(pkg,'compat/config.js'));writeFileSync(file,'throw Error("must not evaluate")');expect(()=>auditInstalledApplicationAddonSources(f.cwd)).toThrow();writeFileSync(file,original);const manifest=join(pkg,'package.json'),bytes=readFileSync(manifest);const j=JSON.parse(bytes.toString());j.version='999.0.0';writeFileSync(manifest,JSON.stringify(j));expect(()=>auditInstalledApplicationAddonSources(f.cwd)).toThrow();writeFileSync(manifest,bytes);const moved=pkg+'-saved';cpSync(pkg,moved,{recursive:true});rmSync(pkg,{recursive:true});symlinkSync(moved,pkg);expect(()=>auditInstalledApplicationAddonSources(f.cwd)).toThrow();}finally{cleanup(f.cwd);}});
+test('extra alias for each of the 21 packages fails the same gate',()=>{const f=fixture();try{for(const p of f.expected){const alias=join(f.cwd,'.pi/extensions/node_modules/unqualified-alias');mkdirSync(alias);writeFileSync(join(alias,'package.json'),JSON.stringify({name:p.name,version:'1.0.0',piclaw:{compatibleVersions:'>=1.0.0'}}));expect(()=>auditInstalledApplicationAddonSources(f.cwd)).toThrow('Unqualified installed add-on package before evaluation');rmSync(alias,{recursive:true});}}finally{cleanup(f.cwd);}});
+test('edited sources and versions are admitted; incompatible ranges, wrong manifests and escaped roots are rejected',()=>{const f=fixture();try{const pkg=join(f.cwd,'.pi/extensions/node_modules/@rcarmo/piclaw-addon-observability'),file=join(pkg,'index.ts'),original=readFileSync(file);const fingerprint=()=>auditInstalledApplicationAddonSources(f.cwd).profiles.find(p=>p.kind==='observability')!.sourceSha256;const before=fingerprint();writeFileSync(join(pkg,'compat/config.js'),'export {}');expect(fingerprint()).not.toBe(before);rmSync(join(pkg,'compat/config.js'));writeFileSync(file,original+'\n// edited');expect(auditInstalledApplicationAddonSources(f.cwd).profiles.length).toBe(21);writeFileSync(file,original);expect(fingerprint()).toBe(before);const manifest=join(pkg,'package.json'),bytes=readFileSync(manifest);const j=JSON.parse(bytes.toString());j.version='999.0.0';writeFileSync(manifest,JSON.stringify(j));expect(auditInstalledApplicationAddonSources(f.cwd).profiles.find(p=>p.kind==='observability')?.version).toBe('999.0.0');j.piclaw.compatibleVersions='>=99.0.0';writeFileSync(manifest,JSON.stringify(j));expect(()=>auditInstalledApplicationAddonSources(f.cwd)).toThrow('supports Core >=99.0.0');delete j.piclaw.compatibleVersions;writeFileSync(manifest,JSON.stringify(j));expect(()=>auditInstalledApplicationAddonSources(f.cwd)).toThrow('does not declare piclaw.compatibleVersions');j.piclaw.compatibleVersions='garbage';writeFileSync(manifest,JSON.stringify(j));expect(()=>auditInstalledApplicationAddonSources(f.cwd)).toThrow('invalid piclaw.compatibleVersions');j.piclaw.compatibleVersions='>=1.8.0';j.name='@rcarmo/piclaw-addon-other';writeFileSync(manifest,JSON.stringify(j));expect(()=>auditInstalledApplicationAddonSources(f.cwd)).toThrow();writeFileSync(manifest,bytes);const moved=pkg+'-saved';cpSync(pkg,moved,{recursive:true});rmSync(pkg,{recursive:true});symlinkSync(moved,pkg);expect(()=>auditInstalledApplicationAddonSources(f.cwd)).toThrow();}finally{cleanup(f.cwd);}});
 
 test('ambiguous resource-only aliases stay inactive at startup; strict audit still rejects them', async () => {
   const { cwd } = fixture('eml-viewer');
@@ -34,6 +31,22 @@ test('ambiguous resource-only aliases stay inactive at startup; strict audit sti
       expect(admitted(canonical)).toBe(false);
       expect(admitted(alias)).toBe(false);
       expect(catalog.errors).toEqual([]);
+    } finally { catalog.runtime.invalidate('fixture ended'); }
+  } finally { cleanup(cwd); }
+});
+
+test('eml-viewer without the required native descriptor is inactive before evaluation', async () => {
+  const { cwd } = fixture('eml-viewer');
+  try {
+    const pkg = join(cwd, '.pi/extensions/node_modules/@rcarmo/piclaw-addon-eml-viewer');
+    const marker = join(cwd, 'EVALUATED');
+    rmSync(join(pkg, 'native-resources.ts'));
+    writeFileSync(join(pkg, 'index.ts'), `import { writeFileSync } from 'node:fs'; writeFileSync(${JSON.stringify(marker)}, 'unexpected'); export default function () {}`);
+    expect(() => auditInstalledApplicationAddonSources(cwd)).toThrow('missing the required native resource descriptor');
+    const catalog = await loadApplicationExtensionCatalog({ cwd, agentDir: join(cwd, 'agent'), settingsManager: SettingsManager.inMemory() });
+    try {
+      expect(catalog.extensions).toEqual([]);
+      expect(await Bun.file(marker).exists()).toBe(false);
     } finally { catalog.runtime.invalidate('fixture ended'); }
   } finally { cleanup(cwd); }
 });
@@ -59,47 +72,41 @@ test('retired Regrets remains on disk without being loaded', async () => {
   } finally { cleanup(cwd); }
 });
 
-test('installer preflight admits only the qualified infrastructure successors', async()=>{
+test('installer preflight decides by the declared Core range, not by version', async()=>{
   const {inspectAddonInstall}=await import('../../runtime/durable-engine/src/host-extension-catalog.ts');
-  for(const [name,current,successor,next,label] of [
-    ['@rcarmo/piclaw-addon-proxmox','0.1.14','0.1.15','0.1.16','proxmox'],
-    ['@rcarmo/piclaw-addon-portainer','0.1.13','0.1.14','0.1.15','portainer'],
-  ] as const){
-    expect(inspectAddonInstall(name,successor)).toEqual({supportedVersion:successor});
-    expect(inspectAddonInstall(name,next)).toEqual({
-      supportedVersion:current,
-      problem:expect.stringContaining(`requires ${label} ${current}, ${successor}`),
-    });
+  for(const name of ['@rcarmo/piclaw-addon-proxmox','@rcarmo/piclaw-addon-portainer'] as const){
+    expect(inspectAddonInstall(name,'0.1.99')).toEqual({supportedVersion:'0.1.99'});
+    expect(inspectAddonInstall(name,'0.1.99',undefined,'>=1.8.0')).toEqual({supportedVersion:'0.1.99'});
+    expect(inspectAddonInstall(name,'0.1.99',undefined,'>=99.0.0')).toEqual({supportedVersion:null,problem:expect.stringContaining('supports Core >=99.0.0')});
+    expect(inspectAddonInstall(name,'0.1.99',undefined,'nonsense')?.problem).toContain('invalid piclaw.compatibleVersions');
   }
 });
 
-test('installer preflight shares exact native package proof before activation', async()=>{
+test('installer preflight inspects the downloaded package declaration before activation', async()=>{
   const {inspectAddonInstall}=await import('../../runtime/durable-engine/src/host-extension-catalog.ts');
   const f=fixture();
   try{
-    const obs=inspectAddonInstall('@rcarmo/piclaw-addon-observability','0.1.23');
-    expect(obs?.supportedVersion).toBe('0.1.26');
-    expect(obs?.problem).toContain('This Core release requires Observability 0.1.26');
+    expect(inspectAddonInstall('@rcarmo/piclaw-addon-observability','0.1.23')).toEqual({supportedVersion:'0.1.23'});
     expect(inspectAddonInstall('@rcarmo/piclaw-addon-goal','0.1.52')).toEqual({supportedVersion:'built-in',problem:expect.stringContaining('retired Goal add-on')});
     const pkg=join(f.cwd,'.pi/extensions/node_modules/@rcarmo/piclaw-addon-observability');
     const file=join(pkg,'index.ts'),bytes=readFileSync(file);
-    writeFileSync(file,'throw Error("UNAPPROVED_MUST_NOT_EXECUTE")');
-    expect(inspectAddonInstall('@rcarmo/piclaw-addon-observability','0.1.26',pkg)?.problem).toContain('does not match');
-    expect(()=>auditInstalledApplicationAddonSources(f.cwd)).toThrow();
+    writeFileSync(file,bytes+'\n// edited');
+    expect(inspectAddonInstall('@rcarmo/piclaw-addon-observability','0.1.26',pkg)).toEqual({supportedVersion:'0.1.26'});
     writeFileSync(file,bytes);
-    writeFileSync(join(pkg,'compat/config.js'),'throw Error("SHADOW_MUST_NOT_EXECUTE")');
-    expect(inspectAddonInstall('@rcarmo/piclaw-addon-observability','0.1.26',pkg)?.problem).toContain('does not match');
-    rmSync(join(pkg,'compat/config.js'));
+    const manifest=join(pkg,'package.json'),manifestBytes=readFileSync(manifest,'utf8');
+    writeFileSync(manifest,manifestBytes.replace('"compatibleVersions": ">=2.0.0"','"compatibleVersions": ">=99.0.0"'));
+    expect(inspectAddonInstall('@rcarmo/piclaw-addon-observability','0.1.26',pkg)?.problem).toContain('supports Core >=99.0.0');
+    writeFileSync(manifest,manifestBytes);
     expect(auditInstalledApplicationAddonSources(f.cwd).profiles.length).toBe(21);
-    expect(inspectAddonInstall('@third-party/unmanaged','1.0.0')).toEqual({supportedVersion:null,problem:expect.stringContaining('not approved')});
+    expect(inspectAddonInstall('@third-party/unmanaged','1.0.0')).toEqual({supportedVersion:null,problem:expect.stringContaining('no native binding')});
     const codex='@rcarmo/piclaw-addon-codex-conversion',codexDir=join(f.cwd,'.pi/extensions/node_modules',codex);
     expect(inspectAddonInstall(codex,'0.2.3',codexDir)).toEqual({supportedVersion:'0.2.3'});
     expect(inspectAddonInstall(codex,'0.2.4')).toEqual({supportedVersion:'0.2.4'});
     expect(inspectAddonInstall(codex,'0.2.4',codexDir)?.problem).toContain('does not match');
     const codexManifest=join(codexDir,'package.json'), codexBytes=readFileSync(codexManifest,'utf8');
     writeFileSync(codexManifest,codexBytes.replace('"version": "0.2.3"','"version": "0.2.4"'));
-    expect(inspectAddonInstall(codex,'0.2.4',codexDir)?.problem).toContain('does not match');
-    expect(()=>auditInstalledApplicationAddonSources(f.cwd)).toThrow('Unqualified installed add-on');
+    expect(inspectAddonInstall(codex,'0.2.4',codexDir)).toEqual({supportedVersion:'0.2.4'});
+    expect(auditInstalledApplicationAddonSources(f.cwd).profiles.length).toBe(21);
   }finally{cleanup(f.cwd);}
 });
 
@@ -135,15 +142,18 @@ test('actual SDK Harness emits native spans through the add-on adapter without c
  }finally{cleanup(installed.cwd);}
 });
 
-test('tool summary modules and helper scope cannot be shadowed before add-on evaluation',()=>{
+test('tool summary shadows are part of the observed source snapshot',()=>{
  const f=fixture();
  try{
   const pkg=join(f.cwd,'.pi/extensions/node_modules/@rcarmo/piclaw-addon-code-review');
+  const fingerprint=()=>auditInstalledApplicationAddonSources(f.cwd).profiles.find(p=>p.kind==='code_review')!.sourceSha256;
+  const before=fingerprint();
   for(const file of ['summary.js','compat/tool-call-summary.js','compat/package.json']){
-   const path=join(pkg,file);writeFileSync(path,file.endsWith('.json')?'{}':'throw Error("UNAPPROVED_SUMMARY_MUST_NOT_EXECUTE")');
-   expect(()=>auditInstalledApplicationAddonSources(f.cwd)).toThrow('Unqualified installed add-on package before evaluation');
+   const path=join(pkg,file);writeFileSync(path,file.endsWith('.json')?'{}':'export {}');
+   expect(fingerprint()).not.toBe(before);
    rmSync(path);
   }
+  expect(fingerprint()).toBe(before);
   expect(auditInstalledApplicationAddonSources(f.cwd).profiles.length).toBe(21);
  }finally{cleanup(f.cwd);}
 });

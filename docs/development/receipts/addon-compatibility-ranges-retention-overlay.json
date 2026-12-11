@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "sourceParent": "130c86787d9f5c387ef6b5c843fdfd82b00ddbcc",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/babylon-vendor-removal-retention-overlay.json",
+  "previousOverlaySha256": "7b018235880746720fc3da9cd2735d09c8821abcdce380c0f7080ff58b7a61ef",
+  "scope": "Record declared Core compatibility range admission and preserve historical accounting.",
+  "rows": [
+    {
+      "path": "runtime/durable-engine/src/host-extension-catalog.ts",
+      "beforeSha256": "48665ad79c151573e3d1d1327def1a617d6cb09942a770a9f366770f32d1f7e2",
+      "afterSha256": "dd8af8b382a6f4716629a50edacb8b504fd474e6751fdfde86244512f0e474c5",
+      "purpose": "Admit installed native add-ons by declared Core compatibility and retain runtime source identity, entry and binding checks."
+    },
+    {
+      "path": "runtime/scripts/lib/native-recovery-unit.ts",
+      "beforeSha256": "a43a737e3f80bca463ca43b0badd9788767fe21c6280d46523b86d6345ea4270",
+      "afterSha256": "96eb7d48920608fc21bf3fc137a225a571f27c82a4456a8ec6fa5451b0b97ee6",
+      "purpose": "Report installed add-on source identity for recovery without equating a package version with runtime compatibility."
+    },
+    {
+      "path": "runtime/src/channels/web/core/web-channel-contracts.ts",
+      "beforeSha256": "043a53bb9b7e9a8cde28a961988e3fdf418166549142c1861a9c9929085c201d",
+      "afterSha256": "1b77575a135bac86fff7929de85e2c4a7b4a4277aea3c89ed7fd879dff4d0d75",
+      "purpose": "Pass the catalog Core compatibility range through the existing native add-on install preflight contract."
+    }
+  ]
+}

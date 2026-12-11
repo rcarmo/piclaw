@@ -1196,6 +1196,42 @@ test('an unverifiable installed copy does not hide a compatible upgrade', async 
   });
 });
 
+test('the catalogue compatibleVersions range is what the listing and install preflight evaluate', async () => {
+  await withTempWorkspaceEnv('piclaw-addon-catalog-range-', {}, async () => {
+    const originalFetch = globalThis.fetch;
+    const catalogue = 'https://fixture.invalid/ranges.json';
+    const tarball = { kind: 'tarball', spec: 'https://fixture.invalid/addon.tgz' };
+    globalThis.fetch = (async () => Response.json({ addons: [
+      { slug: 'compatible', name: '@rcarmo/piclaw-addon-compatible', version: '1.0.0', compatibleVersions: ' >=2.0.0 ', install: tarball },
+      { slug: 'future', name: '@rcarmo/piclaw-addon-future', version: '1.0.0', compatibleVersions: '>=99.0.0', install: tarball },
+      { slug: 'undeclared', name: '@rcarmo/piclaw-addon-undeclared', version: '1.0.0', install: tarball },
+    ] })) as typeof fetch;
+    const seen: Array<[string, string | undefined, string | undefined]> = [];
+    const inspect = (name: string, _version?: string, directory?: string, compatibleVersions?: string) => {
+      seen.push([name, directory, compatibleVersions]);
+      return compatibleVersions === '>=99.0.0' ? { supportedVersion: null, problem: `${name} supports Core >=99.0.0; this Core is 4.0.5.` } : { supportedVersion: '1.0.0' };
+    };
+    let downloads = 0;
+    setAddonInstallTestHooksForTests({ async downloadUrlToFile() { downloads++; throw Error('must not download an incompatible add-on'); } });
+    try {
+      const listing = await handleGetAddons((body, status) => Response.json(body, { status }), new URL(`https://fixture.invalid/agent/addons?catalog_url=${catalogue}`), inspect);
+      const data = await listing.json() as { addons: { slug: string }[] };
+      expect(data.addons.map(addon => addon.slug).filter(slug => ['compatible', 'future', 'undeclared'].includes(slug)).sort()).toEqual(['compatible', 'undeclared']);
+      const fixtures = new Set(['@rcarmo/piclaw-addon-compatible', '@rcarmo/piclaw-addon-future', '@rcarmo/piclaw-addon-undeclared']);
+      expect(seen.filter(([name]) => fixtures.has(name))).toEqual([
+        ['@rcarmo/piclaw-addon-compatible', undefined, '>=2.0.0'],
+        ['@rcarmo/piclaw-addon-future', undefined, '>=99.0.0'],
+        ['@rcarmo/piclaw-addon-undeclared', undefined, undefined],
+      ]);
+      const install = await handleInstallAddon(new Request('https://fixture.invalid/agent/addons/install', { method: 'POST', body: JSON.stringify({ slug: 'future' }) }), (body, status = 200) => Response.json(body, { status }), new URL(`https://fixture.invalid/?catalog_url=${catalogue}`), inspect);
+      expect(install.status).toBe(409);
+      expect(await install.json()).toMatchObject({ code: 'addon_incompatible', error: expect.stringContaining('supports Core >=99.0.0') });
+      expect(seen.at(-1)).toEqual(['@rcarmo/piclaw-addon-future', undefined, '>=99.0.0']);
+      expect(downloads).toBe(0);
+    } finally { globalThis.fetch = originalFetch; setAddonInstallTestHooksForTests(null); }
+  });
+});
+
 test('tarball version must match the advertised version even without native compatibility', async () => {
   await withTempWorkspaceEnv('piclaw-addon-different-version-', {}, async (workspace) => {
     const originalFetch = globalThis.fetch;

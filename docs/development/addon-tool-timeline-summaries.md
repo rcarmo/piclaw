@@ -48,4 +48,4 @@ All changed active packages receive patch-version updates. Explicit standalone p
 - Add-on tests cover every active tool declaration, documented operations, all 97 infrastructure workflows, sensitive fields, package-local imports and standalone archive closure. The AST check detects a missing registration provider and expands the dynamic To Do registration helper.
 - Existing Plan/delegate wording tests now exercise their tool-provided callbacks. The generic Core formatter no longer supplies those domain-specific strings.
 
-Coordinated source pins and default bundles must match the published add-on versions before a Core release. Installation and restart remain separately authorised.
+Default bundles must match the published archives before a Core release. Installed add-on compatibility is checked separately against the declared Core range. Installation and restart remain separately authorised.
