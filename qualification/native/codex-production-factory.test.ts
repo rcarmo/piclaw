@@ -5,7 +5,7 @@ import { isolatedApplicationTest } from "./src/isolated-application-test.js";
 import "./src/test-guard.js";
 import { expect, spyOn } from "bun:test";
 const applicationTest = isolatedApplicationTest(import.meta.url);
-import { cpSync, symlinkSync, realpathSync, mkdirSync, readdirSync, existsSync, writeFileSync, readFileSync } from "node:fs";
+import { cpSync, symlinkSync, realpathSync, mkdirSync, readdirSync, existsSync, writeFileSync, readFileSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { getPiclawAgentDir } from "../../runtime/src/core/agent-dir.js";
 import { initDatabase, getDb, closeDatabase } from "../../runtime/src/db/connection.js";
@@ -37,11 +37,14 @@ for (const scenario of ["write", "model", "sse", "broken-sse"] as const) applica
     const providerSource = join(pkg, "src/native-provider.ts");
     const original = readFileSync(providerSource);
     try {
-      writeFileSync(providerSource, Buffer.concat([original, Buffer.from("\n// Unapproved source bytes\n")]));
-      expect(inspectAddonInstall(codexName, "0.2.5", pkg)).toEqual({
-        supportedVersion: "0.2.5", problem: expect.stringContaining("does not match the add-on source"),
-      });
+      writeFileSync(providerSource, Buffer.concat([original, Buffer.from("\n// A compatible package need not match an exact source hash.\n")]));
+      expect(inspectAddonInstall(codexName, codexVersion, pkg)).toEqual({ supportedVersion: codexVersion });
+      expect(inspectAddonInstall(codexName, "999.0.0", pkg).problem).toContain("package version does not match");
     } finally { writeFileSync(providerSource, original); }
+    renameSync(providerSource, `${providerSource}.saved`);
+    try {
+      expect(inspectAddonInstall(codexName, codexVersion, pkg).problem).toContain("missing the required native source src/native-provider.ts");
+    } finally { renameSync(`${providerSource}.saved`, providerSource); }
   }
   // All links belong to this isolated package; neither dependency source is mutated.
   const dependencies = join(pkg, "node_modules");
