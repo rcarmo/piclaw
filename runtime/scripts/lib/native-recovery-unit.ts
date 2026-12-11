@@ -7,7 +7,7 @@ import { verifyBackgroundRecoveryPayload } from '../../durable-engine/src/host-b
 import { collectNativeRecoveryReferences, type NativeRecoveryReference } from "./native-recovery-references.js";
 import { assertSchemaInventory, readSchemaInventory, type SchemaContract } from "./schema-ownership.js";
 import { inspectRecoverySubmissions } from "../../durable-engine/src/recovery-submission-inspection.js";
-import { auditInstalledApplicationAddonSources, applicationAddonSourceProfiles } from "../../durable-engine/src/host-extension-catalog.js";
+import { auditInstalledApplicationAddonSources } from "../../durable-engine/src/host-extension-catalog.js";
 
 const sha = (bytes: string | Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 const isHash = (value: unknown): value is string => typeof value === "string" && value.length === 64 && !/[^a-f0-9]/.test(value);
@@ -118,8 +118,7 @@ function environmentProof(env: RecoveryEnvironment) {
   const configs = env.configurations.map(({ id, path }) => ({ id: identifier(id), ...fingerprint(offline(path)) })).sort((a,b) => compare(a.id,b.id));
   if (!configs.length || new Set(configs.map(c => c.id)).size !== configs.length) throw Error("Exact configuration dependencies required");
   const addons = auditInstalledApplicationAddonSources(directory(offline(env.addonWorkspace))).profiles.map(profile => {
-    const source = applicationAddonSourceProfiles[profile.kind];
-    return { name: profile.name, version: profile.version, filesSha256: sha(JSON.stringify(source.files)), packageSha256: fingerprint(join(profile.packageDir, "package.json")).sha256 };
+    return { name: profile.name, version: profile.version, filesSha256: profile.sourceSha256, packageSha256: fingerprint(join(profile.packageDir, "package.json")).sha256 };
   }).sort((a,b) => compare(a.name,b.name));
   return { runtime: { coreRevision: env.runtime.coreRevision, sdkVersion: env.runtime.sdkVersion, bunVersion: env.runtime.bunVersion }, configurations: configs, credentialReferences: credentials, addons };
 }

@@ -1,34 +1,38 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, copyFileSync, readFileSync, symlinkSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, cpSync, readFileSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { SettingsManager } from "../runtime/src/durable-legacy-sdk.js";
 import { loadApplicationExtensionCatalog, qualifyInstalledAddon, applicationAddonSourceProfiles, assertApplicationExtensionCatalogSupported, assertInstalledNativeExports } from "../runtime/durable-engine/src/host-extension-catalog.ts";
 import { installedAddonProfiles } from "../runtime/durable-engine/src/host-installed-addon-profiles.ts";
 
-for (const name of ["unknown", "proxmox"]) test(`${name} unqualified installed source rejected BEFORE evaluation, including repeated loads`, async () => {
+const copyAddon = (source: string, target: string) => cpSync(source, target, { recursive: true, filter: path => !path.split("/").includes("node_modules") });
+
+for (const [name, compatibleVersions] of [["unknown", ">=1.0.0"], ["proxmox", undefined], ["proxmox", ">=99.0.0"], ["proxmox", "not a range"]] as const) test(`${name} ${compatibleVersions ?? "undeclared"} installed source left inactive BEFORE evaluation, including repeated loads`, async () => {
   const cwd = mkdtempSync(join(import.meta.dir, ".qualification-catalog-"));
   try {
     const pkg = join(cwd, ".pi/extensions/node_modules/@rcarmo", `piclaw-addon-${name}`);
     const agentDir = join(cwd, "agent");
     mkdirSync(pkg, { recursive: true }); mkdirSync(agentDir);
     const marker = join(cwd, "EXECUTED");
-    writeFileSync(join(pkg, "package.json"), JSON.stringify({ name: `@rcarmo/piclaw-addon-${name}`, version: name === "proxmox" ? installedAddonProfiles.proxmox.version : "1.0.0", type: "module", pi: { extensions: ["index.ts"] } }));
+    writeFileSync(join(pkg, "package.json"), JSON.stringify({ name: `@rcarmo/piclaw-addon-${name}`, version: "1.0.0", type: "module", ...(compatibleVersions ? { piclaw: { compatibleVersions } } : {}), pi: { extensions: ["index.ts"] } }));
     writeFileSync(join(pkg, "index.ts"), `import {writeFileSync} from "node:fs"; writeFileSync(${JSON.stringify(marker)}, "unsafe"); export default function() {}`);
     for (let attempt = 0; attempt < 2; attempt++) {
-      await expect(loadApplicationExtensionCatalog({ cwd, agentDir, settingsManager: SettingsManager.inMemory() })).rejects.toThrow(/before evaluation|cache provenance/);
+      // Core logs why and keeps the package on disk; it never evaluates or registers it.
+      const catalog = await loadApplicationExtensionCatalog({ cwd, agentDir, settingsManager: SettingsManager.inMemory() });
+      expect(catalog.extensions.filter(extension => extension.path.startsWith(pkg))).toEqual([]);
       expect(existsSync(marker)).toBe(false);
     }
   } finally { rmSync(cwd, { recursive: true, force: true }); }
 });
 
-test("candidate catalog explicitly inventories fourteen additions without claiming native binding", () => {
-  expect(Object.keys(installedAddonProfiles)).toHaveLength(14);
+test("candidate catalog explicitly inventories binding contracts without version or source pins", () => {
+  expect(Object.keys(installedAddonProfiles)).toHaveLength(15);
   expect(installedAddonProfiles["codex-conversion"].nativeExports["src/native-provider.ts"]).toContain("bindNativeCodexProvider");
+  for (const profile of Object.values(applicationAddonSourceProfiles)) {
+    for (const pin of ["version", "files", "shadows"]) expect(Object.hasOwn(profile, pin)).toBe(false);
+  }
   for (const profile of Object.values(installedAddonProfiles)) {
-    expect(profile.files["package.json"]).toMatch(/^[a-f0-9]{64}$/);
-    for (const file of Object.keys(profile.nativeExports)) expect(file in profile.files).toBe(true);
-    for (const file of Object.keys(profile.files).filter(file => file.endsWith(".ts"))) expect(profile.shadows).toContain(file.replace(/\.ts$/, ".js"));
     for (const path of profile.skillPaths) expect(path.startsWith("skills/")).toBe(true);
   }
   expect(typeof qualifyInstalledAddon).toBe("function");
@@ -43,11 +47,7 @@ test("exact static fixture qualification is source-bound; mutation and cache reu
     const pkg = join(cwd, ".pi/extensions/node_modules", profile.name);
     const agentDir = join(cwd, "agent");
     mkdirSync(pkg, { recursive: true }); mkdirSync(agentDir);
-    for (const file of Object.keys(profile.files)) {
-      const target = join(pkg, file);
-      mkdirSync(join(target, ".."), { recursive: true });
-      copyFileSync(join(root, "addons/yolo-vibe", file), target);
-    }
+    copyAddon(join(root, "addons/yolo-vibe"), pkg);
     const options = { cwd, agentDir, settingsManager: SettingsManager.inMemory() };
     const catalog = await loadApplicationExtensionCatalog(options);
     expect(catalog.errors).toEqual([]);
@@ -58,7 +58,8 @@ test("exact static fixture qualification is source-bound; mutation and cache reu
     const bytes = readFileSync(path);
     writeFileSync(path, Buffer.concat([bytes, Buffer.from("\n// changed fixture\n")]));
     expect(() => qualified!.assertCurrent()).toThrow("source changed");
-    await expect(loadApplicationExtensionCatalog(options)).rejects.toThrow("cache provenance");
+    // Changed source behind a warm loader cache is left inactive until restart.
+    expect((await loadApplicationExtensionCatalog(options)).extensions.filter(extension => extension.path.startsWith(pkg))).toEqual([]);
     writeFileSync(path, bytes);
     qualified!.assertCurrent();
     const shadow = join(pkg, "index.js");
@@ -77,7 +78,7 @@ test("dashboard projection uses only the explicit owned Root handle and revokes"
     const pkg = join(cwd, ".pi/extensions/node_modules", profile.name);
     const agentDir = join(cwd, "agent");
     mkdirSync(pkg, { recursive: true }); mkdirSync(agentDir);
-    for (const file of Object.keys(profile.files)) copyFileSync(join(root, "addons/session-dashboard", file), join(pkg, file));
+    copyAddon(join(root, "addons/session-dashboard"), pkg);
     db.exec(`CREATE TABLE messages(chat_jid TEXT, timestamp TEXT, content TEXT, content_blocks TEXT, is_bot_message INTEGER, is_terminal_agent_reply INTEGER, sender TEXT);
       CREATE TABLE chat_branches(chat_jid TEXT, agent_name TEXT, root_chat_jid TEXT, branch_id TEXT, archived_at TEXT);
       INSERT INTO messages VALUES ('web:owned', '2026-01-01', 'Owned projection', NULL, 1, 1, 'assistant');`);
@@ -94,29 +95,28 @@ test("dashboard projection uses only the explicit owned Root handle and revokes"
 });
 
 
-test("full 23 installed-package parity: exact source, all fourteen export receipts, no new binding exemptions", async () => {
-  const root = process.env.DURABLE_ADDONS_ROOT;
-  if (!root) throw Error("DURABLE_ADDONS_ROOT candidate source tree required");
+test("full installed-package parity: native export receipts and binding contracts", async () => {
+  const root = process.env.DURABLE_ADDONS_ROOT, autoresearch = process.env.DURABLE_AUTORESEARCH_ROOT;
+  if (!root || !autoresearch) throw Error("Native and autoresearch fixture roots required");
   const cwd = mkdtempSync(join(import.meta.dir, ".qualification-catalog-"));
   try {
     const agentDir = join(cwd, "agent"); mkdirSync(agentDir);
     symlinkSync(join(root, "node_modules"), join(cwd, "node_modules"), "dir");
     const dependencyRoot = process.env.DURABLE_CATALOG_DEPENDENCIES;
-    expect(Object.keys(applicationAddonSourceProfiles)).toHaveLength(23);
+    expect(Object.keys(applicationAddonSourceProfiles)).toHaveLength(21);
     for (const [kind, profile] of Object.entries(applicationAddonSourceProfiles)) {
       const slug = profile.name.replace("@rcarmo/piclaw-addon-", "");
       const pkg = join(cwd, ".pi/extensions/node_modules", kind === "eml-viewer" ? "piclaw-addon-eml-viewer" : profile.name);
-      for (const file of new Set(["package.json", ...Object.keys(profile.files)])) {
-        const target = join(pkg, file); mkdirSync(join(target, ".."), { recursive: true });
-        copyFileSync(join(root, "addons", slug, file), target);
-      }
+      copyAddon(join(kind === "autoresearch" ? autoresearch : root, "addons", slug), pkg);
       // Public fixture dependencies only; unresolved SDK/Core imports retain the candidate Root identity.
       if (dependencyRoot) symlinkSync(dependencyRoot, join(pkg, "node_modules"), "dir");
     }
     const options = { cwd, agentDir, settingsManager: SettingsManager.inMemory() };
     const catalog = await loadApplicationExtensionCatalog(options);
     expect(catalog.errors).toEqual([]);
-    expect(catalog.extensions).toHaveLength(21); // two skill-only packages
+    // diagram-tools and export-timeline-pdf are skill-only packages.
+    expect(catalog.extensions).toHaveLength(Object.values(applicationAddonSourceProfiles).filter(profile => (profile as { entry?: string }).entry !== "").length);
+    expect(catalog.extensions).toHaveLength(19);
     for (const kind of Object.keys(installedAddonProfiles) as (keyof typeof installedAddonProfiles)[]) {
       const receipt = await qualifyInstalledAddon(catalog, cwd, kind);
       expect(receipt).toBeDefined(); receipt!.assertCurrent();

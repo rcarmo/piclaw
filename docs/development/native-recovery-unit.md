@@ -29,11 +29,11 @@ const environment = {
 };
 ```
 
-The operator supplies the complete configuration/source/credential declaration from the associated backup contract. Core revision is associated compatibility metadata; it is not inferred proof of which process wrote a database. The current checker supports SDK 1.4.0. Exact configuration byte fingerprints and approved installed add-on files/package metadata must match on verification. Unsupported source, version, shadow module or missing dependency fails before evaluation. The credential probe checks metadata availability only. It must never fetch a value, contact a provider or treat an available reference as usable authentication.
+The operator supplies the complete configuration/source/credential declaration from the associated backup contract. Core revision is associated compatibility metadata; it is not inferred proof of which process wrote a database. The current checker supports SDK 1.4.0. Verification compares configuration byte fingerprints and the recorded fingerprint of each installed add-on. The source audit checks the declared Core range and required native package layout without evaluating add-ons. The credential probe checks metadata availability only. It must never fetch a value, contact a provider or treat an available reference as usable authentication.
 
 Copy configuration snapshots out of runtime `.pi`/`.piclaw` paths before selecting them. No exception permits the tool to read an active profile, even for a fixture. The selected add-on workspace is an offline copy containing public package sources under its `.pi/extensions` layout; the read-only source audit evaluates no factories or hooks. Never include authentication values in IDs, source metadata or reference names.
 
-Native approval currently selects Code Review 0.1.11 from the pinned source in the native contract. Its persisted schema marker must be version 1. The [Code Review ownership contract](code-review-persistence.md) records the current source hash, acquisition-only writer admission and original 0.1.8 qualification. A shared schema version does not confer package/tool approval on older or changed sources. Retained optional schema is preserved while an add-on is absent; it is not recreated by capture.
+Code Review must pass the same compatibility and native binding checks as other installed add-ons. Its persisted schema marker must be version 1. See the [Code Review ownership contract](code-review-persistence.md). Retained optional schema is preserved while an add-on is absent; it is not recreated by capture.
 
 ## Capture and verification APIs
 

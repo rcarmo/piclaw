@@ -2,11 +2,11 @@
 
 The optional Code Review add-on owns 16 tables and 6 explicit indexes in the native shared database. Core supplies a borrowed connection and current-owner checks. No core initializer installs or retires this namespace.
 
-## Exact source
+## Storage contract
 
-The native approval in `runtime/durable-engine/src/host-extension-catalog.ts` selects package **0.1.11**, with the source pinned by `scripts/native-gate-contract.json` to add-ons commit `ad7ad0a4b63ee37090b6bee4309fa5c458ec6510`. Qualification copies those exact approved files; it never reads a live installation. The original #1706 acceptance qualified 0.1.8 at `e8aac2399148cbef638764ba2b5a1cd916cc5ecc`. Later writer-admission integration changed approved source/package versions while retaining shared schema version 1. Old package versions, including 0.1.9, do not gain current execution approval from sharing that schema.
+The native gate uses a fixed Code Review fixture for reproducible tests. Installed packages are evaluated against their declared Core range and the native binding contract. A shared database schema version does not establish add-on compatibility.
 
-Current `database.ts` SHA-256 is `b0b2c9fe4f547a6be5bdffca90a1f4e328701bd6a5fe6e96ea496d44edaa3a58`; local shared schema version is **1**. The add-on's [storage inventory](https://github.com/rcarmo/piclaw-addons/blob/ad7ad0a4b63ee37090b6bee4309fa5c458ec6510/addons/code-review/database.ts) defines all table/FK/index shapes. The add-on's [versioned storage contract](https://github.com/rcarmo/piclaw-addons/blob/b35639930a7eeb7113600a3a9e2e9df0377bd4d8/addons/code-review/README.md#storage) documents each table's feature, writer, payload and retention class. The complete core object inventory is the optional `addon:code-review` owner in `runtime/scripts/schema-ownership.json`.
+Local shared schema version is **1**. The add-on's [storage inventory](https://github.com/rcarmo/piclaw-addons/blob/ad7ad0a4b63ee37090b6bee4309fa5c458ec6510/addons/code-review/database.ts) defines all table/FK/index shapes. The add-on's [versioned storage contract](https://github.com/rcarmo/piclaw-addons/blob/b35639930a7eeb7113600a3a9e2e9df0377bd4d8/addons/code-review/README.md#storage) documents each table's feature, writer, payload and retention class. The complete core object inventory is the optional `addon:code-review` owner in `runtime/scripts/schema-ownership.json`.
 
 All 16 tables support current contracts. Snapshots/blobs preserve saved bytes independently of working files, message revisions preserve edits, projections retain anchor mappings, and delivery attempts/receipts preserve uncertainty and idempotency. No unsupported or duplicate persistence has been established; no object, writer or setting is retired by this work. No storage reduction is claimed.
 

@@ -73,6 +73,8 @@ interface CatalogAddon {
   tags?: string[];
   skills?: string[];
   install?: CatalogAddonInstall;
+  /** Core versions the add-on declares support for (semver range from its package.json). */
+  compatibleVersions?: string;
 }
 
 interface CatalogData {
@@ -587,10 +589,10 @@ async function extractTarballToDir(archivePath: string, destDir: string): Promis
 class AddonInstallCompatibilityError extends Error {
   constructor(message: string, readonly status: 409 | 503 = 409) { super(message); }
 }
-function readAddonInstallCompatibility(inspect: WebChannelLike["inspectAddonInstall"], name: string, version?: string, directory?: string) {
+function readAddonInstallCompatibility(inspect: WebChannelLike["inspectAddonInstall"], name: string, version?: string, directory?: string, compatibleVersions?: string) {
   if (!inspect) return undefined;
   try {
-    const result = inspect(name, version, directory);
+    const result = inspect(name, version, directory, compatibleVersions);
     if (!result || (!result.supportedVersion && !result.problem)) throw Error('Native add-on compatibility check returned no decision');
     return result;
   } catch (error) {
@@ -599,10 +601,14 @@ function readAddonInstallCompatibility(inspect: WebChannelLike["inspectAddonInst
   }
 }
 
-function checkAddonInstall(inspect: WebChannelLike["inspectAddonInstall"], name: string, version?: string, directory?: string) {
-  const result = readAddonInstallCompatibility(inspect, name, version, directory);
+function checkAddonInstall(inspect: WebChannelLike["inspectAddonInstall"], name: string, version?: string, directory?: string, compatibleVersions?: string) {
+  const result = readAddonInstallCompatibility(inspect, name, version, directory, compatibleVersions);
   if (result?.problem) throw new AddonInstallCompatibilityError(result.problem);
   return result;
+}
+
+function catalogCompatibleVersions(addon: CatalogAddon): string | undefined {
+  return typeof addon.compatibleVersions === "string" && addon.compatibleVersions.trim() ? addon.compatibleVersions.trim() : undefined;
 }
 
 function isPublicTarball(plan: ReturnType<typeof resolveAddonInstallSpec>): boolean {
@@ -682,7 +688,7 @@ export async function handleGetAddons(
     const plan = resolveAddonInstallSpec(addon);
     let installProblem: string | undefined, installedProblem: string | undefined;
     try {
-      const compatibility = readAddonInstallCompatibility(inspect, addon.name, addon.version);
+      const compatibility = readAddonInstallCompatibility(inspect, addon.name, addon.version, undefined, catalogCompatibleVersions(addon));
       installProblem = compatibility?.problem || (compatibility && !isPublicTarball(plan) ? nativeTarballRequired : undefined);
     } catch (error) {
       if (!(error instanceof AddonInstallCompatibilityError)) throw error;
@@ -691,9 +697,8 @@ export async function handleGetAddons(
     if (inspect && installedVersion) {
       const directory = getInstalledAddonPackageDir(addon.name);
       if (directory) try {
-        if (readAddonInstallCompatibility(inspect, addon.name, installedVersion, directory)?.problem) {
-          installedProblem = "The installed add-on is inactive because its version or source is not approved by this Core release.";
-        }
+        const problem = readAddonInstallCompatibility(inspect, addon.name, installedVersion, directory)?.problem;
+        if (problem) installedProblem = `The installed add-on is inactive: ${problem}`;
       } catch (error) {
         if (!(error instanceof AddonInstallCompatibilityError)) throw error;
         installedProblem = "The installed add-on's compatibility could not be verified.";
@@ -940,7 +945,7 @@ export async function handleInstallAddon(
   const installPlanIsTarballUrl = isPublicTarball(installPlan);
 
   try {
-    const compatibility = checkAddonInstall(inspect, addon.name, addon.version);
+    const compatibility = checkAddonInstall(inspect, addon.name, addon.version, undefined, catalogCompatibleVersions(addon));
     if (compatibility && !installPlanIsTarballUrl)
       throw new AddonInstallCompatibilityError(nativeTarballRequired);
     const addonsDir = ensureAddonsDir();

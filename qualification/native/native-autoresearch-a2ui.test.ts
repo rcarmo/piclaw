@@ -56,11 +56,14 @@ applicationTest('packed Autoresearch binds the native tool and consumes a later 
   const pkg=join(nm,'@rcarmo/piclaw-addon-autoresearch'); mkdirSync(pkg,{recursive:true});
   assert.equal(Bun.spawnSync(['tar','-xzf',archive,'-C',pkg]).exitCode,0);
   symlinkSync(join(absoluteRoot,'node_modules/typebox'),join(nm,'typebox'));
-  const launchSource=join(pkg,'launch-surface.ts');
-  const pinned=readFileSync(launchSource);
-  writeFileSync(launchSource,Buffer.concat([pinned,Buffer.from('\n// fixture mutation\n')]));
-  assert.throws(()=>auditInstalledApplicationAddonSources(workspace),/Unqualified installed add-on package before evaluation/);
-  writeFileSync(launchSource,pinned);
+  // Admission follows the packed manifest's declared Core range, not a source pin.
+  const manifestPath=join(pkg,'package.json');
+  const packedManifest=readFileSync(manifestPath,'utf8');
+  const declared=JSON.parse(packedManifest);
+  assert.equal(typeof declared.piclaw?.compatibleVersions,'string');
+  writeFileSync(manifestPath,JSON.stringify({...declared,piclaw:{...declared.piclaw,compatibleVersions:'>=99.0.0'}}));
+  assert.throws(()=>auditInstalledApplicationAddonSources(workspace),/Unqualified installed add-on package before evaluation.*supports Core >=99\.0\.0/);
+  writeFileSync(manifestPath,packedManifest);
   process.env.PICLAW_DB_IN_MEMORY='0';initDatabase();const db=getDb();
   setWebTotpSecret('AAAAAAAAAAAAAAAA');
   const cookie=`piclaw_session=${crypto.randomUUID()}`; createWebSession(cookie.slice(cookie.indexOf('=')+1),'default',600,'totp');

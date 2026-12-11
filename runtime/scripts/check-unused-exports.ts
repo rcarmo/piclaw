@@ -10,6 +10,9 @@ import { fileURLToPath } from "node:url";
 const ALLOWED_UNUSED_EXPORTS = new Map<string, string>([
   ["src/addons/addon-api-health.ts - resetAddonApiHealthForTests", "test-only API for focused addons/addon-api-health.ts regression harnesses"],
   ["src/addons/runtime-contributions.ts - resetAddonRuntimeContributionsForTests", "test-only API for focused addons/runtime-contributions.ts regression harnesses"],
+  ["src/addons/core-compatibility.ts - checkAddonCoreCompatibility", "declared-range admission consumed by the separately typechecked native engine (host-extension-catalog)"],
+  ["src/addons/core-compatibility.ts - readDeclaredCompatibleVersions", "manifest declaration reader consumed by the separately typechecked native engine (host-extension-catalog)"],
+  ["src/addons/core-compatibility.ts - setCoreVersionForTests", "test-only API for focused addons/core-compatibility.ts regression harnesses"],
   ["src/addons/external-routes.ts - getRegisteredExternalAddonRoutes", "external add-on route diagnostics surface retained for startup/security tests and future operator status"],
   ["src/addons/external-routes.ts - isExternalAddonRouteRegistryFrozen", "test/debug API for startup-only external add-on route registration lifecycle"],
   ["src/agent-control/handlers/control.ts - setKillTrackedProcessesForRestartForTests", "test-only API for focused agent-control/handlers/control.ts regression harnesses"],

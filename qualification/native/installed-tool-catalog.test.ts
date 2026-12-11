@@ -50,7 +50,7 @@ test('installed binding receipts require the original qualified source and catal
   let catalog: Awaited<ReturnType<typeof loadApplicationExtensionCatalog>> | undefined;
   try {
     mkdirSync(agentDir);
-    for (const file of Object.keys(profile.files)) {
+    for (const file of ["package.json", "index.ts", "native-resources.ts"]) {
       const target = join(pkg, file);
       mkdirSync(dirname(target), { recursive: true });
       copyFileSync(join(source, 'addons/yolo-vibe', file), target);
@@ -150,8 +150,9 @@ applicationTest('catalog offer and direct install use the running release compat
   globalThis.fetch = Object.assign(async () => Response.json({ addons: [
     { slug: 'existing', name: '@rcarmo/piclaw-addon-unsupported-fixture', version: '0.2.0', install: tarball },
     { slug: 'unapproved', name: '@rcarmo/piclaw-addon-unsupported-other', version: '1.0.0', install: tarball },
-    { slug: 'old-drawio', name: '@rcarmo/piclaw-addon-drawio-editor', version: '0.1.0', install: tarball },
-    { slug: 'office', name: '@rcarmo/piclaw-addon-office-viewer', version: '0.1.4', install: tarball },
+    // The catalog republishes each package's declared Core range; Core pins no add-on version.
+    { slug: 'old-drawio', name: '@rcarmo/piclaw-addon-drawio-editor', version: '0.1.0', compatibleVersions: '>=99.0.0', install: tarball },
+    { slug: 'office', name: '@rcarmo/piclaw-addon-office-viewer', version: '0.1.4', compatibleVersions: '>=1.8.0', install: tarball },
     { slug: 'editable', name: '@rcarmo/piclaw-addon-editable-table', version: '0.1.5', install: { kind: 'package', spec: 'fixture' } },
     { slug: 'bad-url', name: '@rcarmo/piclaw-addon-imap', version: '0.1.15', install: { kind: 'tarball', spec: 'https://' } },
   ] }), { preconnect: fetchOriginal.preconnect });
@@ -171,7 +172,7 @@ applicationTest('catalog offer and direct install use the running release compat
     const list = await listing!.json() as { addons: { slug: string }[] };
     expect(list.addons.map(addon => addon.slug).sort()).toEqual(['existing', 'office']);
     expect(list.addons.find(addon => addon.slug === 'existing')).toMatchObject({ installed: true, hasUpdate: false,
-      installProblem: expect.stringContaining('not approved'), installedProblem: expect.stringContaining('inactive') });
+      installProblem: expect.stringContaining('no native binding'), installedProblem: expect.stringContaining('inactive') });
     for (const slug of ['existing', 'unapproved', 'old-drawio', 'editable', 'bad-url']) {
       const result = await request('/agent/addons/install', { method: 'POST', body: JSON.stringify({ slug }) });
       expect(result?.status).toBe(409);
