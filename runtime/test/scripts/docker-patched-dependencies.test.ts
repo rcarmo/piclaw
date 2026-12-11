@@ -32,9 +32,9 @@ test("Docker pack command creates the install tarball in a path containing space
   }
 });
 
-test("Docker image staging does not require the removed pi-ai package patch", () => {
-  expect(dockerfile).not.toContain("COPY --chown=agent:agent patches/");
-  expect(dockerignore).not.toContain("!patches/**");
+test("Docker stages root patches before installing the shared SDK", () => {
+  expect(dockerfile).toContain("COPY --chown=agent:agent patches/");
+  expect(dockerignore).toContain("!patches/**");
   expect(dockerfile).toContain("COPY --chown=agent:agent scripts/prepare-local-install.ts /home/agent/piclaw/scripts/prepare-local-install.ts");
   expect(dockerignore).toContain("!scripts/prepare-local-install.ts");
 
@@ -53,8 +53,8 @@ test("Docker links the packaged CLIs without a standalone Pi install or shebang 
   expect(buildScript).toContain('sudo ln -sT "$target" "$BUN_INSTALL/bin/$name"');
 });
 
-test("Docker stages the installer imported by the packaged postinstall", () => {
+test("Docker stages the packaged validator without a second installer", () => {
   const postinstall = readFileSync(resolve(repoRoot, "scripts/postinstall.ts"), "utf8");
-  expect(postinstall).toContain('from "./install-durable-engine.js"');
-  expect(dockerfile).toContain("COPY --chown=agent:agent scripts/install-durable-engine.ts /home/agent/piclaw/scripts/install-durable-engine.ts");
+  expect(postinstall).toContain("assertDurableEngineDependencies();");
+  expect(dockerfile).not.toContain("scripts/install-durable-engine.ts");
 });

@@ -12,9 +12,11 @@
         "@earendil-works/pi-agent-core": "1.9.1",
         "@earendil-works/pi-ai": "1.9.1",
         "@earendil-works/pi-coding-agent": "1.9.1",
+        "@earendil-works/pi-durable": "1.9.1",
         "@earendil-works/pi-mcp": "1.9.1",
         "@fontsource-variable/inter": "5.3.1",
         "@lezer/highlight": "1.2.5",
+        "@noble/hashes": "2.4.0",
         "@pierre/trees": "1.1.1",
         "@simplewebauthn/server": "14.1.0",
         "@sinclair/typebox": "0.34.52",
@@ -36,6 +38,7 @@
         "preact": "11.3.0",
         "proper-lockfile": "4.1.2",
         "qrcode-terminal": "0.12.0",
+        "re2js": "2.10.0",
         "sharp": "0.35.5",
         "strip-json-comments": "5.1.0",
         "typebox": "1.4.7",
@@ -88,7 +91,9 @@
     },
   },
   "patchedDependencies": {
+    "@earendil-works/pi-ai@1.9.1": "patches/pi-ai@1.9.1.direct-utf8-sse.patch",
     "@a2ui/web_core@0.15.0": "patches/@a2ui%2Fweb_core@0.15.0.patch",
+    "@earendil-works/pi-durable@1.9.1": "patches/pi-durable@1.9.1.piclaw-session-erase.patch",
   },
   "overrides": {
     "@codemirror/commands": "6.11.2",
@@ -100,6 +105,7 @@
     "@earendil-works/pi-ai": "1.9.1",
     "@earendil-works/pi-codemode": "1.9.1",
     "@earendil-works/pi-coding-agent": "1.9.1",
+    "@earendil-works/pi-durable": "1.9.1",
     "@earendil-works/pi-mcp": "1.9.1",
     "@earendil-works/pi-telemetry": "1.9.1",
     "@earendil-works/pi-tui": "1.9.1",
@@ -241,6 +247,10 @@
     "@earendil-works/pi-codemode": ["@earendil-works/pi-codemode@1.9.1", "", { "dependencies": { "quickjs-wasi": "3.6.2" } }, "sha512-hl5xmJAuHgJFcn/5L3TXqu3ylsJDyskHrwGEQXDt9YLE7PB6764hwUrkjyrc9XaD30Cs/bO+rwy99fFlW3Fg8w=="],
 
     "@earendil-works/pi-coding-agent": ["@earendil-works/pi-coding-agent@1.9.1", "", { "dependencies": { "@earendil-works/pi-agent-core": "1.9.1", "@earendil-works/pi-ai": "1.9.1", "@earendil-works/pi-codemode": "1.9.1", "@earendil-works/pi-mcp": "1.9.1", "@earendil-works/pi-schema": "1.9.1", "@earendil-works/pi-tui": "1.9.1", "@silvia-odwyer/photon-node": "0.3.4", "brace-expansion": "5.0.12", "chalk": "6.0.0", "cross-spawn": "7.1.2", "diff": "8.0.4", "highlight.js": "10.7.3", "hosted-git-info": "9.0.3", "ignore": "7.0.8", "jiti": "2.7.0", "lovely-mermaid": "0.3.3", "minimatch": "11.0.9", "proper-lockfile": "4.1.2", "quickjs-wasi": "3.6.2", "semver": "7.8.5", "typebox": "1.3.27", "undici": "8.12.4", "yaml": "2.9.0" }, "bin": { "pi": "dist/bundle/cli.js" } }, "sha512-IAzHs+gTRro5W8vYKXeiP2MX6XgfjcTdTO/bflQQRRdlYz5j3cQHAS1wpJne1/kBCOyTxnGMxqmk5DpQHZkmLw=="],
+
+    "@earendil-works/pi-durable": ["@earendil-works/pi-durable@1.9.1", "", { "dependencies": { "@earendil-works/chord": "1.9.1", "@earendil-works/pi-ai": "1.9.1", "@earendil-works/pi-codemode": "1.9.1", "@earendil-works/pi-images": "0.1.1", "@earendil-works/pi-schema": "1.9.1", "@earendil-works/pi-telemetry": "1.9.1", "@silvia-odwyer/photon": "0.3.3", "diff": "8.0.4" } }, "sha512-O6miezd1GCO+7y3JDNTBqKhINDqFp2/3VuCpUNw/kRxJpblCeV0WmunzE101+bZvFiQPmKGffYGQxVkmS17YGA=="],
+
+    "@earendil-works/pi-images": ["@earendil-works/pi-images@0.1.1", "", {}, "sha512-VJ9BmagUew162uPN8fpHbqeCwNmAzrolbrTtssw8L+Lt+U6MKPjadfGywrLrj1XMxLD56kEXID+2fS6sQYjmvw=="],
 
     "@earendil-works/pi-mcp": ["@earendil-works/pi-mcp@1.9.1", "", { "dependencies": { "@earendil-works/pi-schema": "1.9.1", "cross-spawn": "7.1.2" } }, "sha512-Qn0CeWLMIGk6OZwZMiQQ7VOdZH81NkMvqVrHCmSVhmmZERbBTgc8xbSKQI/5Kb2/zbkjvRbn+yNReKP7Sr9/Kw=="],
 
@@ -442,6 +452,8 @@
 
     "@napi-rs/keyring-win32-x64-msvc": ["@napi-rs/keyring-win32-x64-msvc@1.3.0", "", { "os": "win32", "cpu": "x64" }, "sha512-4DnCWXwDc0HRKwyRlG5y0VhKZW2tNRQfKKfyj6IX/KWfDNyq9hn4n+GL1auyDcOO/v8PwnhmYo2+rOOqCkvvOg=="],
 
+    "@noble/hashes": ["@noble/hashes@2.4.0", "", {}, "sha512-X5XaVWZIBCT7HHZGm5I7ZQXDwLG+bGXuSrMQAW+7Zvl87h1kmc1ZB1VSRJcpUfoUrGQp4Fkoxm5kZ+Ms+aW+eA=="],
+
     "@nodelib/fs.scandir": ["@nodelib/fs.scandir@2.1.5", "", { "dependencies": { "@nodelib/fs.stat": "2.0.5", "run-parallel": "^1.1.9" } }, "sha512-vq24Bq3ym5HEQm2NKCr3yXDwjc7vTsEThRDnkp2DK9p1uqLR+DHurm/NOTo0KG7HYHU7eppKZj3MyqYuMBf62g=="],
 
     "@nodelib/fs.stat": ["@nodelib/fs.stat@2.0.5", "", {}, "sha512-RkhPPp2zrqDAQA/2jNhnztcPAlv64XdhIp7a7454A5ovI7Bukxgt7MX7udwAu3zg1DcpPU0rz3VV1SeaqvY4+A=="],
@@ -531,6 +543,8 @@
     "@replit/codemirror-vim": ["@replit/codemirror-vim@6.4.0", "", { "dependencies": { "@replit/codemirror-vim-core": "^0.1.0" }, "peerDependencies": { "@codemirror/commands": "6.x.x", "@codemirror/language": "6.x.x", "@codemirror/search": "6.x.x", "@codemirror/state": "6.x.x", "@codemirror/view": "6.x.x" } }, "sha512-t9UMDNhkmeAkl0uRbiJVotv97bGD6mf4GyJJoEbrjUqa/Pov0s9eL+4AaI0Xto3OGri17i9qwIpT0JbVlVXt8A=="],
 
     "@replit/codemirror-vim-core": ["@replit/codemirror-vim-core@0.1.0", "", {}, "sha512-1i6EBKpcNfDKvTmTh6N6g9lL6udD5t+uFNh4JCqozRnVlvUGOps7h/QzS2ne4zcvPUjvApKpmcP7Grc3fNbZiQ=="],
+
+    "@silvia-odwyer/photon": ["@silvia-odwyer/photon@0.3.3", "", {}, "sha512-8BhUjEch4slwRe8uXnaA4vcA5uiiOTT90UMsxulOj2gN98X1p0q9Z4Ysk4DkD05uNgbR9XoSqtZ37w+33w4QKQ=="],
 
     "@silvia-odwyer/photon-node": ["@silvia-odwyer/photon-node@0.3.4", "", {}, "sha512-bnly4BKB3KDTFxrUIcgCLbaeVVS8lrAkri1pEzskpmxu9MdfGQTy8b8EgcD83ywD3RPMsIulY8xJH5Awa+t9fA=="],
 
@@ -1073,6 +1087,8 @@
     "range-parser": ["range-parser@1.2.1", "", {}, "sha512-Hrgsx+orqoygnmhFbKaHE6c296J+HTAQXoxEF6gNupROmmGJRoyzfG3ccAveqCBrwr/2yxQ5BVd/GTl5agOwSg=="],
 
     "raw-body": ["raw-body@3.0.2", "", { "dependencies": { "bytes": "~3.1.2", "http-errors": "~2.0.1", "iconv-lite": "~0.7.0", "unpipe": "~1.0.0" } }, "sha512-K5zQjDllxWkf7Z5xJdV0/B0WTNqx6vxG70zJE4N0kBs4LovmEYWJzQGxC9bS9RAKu3bgM40lrd5zoLJ12MQ5BA=="],
+
+    "re2js": ["re2js@2.10.0", "", {}, "sha512-/P6FNnLbHjXJMRF1dPoZoVTyHvFcuVhbDpzml9DPMlbeErYlZ18GueAaG9GhYhAm/9AN7i7Y6crmDrLX0DeJ4Q=="],
 
     "readable-stream": ["readable-stream@2.3.8", "", { "dependencies": { "core-util-is": "~1.0.0", "inherits": "~2.0.3", "isarray": "~1.0.0", "process-nextick-args": "~2.0.0", "safe-buffer": "~5.1.1", "string_decoder": "~1.1.1", "util-deprecate": "~1.0.1" } }, "sha512-8p0AUk4XODgIewSi0l8Epjs+EVnWiK7NoDIEGU0HhE7+ZyY8D1IMY7odu5lRrFXGg71L15KG8QrPmum45RTtdA=="],
 

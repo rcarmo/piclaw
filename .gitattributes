@@ -1,3 +1,2 @@
-# The Codex loader and private patch verify the encoder's bytes on all platforms.
-/runtime/src/runtime/codex-sse-json-bytes.js text eol=lf
-/runtime/durable-engine/patches/pi-ai@1.7.0.direct-utf8-sse.patch text eol=lf
+# Keep the measured Earendil patch bytes stable on all platforms.
+/patches/pi-*.patch text eol=lf

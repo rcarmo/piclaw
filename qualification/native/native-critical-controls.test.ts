@@ -8,7 +8,7 @@ import {context} from './src/fixture.ts';
 import {hostSourceContractFixture} from './src/host-source-contract-fixture.ts';
 import {createHostCommandPolicy} from '../../runtime/durable-engine/src/host-command-policy.ts';
 import {barrier} from './src/fixture.ts';
-import {resolveSettings} from '../../runtime/durable-engine/node_modules/@earendil-works/pi-durable/dist/harness/agent.js';
+import {resolveSettings} from '../../node_modules/@earendil-works/pi-durable/dist/harness/agent.js';
 
 async function fixture(body: (f:any,binding:any)=>Promise<void>, guard: boolean | (<T>(run: () => Promise<T>) => Promise<T>) = true) {
  const dir=mkdtempSync(join(tmpdir(),'native-critical-')); const f=await hostSourceContractFixture(dir,'committed-ack-lost', false, {withIdleModelGuard:typeof guard === 'function' ? guard : guard ? async run=>run() : undefined});

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { patchCodexSseSource } from "../../../runtime/src/runtime/codex-sse-loader.js";
-import { mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
+import { assertDurableEngineDependencies } from "../../../runtime/src/runtime/durable-engine-dependencies.js";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 
@@ -11,7 +11,6 @@ const erasurePatch = "patches/pi-durable@1.9.1.piclaw-session-erase.patch";
 const ssePackage = "@earendil-works/pi-ai@1.9.1";
 const ssePatch = "patches/pi-ai@1.9.1.direct-utf8-sse.patch";
 const root = resolve(base, "../..");
-const engine = join(root, "runtime/durable-engine");
 const names = ["chord", "pi-ai", "pi-codemode", "pi-durable", "pi-mcp", "pi-telemetry"];
 type PackageEvidence = { name: string; version: string; tarball: string; sha1: string; integrity: string; files: Record<string, string> };
 type Evidence = { registry: string; recordedAt: string; packages: PackageEvidence[] };
@@ -49,7 +48,7 @@ async function verifyOverlay(path: string, pkg: string, patchPath: string, upstr
   equal(receipt.package, pkg, `${pkg} overlay package`);
   equal(receipt.patch, patchPath, `${pkg} overlay path`);
   equal(receipt.upstreamManifestSha256, digest(upstream), `${pkg} overlay upstream manifest`);
-  const patch = await readFile(join(engine, patchPath));
+  const patch = await readFile(join(root, patchPath));
   equal(digest(patch), receipt.patchSha256, `${pkg} overlay patch bytes`);
   const patchText = patch.toString("utf8");
   const changedPaths = [...patchText.matchAll(/^diff --git a\/(\S+) b\/\1$/gm)].map(match => match[1]).sort();
@@ -63,8 +62,9 @@ async function verifySelection(dir: string, selection?: Record<string, string>) 
     packages: Record<string, unknown[]>; patchedDependencies?: Record<string, string>;
   };
   const manifest = await Bun.file(join(dir, "package.json")).json();
-  equal(lock.patchedDependencies, selection, `${dir} overlay lock selection`);
-  equal(manifest.patchedDependencies, selection, `${dir} overlay manifest selection`);
+  const entries = (value: Record<string, string> | undefined) => Object.entries(value ?? {}).sort(([a], [b]) => a.localeCompare(b));
+  equal(entries(lock.patchedDependencies), entries(selection), `${dir} overlay lock selection`);
+  equal(entries(manifest.patchedDependencies), entries(selection), `${dir} overlay manifest selection`);
   return lock.packages;
 }
 
@@ -73,13 +73,16 @@ export async function verifyProvenance() {
   const evidence: Evidence = JSON.parse(upstream.toString("utf8"));
   const erasure = await verifyOverlay("provenance-piclaw-erasure-1.9.1.json", erasurePackage, erasurePatch, upstream);
   const sse = await verifyOverlay("provenance-piclaw-codex-sse-1.9.1.json", ssePackage, ssePatch, upstream);
-  const privatePackages = await verifySelection(engine, { [ssePackage]: ssePatch, [erasurePackage]: erasurePatch });
-  // The Root A2UI compatibility patch must never patch the Root SDK itself.
-  const rootPackages = await verifySelection(root, { "@a2ui/web_core@0.15.0": "patches/@a2ui%2Fweb_core@0.15.0.patch" });
+  assertDurableEngineDependencies(root);
+  const lockPackages = await verifySelection(root, {
+    "@a2ui/web_core@0.15.0": "patches/@a2ui%2Fweb_core@0.15.0.patch",
+    [ssePackage]: ssePatch,
+    [erasurePackage]: erasurePatch,
+  });
   equal(evidence.packages.map(p => p.name), names.map(n => `@earendil-works/${n}`), "package closure");
   for (const pkg of evidence.packages) {
     equal(pkg.version, "1.9.1", pkg.name);
-    equal(privatePackages[pkg.name]?.at(-1), pkg.integrity, `${pkg.name} lock integrity`);
+    equal(lockPackages[pkg.name]?.at(-1), pkg.integrity, `${pkg.name} lock integrity`);
     const key = `${pkg.name}@${pkg.version}`;
     const overlay = key === erasurePackage ? erasure : key === ssePackage ? sse : undefined;
     // Package paths are keys, not object properties with inherited setters.
@@ -93,21 +96,7 @@ export async function verifyProvenance() {
       }
     }
     const payload = Object.fromEntries(Object.entries(expected).sort(([a], [b]) => a.localeCompare(b)));
-    const privatePackage = join(engine, "node_modules", pkg.name);
-    equal(await filesAt(privatePackage, !!overlay), payload, `${pkg.name} installed private bytes`);
-    if (overlay === sse) {
-      equal(rootPackages[pkg.name]?.at(-1), pkg.integrity, `${pkg.name} Root lock integrity`);
-      const rootPackage = join(root, "node_modules", pkg.name);
-      equal(await filesAt(rootPackage), Object.fromEntries(Object.entries(pkg.files).sort(([a], [b]) => a.localeCompare(b))), `${pkg.name} stock Root bytes`);
-      const provider = "dist/api/openai-codex-responses.js";
-      const [rootFile, privateFile] = await Promise.all([stat(join(rootPackage, provider)), stat(join(privatePackage, provider))]);
-      if (rootFile.dev === privateFile.dev && rootFile.ino === privateFile.ino) throw Error("Root and private Codex providers share a physical file");
-      const transformed = patchCodexSseSource(await readFile(join(rootPackage, provider), "utf8"));
-      if (transformed === undefined) throw Error("Root Codex source is not qualified for the transform");
-      equal(digest(Buffer.from(transformed)), sse.receipt.files[provider], "Root in-memory provider bytes");
-      const encoder = await readFile(join(root, "runtime/src/runtime/codex-sse-json-bytes.js"));
-      equal(digest(encoder), sse.receipt.files["dist/api/openai-codex-json-bytes.js"], "Root packaged encoder bytes");
-    }
+    equal(await filesAt(join(root, "node_modules", pkg.name), !!overlay), payload, `${pkg.name} installed bytes`);
   }
   return { ...evidence, localOverlay: erasure.receipt, sseOverlay: sse.receipt };
 }
@@ -145,7 +134,7 @@ if (import.meta.main) {
       const overlay = overlays.get(pkg);
       let expected = files;
       if (overlay) {
-        const patchFile = join(engine, overlay.patch);
+        const patchFile = join(root, overlay.patch);
         const patch = await readFile(patchFile);
         const applied = Bun.spawnSync(["git", "apply", patchFile], { cwd: extracted, env: { PATH: "/usr/bin:/bin" } });
         if (applied.exitCode !== 0) throw new Error(`Cannot apply ${overlay.patch}: ${applied.stderr}`);
@@ -153,10 +142,16 @@ if (import.meta.main) {
         const changed = Object.fromEntries(Object.entries(expected).filter(([path, hash]) => files[path] !== hash));
         receipts.push({ filename: overlay.filename, package: pkg, patch: overlay.patch, patchSha256: digest(patch), files: changed });
       }
-      equal(await filesAt(join(engine, "node_modules", fullName), !!overlay), expected, `${name} extracted vs installed all files`);
+      equal(await filesAt(join(root, "node_modules", fullName), !!overlay), expected, `${name} extracted vs installed all files`);
       evidence.packages.push({ name: fullName, version: metadata.version, tarball: metadata.dist.tarball, sha1: metadata.dist.shasum, integrity: metadata.dist.integrity, files });
       await rm(extracted, { recursive: true });
       console.log(`${fullName}@1.9.1: verified ${Object.keys(files).length} files; SHA1 ${metadata.dist.shasum}; ${metadata.dist.integrity}`);
+    }
+    // A repeat measurement must not invalidate earlier receipts for these same bytes.
+    const previous = await Bun.file(manifestPath).exists() ? await Bun.file(manifestPath).json() as Evidence : undefined;
+    if (previous) {
+      equal(evidence.packages, previous.packages, "published evidence for an existing version");
+      evidence.recordedAt = previous.recordedAt;
     }
     const manifest = JSON.stringify(evidence, null, 2) + "\n";
     await Bun.write(manifestPath, manifest);

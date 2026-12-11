@@ -5,7 +5,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 assert.ok(process.versions.bun, "Bun execution required.");
-const [provider, mode, root, parentNamespace, release = '1.6.0', receiptHash] = process.argv.slice(2);
+const [provider, mode, root, parentNamespace, release = '1.6.0', receiptHash, launcherMode] = process.argv.slice(2);
 assert.ok(root && parentNamespace && ["openai", "openai-codex"].includes(provider));
 assert.ok(["success", "denied", "bad-state", "cancel", "provider-only"].includes(mode));
 // Fail before CLI startup unless the caller established independent OS isolation.
@@ -38,13 +38,22 @@ assert.equal(archived.bin, "dist/bundle/cli.js");
 assert.equal(bundleSha256, archived.bundleSha256, "Packaged CLI bundle drift.");
 assert.deepEqual(sdkFileSha256, archived.sdkFileSha256, "OAuth module drift.");
 
+const launcherPath = resolve(import.meta.dir, "../../../scripts/pi-cli.ts");
+const cli = launcherMode === "shared" ? launcherPath : join(packageRoot, archived.bin);
+if (launcherMode === "shared") {
+  const { resolvePiCli } = await import(launcherPath);
+  assert.equal(resolvePiCli(), join(packageRoot, "dist/cli.js"));
+  const { assertDurableEngineDependencies } = await import("../../../src/runtime/durable-engine-dependencies.ts");
+  assertDurableEngineDependencies();
+}
+
 const home = join(root, "home"), agent = join(root, "agent"), bin = join(root, "bin"), cwd = join(root, "cwd");
 for (const dir of [home, agent, bin, cwd]) mkdirSync(dir, { recursive: true, mode: 0o700 });
 assert.ok(!existsSync(join(agent, "auth.json")), "A fresh profile is required.");
 const launcher = join(root, "launcher-called"), guard = join(root, "guard.json");
 writeFileSync(join(bin, "xdg-open"), '#!/bin/sh\nprintf "%s\\n" "$#" >> "$SYNTHETIC_LAUNCH_MARKER"\nprintf "%s" "$1" | sha256sum | cut -d " " -f 1 >> "$SYNTHETIC_LAUNCH_MARKER"\n', { mode: 0o700 });
 if (mode === "provider-only") {
-  const child = Bun.spawn([process.execPath, "--no-env-file", "--preload", resolve(import.meta.dir, "cli-auth-preload-120.mjs"), join(packageRoot, archived.bin),
+  const child = Bun.spawn([process.execPath, "--no-env-file", "--preload", resolve(import.meta.dir, "cli-auth-preload-120.mjs"), cli,
     "--no-session", "--no-extensions", "--no-skills", "--no-prompt-templates", "--no-themes", "--no-context-files", "--no-tools", "--provider", provider], {
     cwd, stdin: "ignore", stdout: "pipe", stderr: "pipe", env: { PATH: bin + ":" + dirname(process.execPath) + ":/usr/bin:/bin", HOME: home, PI_CODING_AGENT_DIR: agent,
       PI_OFFLINE: "1", PI_TELEMETRY: "0", OTEL_SDK_DISABLED: "true", SYNTHETIC_AUTH_PROVIDER: provider, SYNTHETIC_AUTH_MODE: mode, SYNTHETIC_LAUNCH_MARKER: launcher, SYNTHETIC_AUTH_GUARD: guard },
@@ -75,7 +84,7 @@ const terminal = new Bun.Terminal({ cols: 220, rows: 60, data(term, bytes) {
 } });
 // eslint-disable-next-line no-control-regex
 const plainOutput = () => output.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "").replace(/\x1b\][^\x07]*(?:\x07)/g, "");
-const child = Bun.spawn([process.execPath, "--no-env-file", "--preload", resolve(import.meta.dir, "cli-auth-preload-120.mjs"), join(packageRoot, archived.bin),
+const child = Bun.spawn([process.execPath, "--no-env-file", "--preload", resolve(import.meta.dir, "cli-auth-preload-120.mjs"), cli,
   "--no-session", "--no-extensions", "--no-skills", "--no-prompt-templates", "--no-themes", "--no-context-files", "--no-tools", "--tui-mode", "regular"], {
   cwd, terminal, env: { PATH: `${bin}:${dirname(process.execPath)}:/usr/bin:/bin`, HOME: home, TERM: "xterm-256color", COLORTERM: "truecolor", PI_CODING_AGENT_DIR: agent,
     PI_OFFLINE: "1", PI_TELEMETRY: "0", OTEL_SDK_DISABLED: "true", SYNTHETIC_AUTH_PROVIDER: provider, SYNTHETIC_AUTH_MODE: mode, SYNTHETIC_LAUNCH_MARKER: launcher, SYNTHETIC_AUTH_GUARD: guard },
@@ -146,13 +155,21 @@ try {
   stage = "validate-login-terminal-state";
   assert.ok(completed && authUrl && (sentCallback || cancelled), "Packaged CLI login did not reach its expected terminal state.");
   stage = "validate-browser-launch";
+  const launchDeadline = Date.now() + 2000;
+  while (Date.now() < launchDeadline && (!existsSync(launcher) || !/^\d+\n[a-f0-9]{64}\n/.test(readFileSync(launcher, "utf8")))) await Bun.sleep(20);
   assert.equal(readFileSync(launcher, "utf8"), `1\n${createHash("sha256").update(authUrl.href).digest("hex")}\n`, "Browser must receive exactly the displayed authorization URL once.");
+  stage = "validate-token-exchange";
   let exchanged = JSON.parse(readFileSync(guard, "utf8"));
   assert.equal(exchanged.preloadActive, true); assert.equal(exchanged.unexpected, 0);
   const expectedRequests = ["success", "denied"].includes(mode) ? 1 : 0;
   assert.equal(exchanged.tokenRequests, expectedRequests);
   if (expectedRequests) assert.equal(exchanged.pkceChallenge, authUrl.searchParams.get("code_challenge"));
-  if (provider === "openai-codex") { assert.ok(exchanged.polyfillAssignments > 0); assert.equal(sentMethod, true); }
+  if (provider === "openai-codex") {
+    assert.equal(sentMethod, true);
+    // The upstream bundle installs its own polyfill; the modular CLI keeps Bun's fetch.
+    if (launcherMode === "shared") assert.equal(exchanged.polyfillAssignments, 0);
+    else assert.ok(exchanged.polyfillAssignments > 0);
+  }
   // A restored editor must accept /quit; aborting the process is never success.
   stage = "restored-editor-quit"; terminal.write("/quit\r");
   assert.equal(await child.exited, 0, "CLI did not exit cleanly through the restored editor.");

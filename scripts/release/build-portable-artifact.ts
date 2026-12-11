@@ -409,7 +409,7 @@ export function assertBundledPiCli(appDir: string): string {
     throw new Error("Portable bundle is missing the Bun Pi launcher");
   }
   const piCli = resolvePiCli(appDir);
-  if (!existsSync(piCli)) throw new Error(`Portable bundle is missing the declared Pi CLI entrypoint: ${piCli}`);
+  if (!existsSync(piCli)) throw new Error(`Portable bundle is missing the modular Pi CLI entrypoint: ${piCli}`);
   return piCli;
 }
 

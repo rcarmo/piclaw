@@ -96,7 +96,7 @@ test("private failure receipts retain original reasons without prompts, secrets 
 
 
 test("retained bounded failures preserve SDK transient retry and quota stop decisions", async () => {
-  const {isRetryableAssistantError}=await import("../../runtime/durable-engine/node_modules/@earendil-works/pi-ai/dist/utils/retry.js");
+  const {isRetryableAssistantError}=await import("../../node_modules/@earendil-works/pi-ai/dist/utils/retry.js");
   const evidenceId="b7e94df0-a012-40da-b950-29b1c1b0999b";
   for(const [reason,retry]of [["ECONNRESET",true],["HTTP 503 unavailable",true],["HTTP 504 timeout",true],["HTTP 401 unauthorized",false],["HTTP 429 insufficient_quota",false],["HTTP 429 subscription_sharing_usage_limit_exceeded",false],["unknown provider failure",false]] as const){
     const failure={...classifyModelFailure("provider",Error(reason)),evidenceId};

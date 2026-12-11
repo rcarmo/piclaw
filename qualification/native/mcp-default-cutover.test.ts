@@ -25,7 +25,7 @@ import {createAssistantMessageEventStream} from '../../node_modules/@earendil-wo
 import {BunSqliteDatabase} from '../../runtime/durable-engine/src/bun-sqlite.js';
 import {SqliteStorage} from '../../runtime/durable-engine/qualification/sqlite.js';
 import {AgentDoc,Harness,configure,createRegistry,defineDoc} from '../../runtime/durable-engine/qualification/durable.js';
-import {createModels} from '../../runtime/durable-engine/node_modules/@earendil-works/pi-ai';
+import {createModels} from '../../node_modules/@earendil-works/pi-ai';
 
 const test=isolatedApplicationTest(import.meta.url),path='/agent/settings/mcp';
 const Mapping=defineDoc({kind:'app.application-conversations',version:1,scope:'conversation',history:'latest',fork:'initial',checkpointWhen:()=>false,initial:()=>({version:1,domain:'',bindings:[] as {chatJid:string;branchId:string;conversationId:ConversationId;sessionId:string}[]})});

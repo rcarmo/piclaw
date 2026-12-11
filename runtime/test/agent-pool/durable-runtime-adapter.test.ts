@@ -147,7 +147,7 @@ test("adapter requires an unambiguous existing manifest", () => {
 
 // The private package is deliberately not a root dependency. Root-only installs still exercise
 // the host contract above; when that package is installed this also qualifies the real boundary.
-const hasEngine = existsSync(new URL("../../durable-engine/node_modules/@earendil-works/pi-durable/package.json", import.meta.url));
+const hasEngine = existsSync(new URL("../../../node_modules/@earendil-works/pi-durable/package.json", import.meta.url));
 test.skipIf(!hasEngine)("adapter integrates real public runtime, SQL host bindings and EF-S02 without exposing its SDK graph", async () => {
   const { Database } = await import("bun:sqlite");
   const { mkdtemp, rm } = await import("node:fs/promises");

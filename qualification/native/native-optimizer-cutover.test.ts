@@ -14,7 +14,7 @@ import {createToolOutputStore} from '../../runtime/durable-engine/qualification/
 import {Harness,createRegistry,defineDoc,defineEntry,defineTask,defineExtension,type ConversationId} from '../../runtime/durable-engine/qualification/durable.js';
 import {BACKGROUND_CONTEXT as context} from '../../runtime/durable-engine/qualification/context.js';
 import {SqliteStorage} from '../../runtime/durable-engine/qualification/sqlite.js';
-import {createModels} from '../../runtime/durable-engine/node_modules/@earendil-works/pi-ai';
+import {createModels} from '../../node_modules/@earendil-works/pi-ai';
 import {createRuntimeBaseServices} from '../../runtime/src/runtime/composition.js';
 import {createTestCredentialStore} from '../../runtime/test/model-services-fixture.js';
 import {AgentPool} from '../../runtime/src/agent-pool.js';

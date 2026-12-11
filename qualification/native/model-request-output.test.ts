@@ -20,7 +20,7 @@ import { BACKGROUND_CONTEXT as context } from '../../runtime/durable-engine/qual
 
 // Resolve public ESM exports from the ROOT island, never the qualification island.
 const root = new URL('../../package.json', import.meta.url).href;
-const engine = new URL('../../runtime/durable-engine/package.json', import.meta.url).href;
+const engine = new URL('../../runtime/durable-engine/tsconfig.json', import.meta.url).href;
 const rootAI = import.meta.resolve('@earendil-works/pi-ai', root);
 const engineAI = import.meta.resolve('@earendil-works/pi-ai', engine);
 const { ModelRuntime }: typeof import('../../node_modules/@earendil-works/pi-coding-agent') =

@@ -10,18 +10,19 @@ import historicalHarnessEvidence from "../../../docs/design/earendil-agent-harne
 const root = resolve(import.meta.dir, "../../..");
 const pkg = JSON.parse(readFileSync(resolve(root, "package.json"), "utf8"));
 const lock = readFileSync(resolve(root, "bun.lock"), "utf8");
-const family = ["chord", "pi-agent-core", "pi-ai", "pi-codemode", "pi-coding-agent", "pi-mcp", "pi-telemetry", "pi-tui"].map(name => "@earendil-works/" + name);
+const family = ["chord", "pi-agent-core", "pi-ai", "pi-codemode", "pi-coding-agent", "pi-durable", "pi-mcp", "pi-telemetry", "pi-tui"].map(name => "@earendil-works/" + name);
 
 const closure = [...family, '@earendil-works/pi-schema']; // SDK-owned exact dependency, no redundant host override.
 // Current target checks are unconditional; historical archive receipts remain immutable.
-test("exact 1.9.1 root closure includes SDK schema and excludes durable", () => {
+test("exact 1.9.1 root closure includes SDK schema and durable", () => {
   for (const name of ["chord", "pi-agent-core", "pi-ai", "pi-coding-agent"].map(name => "@earendil-works/" + name)) {
     expect(pkg.dependencies[name], name).toBe("1.9.1");
   }
   for (const name of family) expect(pkg.overrides[name], name).toBe("1.9.1");
   // Parse Bun's JSON-with-trailing-delimiters lock and inspect package values.
   const parsed = JSON.parse(lock.replace(/,\s*([}\]])/g, "$1"));
-  const resolved = Object.values(parsed.packages).map((entry: any) => entry[0] as string).filter(id => id.startsWith("@earendil-works/"));
+  const resolved = Object.values(parsed.packages).map((entry: any) => entry[0] as string).filter(id => id.startsWith("@earendil-works/") && !id.startsWith("@earendil-works/pi-images@"));
+  expect(parsed.packages["@earendil-works/pi-images"][0]).toBe("@earendil-works/pi-images@0.1.1");
   expect(resolved.sort()).toEqual(closure.map(name => name + "@1.9.1").sort());
   for (const name of ["chord", "pi-agent-core", "pi-ai", "pi-coding-agent"].map(name => "@earendil-works/" + name)) {
     expect(parsed.workspaces[""].dependencies[name], name).toBe("1.9.1");
@@ -31,9 +32,8 @@ test("exact 1.9.1 root closure includes SDK schema and excludes durable", () => 
     expect(installed.name).toBe(name);
     expect(installed.version, name).toBe("1.9.1");
   }
-  expect(JSON.stringify({ dependencies: pkg.dependencies, devDependencies: pkg.devDependencies, overrides: pkg.overrides })).not.toContain("pi-durable");
-  expect(lock).not.toContain("pi-durable");
-  expect(existsSync(resolve(root, "node_modules/@earendil-works/pi-durable"))).toBe(false);
+  expect(pkg.dependencies["@earendil-works/pi-durable"]).toBe("1.9.1");
+  expect(existsSync(resolve(root, "runtime/durable-engine/node_modules/@earendil-works"))).toBe(false);
   const codingAgent = dirname(Bun.resolveSync("@earendil-works/pi-coding-agent", root));
   const minimatch = Bun.resolveSync("minimatch/package.json", codingAgent);
   expect(JSON.parse(readFileSync(minimatch, "utf8")).version).toBe("11.0.9");

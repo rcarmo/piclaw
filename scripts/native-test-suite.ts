@@ -70,12 +70,12 @@ export function nativeStages(contract: NativeContract, root = ROOT): Stage[] {
   if (contract.version !== 1
     || JSON.stringify(contract.typeProjects) !== JSON.stringify(['runtime/durable-engine', 'qualification/native'])
     || JSON.stringify(contract.integrationTests) !== JSON.stringify(['./test/channels/web/input-source-admission.test.ts', './test/db/store-format.test.ts', './test/native-gate-contract.test.ts', './test/scripts/controlled-test-runner.test.ts', './test/scripts/local-test-priority.test.ts', './test/scripts/test-filesystem-isolation.test.ts', './test/scripts/test-safety-audit.test.ts'])) {
-    throw Error('Native contract must retain both private type projects and required accepted-source integration');
+    throw Error('Native contract must retain both native type projects and required accepted-source integration');
   }
   const launcher = join(root, 'runtime/scripts/local-test-priority.ts');
   return [
     ...contract.typeProjects.map(project => ({ name: `type:${project}`, cwd: root,
-      command: [process.execPath, launcher, '--cwd', join(root, project), '--', 'bun', 'run', 'typecheck'] })),
+      command: [process.execPath, launcher, '--cwd', join(root, project), '--', 'bun', join(root, 'node_modules/typescript/bin/tsc'), '-p', 'tsconfig.json'] })),
     // Required integration enters local-test-priority with its normal filesystem preload.
     { name: 'accepted-source', cwd: root, command: [process.execPath, launcher, '--cwd', join(root, 'runtime'), '--env', 'PICLAW_DB_IN_MEMORY=1', '--env', 'PICLAW_REQUIRE_DURABLE_ENGINE=1', '--', 'bun', 'test', ...contract.integrationTests] },
     { name: 'native-isolated', cwd: join(root, 'qualification/native'),
@@ -86,12 +86,11 @@ export function nativeStages(contract: NativeContract, root = ROOT): Stage[] {
 export async function nativePreflight(contract: NativeContract, env: Record<string, string | undefined>, root = ROOT) {
   const problems: string[] = [];
   const rootPackage = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-  const enginePackage = JSON.parse(readFileSync(join(root, 'runtime/durable-engine/package.json'), 'utf8'));
   const rootSdk = JSON.parse(readFileSync(join(root, 'node_modules/@earendil-works/pi-coding-agent/package.json'), 'utf8'));
   if (!/^\d+\.\d+\.\d+$/.test(contract.sdkVersion)
     || rootPackage.dependencies?.['@earendil-works/pi-coding-agent'] !== contract.sdkVersion
-    || enginePackage.dependencies?.['@earendil-works/pi-durable'] !== contract.sdkVersion
-    || rootSdk.version !== contract.sdkVersion) problems.push('SDK qualification target must match the current root/private manifest pins and installed root SDK');
+    || rootPackage.dependencies?.['@earendil-works/pi-durable'] !== contract.sdkVersion
+    || rootSdk.version !== contract.sdkVersion) problems.push('SDK qualification target must match the shared manifest pins and installed SDK');
   const fixtures: Record<string, { path: string; repository: string; commit: string; lockSha256: string }> = {};
   for (const key of selectionKeys) if (env[key]) problems.push(`unset ${key}: canonical qualification cannot inherit selection/dependency-root overrides/child mode/options`);
   if (Bun.version !== readFileSync(join(root, 'BUN_VERSION'), 'utf8').trim()) problems.push('Use the repository BUN_VERSION before qualification');
@@ -126,7 +125,7 @@ export async function nativePreflight(contract: NativeContract, env: Record<stri
     || realpathSync(catalog) !== realpathSync(expectedCatalog)) {
     problems.push('DURABLE_CATALOG_DEPENDENCIES: export this checkout\'s frozen qualification/native/node_modules; installed/live profile fallbacks are forbidden');
   }
-  for (const project of ['', ...contract.typeProjects]) {
+  for (const project of ['', 'qualification/native']) {
     if (!existsSync(join(root, project, 'node_modules/typescript/bin/tsc'))) problems.push(`${project || 'root'}: frozen tooling dependencies missing; provision outside the gate`);
   }
   if (problems.length) throw Error(`Native prerequisites failed (nothing installed/fetched):\n- ${problems.join('\n- ')}`);
@@ -217,7 +216,7 @@ export async function main(): Promise<number> {
     const initialFingerprint = candidateFingerprint();
     receipt.candidate = { fingerprint: initialFingerprint, commit: git(ROOT, 'rev-parse', 'HEAD'), engineCommit: git(ROOT, 'rev-parse', 'HEAD'), qualificationCommit: git(ROOT, 'rev-parse', 'HEAD'),
       status: git(ROOT, 'status', '--porcelain'), contractSha256: digest(join(ROOT, 'scripts/native-gate-contract.json')),
-      locks: Object.fromEntries(['bun.lock', 'runtime/durable-engine/bun.lock', 'qualification/native/bun.lock'].map(file => [file, digest(join(ROOT, file))])) };
+      locks: Object.fromEntries(['bun.lock', 'qualification/native/bun.lock'].map(file => [file, digest(join(ROOT, file))])) };
     receipt.preflight = await nativePreflight(contract, process.env);
     save();
     await runRequiredStages(stages, async stage => {

@@ -109,7 +109,7 @@ for (const mode of [false, true, "snapshot-replace", "snapshot-stop", "snapshot-
   const { Harness, configure, defineExtension } = await import("../../runtime/durable-engine/qualification/durable.ts");
   const { SqliteStorage } = await import("../../runtime/durable-engine/qualification/sqlite.ts");
   const { OwnedSqlite } = await import("./src/ownership.js");
-  const { createProvider, createAssistantMessageEventStream } = await import("../../runtime/durable-engine/node_modules/@earendil-works/pi-ai");
+  const { createProvider, createAssistantMessageEventStream } = await import("../../node_modules/@earendil-works/pi-ai");
   const { storeChatMetadata } = await import("../../runtime/src/db.js");
   const { createHostGoalTools } = await import("../../runtime/durable-engine/src/host-goal-tools.js");
   const dir = await mkdtemp(join(process.env.PICLAW_WORKSPACE!, "goal-live-source-"));

@@ -21,7 +21,7 @@ import { BACKGROUND_CONTEXT as context } from '../../runtime/durable-engine/qual
 
 const root = new URL('../../package.json', import.meta.url).href;
 
-const engine = new URL('../../runtime/durable-engine/package.json', import.meta.url).href;
+const engine = new URL('../../runtime/durable-engine/tsconfig.json', import.meta.url).href;
 
 const rootAI = import.meta.resolve('@earendil-works/pi-ai', root);
 

@@ -15,7 +15,7 @@ export PATH="$BUN_INSTALL/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:
 cd /home/agent/piclaw
 
 # Run the packaged postinstall explicitly after the scripts-disabled global
-# installation, including the private durable engine dependency island.
+# installation to validate the shared SDK and finish package setup.
 bun install --frozen-lockfile --ignore-scripts
 bun run build
 bun run build:web

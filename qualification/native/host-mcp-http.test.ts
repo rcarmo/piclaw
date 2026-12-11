@@ -7,7 +7,7 @@ import {createMcpRuntime} from '../../runtime/durable-engine/src/mcp/runtime.ts'
 import {McpConnectionStore} from '../../runtime/durable-engine/src/mcp/connections.ts';
 import {createRegistry} from '../../runtime/durable-engine/qualification/durable.ts';
 import {BACKGROUND_CONTEXT as context,withAbortSignal} from '../../runtime/durable-engine/qualification/context.ts';
-import {StreamableHttpTransport} from '../../runtime/durable-engine/node_modules/@earendil-works/pi-mcp';
+import {StreamableHttpTransport} from '../../node_modules/@earendil-works/pi-mcp';
 const config={id:'fixture',name:'fixture',url:'https://mcp.fixture.invalid/mcp',bearer:'SYNTHETIC_ONLY',allowHttp:false,timeoutSeconds:2};
 // Synthetic JSON-RPC endpoint only; public SDK client and constrained transport are real.
 function endpoint(onCall:(message:string)=>Promise<void>){

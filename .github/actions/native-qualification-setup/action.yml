@@ -58,11 +58,6 @@ runs:
         persist-credentials: false
 
     # Network access belongs to hosted provisioning, never to ci:native.
-    - name: Install private native engine dependencies
-      shell: bash
-      working-directory: runtime/durable-engine
-      run: bun install --frozen-lockfile --ignore-scripts
-
     - name: Install qualification catalogue dependencies
       shell: bash
       working-directory: qualification/native

@@ -1,4 +1,4 @@
-import { normalizeContext, getCurrentTools, getCurrentSystemPrompt } from "../../runtime/durable-engine/node_modules/@earendil-works/pi-ai/dist/index.js";
+import { normalizeContext, getCurrentTools, getCurrentSystemPrompt } from "../../node_modules/@earendil-works/pi-ai/dist/index.js";
 import { test, expect } from 'bun:test';
 import { createHostModels } from '../../runtime/durable-engine/src/host-models.ts';
 import { HostCodexModelServices } from '../../runtime/durable-engine/src/host-codex-model-services.ts';
