@@ -29,7 +29,7 @@ describe("1.0.1 runtime / retired Harness boundary", () => {
     }
   });
 
-  test("production cannot import retired contracts, old SDK subpaths or experimental durable", () => {
+  test("root host source cannot bypass the Durable engine boundary or import retired APIs", () => {
     const tree = readRepositorySourceTree();
     expect(Object.keys(tree.files).filter(path => path.startsWith(latent))).toEqual([]);
     const incoming: string[] = [];
@@ -41,7 +41,8 @@ describe("1.0.1 runtime / retired Harness boundary", () => {
     }
     expect(incoming).toEqual([]);
     const dependencies = JSON.parse(readFileSync(resolve(root, "package.json"), "utf8"));
-    expect(JSON.stringify(dependencies.dependencies)).not.toContain("pi-durable");
+    const contract = JSON.parse(readFileSync(resolve(root, "scripts/native-gate-contract.json"), "utf8"));
+    expect(dependencies.dependencies["@earendil-works/pi-durable"]).toBe(contract.sdkVersion);
     expect(JSON.stringify(dependencies.dependencies)).not.toContain("0.99.1");
     expect(existsSync(resolve(root, "runtime/src/agent-pool/session.ts"))).toBe(false);
   });
