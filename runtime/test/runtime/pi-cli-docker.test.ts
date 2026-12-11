@@ -16,7 +16,7 @@ test("Docker links PiClaw's own Pi launcher and preserves the SDK binary", async
     const pkg = join(prefix, "install/global/node_modules/@earendil-works/pi-coding-agent");
     mkdirSync(join(prefix, "bin"), { recursive: true });
     mkdirSync(join(app, "runtime/scripts"), { recursive: true });
-    mkdirSync(join(pkg, "dist/bundle"), { recursive: true });
+    mkdirSync(join(pkg, "dist"), { recursive: true });
     symlinkSync(process.execPath, join(prefix, "bin/bun"));
     writeFileSync(join(prefix, "bin/node"), "#!/bin/sh\nexit 91\n", { mode: 0o755 });
     writeFileSync(join(app, "package.json"), JSON.stringify({ type: "module", bin: { pi: "runtime/scripts/pi-cli.ts", piclaw: "cli.ts", imgcat: "image.ts" } }));
@@ -25,7 +25,7 @@ test("Docker links PiClaw's own Pi launcher and preserves the SDK binary", async
     copyFileSync(join(repo, "runtime/scripts/pi-cli.ts"), join(app, "runtime/scripts/pi-cli.ts"));
     writeFileSync(join(pkg, "package.json"), JSON.stringify({ type: "module", bin: { pi: "dist/bundle/cli.js" } }));
     const cli = '#!/usr/bin/env node\nconsole.log(JSON.stringify({ bun: process.versions.bun, args: process.argv.slice(2) })); process.exitCode = 19;\n';
-    const sdkCli = join(pkg, "dist/bundle/cli.js");
+    const sdkCli = join(pkg, "dist/cli.js");
     writeFileSync(sdkCli, cli);
     const linked = Bun.spawnSync(["bash", "-ec", `sudo() { "$@"; }\n${loop}`], {
       env: { ...process.env, BUN_INSTALL: prefix, DEST_REAL: app },

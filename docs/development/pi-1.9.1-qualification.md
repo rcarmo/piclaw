@@ -2,6 +2,8 @@
 
 PiClaw pins its root runtime and private Durable engine to [Earendil 1.9.1](https://github.com/earendil-works/pi/releases/tag/v1.9.1), tag commit `85d8aa1104042064da11f68c1f77cbd931dbb769`. The private erasure and Codex SSE patches apply unchanged. The stock and transformed Codex provider hashes are unchanged; the root loader still transforms the provider in memory without patching the installed root package.
 
+The notes below record the original 1.9.1 upgrade. The app, Durable engine and Pi CLI now [share one patched install](../native-validation.md); the root no longer uses an in-memory provider transform. The original qualification receipts remain historical evidence. To check the modular launcher against synthetic sign-in, run `measure-cli-remaining.ts --release=1.9.1 --shared-cli` through the local test launcher.
+
 ## Existing stores
 
 The SDK SQLite ledger remains at version 3 and the `pi.live` document at version 4. Keep a matching, quiescent checkpoint before upgrading. The offline archive reader retains the previous exact SDK versions and admits 1.9.1 after checking the source schema and ledger.

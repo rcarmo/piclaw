@@ -1,30 +1,34 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { copyFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { assertDurableEngineDependencies, DURABLE_ENGINE_SDK_PACKAGES } from "../../src/runtime/durable-engine-dependencies.js";
 
-test("native startup requires the private exact dependency graph, never an ancestor SDK", () => {
+const repo = resolve(import.meta.dir, "../../..");
+test("startup admits the single patched SDK and rejects stock or shadowing copies", () => {
   const root = mkdtempSync(join(process.env.PICLAW_WORKSPACE!, "engine-dependencies-"));
-  const directory = join(root, "runtime/durable-engine");
-  const name = "@earendil-works/pi-durable";
-  const manifest = (folder: string, version: string, packageName = name) => {
-    mkdirSync(folder, { recursive: true });
-    writeFileSync(join(folder, "package.json"), JSON.stringify({ name: packageName, version }));
+  const engine = join(root, "runtime/durable-engine");
+  const manifest = (folder: string, short: string, version: string) => {
+    const dir = join(folder, "node_modules/@earendil-works", short);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ name: `@earendil-works/${short}`, version }));
+    return dir;
+  };
+  const copy = (short: string, path: string) => {
+    const dir = manifest(root, short, "1.9.1");
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    copyFileSync(join(repo, "node_modules/@earendil-works", short, path), join(dir, path));
   };
   try {
-    mkdirSync(directory, { recursive: true });
-    writeFileSync(join(directory, "package.json"), JSON.stringify({ dependencies: { [name]: "1.9.1" } }));
-    for (const shortName of DURABLE_ENGINE_SDK_PACKAGES) {
-      const dependency = `@earendil-works/${shortName}`;
-      if (dependency !== name) manifest(join(directory, "node_modules", dependency), "1.9.1", dependency);
-    }
-    manifest(join(root, "node_modules", name), "1.9.1");
-    expect(() => assertDurableEngineDependencies(directory)).toThrow("legacy fallback is disabled");
-    manifest(join(directory, "node_modules", name), "1.3.0");
-    expect(() => assertDurableEngineDependencies(directory)).toThrow("incompatible");
-    manifest(join(directory, "node_modules", name), "1.9.1", "wrong-package");
-    expect(() => assertDurableEngineDependencies(directory)).toThrow("incompatible");
-    manifest(join(directory, "node_modules", name), "1.9.1");
-    expect(() => assertDurableEngineDependencies(directory)).not.toThrow();
+    mkdirSync(engine, { recursive: true });
+    for (const short of ["pi-coding-agent", ...DURABLE_ENGINE_SDK_PACKAGES]) manifest(root, short, "1.9.1");
+    expect(() => assertDurableEngineDependencies(root)).toThrow("legacy fallback is disabled");
+    copy("pi-ai", "dist/api/openai-codex-responses.js");
+    copy("pi-durable", "dist/harness/harness.js");
+    expect(() => assertDurableEngineDependencies(root)).not.toThrow();
+    manifest(engine, "pi-ai", "1.9.1");
+    expect(() => assertDurableEngineDependencies(root)).toThrow("incompatible");
+    rmSync(join(engine, "node_modules"), { recursive: true });
+    manifest(root, "pi-durable", "1.9.0");
+    expect(() => assertDurableEngineDependencies(root)).toThrow("incompatible");
   } finally { rmSync(root, { recursive: true, force: true }); }
 });

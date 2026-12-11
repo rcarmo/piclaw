@@ -34,7 +34,7 @@ INSTALL_TGZ="$TMP_ROOT/piclaw.tgz"
 bun run scripts/prepare-local-install.ts "$SOURCE_TGZ" "$TMP_ROOT/stage" "$INSTALL_TGZ" \
   "$TMP_ROOT/patches" "$GLOBAL_DIR/package.json" "$(jq -er '.dependencies["@earendil-works/pi-coding-agent"]' package.json)"
 cp -R "$TMP_ROOT/patches"/. "$GLOBAL_DIR"/
-# Trust this exact first-party package so Bun provisions the private SDK.
+# Install once at the staged root so Bun applies the SDK patches.
 bun add -g --no-cache --trust "$INSTALL_TGZ"
 
 test -e "$GLOBAL_BIN/piclaw"
@@ -57,10 +57,10 @@ test "$("$GLOBAL_BIN/pi" --version)" = "$EXPECTED_PI_VERSION"
 # The fixture blocks ambient fetch and uses an inert credential and response.
 (
   cd "$GLOBAL_DIR/node_modules/piclaw"
-  test -f runtime/durable-engine/node_modules/@earendil-works/pi-ai/dist/api/openai-codex-json-bytes.js
+  test ! -d runtime/durable-engine/node_modules
   bun -e 'import { version } from "zod/package.json"; import { compileA2uiExpress } from "./runtime/src/channels/web/a2ui/express.ts"; if (version !== "4.6.7" || compileA2uiExpress("root = Text(\"Hello\")", "smoke").length !== 1) throw Error("A2UI/Zod package smoke failed");'
-  bun run test:local -- bun --no-env-file "$ROOT_DIR/runtime/test/agent-pool/fixtures/codex-sse-loader.ts" "$PWD"
-  bun run test:local -- bun --no-env-file "$ROOT_DIR/runtime/test/agent-pool/fixtures/installed-piclaw-startup.ts" "$GLOBAL_BIN/piclaw"
+  bun "$ROOT_DIR/runtime/scripts/local-test-priority.ts" -- bun --no-env-file "$ROOT_DIR/runtime/test/agent-pool/fixtures/shared-sdk-codex-sse.ts" "$PWD"
+  bun "$ROOT_DIR/runtime/scripts/local-test-priority.ts" -- bun --no-env-file "$ROOT_DIR/runtime/test/agent-pool/fixtures/installed-piclaw-startup.ts" "$GLOBAL_BIN/piclaw"
 )
 
 printf '%s\n' "[repo-install-smoke] Packaged global install, A2UI validation and Piclaw/Pi CLI help passed under Bun"

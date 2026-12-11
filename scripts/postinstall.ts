@@ -1,12 +1,12 @@
 #!/usr/bin/env bun
 /**
- * postinstall.ts — Run after `bun add -g github:rcarmo/piclaw`.
+ * postinstall.ts — Validate and finish setup after a supported PiClaw install.
  *
  * Only uses bun and node:* builtins — no devDependencies required.
  */
 
 import { resolve, dirname } from "node:path";
-import { installDurableEngineDependencies } from "./install-durable-engine.js";
+import { assertDurableEngineDependencies } from "../runtime/src/runtime/durable-engine-dependencies.js";
 
 const ROOT = dirname(import.meta.dir);
 const LOG = "[postinstall]";
@@ -94,5 +94,5 @@ if (repairedTypeScriptCompilers > 0) {
   console.log(`${LOG} Restored executable mode on ${repairedTypeScriptCompilers} TypeScript compiler binary`);
 }
 
-installDurableEngineDependencies(ROOT);
+assertDurableEngineDependencies();
 console.log(`${LOG} Done`);

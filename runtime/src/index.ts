@@ -9,7 +9,6 @@
 
 import { handleCliOptions } from "./cli.js";
 import { syncUpstreamAgentDirEnv } from "./core/agent-dir.js";
-import { installCodexSseLoader } from "./runtime/codex-sse-loader.js";
 import { createLogger } from "./utils/logger.js";
 
 const log = createLogger("piclaw");
@@ -20,7 +19,6 @@ if (handled) {
 }
 
 syncUpstreamAgentDirEnv();
-installCodexSseLoader();
 const { main } = await import("./runtime.js");
 main().catch((error) => {
   log.error("Fatal runtime error", {

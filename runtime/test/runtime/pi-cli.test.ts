@@ -17,7 +17,7 @@ function fixture(entry: string) {
   mkdirSync(join(app, "runtime/scripts"), { recursive: true });
   writeFileSync(join(app, "package.json"), JSON.stringify({ type: "module" }));
   writeFileSync(join(pkg, "package.json"), JSON.stringify({
-    name: "@earendil-works/pi-coding-agent", type: "module", bin: { pi: entry },
+    name: "@earendil-works/pi-coding-agent", type: "module", bin: { pi: "dist/bundle/cli.js" },
     exports: { ".": { import: "./dist/index.js" } },
   }));
   const source = '#!/usr/bin/env node\nconst input = await Bun.stdin.text(); process.stderr.write("pi-stderr\\n"); console.log(JSON.stringify({ bun: process.versions.bun, argv: process.argv.slice(1), cwd: process.cwd(), env: process.env.PI_TEST_SENTINEL, input })); process.exitCode = 23;\n';
@@ -38,39 +38,33 @@ describe("shipped Bun Pi CLI", () => {
     expect(readFileSync(launcher, "utf8")).toStartWith("#!/usr/bin/env bun\n");
   });
 
-  for (const entry of ["dist/cli.js", "dist/bundle/cli.js"]) {
-    test(`uses the declared ${entry} under Bun with unchanged args, streams, cwd and exit status`, async () => {
-      const f = fixture(entry);
-      try {
-        expect(resolvePiCli(f.app)).toBe(f.cli);
-        const child = Bun.spawn([process.execPath, join(f.app, "runtime/scripts/pi-cli.ts"), "argument with spaces", "--literal=λ"], {
-          cwd: f.root,
-          env: { ...process.env, PATH: `${f.bin}:${process.env.PATH}`, PI_TEST_SENTINEL: "preserved" },
-          stdin: "pipe", stdout: "pipe", stderr: "pipe",
-        });
-        child.stdin.write("stdin survives\n");
-        child.stdin.end();
-        const [exit, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()]);
-        expect(exit).toBe(23);
-        expect(stderr).toBe("pi-stderr\n");
-        expect(JSON.parse(stdout)).toEqual({ bun: process.versions.bun, argv: [f.cli, "argument with spaces", "--literal=λ"], cwd: f.root, env: "preserved", input: "stdin survives\n" });
-        expect(readFileSync(f.cli, "utf8")).toBe(f.source);
-      } finally { rmSync(f.root, { recursive: true, force: true }); }
-    });
-  }
-
-  test("missing and escaping declared binaries fail instead of selecting an unrelated CLI", () => {
-    const f = fixture("dist/bundle/cli.js");
+  test("uses the modular CLI under Bun with unchanged args, streams, cwd and exit status", async () => {
+    const f = fixture("dist/cli.js");
     try {
-      writeFileSync(join(f.pkg, "package.json"), JSON.stringify({ name: "@earendil-works/pi-coding-agent" }));
-      expect(() => resolvePiCli(f.app)).toThrow("does not declare a pi binary");
-      writeFileSync(join(f.pkg, "package.json"), JSON.stringify({ name: "@earendil-works/pi-coding-agent", bin: { pi: "../../../outside.js" } }));
-      expect(() => resolvePiCli(f.app)).toThrow("escapes its package");
+      expect(resolvePiCli(f.app)).toBe(f.cli);
+      const child = Bun.spawn([process.execPath, join(f.app, "runtime/scripts/pi-cli.ts"), "argument with spaces", "--literal=λ"], {
+        cwd: f.root,
+        env: { ...process.env, PATH: `${f.bin}:${process.env.PATH}`, PI_TEST_SENTINEL: "preserved" },
+        stdin: "pipe", stdout: "pipe", stderr: "pipe",
+      });
+      child.stdin.write("stdin survives\n");
+      child.stdin.end();
+      const [exit, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()]);
+      expect(exit).toBe(23);
+      expect(stderr).toBe("pi-stderr\n");
+      expect(JSON.parse(stdout)).toEqual({ bun: process.versions.bun, argv: [f.cli, "argument with spaces", "--literal=λ"], cwd: f.root, env: "preserved", input: "stdin survives\n" });
+      expect(readFileSync(f.cli, "utf8")).toBe(f.source);
     } finally { rmSync(f.root, { recursive: true, force: true }); }
   });
 
-  test.skipIf(process.platform === "win32")("Pi stays in the launcher process and receives termination directly", async () => {
+  test("never falls back to the embedded upstream bundle", () => {
     const f = fixture("dist/bundle/cli.js");
+    try { expect(() => resolvePiCli(f.app)).toThrow("modular Pi CLI entrypoint"); }
+    finally { rmSync(f.root, { recursive: true, force: true }); }
+  });
+
+  test.skipIf(process.platform === "win32")("Pi stays in the launcher process and receives termination directly", async () => {
+    const f = fixture("dist/cli.js");
     writeFileSync(f.cli, '#!/usr/bin/env node\nconsole.log(JSON.stringify({ pid: process.pid })); setInterval(() => {}, 1000);\n');
     const child = Bun.spawn([process.execPath, join(f.app, "runtime/scripts/pi-cli.ts")], { stdin: "ignore", stdout: "pipe", stderr: "pipe" });
     try {

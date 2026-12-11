@@ -4,7 +4,7 @@ import {join} from 'node:path';
 import {initDatabase,getDb,closeDatabase} from '../../src/db/connection.js';
 import {Harness,MemoryStorage,createRegistry} from '../../durable-engine/qualification/durable.ts';
 import {BACKGROUND_CONTEXT as context} from '../../durable-engine/qualification/context.ts';
-import {createModels} from '../../durable-engine/node_modules/@earendil-works/pi-ai';
+import {createModels} from '../../../node_modules/@earendil-works/pi-ai';
 import {applicationRetainedDatabase} from '../../durable-engine/src/mcp/retained-database.ts';
 import {createToolOutputStore} from '../../durable-engine/qualification/fixtures/legacy-tool-output-store.ts';
 import {createMcpRecallStore} from '../../durable-engine/src/mcp/recall-store.ts';

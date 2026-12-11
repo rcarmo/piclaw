@@ -28,20 +28,21 @@ describe("portable artifact Windows installer", () => {
 });
 
 describe("portable artifact Pi CLI bundling", () => {
-  test("POSIX launcher uses bundled Bun and the declared CLI without rewriting SDK files", async () => {
+  test("POSIX launcher uses bundled Bun and the shared modular CLI without rewriting SDK files", async () => {
     const root = mkdtempSync(join(tmpdir(), "portable pi with spaces-"));
     try {
       const app = join(root, "app");
       const pkg = join(app, "node_modules/@earendil-works/pi-coding-agent");
-      const cli = join(pkg, "dist/bundle/cli.js");
-      mkdirSync(join(pkg, "dist/bundle"), { recursive: true });
+      const cli = join(pkg, "dist/cli.js");
+      mkdirSync(join(pkg, "dist"), { recursive: true });
       mkdirSync(join(app, "runtime/scripts"), { recursive: true });
       mkdirSync(join(root, "bun/bin"), { recursive: true });
       writeFileSync(join(app, "package.json"), JSON.stringify({ type: "module" }));
       writeFileSync(join(pkg, "package.json"), JSON.stringify({ name: "@earendil-works/pi-coding-agent", type: "module", bin: { pi: "dist/bundle/cli.js" } }));
       const source = '#!/usr/bin/env node\nconsole.log(JSON.stringify({ bun: process.versions.bun, args: process.argv.slice(2), pi: Bun.which("pi") })); process.exitCode = 17;\n';
       writeFileSync(cli, source);
-      writeFileSync(join(pkg, "dist/cli.js"), "throw Error('obsolete CLI must not run');\n");
+      mkdirSync(join(pkg, "dist/bundle"), { recursive: true });
+      writeFileSync(join(pkg, "dist/bundle/cli.js"), "throw Error('embedded CLI must not run');\n");
       copyFileSync(resolve(import.meta.dir, "../../scripts/pi-cli.ts"), join(app, "runtime/scripts/pi-cli.ts"));
       symlinkSync(process.execPath, join(root, "bun/bin/bun"));
       writeFileSync(join(root, "bun/bin/node"), "#!/bin/sh\nexit 91\n", { mode: 0o755 });
@@ -53,7 +54,7 @@ describe("portable artifact Pi CLI bundling", () => {
       expect(JSON.parse(stdout)).toEqual({ bun: process.versions.bun, args: ["argument with spaces", "--literal=λ"], pi: join(root, "bin/pi") });
       expect(readFileSync(cli, "utf8")).toBe(source);
       rmSync(cli);
-      expect(() => assertBundledPiCli(app)).toThrow("declared Pi CLI entrypoint");
+      expect(() => assertBundledPiCli(app)).toThrow("modular Pi CLI entrypoint");
       rmSync(join(app, "runtime/scripts/pi-cli.ts"));
       expect(() => assertBundledPiCli(app)).toThrow("Bun Pi launcher");
     } finally { rmSync(root, { recursive: true, force: true }); }

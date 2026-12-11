@@ -5,19 +5,19 @@
 | Command | Required work |
 |---|---|
 | `make ci-fast` | Host guardrails, runtime/feature tests and web build |
-| `make ci-native` / `bun run ci:native` | Native preflight, installed-package provenance, two private type projects, accepted-source integration and every required native test file |
+| `make ci-native` / `bun run ci:native` | Native preflight, installed-package provenance, two native type projects, accepted-source integration and every required native test file |
 | `make ci-full` / `bun run ci:full` | `ci:fast` followed by `ci:native` |
 | `make ci-integration` | Integration stages including required `ci:native`; Docker/Playwright skip flags do not skip native qualification |
 
 [`scripts/native-gate-contract.json`](../scripts/native-gate-contract.json) defines fixture repositories and immutable SHAs, four source-root mappings, catalogue dependencies, the two type projects, the accepted-source and test-isolation contracts, and the complete required file inventory. Goal catalogue, tools, usage, settlement and terminal-race files are mandatory. No filter, skip, empty discovery or missing fixture can produce native success.
 
-The root and `runtime/durable-engine` pin the SDK version named in the gate contract, with separate physical dependency graphs and lockfiles. Qualification imports the engine graph through public re-exports; do not symlink root dependencies into the engine or mix SDK handles, contexts, telemetry spans or TypeBox objects across them. Package acquisition records the matching published bytes before offline validation.
+The root app, Durable engine and modular Pi CLI resolve one Earendil dependency graph and lockfile. The root install applies the session-erasure and Codex SSE patches. The gate checks exact versions, installed package bytes and shared module resolution. Qualification imports the public SDK APIs through the engine’s re-exports.
 
-The contract’s `sdkVersion` must match the root/private manifest pins, installed root SDK and byte-verified private provenance. Source qualification uses disposable stores; a directory name or historical receipt cannot establish current compatibility. The [1.4.0 qualification](development/pi-1.4.0-qualification.md) records the earlier storage-format transition only. Deployment remains separately authorised.
+The contract’s `sdkVersion` must match the root pins and byte-verified package provenance. Source qualification uses disposable stores; a directory name or historical receipt cannot establish current compatibility. The [1.4.0 qualification](development/pi-1.4.0-qualification.md) records the earlier storage-format transition only. Deployment remains separately authorised.
 
 ## Prepare local fixtures offline
 
-Use a disposable checkout with previously provisioned dependencies and add-on source. Nothing in the gate downloads source, installs packages or repairs fixtures. Root tooling, `runtime/durable-engine/node_modules`, `qualification/native/node_modules` and the native add-on checkout's `node_modules` must already be available from frozen-lockfile provisioning. Catalogue tests use the qualification directory's frozen dependencies, never a live profile's installation. Keep the engine's recorded package bytes unchanged; the gate imports the existing provenance verifier and never runs its acquisition/record mode.
+Use a disposable checkout with previously provisioned dependencies and add-on source. Nothing in the gate downloads source, installs packages or repairs fixtures. Root `node_modules`, `qualification/native/node_modules` and the native add-on checkout's `node_modules` must already be available from frozen-lockfile provisioning. Catalogue tests use the qualification directory's frozen dependencies, never a live profile's installation. Keep the engine's recorded package bytes unchanged; the gate imports the existing provenance verifier and never runs its acquisition/record mode.
 
 Run the following from the repository root. Replace the three example paths with existing local checkouts. The native checkout must match `fixtures.native.ref`; the historical contract checkout must match `fixtures.contract.ref`. The Autoresearch checkout must match `fixtures.autoresearch.ref`. The commands read the SHAs from the JSON and check local Git objects without fetching:
 
@@ -61,7 +61,7 @@ test -z "$(git -C "$AUTORESEARCH_FIXTURE" status --porcelain --untracked-files=n
 (cd "$NATIVE_FIXTURE/addons/code-review" && bun install --frozen-lockfile --ignore-scripts)
 test -d "$NATIVE_FIXTURE/node_modules"
 test -d "$NATIVE_FIXTURE/addons/code-review/node_modules"
-test -d runtime/durable-engine/node_modules
+test -d node_modules/@earendil-works/pi-durable
 test -d qualification/native/node_modules
 
 export DURABLE_ADDONS_ROOT="$NATIVE_FIXTURE"
@@ -80,7 +80,7 @@ Make creates project-scoped scratch through `policy-dirs`. `make policy-config` 
 
 ## Hosted provisioning and required execution
 
-[CI](../.github/workflows/ci.yml) and the reusable [integration gate](../.github/workflows/integration-gate.yml) use [native-qualification-setup](../.github/actions/native-qualification-setup/action.yml). The composite reads and validates immutable pins from the shared JSON, checks out all three fixtures without persisted credentials, installs the private engine, qualification and native add-on dependencies with `--frozen-lockfile --ignore-scripts`, then exports all five paths through `GITHUB_ENV`. Hosted provisioning may use the network. The subsequent native gate is offline.
+[CI](../.github/workflows/ci.yml) and the reusable [integration gate](../.github/workflows/integration-gate.yml) use [native-qualification-setup](../.github/actions/native-qualification-setup/action.yml). The composite reads and validates immutable pins from the shared JSON, checks out all three fixtures without persisted credentials, installs qualification and native add-on dependencies with `--frozen-lockfile --ignore-scripts`, then exports all five paths through `GITHUB_ENV`. Hosted provisioning may use the network. The subsequent native gate is offline.
 
 CI runs `make ci-full` after setup. Integration runs `make ci-integration` after the same setup; its native stage is required even when Docker or Playwright is unavailable or explicitly skipped. Native failures are never advisory. Workflow security, exact-SHA release routing and the integration timeout remain in force.
 

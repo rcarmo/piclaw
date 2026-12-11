@@ -1,4 +1,4 @@
-// Executed in its own Bun process because module loaders are process-wide.
+// Exercise the shared installed provider and encoder in an isolated Bun process.
 import assert from "node:assert/strict";
 import { copyFileSync, mkdtempSync, readFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -13,14 +13,15 @@ const specifier = "@earendil-works/pi-ai/api/openai-codex-responses";
 const providerPath = realpathSync(Bun.resolveSync(specifier, dirname(sdk)));
 assert.equal(providerPath, realpathSync(Bun.resolveSync(specifier, app)));
 const source = pathToFileURL(providerPath).href;
-const { packages } = await Bun.file(new URL("../../../../qualification/native/provenance-1.9.1.json", import.meta.url)).json();
-const stock = packages.find((pkg: { name: string }) => pkg.name === "@earendil-works/pi-ai")?.files["dist/api/openai-codex-responses.js"];
-assert.match(stock, /^[a-f0-9]{64}$/);
+const overlay = await Bun.file(new URL("../../../../qualification/native/provenance-piclaw-codex-sse-1.9.1.json", import.meta.url)).json();
+const expected = overlay.files["dist/api/openai-codex-responses.js"];
 const hash = () => new Bun.CryptoHasher("sha256").update(readFileSync(new URL(source))).digest("hex");
-assert.equal(hash(), stock);
-const { installCodexSseLoader, patchCodexSseSource } = await import(join(app, "runtime/src/runtime/codex-sse-loader.ts"));
-assert.equal(patchCodexSseSource(readFileSync(new URL(source), "utf8") + "\n"), undefined);
-const encoderPath = join(app, "runtime/src/runtime/codex-sse-json-bytes.js");
+assert.equal(hash(), expected);
+const encoderPath = join(dirname(providerPath), "openai-codex-json-bytes.js");
+assert.equal(new Bun.CryptoHasher("sha256").update(readFileSync(encoderPath)).digest("hex"), overlay.files["dist/api/openai-codex-json-bytes.js"]);
+const { resolvePiCli } = await import(join(app, "runtime/scripts/pi-cli.ts"));
+assert.equal(realpathSync(Bun.resolveSync(specifier, dirname(resolvePiCli(app)))), providerPath);
+assert.equal(realpathSync(Bun.resolveSync(specifier, join(app, "runtime/durable-engine"))), providerPath);
 const copies = mkdtempSync(join(tmpdir(), "sse-encoder-fixture-"));
 function importFreshEncoder(name: string) {
   const path = join(copies, `${name}.mjs`);
@@ -108,11 +109,6 @@ try {
   assert.equal(disabled.tryEncodeExplicitSseJson({ n: 7 }, explicit).bytes.toString(), '{"n":7}');
   assert.equal(vmAttempts, 0, "Use the imported built-in, not the ambient process hook");
 } finally { process.getBuiltinModule = getBuiltinModule; }
-installCodexSseLoader();
-installCodexSseLoader();
-const codec = await import(["piclaw-codex-sse", "encoder"].join(":"));
-assert.notEqual(codec.tryEncodeExplicitSseJson, tryEncodeExplicitSseJson);
-assert.equal(codec.tryEncodeExplicitSseJson({ n: 7 }, explicit).bytes.toString(), '{"n":7}');
 const { ModelRuntime } = await import(sdk) as typeof import("@earendil-works/pi-coding-agent");
 const deny = () => { throw Error("No ambient credentials or network in this witness"); };
 globalThis.fetch = Object.assign(deny, { preconnect: deny }) as typeof fetch;
@@ -152,20 +148,12 @@ try {
   assert.equal(result.stopReason, "error");
   assert.match(result.errorMessage ?? "", /synthetic expected refusal/);
   assert.deepEqual([hooks, compressions, sends], [1, 1, 1]);
-  assert.equal(hash(), stock);
+  assert.equal(hash(), expected);
 } finally { zlib.zstdCompressSync = original; }
 
 // A real failed upgrade must follow stock auto fallback, even when transport
 // was explicitly SSE until a timeout getter ran.
 const provider = await import(source) as typeof import("@earendil-works/pi-ai/api/openai-codex-responses");
-const privateDirectory = join(app, "runtime/durable-engine");
-const privatePath = realpathSync(Bun.resolveSync(specifier, privateDirectory));
-assert.equal(privatePath, realpathSync(join(privateDirectory,
-  "node_modules/@earendil-works/pi-ai/dist/api/openai-codex-responses.js")));
-assert.notEqual(privatePath, providerPath);
-const privateProvider = await import(pathToFileURL(privatePath).href) as typeof provider;
-assert.equal(typeof privateProvider.streamSimple, "function");
-assert.notEqual(privateProvider.streamSimple, provider.streamSimple);
 let upgrades = 0, fallback = 0, observed = 0;
 const refusal = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch(request) {
   assert.equal(request.headers.get("upgrade"), "websocket");
@@ -218,4 +206,4 @@ try {
   assert.match(result.errorMessage ?? "", /synthetic expected refusal/);
   assert.equal(uncompressedSends, 1);
 } finally { zlib.zstdCompressSync = original; globalThis.TextDecoder = decoder; }
-console.log("Built-in Codex used the verified UTF-8 SSE loader; installed SDK file unchanged");
+console.log("Piclaw, Durable and Pi resolve the same patched SDK; Codex used the verified UTF-8 SSE encoder");

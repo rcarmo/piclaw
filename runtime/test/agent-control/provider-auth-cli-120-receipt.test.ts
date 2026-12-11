@@ -50,6 +50,17 @@ test("1.9.1 CLI artifact and measured outcomes remain separate from historical r
   }
 });
 
+test("the shared modular launcher passed all isolated CLI sign-in cases", async () => {
+  const { resolvePiCli } = await import("../../scripts/pi-cli.ts");
+  const cli = resolvePiCli(root);
+  const receipt = JSON.parse(readFileSync(resolve(root, "docs/design/earendil-agent-harness-integration-adr/evidence/receipts/earendil-191-shared-cli-auth-bun.json"), "utf8"));
+  expect(receipt).toMatchObject({ version: "1.9.1", launcher: "runtime/scripts/pi-cli.ts", entrypoint: "dist/cli.js", entrypointSha256: digest(cli), artifactReceiptSha256: digest(artifactPath) });
+  expect(receipt.results.map((row: { provider: string; mode: string }) => [row.provider, row.mode])).toEqual(
+    ["openai", "openai-codex"].flatMap(provider => ["success", "denied", "bad-state", "cancel", "provider-only"].map(mode => [provider, mode])),
+  );
+  for (const row of receipt.results) expect(row).toMatchObject({ status: "pass", inference: "not_invoked", unexpectedFetchRequests: 0 });
+});
+
 test("1.9.1 CLI fixture rejects ordinary-namespace execution before creating a profile", async () => {
   const scratch = mkdtempSync(resolve(tmpdir(), "cli100-refusal-"));
   const child = Bun.spawn([process.execPath, "--no-env-file", resolve(import.meta.dir, "fixtures/packaged-cli-auth-120.ts"), "openai", "success", scratch, readlinkSync("/proc/self/ns/net")], {

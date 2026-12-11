@@ -92,7 +92,7 @@ test('interrupted branch import leaves explicit incomplete history and refuses r
   writeFileSync(secondFile, secondLines.join('\n') + '\n');
   const sources = [{ sourceFile, leaves: ['a'] }, { sourceFile: secondFile, leaves: ['b'] }];
   const sourceBefore = readFileSync(sourceFile), abort = new AbortController();
-  const actual = await import(import.meta.resolve('@earendil-works/pi-durable', new URL('../../runtime/durable-engine/package.json', import.meta.url).href));
+  const actual = await import(import.meta.resolve('@earendil-works/pi-durable', new URL('../../runtime/durable-engine/tsconfig.json', import.meta.url).href));
   const original = actual.createSession; let commits = 0;
   const hook = spyOn(actual, 'createSession').mockImplementation((storage: any, options: any) => {
     const session = original(storage, options);

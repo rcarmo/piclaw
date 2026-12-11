@@ -8,8 +8,8 @@ import { fileURLToPath } from 'node:url';
 
 import type { CredentialStore, Model, TranscriptContext } from '../../node_modules/@earendil-works/pi-ai';
 
-import { getSupportedThinkingLevels as privateLevels, estimateContextTokens as privateEstimate,
-  type Model as PrivateModel } from '../../runtime/durable-engine/qualification/ai.ts';
+import { getSupportedThinkingLevels as engineLevels, estimateContextTokens as engineEstimate,
+  type Model as EngineModel } from '../../runtime/durable-engine/qualification/ai.ts';
 
 import {withTaskModelRequestScope} from '../../runtime/durable-engine/src/task-model-boundary-shim.ts';
 
@@ -21,7 +21,7 @@ import { BACKGROUND_CONTEXT as context } from '../../runtime/durable-engine/qual
 
 const root = new URL('../../package.json', import.meta.url).href;
 
-const engine = new URL('../../runtime/durable-engine/package.json', import.meta.url).href;
+const engine = new URL('../../runtime/durable-engine/tsconfig.json', import.meta.url).href;
 
 const rootAI = import.meta.resolve('@earendil-works/pi-ai', root);
 
@@ -134,25 +134,25 @@ async function fixture(override?: Partial<Model<'openai-completions'>>, requireT
 
 function descriptors(f: Awaited<ReturnType<typeof fixture>>) {
   const rootDescriptor = copy(f.runtime.getPhysicalModel(ref.provider, ref.id)!);
-  const privateDescriptor = copy(f.model);
+  const engineDescriptor = copy(f.model);
   expect(f.runtime.getPhysicalModel(ref.provider, ref.id)).not.toBe(f.model);
   expect(f.runtime.getPhysicalModel(ref.provider, ref.id)!.input).not.toBe(f.model.input);
   expect(f.runtime.getPhysicalModel(ref.provider, ref.id)!.thinkingLevelMap).not.toBe(f.model.thinkingLevelMap);
-  return { rootDescriptor, privateDescriptor };
+  return { rootDescriptor, engineDescriptor };
 }
 
-test('control: root/private physical SDK graphs are distinct; JSON-only level oracle agrees before bridging', () => {
-  expect(realpathSync(fileURLToPath(rootAI))).not.toBe(realpathSync(fileURLToPath(engineAI)));
-  expect(rootLevels).not.toBe(privateLevels);
-  expect(rootEstimate).not.toBe(privateEstimate);
-  expect(privateLevels(copy(physical) as PrivateModel<'openai-completions'>)).toEqual(rootLevels(copy(physical)));
+test('host and engine resolve the same SDK and keep JSON model semantics', () => {
+  expect(realpathSync(fileURLToPath(rootAI))).toBe(realpathSync(fileURLToPath(engineAI)));
+  expect(rootLevels).toBe(engineLevels);
+  expect(rootEstimate).toBe(engineEstimate);
+  expect(engineLevels(copy(physical) as EngineModel<'openai-completions'>)).toEqual(rootLevels(copy(physical)));
 });
 
 test('createHostModels preserves root supported thinking levels including max/xhigh and null-disabled levels', async () => {
   const f = await fixture();
   try {
-    const { rootDescriptor, privateDescriptor } = descriptors(f);
-    const actual = privateLevels(privateDescriptor), expected = rootLevels(rootDescriptor);
+    const { rootDescriptor, engineDescriptor } = descriptors(f);
+    const actual = engineLevels(engineDescriptor), expected = rootLevels(rootDescriptor);
     expect(expected).toEqual(['medium', 'high', 'xhigh', 'max']);
     console.log('[thinking-levels]', JSON.stringify({ expected, actual }));
     expect(f.reads).toEqual([]); expect(f.auth).toEqual([]); expect(f.calls()).toBe(0);
@@ -160,14 +160,14 @@ test('createHostModels preserves root supported thinking levels including max/xh
   } finally { f.close(); }
 });
 
-test('private descriptor retains the root JSON thinkingLevelMap (no credential effects)', async () => {
+test('engine descriptor retains the root JSON thinkingLevelMap (no credential effects)', async () => {
   const f = await fixture();
   try {
     const descriptorsJSON = descriptors(f);
     console.log('[descriptors]', JSON.stringify(descriptorsJSON));
     expect(JSON.stringify(descriptorsJSON)).not.toContain(token);
     expect(f.reads).toEqual([]); expect(f.auth).toEqual([]); expect(f.calls()).toBe(0);
-    expect(descriptorsJSON.privateDescriptor.thinkingLevelMap).toEqual(descriptorsJSON.rootDescriptor.thinkingLevelMap);
+    expect(descriptorsJSON.engineDescriptor.thinkingLevelMap).toEqual(descriptorsJSON.rootDescriptor.thinkingLevelMap);
   } finally { f.close(); }
 });
 
@@ -192,8 +192,8 @@ test('thinking map is whitelisted, detached and immutable; caller/source mutatio
     expect(Reflect.set(descriptor.thinkingLevelMap!, 'max', null)).toBe(false);
     source.thinkingLevelMap!.max = null;
     const caller = copy(descriptor); caller.thinkingLevelMap!.xhigh = null;
-    expect(privateLevels(caller)).not.toContain('xhigh');
-    expect(privateLevels(models.getModel(ref.provider, ref.id)!)).toEqual(['medium', 'high', 'xhigh', 'max']);
+    expect(engineLevels(caller)).not.toContain('xhigh');
+    expect(engineLevels(models.getModel(ref.provider, ref.id)!)).toEqual(['medium', 'high', 'xhigh', 'max']);
     expect(source.thinkingLevelMap!.xhigh).toBe('xhigh');
     expect(f.reads).toEqual([]); expect(f.auth).toEqual([]); expect(f.calls()).toBe(0);
   } finally { f.close(); }
@@ -251,7 +251,7 @@ for (const change of ['reasoning-disabled', 'level-disabled', 'level-remapped'] 
       expect(result.stopReason).toBe('error');
       expect(f.calls()).toBe(0); expect(f.wires).toEqual([]);
       expect(f.reads).toEqual([]); expect(f.auth).toEqual([]);
-      expect(privateLevels(bridge.getModel(ref.provider, ref.id)!)).toEqual(['medium', 'high', 'xhigh', 'max']);
+      expect(engineLevels(bridge.getModel(ref.provider, ref.id)!)).toEqual(['medium', 'high', 'xhigh', 'max']);
     } finally { f.close(); }
   });
 }

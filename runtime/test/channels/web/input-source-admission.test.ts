@@ -181,7 +181,7 @@ test("HTTP callback contention rolls back without replaying admission", async ()
 });
 
 
-const hasEngine = existsSync(new URL("../../../durable-engine/node_modules/@earendil-works/pi-durable/package.json", import.meta.url));
+const hasEngine = existsSync(new URL("../../../../node_modules/@earendil-works/pi-durable/package.json", import.meta.url));
 test("required engine integration prerequisite cannot silently skip", () => {
   if (process.env.PICLAW_REQUIRE_DURABLE_ENGINE === "1") expect(hasEngine).toBe(true);
 });

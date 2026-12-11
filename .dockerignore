@@ -38,3 +38,6 @@ workspaces/
 
 # Keep the repo-local kanban board out of Docker build context
 kanban/
+
+!patches/
+!patches/**

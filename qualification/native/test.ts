@@ -22,19 +22,19 @@ async function using(run: (fixture: Awaited<ReturnType<typeof openFixture>>) => 
 }
 
 describe("Q1 public candidate MemoryStorage only", () => {
-  test("independent public package graph is exactly 1.9.1", async () => {
+  test("shared public package graph is exactly 1.9.1", async () => {
     for (const name of ["chord", "pi-ai", "pi-codemode", "pi-durable"]) {
       // Package metadata is a filesystem read, not an unexported package subpath import.
-      const pkg = await Bun.file(new URL(`../../runtime/durable-engine/node_modules/@earendil-works/${name}/package.json`, import.meta.url)).json();
+      const pkg = await Bun.file(new URL(`../../node_modules/@earendil-works/${name}/package.json`, import.meta.url)).json();
       expect(pkg.version).toBe("1.9.1");
-      expect(import.meta.resolve(`../../runtime/durable-engine/node_modules/@earendil-works/${name}`)).toStartWith(new URL("../../runtime/durable-engine/node_modules/", import.meta.url).href);
+      expect(import.meta.resolve(`../../node_modules/@earendil-works/${name}`)).toStartWith(new URL("../../node_modules/", import.meta.url).href);
     }
   });
   test("fixtures and engine share one physical public candidate graph", async () => {
     // These packages expose import-only entrypoints: resolve with ESM conditions,
     // not createRequire.resolve's require condition.
     const anchored = (anchor: string) => ({ resolve: (specifier: string) => fileURLToPath(import.meta.resolve(specifier, anchor)) });
-    const engine = anchored(new URL("../../runtime/durable-engine/package.json", import.meta.url).href);
+    const engine = anchored(new URL("../../runtime/durable-engine/tsconfig.json", import.meta.url).href);
     const durable = anchored(engine.resolve("@earendil-works/pi-durable"));
     const ai = anchored(engine.resolve("@earendil-works/pi-ai"));
     const codemode = anchored(engine.resolve("@earendil-works/pi-codemode"));
@@ -84,7 +84,7 @@ describe("Q1 public candidate MemoryStorage only", () => {
     ));
     expect(resolveProvider(dirname(sdk))).toBe(installedProvider("../.."));
     expect(resolveProvider(root)).toBe(installedProvider("../.."));
-    expect(resolveProvider(fileURLToPath(new URL("../../runtime/durable-engine/", import.meta.url)))).toBe(installedProvider("../../runtime/durable-engine"));
+    expect(resolveProvider(fileURLToPath(new URL("../../runtime/durable-engine/", import.meta.url)))).toBe(installedProvider("../.."));
   });
   test("test guard blocks global fetch and WebSocket without making requests", () => {
     expect(() => fetch("https://invalid.invalid")).toThrow("forbids network");

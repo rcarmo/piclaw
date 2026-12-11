@@ -14,17 +14,17 @@ bun install --production --frozen-lockfile
 bun runtime/src/index.ts --version
 ```
 
-Use the checkout as the install root. A direct `bun add -g github:…` does not apply PiClaw’s dependency overrides or its A2UI compatibility patch. Use a portable release or Docker if you want packaged launchers.
+Use the checkout as the install root. A direct `bun add -g github:…` does not apply PiClaw’s dependency overrides or its SDK and A2UI patches. Use a portable release or Docker if you want packaged launchers.
 
 Pin a tag for repeatable installs; `main` may contain packaging or dependency changes between releases. Linux and macOS are the primary targets for this experimental path. It can run on Windows, but Windows deployment is unsupported.
 
 ## What happens at install time
 
-The package exposes `piclaw`, `pi` and `imgcat`, alongside built web assets, core viewers, skills, bundled extensions such as `cdp_browser`, and the SDK-owned outbound MCP integration. The `pi` launcher runs the pinned `@earendil-works/pi-coding-agent` CLI in Bun; Node is not required and the SDK files are not modified. It preserves arguments, terminal streams, signals, the working directory and Pi’s normal configuration paths.
+The package exposes `piclaw`, `pi` and `imgcat`, alongside built web assets, core viewers, skills and SDK-owned outbound MCP. PiClaw, Durable and `pi` share the pinned Earendil install. Bun applies the session-erasure and Codex SSE patches at the install root. There is no separate install under `runtime/durable-engine`.
 
-Check the Pi CLI from the checkout with `bun runtime/scripts/pi-cli.ts --version`. The checkout already includes the pinned Pi dependency. Its `postinstall` creates the private engine dependency tree. A normal tagged install needs no development dependencies or manual rebuild.
+The `pi` launcher uses the modular CLI from `@earendil-works/pi-coding-agent` so it uses the same installed provider code as PiClaw. It preserves arguments, terminal streams, signals, the working directory and Pi’s normal configuration paths. Node is not required. Check the version with `bun runtime/scripts/pi-cli.ts --version`.
 
-For the pinned Pi 1.9.1 release, the `piclaw` launcher loads a small Codex SSE optimisation at the installed provider's existing module path. It checks the provider and encoder bytes and does not edit the installed SDK or the global package manifest. The standalone `pi` launcher uses the stock SDK; see the [1.9.1 qualification notes](development/pi-1.9.1-qualification.md).
+When upgrading an older source checkout, use a fresh checkout for the new package. A stale `runtime/durable-engine/node_modules` can shadow the shared SDK; startup rejects it. Keep the existing workspace and its data separate from the install directory.
 
 Draw.io, the Office backend and Windows desktop automation are [optional add-ons](settings-and-addons.md); the core installer does not install them. npm installation parity is outside this experimental path's scope.
 

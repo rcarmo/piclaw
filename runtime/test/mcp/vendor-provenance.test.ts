@@ -2,9 +2,9 @@ import {expect,test} from 'bun:test';
 import {join,resolve} from 'node:path';
 const root=resolve(import.meta.dir,'../../durable-engine/vendor/token-economizer');
 test('archived optimiser sources are not install inputs; MCP retains the reviewed pure helpers',async()=>{
- const repo=resolve(import.meta.dir,'../../..'),main=await Bun.file(join(repo,'package.json')).json(),engine=await Bun.file(join(repo,'runtime/durable-engine/package.json')).json();
+ const repo=resolve(import.meta.dir,'../../..'),main=await Bun.file(join(repo,'package.json')).json();
  expect(main.files.some((path:string)=>path.includes('vendor/token-economizer'))).toBe(false);
- for(const pkg of [main,engine])expect(Object.keys(pkg.imports??{}).some(key=>key.startsWith('#token-optimizer/'))).toBe(false);
+ expect(Object.keys(main.imports??{}).some(key=>key.startsWith('#token-optimizer/'))).toBe(false);
  const mcp=resolve(import.meta.dir,'../../durable-engine/src/mcp');
  for(const [moved,upstream] of [['recall-output.ts','src/core/output/mcp.ts'],['recall-secrets.ts','src/core/output/mcp-recall/secrets.ts'],['APACHE-LICENSE','LICENSE'],['APACHE-NOTICE','NOTICE']]){
   expect(await Bun.file(join(mcp,moved!)).text()).toBe(await Bun.file(join(root,upstream!)).text());

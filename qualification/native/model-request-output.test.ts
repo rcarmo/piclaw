@@ -10,17 +10,17 @@ import { SqliteStorage } from '../../runtime/durable-engine/qualification/sqlite
 import { TestOwner } from './src/ownership.ts';
 import { installServiceWorkSchema } from '../../runtime/src/service-effects/current-piclaw/service-work-schema.ts';
 import type { CredentialStore, Model, TranscriptContext } from '../../node_modules/@earendil-works/pi-ai';
-import { getSupportedThinkingLevels as privateLevels, estimateContextTokens as privateEstimate,
-  type Model as PrivateModel } from '../../runtime/durable-engine/qualification/ai.ts';
+import { getSupportedThinkingLevels as engineLevels, estimateContextTokens as engineEstimate,
+  type Model as EngineModel } from '../../runtime/durable-engine/qualification/ai.ts';
 import { createHostModels, type HostModelPolicy } from '../../runtime/durable-engine/src/host-models.ts';
 import { previewSdkRequest } from '../../runtime/src/agent-pool/model-request-preview.ts';
 import { assertModelContextFits } from '../../runtime/durable-engine/src/host-model-context.ts';
 import { AgentDoc, Harness, MemoryStorage, createRegistry } from '../../runtime/durable-engine/qualification/durable.ts';
 import { BACKGROUND_CONTEXT as context } from '../../runtime/durable-engine/qualification/context.ts';
 
-// Resolve public ESM exports from the ROOT island, never the qualification island.
+// Compare the engine’s public re-export with the host’s shared SDK.
 const root = new URL('../../package.json', import.meta.url).href;
-const engine = new URL('../../runtime/durable-engine/package.json', import.meta.url).href;
+const engine = new URL('../../runtime/durable-engine/tsconfig.json', import.meta.url).href;
 const rootAI = import.meta.resolve('@earendil-works/pi-ai', root);
 const engineAI = import.meta.resolve('@earendil-works/pi-ai', engine);
 const { ModelRuntime }: typeof import('../../node_modules/@earendil-works/pi-coding-agent') =
@@ -120,12 +120,12 @@ async function fixture(override?: Partial<Model<'openai-completions'>>) {
 }
 
 // piclaw#1868: preserve the original coherent80K/100K/32K counterexample, but size from the producer.
-test('actual Root ModelRuntime/private bridge preview is offline, physically isolated and matches the next wire cap', async () => {
+test('the shared ModelRuntime preview is offline and matches the next wire cap', async () => {
   const f = await fixture();
   try {
-    expect(realpathSync(fileURLToPath(rootAI))).not.toBe(realpathSync(fileURLToPath(engineAI)));
-    expect(rootLevels).not.toBe(privateLevels);
-    expect(privateLevels(copy(physical) as PrivateModel<'openai-completions'>)).toEqual(rootLevels(copy(physical)));
+    expect(realpathSync(fileURLToPath(rootAI))).toBe(realpathSync(fileURLToPath(engineAI)));
+    expect(rootLevels).toBe(engineLevels);
+    expect(engineLevels(copy(physical) as EngineModel<'openai-completions'>)).toEqual(rootLevels(copy(physical)));
     const ctx = prefix(), before = copy(ctx);
     expect(rootEstimate(ctx)).toEqual({ tokens: 80000, usageTokens: 80000, trailingTokens: 0, lastUsageIndex: 1 });
     const output = await f.models.previewSimple!(f.model, copy(ctx));
@@ -152,7 +152,7 @@ test('actual sampling override cannot borrow a helper clamp or pass output admis
     // Offline transport control deliberately accepts the otherwise oversized body.
     expect((await f.models.streamSimple(f.model, copy(ctx), { maxTokens: 32000 }).result()).stopReason).toBe('stop');
     expect(f.wires[0]!.body.max_tokens).toBe(32000);
-    expect(privateEstimate(ctx.messages).tokens + f.wires[0]!.body.max_tokens).toBe(112000);
+    expect(engineEstimate(ctx.messages).tokens + f.wires[0]!.body.max_tokens).toBe(112000);
   } finally { f.close(); }
 });
 

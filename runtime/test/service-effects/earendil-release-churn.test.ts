@@ -65,6 +65,7 @@ describe("Earendil release churn gate", () => {
     for (const directName of ["@earendil-works/chord", "@earendil-works/pi-agent-core", "@earendil-works/pi-ai", "@earendil-works/pi-coding-agent"]) expect(rootDependencies[directName]).toBe("1.9.1");
     expect(rootDependencies.openai).toBe("7.52.0");
     const lock = await Bun.file(resolve(repositoryRoot, "bun.lock")).text();
+    const { packages } = Bun.JSON5.parse(lock) as { packages: Record<string, [string, ...unknown[]]> };
     expect(receipt).toHaveLength(9);
     for (const evidence of receipt) {
       expect(evidence.version, evidence.name).toBe("1.9.1");
@@ -72,7 +73,8 @@ describe("Earendil release churn gate", () => {
       expect(entry, evidence.name).toBeDefined();
       expect(entry!.startsWith(`    "${evidence.name}": ["${evidence.name}@1.9.1",`)).toBe(true);
       expect(entry).toContain(`, "${evidence.dist.integrity}"],`);
-      expect(lock.match(new RegExp(`${evidence.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}@1\\.9\\.1`, "g"))).toHaveLength(1);
+      const instances = Object.values(packages).filter(([id]) => id.startsWith(`${evidence.name}@`));
+      expect(instances.map(([id]) => id)).toEqual([`${evidence.name}@1.9.1`]);
     }
     expect(lockPackageEntry(lock, "openai")?.startsWith('    "openai": ["openai@7.52.0",')).toBe(true);
   });
