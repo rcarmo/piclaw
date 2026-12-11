@@ -196,6 +196,7 @@
     "@preact/signals": "2.11.4",
     "@replit/codemirror-indentation-markers": "6.5.3",
     "@replit/codemirror-vim": "6.4.0",
+    "@types/bun": "1.4.5",
     "@types/proper-lockfile": "4.1.4",
     "@uiw/codemirror-theme-github": "4.25.14",
     "ajv": "8.20.0",
