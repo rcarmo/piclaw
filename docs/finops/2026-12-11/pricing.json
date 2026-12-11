@@ -1,0 +1,714 @@
+{
+  "checkedAt": "2026-12-11T19:20:14.878Z",
+  "currency": "USD",
+  "unit": "per million tokens",
+  "documentationOnly": true,
+  "model": {
+    "id": "gpt-6.3-astra",
+    "contextWindow": 1050000,
+    "maxInputTokens": 922000,
+    "maxOutputTokens": 128000,
+    "reasoningEfforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ],
+    "persistentReasoning": "beta; 24h deadline only, clock tool required, omit fixed effort",
+    "ultrafastSupported": false,
+    "flexSupported": false
+  },
+  "contextPricing": {
+    "thresholdInputTokens": 272000,
+    "longAppliesToWholeRequest": true,
+    "inputReadWriteMultiplier": 2,
+    "outputMultiplier": 1.5
+  },
+  "nativeRates": [
+    {
+      "provider": "openai",
+      "model": "gpt-6.3-astra",
+      "tier": "standard",
+      "context": "short",
+      "geography": "global",
+      "rates": {
+        "input": 8,
+        "output": 40,
+        "cacheRead": 0.4,
+        "cacheWrite30m": 10,
+        "cacheWrite12h": 20
+      },
+      "basis": "Published pricing table"
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-6.3-astra",
+      "tier": "standard",
+      "context": "long",
+      "geography": "global",
+      "rates": {
+        "input": 16,
+        "output": 60,
+        "cacheRead": 0.8,
+        "cacheWrite30m": 20,
+        "cacheWrite12h": 40
+      },
+      "basis": "Published pricing table"
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-6.3-astra",
+      "tier": "fast",
+      "context": "short",
+      "geography": "global",
+      "rates": {
+        "input": 16,
+        "output": 80,
+        "cacheRead": 0.8,
+        "cacheWrite30m": 20,
+        "cacheWrite12h": 40
+      },
+      "basis": "Published pricing table"
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-6.3-astra",
+      "tier": "fast",
+      "context": "long",
+      "geography": "global",
+      "rates": {
+        "input": 32,
+        "output": 120,
+        "cacheRead": 1.6,
+        "cacheWrite30m": 40,
+        "cacheWrite12h": 80
+      },
+      "basis": "Published pricing table"
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-6.3-astra",
+      "tier": "batch",
+      "context": "short",
+      "geography": "global",
+      "rates": {
+        "input": 4,
+        "output": 20,
+        "cacheRead": 0.2,
+        "cacheWrite30m": 5,
+        "cacheWrite12h": 10
+      },
+      "basis": "Published pricing table"
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-6.3-astra",
+      "tier": "batch",
+      "context": "long",
+      "geography": "global",
+      "rates": {
+        "input": 8,
+        "output": 30,
+        "cacheRead": 0.4,
+        "cacheWrite30m": 10,
+        "cacheWrite12h": 20
+      },
+      "basis": "Published pricing table"
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-6.3-astra",
+      "tier": "background-2h",
+      "context": "short",
+      "geography": "global",
+      "rates": {
+        "input": 5.6,
+        "output": 28,
+        "cacheRead": 0.28,
+        "cacheWrite30m": 7,
+        "cacheWrite12h": 14
+      },
+      "basis": "Published Standard rates with eligible background-window discount"
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-6.3-astra",
+      "tier": "background-2h",
+      "context": "long",
+      "geography": "global",
+      "rates": {
+        "input": 11.2,
+        "output": 42,
+        "cacheRead": 0.56,
+        "cacheWrite30m": 14,
+        "cacheWrite12h": 28
+      },
+      "basis": "Published Standard rates with eligible background-window discount"
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-6.3-astra",
+      "tier": "background-8h",
+      "context": "short",
+      "geography": "global",
+      "rates": {
+        "input": 4.8,
+        "output": 24,
+        "cacheRead": 0.24,
+        "cacheWrite30m": 6,
+        "cacheWrite12h": 12
+      },
+      "basis": "Published Standard rates with eligible background-window discount"
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-6.3-astra",
+      "tier": "background-8h",
+      "context": "long",
+      "geography": "global",
+      "rates": {
+        "input": 9.6,
+        "output": 36,
+        "cacheRead": 0.48,
+        "cacheWrite30m": 12,
+        "cacheWrite12h": 24
+      },
+      "basis": "Published Standard rates with eligible background-window discount"
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-6.3-astra",
+      "tier": "standard",
+      "context": "short",
+      "geography": "regional",
+      "rates": {
+        "input": 8.8,
+        "output": 44,
+        "cacheRead": 0.44,
+        "cacheWrite30m": 11,
+        "cacheWrite12h": 22
+      },
+      "basis": "Published 10% premium"
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-6.3-astra",
+      "tier": "standard",
+      "context": "long",
+      "geography": "regional",
+      "rates": {
+        "input": 17.6,
+        "output": 66,
+        "cacheRead": 0.88,
+        "cacheWrite30m": 22,
+        "cacheWrite12h": 44
+      },
+      "basis": "Published 10% premium"
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-6.3-astra",
+      "tier": "standard",
+      "context": "short",
+      "geography": "fedramp",
+      "rates": {
+        "input": 8.8,
+        "output": 44,
+        "cacheRead": 0.44,
+        "cacheWrite30m": 11,
+        "cacheWrite12h": 22
+      },
+      "basis": "Published 10% premium"
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-6.3-astra",
+      "tier": "standard",
+      "context": "long",
+      "geography": "fedramp",
+      "rates": {
+        "input": 17.6,
+        "output": 66,
+        "cacheRead": 0.88,
+        "cacheWrite30m": 22,
+        "cacheWrite12h": 44
+      },
+      "basis": "Published 10% premium"
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-6.3-astra",
+      "tier": "standard",
+      "context": "short",
+      "geography": "regional-and-fedramp",
+      "rates": {
+        "input": 8.8,
+        "output": 44,
+        "cacheRead": 0.44,
+        "cacheWrite30m": 11,
+        "cacheWrite12h": 22
+      },
+      "basis": "Explicit combined premium is 10%, not two stacked premiums"
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-6.3-astra",
+      "tier": "standard",
+      "context": "long",
+      "geography": "regional-and-fedramp",
+      "rates": {
+        "input": 17.6,
+        "output": 66,
+        "cacheRead": 0.88,
+        "cacheWrite30m": 22,
+        "cacheWrite12h": 44
+      },
+      "basis": "Explicit combined premium is 10%, not two stacked premiums"
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-6.3-astra",
+      "tier": "standard",
+      "context": "short",
+      "geography": "private-inference",
+      "rates": {
+        "input": 11.2,
+        "output": 56,
+        "cacheRead": 0.56,
+        "cacheWrite30m": 14,
+        "cacheWrite12h": 28
+      },
+      "basis": "40% above Standard; no combined private/regional premium inferred"
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-6.3-astra",
+      "tier": "standard",
+      "context": "long",
+      "geography": "private-inference",
+      "rates": {
+        "input": 22.4,
+        "output": 84,
+        "cacheRead": 1.12,
+        "cacheWrite30m": 28,
+        "cacheWrite12h": 56
+      },
+      "basis": "40% above Standard; no combined private/regional premium inferred"
+    }
+  ],
+  "references": {
+    "gpt-6.3-astra": {
+      "short": {
+        "input": 8,
+        "output": 40,
+        "cacheRead": 0.4,
+        "cacheWrite30m": 10,
+        "cacheWrite12h": 20
+      },
+      "long": {
+        "input": 16,
+        "output": 60,
+        "cacheRead": 0.8,
+        "cacheWrite30m": 20,
+        "cacheWrite12h": 40
+      }
+    },
+    "gpt-6.2-astra": {
+      "short": {
+        "input": 8,
+        "output": 40,
+        "cacheRead": 0.4,
+        "cacheWrite30m": 10,
+        "cacheWrite12h": 20
+      },
+      "long": {
+        "input": 16,
+        "output": 60,
+        "cacheRead": 0.8,
+        "cacheWrite30m": 20,
+        "cacheWrite12h": 40
+      }
+    },
+    "gpt-6-astra": {
+      "short": {
+        "input": 10,
+        "output": 50,
+        "cacheRead": 1,
+        "cacheWrite30m": 12.5,
+        "cacheWrite12h": 25
+      },
+      "long": {
+        "input": 20,
+        "output": 75,
+        "cacheRead": 2,
+        "cacheWrite30m": 25,
+        "cacheWrite12h": 50
+      }
+    },
+    "gpt-6.2-sol": {
+      "short": {
+        "input": 2,
+        "output": 10,
+        "cacheRead": 0.1,
+        "cacheWrite30m": 2.5,
+        "cacheWrite12h": 5
+      },
+      "long": {
+        "input": 4,
+        "output": 15,
+        "cacheRead": 0.2,
+        "cacheWrite30m": 5,
+        "cacheWrite12h": 10
+      }
+    },
+    "gpt-6.1-terra": {
+      "short": {
+        "input": 1,
+        "output": 5,
+        "cacheRead": 0.05,
+        "cacheWrite30m": 1.25,
+        "cacheWrite12h": 2.5
+      },
+      "long": {
+        "input": 2,
+        "output": 7.5,
+        "cacheRead": 0.1,
+        "cacheWrite30m": 2.5,
+        "cacheWrite12h": 5
+      }
+    },
+    "gpt-6-luna": {
+      "short": {
+        "input": 0.1,
+        "output": 0.5,
+        "cacheRead": 0.01,
+        "cacheWrite30m": 0.125,
+        "cacheWrite12h": 0.25
+      },
+      "long": {
+        "input": 0.2,
+        "output": 0.75,
+        "cacheRead": 0.02,
+        "cacheWrite30m": 0.25,
+        "cacheWrite12h": 0.5
+      }
+    }
+  },
+  "comparisons": [
+    {
+      "candidate": "gpt-6.3-astra",
+      "reference": "gpt-6.2-astra",
+      "provider": "openai",
+      "context": "short",
+      "deltaPercent": {
+        "input": 0,
+        "output": 0,
+        "cacheRead": 0,
+        "cacheWrite30m": 0,
+        "cacheWrite12h": 0
+      }
+    },
+    {
+      "candidate": "gpt-6.3-astra",
+      "reference": "gpt-6.2-astra",
+      "provider": "openai",
+      "context": "long",
+      "deltaPercent": {
+        "input": 0,
+        "output": 0,
+        "cacheRead": 0,
+        "cacheWrite30m": 0,
+        "cacheWrite12h": 0
+      }
+    },
+    {
+      "candidate": "gpt-6.3-astra",
+      "reference": "gpt-6-astra",
+      "provider": "openai",
+      "context": "short",
+      "deltaPercent": {
+        "input": -20,
+        "output": -20,
+        "cacheRead": -60,
+        "cacheWrite30m": -20,
+        "cacheWrite12h": -20
+      }
+    },
+    {
+      "candidate": "gpt-6.3-astra",
+      "reference": "gpt-6-astra",
+      "provider": "openai",
+      "context": "long",
+      "deltaPercent": {
+        "input": -20,
+        "output": -20,
+        "cacheRead": -60,
+        "cacheWrite30m": -20,
+        "cacheWrite12h": -20
+      }
+    },
+    {
+      "candidate": "gpt-6.3-astra",
+      "reference": "gpt-6.2-sol",
+      "provider": "openai",
+      "context": "short",
+      "deltaPercent": {
+        "input": 300,
+        "output": 300,
+        "cacheRead": 300,
+        "cacheWrite30m": 300,
+        "cacheWrite12h": 300
+      }
+    },
+    {
+      "candidate": "gpt-6.3-astra",
+      "reference": "gpt-6.2-sol",
+      "provider": "openai",
+      "context": "long",
+      "deltaPercent": {
+        "input": 300,
+        "output": 300,
+        "cacheRead": 300,
+        "cacheWrite30m": 300,
+        "cacheWrite12h": 300
+      }
+    },
+    {
+      "candidate": "gpt-6.3-astra",
+      "reference": "gpt-6.1-terra",
+      "provider": "openai",
+      "context": "short",
+      "deltaPercent": {
+        "input": 700,
+        "output": 700,
+        "cacheRead": 700,
+        "cacheWrite30m": 700,
+        "cacheWrite12h": 700
+      }
+    },
+    {
+      "candidate": "gpt-6.3-astra",
+      "reference": "gpt-6.1-terra",
+      "provider": "openai",
+      "context": "long",
+      "deltaPercent": {
+        "input": 700,
+        "output": 700,
+        "cacheRead": 700,
+        "cacheWrite30m": 700,
+        "cacheWrite12h": 700
+      }
+    },
+    {
+      "candidate": "gpt-6.3-astra",
+      "reference": "gpt-6-luna",
+      "provider": "openai",
+      "context": "short",
+      "deltaPercent": {
+        "input": 7900,
+        "output": 7900,
+        "cacheRead": 3900,
+        "cacheWrite30m": 7900,
+        "cacheWrite12h": 7900
+      }
+    },
+    {
+      "candidate": "gpt-6.3-astra",
+      "reference": "gpt-6-luna",
+      "provider": "openai",
+      "context": "long",
+      "deltaPercent": {
+        "input": 7900,
+        "output": 7900,
+        "cacheRead": 3900,
+        "cacheWrite30m": 7900,
+        "cacheWrite12h": 7900
+      }
+    }
+  ],
+  "examples": [
+    {
+      "id": "cold-short",
+      "input": 100000,
+      "output": 10000,
+      "cacheRead": 0,
+      "cacheWrite": 0,
+      "prompt": 100000,
+      "context": "short",
+      "costUSD": {
+        "gpt-6.3-astra": 1.2,
+        "gpt-6.2-astra": 1.2,
+        "gpt-6-astra": 1.5,
+        "gpt-6.2-sol": 0.3,
+        "gpt-6.1-terra": 0.15,
+        "gpt-6-luna": 0.015
+      }
+    },
+    {
+      "id": "cached-short",
+      "input": 5000,
+      "output": 10000,
+      "cacheRead": 90000,
+      "cacheWrite": 5000,
+      "prompt": 100000,
+      "context": "short",
+      "costUSD": {
+        "gpt-6.3-astra": 0.526,
+        "gpt-6.2-astra": 0.526,
+        "gpt-6-astra": 0.7025,
+        "gpt-6.2-sol": 0.1315,
+        "gpt-6.1-terra": 0.06575,
+        "gpt-6-luna": 0.007025
+      }
+    },
+    {
+      "id": "cached-long",
+      "input": 20000,
+      "output": 40000,
+      "cacheRead": 360000,
+      "cacheWrite": 20000,
+      "prompt": 400000,
+      "context": "long",
+      "costUSD": {
+        "gpt-6.3-astra": 3.408,
+        "gpt-6.2-astra": 3.408,
+        "gpt-6-astra": 4.62,
+        "gpt-6.2-sol": 0.852,
+        "gpt-6.1-terra": 0.426,
+        "gpt-6-luna": 0.0462
+      }
+    }
+  ],
+  "maiReferences": [
+    {
+      "model": "MAI Code 2",
+      "phase": "regular",
+      "input": 1,
+      "cacheRead": 0.05,
+      "output": 5,
+      "provider": "github-copilot",
+      "source": "copilot",
+      "cacheWrite": null,
+      "transitionDate": "2027-05-17",
+      "comparisonScope": "Cross-provider short-context token tariffs; no quality/task-cost parity or native/Copilot route inheritance",
+      "candidateToAstraRatio": {
+        "input": 0.125,
+        "cacheRead": 0.125,
+        "output": 0.125
+      }
+    },
+    {
+      "model": "MAI Code 2",
+      "phase": "promotion",
+      "input": 0.5,
+      "cacheRead": 0.025,
+      "output": 2.5,
+      "provider": "github-copilot",
+      "source": "copilot",
+      "cacheWrite": null,
+      "transitionDate": "2027-05-17",
+      "comparisonScope": "Cross-provider short-context token tariffs; no quality/task-cost parity or native/Copilot route inheritance",
+      "candidateToAstraRatio": {
+        "input": 0.0625,
+        "cacheRead": 0.0625,
+        "output": 0.0625
+      }
+    },
+    {
+      "model": "MAI Code 2 Flash",
+      "phase": "regular",
+      "input": 0.1,
+      "cacheRead": 0.01,
+      "output": 0.5,
+      "provider": "github-copilot",
+      "source": "copilot",
+      "cacheWrite": null,
+      "transitionDate": "2027-05-17",
+      "comparisonScope": "Cross-provider short-context token tariffs; no quality/task-cost parity or native/Copilot route inheritance",
+      "candidateToAstraRatio": {
+        "input": 0.0125,
+        "cacheRead": 0.024999999999999998,
+        "output": 0.0125
+      }
+    },
+    {
+      "model": "MAI Code 2 Flash",
+      "phase": "promotion",
+      "input": 0.05,
+      "cacheRead": 0.005,
+      "output": 0.25,
+      "provider": "github-copilot",
+      "source": "copilot",
+      "cacheWrite": null,
+      "transitionDate": "2027-05-17",
+      "comparisonScope": "Cross-provider short-context token tariffs; no quality/task-cost parity or native/Copilot route inheritance",
+      "candidateToAstraRatio": {
+        "input": 0.00625,
+        "cacheRead": 0.012499999999999999,
+        "output": 0.00625
+      }
+    }
+  ],
+  "providerQuotes": {
+    "openai": {
+      "source": "model + pricing + announcement",
+      "quoted": true
+    },
+    "openai-codex": {
+      "source": "codex",
+      "input": 8,
+      "cacheRead": 0.4,
+      "output": 40,
+      "cacheWrite": null,
+      "scope": "USD usage-based Standard billing, not included subscription entitlement"
+    },
+    "github-copilot": {
+      "source": "copilot",
+      "quoted": false,
+      "rates": null,
+      "reason": "Captured table has no GPT-6.3 Astra row"
+    },
+    "openrouter": {
+      "quoted": false,
+      "rates": null,
+      "reason": "Not independently checked in this update; no route or tariff inferred"
+    },
+    "azure": {
+      "quoted": false,
+      "rates": null,
+      "reason": "Not independently checked in this update; no route or tariff inferred"
+    }
+  },
+  "audio": {
+    "contextTokensPerMinuteApprox": 600,
+    "billedInputTokensPerSecond": 20,
+    "billedInputTokensPerMinute": 1200,
+    "multiplierAlreadyIncluded": true,
+    "standardUncachedShortUSDPerMinute": 0.0096,
+    "standardUncachedLongUSDPerMinute": 0.0192,
+    "additionalVideoReadFeeUSD": 0,
+    "notes": "Video frames add image input; repeated reads count again; text, writes and output extra"
+  },
+  "availability": {
+    "announcedPlans": [
+      "Plus",
+      "Pro",
+      "Business",
+      "Edu",
+      "Enterprise"
+    ],
+    "plusProBusinessUsageIncrease": 3,
+    "scope": "Publisher rollout claim relative to GPT-6.2 Astra; no fixed token entitlement or cheaper API tariff inferred"
+  },
+  "codexBusinessFastPromotion": {
+    "validThrough": "2026-12-31",
+    "multiplier": 1,
+    "scope": "ChatGPT Business Fast uses Standard rate; not a native API discount"
+  },
+  "limitations": [
+    "Tool fees and actual token consumption remain additional",
+    "No separate 6.3 Sol/Terra/Luna announced or inferred",
+    "Private Inference combinations with residency/FedRAMP not priced here"
+  ]
+}

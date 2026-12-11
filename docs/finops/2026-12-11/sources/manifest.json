@@ -1,0 +1,103 @@
+[
+  {
+    "name": "announcement",
+    "url": "https://openai.com/index/introducing-gpt-6-3-astra/",
+    "file": "announcement.html.gz",
+    "status": 200,
+    "retrievedAt": "2026-12-11T19:18:10.518Z",
+    "sha256": "041924ceab4cd0ace11b8103c41047b6777c324a1010b39a7179d5d467bf6abc",
+    "encoding": "gzip",
+    "hashBasis": "uncompressed bytes"
+  },
+  {
+    "name": "model",
+    "url": "https://developers.openai.com/api/docs/models/gpt-6.3-astra.md",
+    "file": "model.md.gz",
+    "status": 200,
+    "retrievedAt": "2026-12-11T19:18:10.837Z",
+    "sha256": "3903ef8a69e651717b68a6cbf2d02327bec2a15f860bad57b93d748dc3cdcff2",
+    "encoding": "gzip",
+    "hashBasis": "uncompressed bytes"
+  },
+  {
+    "name": "pricing",
+    "url": "https://developers.openai.com/api/docs/pricing.md",
+    "file": "pricing.md.gz",
+    "status": 200,
+    "retrievedAt": "2026-12-11T19:18:10.952Z",
+    "sha256": "d96e48953cb7baeab597b152b6a77feb77782f74f311b81bd426ad4acb2f8b76",
+    "encoding": "gzip",
+    "hashBasis": "uncompressed bytes"
+  },
+  {
+    "name": "codex",
+    "url": "https://developers.openai.com/codex/pricing.md",
+    "file": "codex.md.gz",
+    "status": 200,
+    "retrievedAt": "2026-12-11T19:18:11.333Z",
+    "sha256": "58ea5b1d090e863cc49632a01676678956647c23b675a8be071d2df29e3f14e8",
+    "encoding": "gzip",
+    "hashBasis": "uncompressed bytes"
+  },
+  {
+    "name": "copilot",
+    "url": "https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing.md",
+    "file": "copilot.md.gz",
+    "status": 200,
+    "retrievedAt": "2026-12-11T19:18:11.461Z",
+    "sha256": "fdf142555c472a193b031117ec8a7967a685d614bd4135a620e1eff41f18d78d",
+    "encoding": "gzip",
+    "hashBasis": "uncompressed bytes"
+  },
+  {
+    "name": "background",
+    "url": "https://developers.openai.com/api/docs/guides/background.md",
+    "file": "background.md.gz",
+    "status": 200,
+    "retrievedAt": "2026-12-11T19:19:09.335Z",
+    "sha256": "b26782bcecc434cdc5356e36a26c99dc0b6a7d818889db388e92130f62fbb8d0",
+    "encoding": "gzip",
+    "hashBasis": "uncompressed bytes"
+  },
+  {
+    "name": "persistent",
+    "url": "https://developers.openai.com/api/docs/guides/persistent-reasoning.md",
+    "file": "persistent.md.gz",
+    "status": 200,
+    "retrievedAt": "2026-12-11T19:19:09.568Z",
+    "sha256": "9a0c7f416e6796a1a6942b7448943df398a6e3a9825dd19c852dc58983892d7d",
+    "encoding": "gzip",
+    "hashBasis": "uncompressed bytes"
+  },
+  {
+    "name": "audio",
+    "url": "https://developers.openai.com/api/docs/guides/audio-understanding.md",
+    "file": "audio.md.gz",
+    "status": 200,
+    "retrievedAt": "2026-12-11T19:19:09.780Z",
+    "sha256": "ccd91cf56cf22ba8cde941f4c3682d3236628e400fd8b143c7cd7919c7fef7cb",
+    "encoding": "gzip",
+    "hashBasis": "uncompressed bytes"
+  },
+  {
+    "name": "video",
+    "url": "https://developers.openai.com/api/docs/guides/tools-video-understanding.md",
+    "file": "video.md.gz",
+    "status": 200,
+    "retrievedAt": "2026-12-11T19:19:10.012Z",
+    "sha256": "9bbdfc1139884553e1eceb3f3366412b30105b6a892081127ff8699be3474301",
+    "encoding": "gzip",
+    "hashBasis": "uncompressed bytes"
+  },
+  {
+    "name": "announcement-markdown",
+    "url": "https://openai.com/index/introducing-gpt-6-3-astra/",
+    "status": 200,
+    "file": "announcement.md.gz",
+    "retrievedAt": "2026-12-11T19:18:10.518Z",
+    "kind": "Derived from the archived official HTML main element; no proxy",
+    "sha256": "dd9003dc505313dfc965faedebfd5a0fa2d22280015cabcd39333700ce5809a0",
+    "encoding": "gzip",
+    "hashBasis": "uncompressed bytes"
+  }
+]
