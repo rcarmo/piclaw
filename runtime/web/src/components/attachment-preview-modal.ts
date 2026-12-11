@@ -10,7 +10,7 @@ import {
     getAddonAttachmentPreviewNote,
     resolveAddonAttachmentPreview,
 } from '../ui/addon-web-extensions.js';
-import { getAttachmentPreviewKind, getAttachmentPreviewLabel, isMarkdownAttachmentPreview } from '../ui/attachment-preview.js';
+import { EML_VIEWER_UNAVAILABLE_MESSAGE, getAttachmentPreviewKind, getAttachmentPreviewLabel, isAttachmentPreviewRouteAvailable, isMarkdownAttachmentPreview } from '../ui/attachment-preview.js';
 import { inferDelimitedPreviewDelimiter, parseDelimitedPreview } from '../ui/delimited-preview.js';
 import { formatCompressionRatio, getCompressionMethodLabel, parseZipPreview } from '../ui/zip-preview.js';
 
@@ -147,7 +147,7 @@ export function AttachmentPreviewModal({ mediaId, info, onClose }) {
     const previewKind = useMemo(() => getAttachmentPreviewKind(info?.content_type, filename), [info?.content_type, filename]);
     const previewLabel = addonPreview?.label || getAttachmentPreviewLabel(previewKind);
     const isMarkdown = useMemo(() => isMarkdownAttachmentPreview(info?.content_type), [info?.content_type]);
-    const [loading, setLoading] = useState(previewKind === 'text' || previewKind === 'html' || previewKind === 'archive' || previewKind === 'delimited');
+    const [loading, setLoading] = useState(previewKind === 'text' || previewKind === 'html' || previewKind === 'archive' || previewKind === 'delimited' || previewKind === 'eml');
     const [textContent, setTextContent] = useState('');
     const [archivePreview, setArchivePreview] = useState(null);
     const [delimitedPreview, setDelimitedPreview] = useState(null);
@@ -211,6 +211,15 @@ export function AttachmentPreviewModal({ mediaId, info, onClose }) {
         let cancelled = false;
 
         async function loadPreview() {
+            if (previewKind === 'eml' && !addonPreview && frameUrl) {
+                setLoading(true);
+                setError(null);
+                const available = await isAttachmentPreviewRouteAvailable(frameUrl);
+                if (cancelled) return;
+                setError(available ? null : EML_VIEWER_UNAVAILABLE_MESSAGE);
+                setLoading(false);
+                return;
+            }
             if (previewKind !== 'text' && previewKind !== 'html' && previewKind !== 'archive' && previewKind !== 'delimited') {
                 setLoading(false);
                 setError(null);
@@ -266,7 +275,7 @@ export function AttachmentPreviewModal({ mediaId, info, onClose }) {
         return () => {
             cancelled = true;
         };
-    }, [mediaId, previewKind, info?.content_type, filename]);
+    }, [mediaId, previewKind, info?.content_type, filename, frameUrl, addonPreview]);
 
     return html`
         <${BodyPortal} className="attachment-preview-portal-root">

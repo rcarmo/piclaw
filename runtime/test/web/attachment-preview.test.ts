@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 
 import { buildAttachmentPreviewModalClassName, HTML_ATTACHMENT_PREVIEW_SANDBOX } from "../../web/src/components/attachment-preview-modal.ts";
-import { getAttachmentPreviewKind, getAttachmentPreviewLabel } from "../../web/src/ui/attachment-preview.js";
+import { EML_VIEWER_UNAVAILABLE_MESSAGE, getAttachmentPreviewKind, getAttachmentPreviewLabel, isAttachmentPreviewRouteAvailable } from "../../web/src/ui/attachment-preview.js";
 import { inferDelimitedPreviewDelimiter, parseDelimitedPreview } from "../../web/src/ui/delimited-preview.js";
 
 const overlaysCss = readFileSync(path.join(import.meta.dir, "../../web/static/classic/css/overlays.css"), "utf8");
@@ -101,4 +101,20 @@ test("audio preview rejects explicit mismatched and malformed MIME types", () =>
   }
   expect(getAttachmentPreviewKind(" AUDIO/X-WAV ; codecs=pcm", "file.bin")).toBe("audio");
   expect(getAttachmentPreviewKind("", "note.opus")).toBe("audio");
+});
+
+describe("isAttachmentPreviewRouteAvailable", () => {
+  test("reports an admitted add-on route as available", async () => {
+    const fetchImpl = (async () => new Response("<html></html>", { status: 200 })) as unknown as typeof fetch;
+    expect(await isAttachmentPreviewRouteAvailable("/eml-viewer/?media=1", fetchImpl)).toBe(true);
+  });
+  test("reports a missing route (inactive add-on) as unavailable", async () => {
+    const fetchImpl = (async () => new Response("Not found", { status: 404 })) as unknown as typeof fetch;
+    expect(await isAttachmentPreviewRouteAvailable("/eml-viewer/?media=1", fetchImpl)).toBe(false);
+  });
+  test("treats network failures as unavailable", async () => {
+    const fetchImpl = (async () => { throw new TypeError("offline"); }) as unknown as typeof fetch;
+    expect(await isAttachmentPreviewRouteAvailable("/eml-viewer/?media=1", fetchImpl)).toBe(false);
+    expect(EML_VIEWER_UNAVAILABLE_MESSAGE).toContain("eml-viewer");
+  });
 });
