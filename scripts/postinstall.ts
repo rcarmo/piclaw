@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * postinstall.ts — Run after `bun add -g github:rcarmo/piclaw`.
+ * postinstall.ts — Validate and finish setup after a supported PiClaw install.
  *
  * Only uses bun and node:* builtins — no devDependencies required.
  */

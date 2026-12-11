@@ -324,7 +324,7 @@ async function prepareDefaultApplicationBackend(owner: RuntimeLockHandle, models
   catch (cause) {
     // Only diagnose missing candidate packages. Evaluation failures retain their exact identity.
     if (cause instanceof Error && /Cannot find package ['"]@earendil-works\/(?:pi-durable|chord|pi-codemode|pi-telemetry|pi-ai)['"]/.test(cause.message))
-      throw new Error("Durable engine unavailable. Install runtime/durable-engine dependencies before starting Piclaw; legacy fallback is disabled.", { cause });
+      throw new Error("Durable engine unavailable. Reinstall the shared Earendil SDK from the PiClaw install root; legacy fallback is disabled.", { cause });
     throw cause;
   }
   if (typeof engine.createDefaultApplicationRuntime !== "function") throw new Error("Durable engine contract missing createDefaultApplicationRuntime");
