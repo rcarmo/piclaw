@@ -1,0 +1,166 @@
+#!/usr/bin/env bash
+# Linux x64 compile and startup qualification.
+set -euo pipefail
+export PATH=/usr/bin:/bin
+repo=$(cd -- "$(dirname -- "$0")/../.." && pwd -P)
+
+probe() {
+  local mode=$1 cwd=$2 uid=$3 gid=$4 root="$2/root"
+  shift 4
+  local -a static=()
+  if [[ $mode == compiled ]]; then static=(PICLAW_WEB_STATIC_DIR=/assets/web); fi
+  local -a run=(/usr/bin/env -i HOME=/fixture/home TMPDIR=/fixture/tmp PATH=/nonexistent
+    PICLAW_WORKSPACE=/fixture/workspace PICLAW_STORE=/fixture/store PICLAW_DATA=/fixture/data
+    PICLAW_PI_AGENT_DIR=/fixture/home/agent PI_CODING_AGENT_DIR=/fixture/home/agent PI_OFFLINE=1 OTEL_SDK_DISABLED=true
+    "${static[@]}" /usr/sbin/chroot --userspec="$uid:$gid" --groups="$gid" "$root" /tool/setpriv --no-new-privs "$@")
+  local version_exit=0 start_exit=0 http=000 asset=000 pid started deadline status owns_store=false
+  /usr/bin/timeout 15s "${run[@]}" --version > "$cwd/version.log" 2>&1 || version_exit=$?
+  started=$(date +%s%3N)
+  /usr/bin/timeout --signal=TERM --kill-after=8s 55s "${run[@]}" \
+    --workspace /fixture/workspace --host 127.0.0.1 --port 18149 > "$cwd/server.log" 2>&1 &
+  pid=$!
+  deadline=$((SECONDS + 45))
+  while kill -0 "$pid" 2>/dev/null && (( SECONDS < deadline )); do
+    if grep -Fq '"operation":"start.listen"' "$cwd/server.log"; then
+      http=$(curl --noproxy '*' -sS -m 2 -o "$cwd/index.html" -w '%{http_code}' http://127.0.0.1:18149/ || true)
+      asset=$(curl --noproxy '*' -sS -m 2 -o "$cwd/app.bundle.js" -w '%{http_code}' http://127.0.0.1:18149/static/classic/dist/app.bundle.js || true)
+      local store="$root/fixture/workspace/.piclaw/store" owner=""
+      owner=$(jq -er '.pid|select(type=="number" and .>=2)' "$store/runtime.lock" 2>/dev/null || true)
+      if [[ $owner =~ ^[0-9]+$ && -s $store/messages.db ]]; then
+        local fd
+        for fd in "$root/proc/$owner/fd/"*; do
+          if [[ $fd -ef $store/messages.db ]]; then owns_store=true; break; fi
+        done
+      fi
+      break
+    fi
+    sleep .1
+  done
+  local elapsed=$(( $(date +%s%3N) - started ))
+  local timed_out=false
+  if kill -0 "$pid" 2>/dev/null; then
+    [[ $http != 000 ]] || timed_out=true
+    kill -TERM "$pid" 2>/dev/null || true
+  fi
+  wait "$pid" || start_exit=$?
+  status=$(sed -n '1p' "$cwd/version.log")
+  jq -n --arg variant "$mode" --arg version "$status" --arg http "$http" --arg asset "$asset" \
+    --argjson versionExit "$version_exit" --argjson startExit "$start_exit" --argjson elapsedMs "$elapsed" \
+    --argjson timedOut "$timed_out" --argjson ownsStore "$owns_store" \
+    '{variant:$variant, version:$version, versionExit:$versionExit, startExit:$startExit, http:$http, asset:$asset, elapsedMs:$elapsedMs, timedOut:$timedOut, ownsStore:$ownsStore}' > "$cwd/result.json"
+}
+
+make_root() {
+  local output=$1 uid=$2 gid=$3 root="$1/root"
+  mkdir "$root"
+  mount -t tmpfs -o size=512m,mode=755,nosuid,nodev tmpfs "$root"
+  mkdir -p "$root"/{dev,etc,lib/x86_64-linux-gnu,lib64,proc,tool,fixture}
+  # The host harness supplies only the OS libraries used by the pinned Bun ELF
+  # and setpriv. No /home, /workspace, system binaries, or host /proc are bound.
+  local lib
+  for lib in libc.so.6 libpthread.so.0 libdl.so.2 libm.so.6 libcap-ng.so.0; do
+    install -m 755 "/lib/x86_64-linux-gnu/$lib" "$root/lib/x86_64-linux-gnu/$lib"
+  done
+  install -m 755 /lib64/ld-linux-x86-64.so.2 "$root/lib64/"
+  install -m 755 /usr/bin/setpriv "$root/tool/"
+  for lib in null urandom; do
+    touch "$root/dev/$lib"
+    mount --bind "/dev/$lib" "$root/dev/$lib"
+  done
+  mount -t proc -o nosuid,nodev,noexec proc "$root/proc"
+  printf '127.0.0.1 localhost\n' > "$root/etc/hosts"
+  printf 'fixture:x:%s:%s:Fixture:/fixture/home:/nonexistent\n' "$uid" "$gid" > "$root/etc/passwd"
+  install -d -o "$uid" -g "$gid" "$root/fixture/"{home,workspace,store,data,tmp}
+  install -d -o "$uid" -g "$gid" "$root/fixture/workspace/notes" "$root/fixture/workspace/notes/memory"
+  for lib in MEMORY.md current-state.md recent-context.md; do
+    printf '# Disposable smoke profile\n' > "$root/fixture/workspace/notes/memory/$lib"
+    chown "$uid:$gid" "$root/fixture/workspace/notes/memory/$lib"
+  done
+}
+
+if [[ ${1:-} == --namespace ]]; then
+  [[ $(id -u) == 0 && $$ == 1 && $# == 5 && $3 =~ ^[1-9][0-9]*$ && $4 =~ ^[1-9][0-9]*$ ]] || exit 2
+  out=$2; uid=$3; gid=$4; bun=$5
+  [[ $(/usr/bin/ip -o link show | wc -l) == 1 ]] || exit 2
+  /usr/bin/ip link set lo up
+  for mode in source compiled; do (
+    cwd="$out/$mode"; root="$cwd/root"
+    make_root "$cwd" "$uid" "$gid"
+    if [[ $mode == source ]]; then
+      /usr/bin/install -m 755 "$bun" "$root/tool/bun"
+      /usr/bin/mkdir "$root/source"
+      /usr/bin/mount --bind "$repo" "$root/source"
+      /usr/bin/mount -o remount,bind,ro "$root/source"
+      probe "$mode" "$cwd" "$uid" "$gid" /tool/bun --no-env-file /source/runtime/src/index.ts
+    else
+      /usr/bin/install -m 755 "$out/piclaw" "$root/tool/piclaw"
+      [[ ! -e $root/source && ! -e $root/tool/bun && ! -e $root/workspace && ! -e $root/usr && ! -e $root/node_modules ]]
+      mkdir -p "$root/assets/web"
+      mount --bind "$out/web-assets" "$root/assets/web"
+      mount -o remount,bind,ro "$root/assets/web"
+      probe "$mode" "$cwd" "$uid" "$gid" /tool/piclaw
+      if jq -e '.http=="200" and .asset=="200" and .startExit==0' "$cwd/result.json" >/dev/null; then
+        store="$root/fixture/workspace/.piclaw/store/messages.db"
+        lock="$root/fixture/workspace/.piclaw/store/runtime.lock"
+        state='SELECT id, owner_conversation_id, owner_task_id FROM conversations ORDER BY id; SELECT id, conversation_id, kind, status FROM tasks ORDER BY id; SELECT id, conversation_id, status FROM submissions ORDER BY id; SELECT id, owner_id, kind FROM documents ORDER BY id;'
+        [[ -s $store && ! -e $lock ]]
+        inode=$(stat -c '%d:%i' "$store")
+        [[ $(sqlite3 -readonly "$store" 'SELECT count(*) FROM durable_schema;') -gt 0 ]]
+        sqlite3 -readonly "$store" "$state" > "$cwd/before-reopen.tsv"
+        mkdir "$cwd/reopen"
+        # The second run uses the exact same root and database; only its logs differ.
+        ln -s ../root "$cwd/reopen/root"
+        probe "$mode" "$cwd/reopen" "$uid" "$gid" /tool/piclaw
+        rm "$cwd/reopen/root"
+        [[ $(stat -c '%d:%i' "$store") == "$inode" && ! -e $lock ]]
+        sqlite3 -readonly "$store" "$state" > "$cwd/after-reopen.tsv"
+        cmp "$cwd/before-reopen.tsv" "$cwd/after-reopen.tsv"
+        jq -n --arg inode "$inode" '{inode:$inode, unchangedNativeWork:true}' > "$cwd/reopen-store.json"
+      fi
+    fi
+  ); done
+  exit
+fi
+
+[[ $(id -u) != 0 && $(uname -sm) == 'Linux x86_64' && $# == 2 ]] || {
+  echo 'Usage: compiled-core-smoke.sh /absolute/path/to/bun /absolute/path/to/new-output-directory' >&2; exit 2;
+}
+bun=$(realpath -e -- "$1")
+[[ -f $bun && -x $bun && $2 == /* && ! -e $2 && ! -L $2 ]] || exit 2
+out=$(realpath -m -- "$2")
+[[ $out != "$repo" && $out != "$repo/"* ]] || exit 2
+cd "$repo"
+[[ $("$bun" --version) == "$(cat BUN_VERSION)" ]] || { echo 'Bun must match BUN_VERSION' >&2; exit 2; }
+[[ -d node_modules && ! -e runtime/durable-engine/node_modules && -s runtime/web/static/classic/dist/app.bundle.js ]] || exit 2
+# Compare both modes against the same checkout. Record candidate changes in the receipt.
+mkdir -m 700 -- "$out"
+mkdir -- "$out/source" "$out/compiled" "$out/tmp"
+# Copy the read-only UI payload out of the checkout. No SDK or server code is copied.
+cp -a runtime/web/static "$out/web-assets"
+[[ -z $(find "$out/web-assets" -type l -print -quit) ]] || exit 2
+export TMPDIR="$out/tmp"
+"$bun" --no-env-file scripts/qualification/compiled-core-identity.ts > "$out/identity.json"
+identity=$(jq -ec . "$out/identity.json")
+build=("$bun" --no-env-file build --compile --target=bun-linux-x64 --format=esm --bytecode
+  --define "__PICLAW_COMPILED_IDENTITY__=$identity"
+  --no-compile-autoload-dotenv --no-compile-autoload-bunfig --compile-executable-path="$bun"
+  --metafile="$out/build.json" --outfile="$out/piclaw" runtime/src/index.ts)
+printf '%q ' "${build[@]}" > "$out/build-command.txt"; printf '\n' >> "$out/build-command.txt"
+nice -n 10 "${build[@]}" > "$out/build.log" 2>&1
+sudo -n /usr/bin/unshare --mount --pid --fork --net --propagation private /usr/bin/env -i PATH=/usr/bin:/bin \
+  /bin/bash "$repo/scripts/qualification/compiled-core-smoke.sh" --namespace "$out" "$(id -u)" "$(id -g)" "$bun"
+"$bun" --no-env-file scripts/qualification/compiled-core-inventory.ts "$out"
+expected=$(jq -er .version package.json)
+ready() {
+  jq -e --arg v "$expected" '.version == $v and .versionExit == 0 and .http == "200" and .asset == "200" and .startExit == 0 and .ownsStore' "$out/$1/result.json" >/dev/null &&
+    cmp -s "$out/web-assets/classic/dist/app.bundle.js" "$out/$1/app.bundle.js"
+}
+if ! ready source; then
+  echo "Source control failed; see $out/inventory.json" >&2
+  exit 2
+fi
+if ! ready compiled || ! ready compiled/reopen || [[ ! -s $out/compiled/reopen-store.json ]]; then
+  echo "Compiled version, startup or same-store reopen failed; see $out/inventory.json" >&2
+  exit 1
+fi
+printf 'Source and compiled startup passed; compiled SQLite reopened: %s\n' "$out/inventory.json"

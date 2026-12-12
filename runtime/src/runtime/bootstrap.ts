@@ -315,12 +315,11 @@ function logBackgroundRefreshResult(result: ModelRefreshResult): void {
 }
 
 /** Build default runtime bootstrap dependencies from production modules. */
-// Trusted package boundary: never a user-configurable plugin or source selector.
-const MODULE_PATH = new URL("../../durable-engine/src/default-application-runtime.ts", import.meta.url).href;
+// A literal import keeps the engine lazy and makes its fixed entrypoint visible to Bun.
 async function prepareDefaultApplicationBackend(owner: RuntimeLockHandle, models: () => ReturnType<typeof createRuntimeModelServices>): Promise<RuntimeBackend> {
   assertDurableEngineDependencies();
-  let engine: { createDefaultApplicationRuntime?: unknown };
-  try { engine = await import(MODULE_PATH); }
+  let engine: typeof import("../../durable-engine/src/default-application-runtime.js");
+  try { engine = await import("../../durable-engine/src/default-application-runtime.js"); }
   catch (cause) {
     // Only diagnose missing candidate packages. Evaluation failures retain their exact identity.
     if (cause instanceof Error && /Cannot find package ['"]@earendil-works\/(?:pi-durable|chord|pi-codemode|pi-telemetry|pi-ai)['"]/.test(cause.message))

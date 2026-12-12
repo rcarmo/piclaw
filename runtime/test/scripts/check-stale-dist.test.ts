@@ -20,9 +20,9 @@ describe("check-stale-dist", () => {
     const dir = mkdtempSync(join(tmpdir(), "stale-dist-"));
     try {
       mkdirSync(join(dir, "src", "a"), { recursive: true });
-      mkdirSync(join(dir, "generated", "dist", "a"), { recursive: true });
+      mkdirSync(join(dir, "generated", "dist", "src", "a"), { recursive: true });
       writeFileSync(join(dir, "src", "a", "ok.ts"), "export {};\n");
-      writeFileSync(join(dir, "generated", "dist", "a", "ok.js"), "\n");
+      writeFileSync(join(dir, "generated", "dist", "src", "a", "ok.js"), "\n");
       writeFileSync(join(dir, "generated", "dist", "legacy.js"), "\n");
 
       expect(findStaleDistFiles(dir)).toEqual(["generated/dist/legacy.js"]);
@@ -32,14 +32,15 @@ describe("check-stale-dist", () => {
     }
   });
 
-  test("ignores generated/dist files with matching source file", () => {
+  test("ignores matching runtime and Durable files under the common emit root", () => {
     const dir = mkdtempSync(join(tmpdir(), "stale-dist-"));
     try {
-      mkdirSync(join(dir, "src", "nested"), { recursive: true });
-      mkdirSync(join(dir, "generated", "dist", "nested"), { recursive: true });
-      writeFileSync(join(dir, "src", "nested", "file.ts"), "export {};\n");
-      writeFileSync(join(dir, "generated", "dist", "nested", "file.js"), "\n");
-
+      for (const root of ["src", "durable-engine/src"]) {
+        mkdirSync(join(dir, root, "nested"), { recursive: true });
+        mkdirSync(join(dir, "generated", "dist", root, "nested"), { recursive: true });
+        writeFileSync(join(dir, root, "nested", "file.ts"), "export {};\n");
+        writeFileSync(join(dir, "generated", "dist", root, "nested", "file.js"), "\n");
+      }
       expect(findStaleDistFiles(dir)).toEqual([]);
     } finally {
       rmSync(dir, { recursive: true, force: true });

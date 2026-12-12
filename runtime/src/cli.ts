@@ -21,6 +21,7 @@ import {
   setKeychainEntry,
 } from "./secure/keychain.js";
 import { createUuid } from "./utils/ids.js";
+import { compiledBuildIdentity } from "./runtime/compiled-build-identity.js";
 
 const HELP_TEXT = `piclaw - Pi Coding Agent Assistant
 
@@ -49,8 +50,10 @@ Keychain commands:
 
 `;
 
-/** Read the version string from package.json. */
+/** Report the embedded build version or the installed source package version. */
 export function getVersion(): string {
+  const compiled = compiledBuildIdentity();
+  if (compiled) return compiled.version;
   try {
     const packagePath = join(import.meta.dir, "..", "..", "package.json");
     const data = JSON.parse(readFileSync(packagePath, "utf-8"));

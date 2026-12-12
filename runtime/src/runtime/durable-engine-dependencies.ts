@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { compiledBuildIdentity } from "./compiled-build-identity.js";
 
 const APP_DIRECTORY = fileURLToPath(new URL("../../../", import.meta.url));
 export const DURABLE_ENGINE_SDK_PACKAGES = ["chord", "pi-ai", "pi-codemode", "pi-durable", "pi-mcp", "pi-telemetry"] as const;
@@ -13,6 +14,14 @@ const patchWitnesses = {
 
 /** Verify the exact shared SDK before importing the engine or opening native storage. */
 export function assertDurableEngineDependencies(app = APP_DIRECTORY): void {
+  const compiled = compiledBuildIdentity();
+  if (compiled) {
+    if (compiled.sdkVersion !== sdkVersion || compiled.codexSha256 !== patchWitnesses["pi-ai"][1] ||
+      compiled.erasureSha256 !== patchWitnesses["pi-durable"][1]) {
+      throw Error("Compiled PiClaw SDK or patch identity does not match the pinned build contract");
+    }
+    return;
+  }
   try {
     const engine = join(app, "runtime/durable-engine");
     if (existsSync(join(engine, "node_modules/@earendil-works"))) throw Error("A retired private Earendil install is still present");
