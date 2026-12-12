@@ -78,7 +78,7 @@
       "semanticReaderOccurrences": 0
     },
     "tooling": {
-      "referencedNames": 97,
+      "referencedNames": 96,
       "directReaderNames": 40,
       "directReaderOccurrences": 59,
       "helperReaderNames": 0,
@@ -87,7 +87,7 @@
       "semanticReaderOccurrences": 59
     },
     "docsDeploy": {
-      "referencedNames": 156,
+      "referencedNames": 155,
       "directReaderNames": 18,
       "directReaderOccurrences": 42,
       "helperReaderNames": 0,
@@ -6472,16 +6472,6 @@
     {
       "name": "PICLAW_WEB_STATIC_DIR",
       "scopes": {
-        "docsDeploy": {
-          "referenced": true,
-          "directReaders": 0,
-          "helperReaders": 0,
-          "semanticReaders": 0,
-          "files": [
-            "docs/development/compiled-core-baseline.md"
-          ],
-          "readerFiles": []
-        },
         "production": {
           "referenced": true,
           "directReaders": 2,
@@ -6509,17 +6499,6 @@
             "runtime/src/channels/web/http/static.ts",
             "runtime/src/channels/web/request-router-service.ts"
           ]
-        },
-        "tooling": {
-          "referenced": true,
-          "directReaders": 0,
-          "helperReaders": 0,
-          "semanticReaders": 0,
-          "files": [
-            "scripts/qualification/compiled-core-recovery.sh",
-            "scripts/qualification/compiled-core-smoke.sh"
-          ],
-          "readerFiles": []
         }
       }
     },

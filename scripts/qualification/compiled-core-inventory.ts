@@ -106,14 +106,16 @@ if (import.meta.main) {
       includedPackages: Object.fromEntries([...modules].sort(([a], [b]) => a.localeCompare(b))),
       durableEntrypointIncluded: graph.has('runtime/durable-engine/src/default-application-runtime.ts') },
     isolation: { checkoutVisibleInSourceOnly: true, network: 'private loopback', uid: 'unprivileged',
-      compiledFixture: ['libc.so.6', 'libpthread.so.0', 'libdl.so.2', 'libm.so.6', 'libcap-ng.so.0', 'ld-linux-x86-64.so.2', 'setpriv (harness only)', '/dev/null', '/dev/urandom', 'private /proc'] },
-    // Staged web files are read-only data, not a way to resolve server modules.
-    webAssets: [...new Bun.Glob('**/*').scanSync({cwd: resolve(out, 'web-assets'), dot: true, onlyFiles: true})]
-      .sort().map(file => ({file, bytes: statSync(resolve(out, 'web-assets', file)).size, sha256: sha256(resolve(out, 'web-assets', file))})),
+      compiledFixture: ['libc.so.6', 'libpthread.so.0', 'libdl.so.2', 'libm.so.6', 'libcap-ng.so.0', 'libstdc++.so.6', 'libgcc_s.so.1', 'libresolv.so.2', 'ld-linux-x86-64.so.2', 'setpriv (harness only)', '/dev/null', '/dev/urandom', 'private /proc'] },
+    companion: load(resolve(out, 'piclaw-assets/manifest.json')),
     boot: [probe('source'), probe('compiled')],
     workers: { ...load(resolve(out, 'compiled/workers.json')), nvmlFixtureSha256: sha256(resolve(out, 'libnvidia-ml.so.1')) },
     ...(await Bun.file(resolve(out, 'compiled/reopen-store.json')).exists() ? {
       reopen: { result: probe('compiled/reopen'), ...load(resolve(out, 'compiled/reopen-store.json')) },
+    } : {}),
+    routes: ['assets/routes.txt', 'login/routes.txt'].flatMap(file => (Bun.file(resolve(out, 'compiled', file)).size > 0) ? read(resolve(out, 'compiled', file)).trim().split('\n') : []),
+    ...(await Bun.file(resolve(out, 'recovery/result.json')).exists() ? {
+      recovery: load(resolve(out, 'recovery/result.json')),
     } : {}),
     ...(await Bun.file(resolve(out, 'codex/result.json')).exists() ? {
       codexWire: { sha256: sha256(resolve(out, 'codex-wire')), ...load(resolve(out, 'codex/result.json')) },

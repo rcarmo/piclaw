@@ -31,6 +31,8 @@ import { readAccessConfig } from "../core/config-access.js";
 import { createUuid } from "../utils/ids.js";
 import { applyEnvironmentOverrides } from "../environment-overrides.js";
 import { createLogger } from "../utils/logger.js";
+import { compiledCompanionPath } from "./compiled-companion.js";
+import { WORKSPACE_BOOTSTRAP_ENTRIES } from "./workspace-bootstrap-entries.js";
 import { seedFreshWorkspaceCoreAddons } from "./core-addon-defaults.js";
 import { getConfigPath } from '../core/config-context.js';
 import { preparePrivateJsonConfig } from '../core/config-store.js';
@@ -46,23 +48,10 @@ import { createAddonMessagingRuntimeHandlers } from "../addons/runtime-messaging
 // import { registerLazyViewerRoutes } from "../channels/web/http/lazy-viewer-routes.js"; // removed: office-viewer is now @rcarmo/piclaw-addon-office-viewer
 
 const log = createLogger("runtime.startup");
-const WORKSPACE_SKEL_DIR = resolve(process.env.PICLAW_SKEL_DIR || resolve(import.meta.dir, "../../../skel"));
+const compiledSkelDir = compiledCompanionPath("skel");
+const WORKSPACE_SKEL_DIR = compiledSkelDir ?? resolve(process.env.PICLAW_SKEL_DIR || resolve(import.meta.dir, "../../../skel"));
 const STARTUP_MEMORY_SNAPSHOT_DIR = join(DATA_DIR, "startup-memory-snapshots");
 
-
-const WORKSPACE_BOOTSTRAP_ENTRIES = [
-  "AGENTS.md",
-  ".mcp.json.example",
-  ".pi/skills",
-  ".pi/mcp.json.example",
-  ".piclaw/README.md",
-  ".piclaw/config.json.example",
-  "notes/index.md",
-  "notes/memory/README.md",
-  "notes/daily/.gitkeep",
-  "notes/memory/days/.gitkeep",
-  "notes/preferences/.gitkeep",
-] as const;
 
 function sanitizeSessionDirName(chatJid: string): string {
   return String(chatJid || "").replace(/[^a-zA-Z0-9._-]/g, "_");
@@ -165,7 +154,7 @@ export function initializeRuntimeEnvironment(state: RuntimeState): ReturnType<ty
   } catch (error) {
     log.warn("Failed to seed fresh workspace core add-ons", { operation: "workspace_bootstrap.core_addons", err: error });
   }
-  bootstrapWorkspaceFromSkel();
+  if (!compiledSkelDir || !existsSync(join(STORE_DIR, "messages.db"))) bootstrapWorkspaceFromSkel();
   if(preparePrivateJsonConfig(getConfigPath())==='unavailable')log.warn('Instance configuration permissions could not be safely tightened',{operation:'startup.config_permissions_unavailable'});
 
   initDatabase(getRuntimeConfigPaths());

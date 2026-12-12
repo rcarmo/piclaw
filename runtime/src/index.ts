@@ -10,6 +10,7 @@
 import { handleCliOptions } from "./cli.js";
 import { syncUpstreamAgentDirEnv } from "./core/agent-dir.js";
 import { compiledBuildIdentity, isCompiledCore } from "./runtime/compiled-build-identity.js";
+import { assertCompiledCompanion } from "./runtime/compiled-companion.js";
 import { createLogger } from "./utils/logger.js";
 
 const log = createLogger("piclaw");
@@ -38,12 +39,15 @@ if (handled) {
   process.exit(process.exitCode ?? 0);
 }
 
-syncUpstreamAgentDirEnv();
-const { main } = await import("./runtime.js");
-main().catch((error) => {
+try {
+  assertCompiledCompanion();
+  syncUpstreamAgentDirEnv();
+  const { main } = await import("./runtime.js");
+  await main();
+} catch (error) {
   log.error("Fatal runtime error", {
     operation: "piclaw.main",
     err: error,
   });
   process.exit(1);
-});
+}
