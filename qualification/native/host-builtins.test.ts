@@ -204,3 +204,26 @@ test('private Dream tools: message post awaits committed storage before the regi
     expect(broadcasts).toBe(1);expect(JSON.stringify(result.output)).not.toContain('error');
   }finally{setMessagesPostFn(undefined);await closeDatabase();}
 });
+
+test("native scheduling rolls back if the accepted source is lost before commit", async () => {
+  const { createHostScheduledTaskTools } = await import("../../runtime/durable-engine/src/host-scheduled-tasks-tool.js");
+  const { initDatabase, getDb, closeDatabase } = await import("../../runtime/src/db/connection.js");
+  initDatabase();
+  const root = getDb();
+  let checks = 0;
+  const [, create] = createHostScheduledTaskTools({ root, assertOwner() {}, runtime: () => ({
+    async captureToolSource() {
+      return { operation: { chatJid: "web:schedule-revoked", primarySourceSeq: 1 },
+        inputs: [{ chatJid: "web:schedule-revoked", branchId: "main", sourceSeq: 1 }],
+        native: { assertCurrent() { if (++checks === 3) throw Error("Scheduling source revoked"); } } } as never;
+    },
+    assertCapturedSourceCurrent() {},
+  }) });
+  try {
+    await expect(create!.execute({ schedule_type: "interval", schedule_value: 60_000, prompt: "No task should escape" } as never,
+      { ...api, conversationId: 1, taskId: 2 } as never, context)).rejects.toThrow("Scheduling source revoked");
+    expect(checks).toBe(3);
+    expect(root.query("SELECT task_id FROM service_effect_s07_tasks").all()).toEqual([]);
+    expect(root.query("SELECT id FROM scheduled_tasks").all()).toEqual([]);
+  } finally { await closeDatabase(); }
+});

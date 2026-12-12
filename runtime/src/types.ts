@@ -85,6 +85,8 @@ export interface ScheduledTask {
   schedule_type: "cron" | "interval" | "once";
   /** The cron expression, interval duration, or ISO date for one-shot tasks. */
   schedule_value: string;
+  /** Cron zone from the authoritative S07 revision; absent for non-cron tasks. */
+  timezone?: string;
   /** ISO-8601 timestamp of the next scheduled execution (null if completed). */
   next_run: string | null;
   /** ISO-8601 timestamp of the most recent execution. */

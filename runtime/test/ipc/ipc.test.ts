@@ -723,3 +723,20 @@ test("IPC-related exported symbols keep JSDoc coverage", () => {
     expect(missing).toEqual([]);
   }
 });
+
+test("IPC can author and change a cron zone without reverting to the host zone", async () => {
+  const prompt = "IPC explicit timezone fixture";
+  const schedule = { type: "schedule_task", chatJid: "web:cron-fixture", prompt, schedule_type: "cron", schedule_value: "0 9 * * *" };
+  await ipc.processTaskCommand({ ...schedule, timezone: "Invalid/Zone" }, deps);
+  expect(sentMessages.at(-1)?.text).toContain("Invalid cron timezone");
+  expect(db.getDb().query("SELECT id FROM scheduled_tasks WHERE prompt=?").get(prompt)).toBeNull();
+  await ipc.processTaskCommand({ ...schedule, timezone: "UTC" }, deps);
+  const { id } = db.getDb().query("SELECT id FROM scheduled_tasks WHERE prompt=?").get(prompt) as { id: string };
+  expect(db.getTaskById(id)).toMatchObject({ timezone: "UTC", next_run: expect.stringMatching(/T09:00:00\.000Z$/) });
+  await ipc.processTaskCommand({ type: "update_task", taskId: id, schedule_value: "30 9 * * *" }, deps);
+  expect(db.getTaskById(id)).toMatchObject({ timezone: "UTC", next_run: expect.stringMatching(/T09:30:00\.000Z$/) });
+  await ipc.processTaskCommand({ type: "update_task", taskId: id, timezone: "Asia/Kolkata" }, deps);
+  expect(db.getTaskById(id)).toMatchObject({ timezone: "Asia/Kolkata", next_run: expect.stringMatching(/T04:00:00\.000Z$/) });
+  await ipc.processTaskCommand({ type: "update_task", taskId: id, schedule_type: "interval", schedule_value: 60_000 }, deps);
+  expect(db.getTaskById(id)?.timezone).toBeUndefined();
+});

@@ -286,3 +286,26 @@ test("archive export includes revision/body provenance; explicit task deletion t
   expect(getDb().query("SELECT status FROM service_effect_s07_tasks WHERE task_id='definition'").get()).toEqual({ status: "deleted" });
   expect(readScheduledDefinition(getDb(),"definition",1).availability).toBe("retired");
 });
+
+test("cron recurrence and resume use the saved zone across DST and later host changes", async () => {
+  const previousTz = process.env.TZ;
+  try {
+    process.env.TZ = "Europe/Lisbon";
+    const scheduledFor = "2026-10-24T08:00:00.000Z"; // 09:00 before the autumn clock change.
+    createTask({ ...task(), schedule_type: "cron", schedule_value: "0 9 * * *", next_run: scheduledFor,
+      task_kind: "shell", command: "true" });
+    expect(readScheduledDefinition(getDb(), "definition", 1).snapshot.timezone).toBe("Europe/Lisbon");
+    process.env.TZ = "America/Los_Angeles";
+    updateTask("definition", { notify_on_complete: false });
+    expect(readScheduledDefinition(getDb(), "definition", 2).snapshot.timezone).toBe("Europe/Lisbon");
+    const { s, request } = await claim("definition");
+    updateTask("definition", { status: "paused" });
+    const completed = value(await s.complete(request));
+    expect(completed.nextRunAt).toBe("2026-10-25T09:00:00.000Z");
+    updateTask("definition", { status: "active" });
+    expect(getTaskById("definition")).toMatchObject({ timezone: "Europe/Lisbon", next_run: completed.nextRunAt });
+  } finally {
+    if (previousTz === undefined) delete process.env.TZ;
+    else process.env.TZ = previousTz;
+  }
+});

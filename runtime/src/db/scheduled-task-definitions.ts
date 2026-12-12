@@ -173,7 +173,7 @@ export function readCanonicalScheduledTask(db: Database, taskId: string): Schedu
     if (!definition.body) throw Error("Scheduled definition payload unavailable");
     const { version: _version, ...body } = definition.body;
     const cached = db.query("SELECT last_run,last_result FROM main.scheduled_tasks WHERE id=?").get(taskId) as { last_run: string | null; last_result: string | null } | null;
-    return { ...body, notify_on_complete: body.notify_on_complete ? 1 : 0, status: head.status,
+    return { ...body, ...(body.schedule_type === "cron" ? { timezone: definition.snapshot.timezone } : {}), notify_on_complete: body.notify_on_complete ? 1 : 0, status: head.status,
       next_run: visibleScheduledNextRun(db, taskId, head.revision, head.nextRunAt, head.status === "paused"),
       last_run: cached?.last_run ?? null, last_result: cached?.last_result ?? null };
   })();
