@@ -72,6 +72,8 @@ if (import.meta.main) {
     'runtime/src/db/sqlite-checkpoint-worker.ts',
     'node_modules/@earendil-works/pi-durable/dist/harness/harness.js',
     'node_modules/@earendil-works/pi-ai/dist/api/openai-codex-json-bytes.js',
+    'node_modules/@earendil-works/pi-ai/dist/lazy-oauth.js',
+    'node_modules/@earendil-works/pi-ai/dist/auth/oauth/openai-codex.js',
   ];
   for (const file of requiredInputs) if (!graph.has(file)) throw Error(`Compiled graph omits ${file}`);
   const modules = new Map<string, number>();
@@ -110,6 +112,9 @@ if (import.meta.main) {
     boot: [probe('source'), probe('compiled')],
     ...(await Bun.file(resolve(out, 'compiled/reopen-store.json')).exists() ? {
       reopen: { result: probe('compiled/reopen'), ...load(resolve(out, 'compiled/reopen-store.json')) },
+    } : {}),
+    ...(await Bun.file(resolve(out, 'codex/result.json')).exists() ? {
+      codexWire: { sha256: sha256(resolve(out, 'codex-wire')), ...load(resolve(out, 'codex/result.json')) },
     } : {}),
     // External flags on build inputs include erased imports and built-ins. Only
     // outputImports describes emitted import records, and it misses runtime lookups.

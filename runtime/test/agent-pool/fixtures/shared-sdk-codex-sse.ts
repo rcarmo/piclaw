@@ -4,7 +4,7 @@ import { copyFileSync, mkdtempSync, readFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { zstdDecompressSync } from "node:zlib";
+import { exerciseCodexWire } from "./codex-sse-wire-cases.js";
 
 assert.equal(process.env.PICLAW_TEST_FS_ISOLATION_ACTIVE, "1");
 const app = realpathSync(Bun.argv[2]);
@@ -120,90 +120,7 @@ const runtime = await ModelRuntime.create({
     list: async () => [{ providerId: "openai-codex", type: "oauth" }], modify: deny, delete: deny,
   },
 });
-const model = runtime.getModels("openai-codex")[0];
-assert.equal(model?.api, "openai-codex-responses");
-const zlib = process.getBuiltinModule!("node:zlib")!;
-const original = zlib.zstdCompressSync;
-let json: string | undefined;
-let hooks = 0, compressions = 0, sends = 0;
-try {
-  zlib.zstdCompressSync = ((value: Buffer, opts?: Parameters<typeof original>[1]) => {
-    compressions++;
-    assert.ok(Buffer.isBuffer(value));
-    assert.equal(value.toString(), json);
-    return original(value, opts);
-  }) as typeof original;
-  const result = await runtime.streamSimple(model, { messages: [{ role:"user", content:"UTF-8 probe 🧪", timestamp:1 }] }, {
-    apiKey: token, transport:"sse", maxRetries:0,
-    onPayload(body: unknown) { hooks++; json = JSON.stringify(body); return body; },
-    fetch: (async (_url: unknown, init: RequestInit) => {
-      sends++;
-      assert.equal(init.method, "POST");
-      assert.equal(new Headers(init.headers).get("content-encoding"), "zstd");
-      assert.ok(init.body instanceof Uint8Array);
-      assert.equal(zstdDecompressSync(init.body).toString(), json);
-      return new Response("synthetic expected refusal", { status: 400 });
-    }) as typeof fetch,
-  } as Parameters<typeof runtime.streamSimple>[2]).result();
-  assert.equal(result.stopReason, "error");
-  assert.match(result.errorMessage ?? "", /synthetic expected refusal/);
-  assert.deepEqual([hooks, compressions, sends], [1, 1, 1]);
-  assert.equal(hash(), expected);
-} finally { zlib.zstdCompressSync = original; }
-
-// A real failed upgrade must follow stock auto fallback, even when transport
-// was explicitly SSE until a timeout getter ran.
-const provider = await import(source) as typeof import("@earendil-works/pi-ai/api/openai-codex-responses");
-let upgrades = 0, fallback = 0, observed = 0;
-const refusal = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch(request) {
-  assert.equal(request.headers.get("upgrade"), "websocket");
-  upgrades++;
-  return new Response("synthetic upgrade refusal", { status: 426 });
-}});
-try {
-  zlib.zstdCompressSync = ((value: string, opts?: Parameters<typeof original>[1]) => {
-    assert.equal(typeof value, "string");
-    fallback++;
-    return original(value, opts);
-  }) as typeof original;
-  const options = {
-    apiKey: token, transport: "sse" as "sse" | "auto", websocketConnectTimeoutMs: 1000, maxRetries: 0,
-    get timeoutMs() { observed++; this.transport = "auto"; return undefined; },
-    fetch: (async () => new Response("synthetic expected refusal", { status: 400 })) as typeof fetch,
-  };
-  const result = await provider.stream({ ...model, api: "openai-codex-responses", baseUrl: new URL("/backend-api", refusal.url).href }, {
-    messages: [{ role:"user", content:"Observe stock fallback", timestamp:1 }],
-  }, options).result();
-  assert.match(result.errorMessage ?? "", /synthetic expected refusal/);
-  assert.deepEqual([observed, upgrades, fallback], [1, 1, 1]);
-} finally {
-  zlib.zstdCompressSync = original;
-  await refusal.stop(true);
-}
-const decoder = globalThis.TextDecoder;
-let uncompressedSends = 0;
-try {
-  // Simulator for a compressor that cannot produce bytes. The SDK must send
-  // the JSON snapshot as a string without introducing an ambient decoder.
-  zlib.zstdCompressSync = ((value: Buffer) => {
-    assert.ok(Buffer.isBuffer(value));
-    value.fill(0);
-    throw Error("Synthetic compressor refusal");
-  }) as typeof original;
-  globalThis.TextDecoder = (function () { throw Error("Unexpected ambient decoder"); }) as unknown as typeof TextDecoder;
-  const result = await provider.stream({ ...model, api: "openai-codex-responses" }, {
-    messages: [{ role:"user", content:"No decoder 🧪", timestamp:1 }],
-  }, {
-    apiKey: token, transport: "sse", maxRetries: 0,
-    onPayload(body: unknown) { json = JSON.stringify(body); return body; },
-    fetch: (async (_url: unknown, init: RequestInit) => {
-      uncompressedSends++;
-      assert.equal(new Headers(init.headers).get("content-encoding"), null);
-      assert.equal(init.body, json);
-      return new Response("synthetic expected refusal", { status: 400 });
-    }) as typeof fetch,
-  }).result();
-  assert.match(result.errorMessage ?? "", /synthetic expected refusal/);
-  assert.equal(uncompressedSends, 1);
-} finally { zlib.zstdCompressSync = original; globalThis.TextDecoder = decoder; }
+const { normalizeContext } = await import(Bun.resolveSync("@earendil-works/pi-ai", app)) as typeof import("@earendil-works/pi-ai");
+await exerciseCodexWire(runtime, () => import(source), normalizeContext, token);
+assert.equal(hash(), expected);
 console.log("Piclaw, Durable and Pi resolve the same patched SDK; Codex used the verified UTF-8 SSE encoder");
