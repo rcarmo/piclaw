@@ -1,5 +1,6 @@
 import type Database from "bun:sqlite";
 import type { ScheduledTask } from "../types.js";
+import { resolveScheduledTimezone } from "../task-scheduler-utils.js";
 import { decodeTaskSnapshot } from "../service-effects/current-piclaw/scheduled-run-values.js";
 import { readScheduledTaskHead, writeScheduledTaskHead } from "./scheduled-task-head.js";
 import { definitionBody, definitionRef, definitionSnapshot, initializeScheduledTaskDefinitions, insertScheduledDefinition,
@@ -10,7 +11,7 @@ function authoredAt(task: ScheduledTask): string {
 }
 function insertVersion(database: Database, task: ScheduledTask, at: string) {
   const body = definitionBody(task);
-  const snapshot = definitionSnapshot(body, definitionRef(body), process.env.TZ || "UTC",
+  const snapshot = definitionSnapshot(body, definitionRef(body), resolveScheduledTimezone(task.schedule_type, task.timezone) ?? "UTC",
     task.next_run || (task.schedule_type === "once" ? task.schedule_value : at), at);
   database.query(`INSERT INTO main.service_effect_s07_task_revisions(task_id,revision,config_hash,snapshot_json,authored_at) VALUES(?,?,?,?,?)`)
     .run(task.id, task.revision, snapshot.configHash, JSON.stringify(snapshot), at);

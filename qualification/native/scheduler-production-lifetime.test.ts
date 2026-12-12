@@ -139,7 +139,7 @@ for(const mode of modes)test(`direct production scheduled SDK invocation: ${mode
     }
     await closed.promise;
     if(success){
-      expect(sent).toEqual(['synthetic answer']);expect(getTaskRunLogs('task:production-sdk')).toHaveLength(1);
+      expect(sent).toEqual([expect.stringContaining('Scheduled task failed: a-cancel'), 'synthetic answer']);expect(getTaskRunLogs('task:production-sdk')).toHaveLength(1);
       expect(f.root.query('SELECT harness_session_id,harness_operation_id FROM service_effect_s01_operations').get()).toEqual({harness_session_id:null,harness_operation_id:null});
       expect(f.root.query('SELECT * FROM service_effect_s02_commits').all()).toEqual([]);
       const calls=f.base.host.modelCalls,entries=f.root.query('SELECT count(*) n FROM entries').get();
@@ -199,7 +199,7 @@ for(const stage of ['model','tool'] as const)test(`scoped cancellation aborts on
     writer=new Database((f.root.query('PRAGMA database_list').all()as {name:string;file:string}[]).find(row=>row.name==='main')!.file);writer.exec('PRAGMA busy_timeout=0;BEGIN IMMEDIATE');cancel.abort(Error('cancel only first scheduled occurrence'));
     await until(()=>signals.get(first)!.aborted);expect(writer.inTransaction).toBe(true);expect(signals.get(second)!.aborted).toBe(false);expect(returned).toBe(0);expect(f.base.host.effects).toBe(0);expect(f.root.query('SELECT * FROM task_run_logs').all()).toEqual([]);
     writer.exec('ROLLBACK');await until(()=>returned===1);expect(signals.get(second)!.aborted).toBe(false);expect(f.base.host.effects).toBe(0);
-    held.release();await closed.promise;expect(returned).toBe(2);expect(f.base.host.effects).toBe(stage==='tool'?1:0);expect(sent).toEqual(['synthetic answer']);
+    held.release();await closed.promise;expect(returned).toBe(2);expect(f.base.host.effects).toBe(stage==='tool'?1:0);expect(sent).toEqual([expect.stringContaining('Scheduled task failed: a-cancel'), 'synthetic answer']);
     expect(f.root.query('SELECT task_id,result_status FROM service_effect_s07_occurrences ORDER BY task_id').all()).toEqual([{task_id:'a-cancel',result_status:'error'},{task_id:'b-survive',result_status:'success'}]);
     expect(f.root.query('SELECT count(*) n FROM task_run_logs').get()).toEqual({n:2});expect(f.root.query('SELECT * FROM service_effect_s02_commits').all()).toEqual([]);expect(f.root.query('PRAGMA foreign_key_check').all()).toEqual([]);
   }finally{if(writer?.inTransaction)writer.exec('ROLLBACK');writer?.close();cancel.abort();held.release();await stop?.();await stopSchedulerLoop();await bundle?.close();await pool?.shutdown();dispatchSpy?.mockRestore();inputSpy?.mockRestore();factorySpy?.mockRestore();closeSpy?.mockRestore();await f.close();}

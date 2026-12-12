@@ -192,3 +192,40 @@ test("admitted scheduled task truncates shell output on code-point boundaries", 
   expect(sentMessages[0].text).toContain("…(truncated; 9000 characters total)");
   expect(sentMessages[0].text).not.toContain("\uFFFD");
 });
+
+for (const kind of ["shell", "agent", "internal"] as const) {
+  test(`${kind} failure notice follows committed S07 history and honours push policy`, async () => {
+    const id = `failure-${kind}`;
+    const due = new Date(Date.now() - 1000).toISOString();
+    const signature = { shell: "Command failed (exit 7)", agent: "Synthetic model failure", internal: "Unknown internal task" }[kind];
+    const notify = kind !== "shell";
+    const command = kind === "shell" ? `printf 'diagnostic preview\\n'; bun -e 'process.stdout.write("🙂".repeat(9000))'; exit 7` : null;
+    db!.createTask({ id, chat_jid: "web:failure-test", task_kind: kind, prompt: "synthetic failure", command,
+      notify_on_complete: notify, schedule_type: "once", schedule_value: due, next_run: due, status: "active", created_at: due });
+    let committedAtDelivery: unknown;
+    const log = await runAdmittedScheduledTask(db!.getTaskById(id)!, {
+      queue: {} as any,
+      agentPool: { dispatchScheduledAgent: async () => ({ status: "error", result: null, error: signature }) } as any,
+      sendMessage: async (jid, text, options) => {
+        committedAtDelivery = db!.getDb().query("SELECT status FROM task_run_logs WHERE task_id=?").get(id);
+        sentMessages.push({ jid, text, notifyOnComplete: options?.notifyOnComplete });
+        if (kind === "internal") throw new Error("Synthetic delivery failure");
+      },
+      sendNudge: async (text) => { sentNudges.push(text); },
+    });
+    expect(log).toMatchObject({ status: "error" });
+    expect(committedAtDelivery).toEqual({ status: "error" });
+    expect(sentMessages).toHaveLength(1);
+    expect(sentMessages[0]).toMatchObject({ jid: "web:failure-test", notifyOnComplete: notify });
+    expect(sentMessages[0].text).toContain(`Scheduled task failed: ${id}`);
+    expect(sentMessages[0].text).toContain(signature);
+    if (kind === "shell") {
+      expect(sentMessages[0].text).toContain("diagnostic preview");
+      expect(sentMessages[0].text).toContain("truncated; see run history");
+      expect(sentMessages[0].text).not.toContain("\uFFFD");
+      expect(sentMessages[0].text.length).toBeLessThan(3500);
+    }
+    expect(sentNudges).toEqual(kind === "agent" ? [sentMessages[0].text] : []);
+    expect(db!.getTaskRunLogs(id)).toHaveLength(1);
+  });
+}

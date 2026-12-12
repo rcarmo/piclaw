@@ -51,6 +51,7 @@ import type { ScheduledTask } from "./types.js";
 import { createTrackedBashOperations } from "./tools/tracked-bash.js";
 import { createLogger } from "./utils/logger.js";
 import { buildPiSessionEnv } from "./utils/pi-session-env.js";
+import { redactSecrets } from "./utils/secret-redaction.js";
 import { validateShellCommand, validateShellCwd } from "./utils/task-validation.js";
 
 const log = createLogger("scheduler");
@@ -244,6 +245,16 @@ async function runShellTask(task: ScheduledTask, signal?: AbortSignal): Promise<
   }
 }
 
+/** Publish a concise preview; keep the full diagnostic in the committed run log. */
+function scheduledFailureNotice(taskId: string, error: string): string {
+  const redacted = String(redactSecrets(error)).replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, " ");
+  const characters = Array.from(redacted);
+  const preview = characters.length > 1600 ? `${characters.slice(0, 1600).join("")}\n… (truncated; see run history)` : redacted;
+  // Indent the diagnostic so shell output can't break out of a Markdown code fence.
+  const detail = preview.split("\n").filter(line => line !== "```").map(line => `    ${line}`).join("\n");
+  return `Scheduled task failed: ${taskId}\n\n${detail}`;
+}
+
 interface ScheduledTaskRunOutcome {
   status: "success" | "error" | "skipped";
   result: string | null;
@@ -333,8 +344,6 @@ async function executeScheduledTask(
       if (out.status === "error") {
         error = out.error || "Unknown";
         loggedError = appendRecoverySummary(error, recoverySummary);
-        // Delivery happens after the run log below so a send failure cannot
-        // erase the blocked/error execution receipt.
       } else {
         loggedResult = appendRecoverySummary(out.result, recoverySummary);
         if (out.result) {
@@ -344,7 +353,7 @@ async function executeScheduledTask(
       }
     }
   } catch (e) {
-    error = e instanceof Error ? e.message : String(e);
+    error = (e instanceof Error ? e.message : String(e)) || "Unknown error";
   }
 
   if (!mayContinue()) return unsupportedScheduledRun();
@@ -924,8 +933,11 @@ async function runClaimedScheduledTask(
       status: outcome.status,
       headDisposition: completed.value.headDisposition,
     });
-    if (outcome.deliveryText && canRunLegacyScheduledWork()) {
-      const text = formatOutbound(outcome.deliveryText, detectChannel(finalLease.task.chatJid));
+    const deliveryText = outcome.status === "error"
+      ? scheduledFailureNotice(finalLease.task.taskId, outcome.error ?? "Unknown error")
+      : outcome.deliveryText;
+    if (deliveryText && canRunLegacyScheduledWork()) {
+      const text = formatOutbound(deliveryText, detectChannel(finalLease.task.chatJid));
       try {
         if (text) {
           await deps.sendMessage(finalLease.task.chatJid, text, {

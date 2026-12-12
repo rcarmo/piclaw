@@ -10,10 +10,10 @@ import { createScheduledTaskAuthorityRecord, deleteScheduledTaskAuthorityRecord,
 
 type TaskUpdate = Partial<Pick<ScheduledTask,
   "chat_jid" | "prompt" | "model" | "task_kind" | "command" | "cwd" | "timeout_sec" | "notify_on_complete" |
-  "schedule_type" | "schedule_value" | "next_run" | "status"
+  "schedule_type" | "schedule_value" | "timezone" | "next_run" | "status"
 >>;
 const CONFIG_FIELDS: ReadonlyArray<keyof TaskUpdate> = ["chat_jid", "prompt", "model", "task_kind", "command", "cwd", "timeout_sec",
-  "notify_on_complete", "schedule_type", "schedule_value", "next_run"];
+  "notify_on_complete", "schedule_type", "schedule_value", "timezone", "next_run"];
 function equivalent(field: keyof TaskUpdate, left: unknown, right: unknown): boolean {
   if (field === "notify_on_complete") return (left !== false && left !== 0) === (right !== false && right !== 0);
   return (left ?? null) === (right ?? null);
@@ -45,6 +45,7 @@ export function updateTask(id: string, updates: TaskUpdate, expectedRevision?: n
       for (const field of [...CONFIG_FIELDS, "status"] as const) {
         if (updates[field] !== undefined) Object.assign(current, { [field]: updates[field] });
       }
+      if (current.schedule_type !== "cron") delete current.timezone;
       if (current.next_run) current.next_run = new Date(current.next_run).toISOString();
       current.revision++;
       reviseScheduledTaskAuthorityRecord(db, current, now);

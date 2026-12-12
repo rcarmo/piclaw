@@ -17,7 +17,7 @@ import { refreshWorkspaceIndex } from "./workspace-search.js";
 import { launchWorkspaceIndexProcess, waitForWorkspaceIndexProcess } from "./workspace-index-process.js";
 import { withWorkspaceIndexAuthority } from './core/workspace-index-access.js';
 import { markNoteIndexDirty } from "./note-retrieval/coordinator.js";
-import { computeNextRun } from "./task-scheduler-utils.js";
+import { computeNextRun, resolveScheduledTimezone } from "./task-scheduler-utils.js";
 import { sanitiseJid } from "./agent-pool/session-paths.js";
 import { createLogger, debugSuppressedError } from "./utils/logger.js";
 
@@ -699,7 +699,8 @@ export function ensureDreamTask(chatJid = "web:default") {
   createDreamAccessGuard();
   const existing = getTaskById(DREAM_TASK_ID);
   const dreamConfig = getDreamConfig();
-  const nextRun = computeNextRun("cron", dreamConfig.cron);
+  const timezone = resolveScheduledTimezone("cron", existing?.timezone);
+  const nextRun = computeNextRun("cron", dreamConfig.cron, { timezone });
 
   if (!existing) {
     createTask({
@@ -713,6 +714,7 @@ export function ensureDreamTask(chatJid = "web:default") {
       timeout_sec: null,
       schedule_type: "cron",
       schedule_value: dreamConfig.cron,
+      timezone,
       next_run: nextRun,
       status: "active",
       created_at: new Date().toISOString(),

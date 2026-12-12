@@ -160,6 +160,53 @@ applicationTest('the default SDK offers and executes foreground history, workspa
   }finally{await f.close();}
 },15000);
 
+applicationTest("native scheduling tools use accepted session scope and commit S07 definitions", async () => {
+  const { createTask, getTaskById, logTaskRun } = await import("../../runtime/src/db/tasks.js");
+  const { readScheduledDefinition } = await import("../../runtime/src/db/scheduled-task-definitions.js");
+  const due = "2099-01-01T00:00:00.000Z";
+  const outside = "task-other-session";
+  const reply = "Finished native scheduling checks";
+  const receipts = new Map<string, { toolCallId: string; isError: boolean; content: unknown }>();
+  let offered: string[] = [];
+  let own = "";
+  const call = (id: string, args: Record<string, unknown>, name = "scheduled_tasks") => ({ type: "toolCall", id, name, arguments: args });
+  const f = await nativeGoalFixture(false, false, (attempt, transcript) => {
+    for (const entry of transcript.messages) if (entry.role === "toolResult") receipts.set(entry.toolCallId, entry);
+    if (attempt === 1) {
+      offered = getCurrentTools(transcript.messages).map(tool => tool.name);
+      return [call("create-cron", { action: "create", schedule_type: "cron", schedule_value: "0 9 * * *", timezone: "UTC", prompt: "own scheduled fixture" }),
+        call("alias", { schedule_type: "once", schedule_value: due, prompt: "compat scheduled fixture" }, "schedule_task"),
+        call("invalid-zone", { schedule_type: "cron", schedule_value: "0 9 * * *", timezone: "Invalid/Zone", prompt: "invalid scheduled fixture" }, "schedule_task"),
+        call("target-other", { action: "create", chat_jid: "web:other", schedule_type: "once", schedule_value: due, prompt: "denied fixture" }),
+        call("read-other", { action: "get", id: outside, include_run_logs: true }),
+        call("delete-other", { action: "delete", id: outside })];
+    }
+    if (attempt === 2) {
+      own = (f.root.query("SELECT id FROM scheduled_tasks WHERE prompt='own scheduled fixture'").get() as { id: string } | null)?.id ?? "missing";
+      if (own !== "missing") logTaskRun({ task_id: own, run_at: new Date().toISOString(), status: "error", result: null, error: "own recent failure", duration_ms: 10 });
+      return [call("list", { action: "list" }), call("get", { action: "get", id: own, include_run_logs: true }), call("pause", { action: "pause", id: own })];
+    }
+    return [{ type: "text", text: reply }];
+  });
+  try {
+    createTask({ id: outside, chat_jid: "web:other", prompt: "outside private prompt", schedule_type: "once", schedule_value: due, next_run: due, status: "active", created_at: new Date().toISOString() });
+    await f.send("Exercise the native scheduling tools");
+    await f.entered.promise;
+    f.held.release();
+    await f.until(() => f.root.query("SELECT 1 FROM messages WHERE content=?").get(reply) !== null);
+    expect(offered).toContain("scheduled_tasks"); expect(offered).toContain("schedule_task");
+    for (const id of ["create-cron", "alias", "list", "get", "pause"]) expect(receipts.get(id)?.isError).toBe(false);
+    for (const id of ["invalid-zone", "target-other", "read-other", "delete-other"]) expect(receipts.get(id)?.isError).toBe(true);
+    expect(JSON.stringify(receipts.get("list")?.content)).toContain("Active 2");
+    expect(JSON.stringify([...receipts.values()])).not.toContain("outside private prompt");
+    expect(JSON.stringify(receipts.get("get")?.content)).toContain("own recent failure");
+    expect(readScheduledDefinition(f.root, own, 1).snapshot).toMatchObject({ chatJid: "web:default", timezone: "UTC" });
+    expect(getTaskById(own)).toMatchObject({ status: "paused", next_run: expect.stringMatching(/T09:00:00\.000Z$/) });
+    expect(getTaskById(outside)?.status).toBe("active");
+    expect(f.root.query("SELECT COUNT(*) AS n FROM service_effect_s07_tasks").get()).toEqual({ n: 3 });
+  } finally { await f.close(); }
+}, 15_000);
+
 for(const ingress of ['peer-http','chat-tool','runtime-message'] as const)for(const busy of [false,true])applicationTest(`actual ${ingress} input preserves SDK receipt and metadata with stale activity: busy=${busy}`,async()=>{
   const proof=join(process.env.PICLAW_WORKSPACE!,'native-peer-proof.txt');writeFileSync(proof,'Native relay tool source proof');
   const contexts:any[]=[];
