@@ -10,6 +10,7 @@ import {
   markProgressWatchdogShuttingDown,
   setProgressWatchdogSnapshotPublisher,
 } from "./progress-watchdog.js";
+import { isCompiledCore } from "./compiled-build-identity.js";
 import { registerPreShutdownHook } from "./shutdown-registry.js";
 
 const log = createLogger("runtime.progress-watchdog-supervisor");
@@ -79,7 +80,7 @@ export function startExternalProgressWatchdogMonitor(): boolean {
   ensurePreShutdownHookRegistered();
 
   const child = spawnProgressWatchdogMonitorImpl(process.execPath, [
-    ENTRY_PATH,
+    isCompiledCore() ? "--internal-watchdog" : ENTRY_PATH,
     "--parent-pid",
     String(process.pid),
   ], {

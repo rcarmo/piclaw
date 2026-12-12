@@ -70,6 +70,7 @@ if (import.meta.main) {
   const requiredInputs = [
     'runtime/durable-engine/src/default-application-runtime.ts',
     'runtime/src/db/sqlite-checkpoint-worker.ts',
+    'runtime/src/channels/web/agent/gpu-metrics-worker.ts',
     'node_modules/@earendil-works/pi-durable/dist/harness/harness.js',
     'node_modules/@earendil-works/pi-ai/dist/api/openai-codex-json-bytes.js',
     'node_modules/@earendil-works/pi-ai/dist/lazy-oauth.js',
@@ -110,6 +111,7 @@ if (import.meta.main) {
     webAssets: [...new Bun.Glob('**/*').scanSync({cwd: resolve(out, 'web-assets'), dot: true, onlyFiles: true})]
       .sort().map(file => ({file, bytes: statSync(resolve(out, 'web-assets', file)).size, sha256: sha256(resolve(out, 'web-assets', file))})),
     boot: [probe('source'), probe('compiled')],
+    workers: { ...load(resolve(out, 'compiled/workers.json')), nvmlFixtureSha256: sha256(resolve(out, 'libnvidia-ml.so.1')) },
     ...(await Bun.file(resolve(out, 'compiled/reopen-store.json')).exists() ? {
       reopen: { result: probe('compiled/reopen'), ...load(resolve(out, 'compiled/reopen-store.json')) },
     } : {}),

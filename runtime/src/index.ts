@@ -9,9 +9,29 @@
 
 import { handleCliOptions } from "./cli.js";
 import { syncUpstreamAgentDirEnv } from "./core/agent-dir.js";
+import { compiledBuildIdentity, isCompiledCore } from "./runtime/compiled-build-identity.js";
 import { createLogger } from "./utils/logger.js";
 
 const log = createLogger("piclaw");
+
+// Only fixed internal entrypoints may dispatch before server startup.
+const [mode, ...workerArgs] = process.argv.slice(2);
+if (isCompiledCore() && (mode === "--internal-workspace-index" || mode === "--internal-watchdog")) {
+  try {
+    compiledBuildIdentity();
+    if (mode === "--internal-workspace-index") {
+      const { runWorkspaceIndexProcessFromArgs } = await import("./workspace-index-process.js");
+      await runWorkspaceIndexProcessFromArgs(workerArgs, true);
+    } else {
+      const { runProgressWatchdogMonitorFromArgs } = await import("./runtime/progress-watchdog-monitor.js");
+      await runProgressWatchdogMonitorFromArgs(workerArgs, process.ppid);
+    }
+  } catch (error) {
+    log.error("Internal worker failed", { operation: "piclaw.worker", mode, err: error });
+    process.exitCode = 1;
+  }
+  process.exit(process.exitCode ?? 0);
+}
 
 const handled = await handleCliOptions();
 if (handled) {

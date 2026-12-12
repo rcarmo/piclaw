@@ -4,9 +4,35 @@ set -euo pipefail
 export PATH=/usr/bin:/bin
 repo=$(cd -- "$(dirname -- "$0")/../.." && pwd -P)
 
+observe_workers() {
+  local cwd=$1 owner=$2 store=$3 root="$1/root" watchdog i
+  local -a fetch=(curl --noproxy '*' -fsS -m 5)
+  local log="$cwd/server.log"
+  for ((i=0;i<100;i++)); do
+    if [[ $(sqlite3 -readonly -cmd '.timeout 500' "$store/messages.db" "SELECT count(*) FROM workspace_files WHERE path='notes/compiler-fixture.md';") == 1 ]]; then break; fi
+    sleep .05
+  done
+  [[ $(sqlite3 -readonly -cmd '.timeout 500' "$store/messages.db" "SELECT count(*) FROM workspace_files WHERE path='notes/compiler-fixture.md';") == 1 ]] || return 1
+  watchdog=$(jq -Rr 'fromjson? | select(.operation=="progress_watchdog_supervisor.start") | .pid' "$log")
+  [[ $watchdog =~ ^[0-9]+$ && $watchdog != "$owner" ]] || return 1
+  grep -Eq "^PPid:[[:space:]]+$owner$" "$root/proc/$watchdog/status" || return 1
+  tr '\0' '\n' < "$root/proc/$watchdog/cmdline" | grep -Fx -- --internal-watchdog >/dev/null || return 1
+  # Require the known sample from the test library, not the same unavailable
+  # state that a worker import failure would return.
+  for ((i=0;i<20;i++)); do
+    "${fetch[@]}" http://127.0.0.1:18149/agent/system-metrics > "$cwd/system-metrics.json" || return 1
+    if jq -e '.gpu_provider=="nvml-v1" and .vram_total_bytes==4096 and .vram_used_bytes==1024 and .vram_percent==25' "$cwd/system-metrics.json" >/dev/null; then break; fi
+    sleep .05
+  done
+  (( i < 20 )) || return 1
+  printf '%s\n' "$watchdog" > "$cwd/watchdog.pid"
+}
+
 probe() {
   local mode=$1 cwd=$2 uid=$3 gid=$4 root="$2/root"
   shift 4
+  local prove_workers=false
+  if [[ ${1:-} == --prove-workers ]]; then prove_workers=true; shift; fi
   local -a static=()
   if [[ $mode == compiled ]]; then static=(PICLAW_WEB_STATIC_DIR=/assets/web); fi
   local -a run=(/usr/bin/env -i HOME=/fixture/home TMPDIR=/fixture/tmp PATH=/nonexistent
@@ -37,12 +63,18 @@ probe() {
     sleep .1
   done
   local elapsed=$(( $(date +%s%3N) - started ))
+  local workers_ok=false
+  if [[ $prove_workers == true && $owns_store == true ]] && observe_workers "$cwd" "$owner" "$store"; then workers_ok=true; fi
   local timed_out=false
   if kill -0 "$pid" 2>/dev/null; then
     [[ $http != 000 ]] || timed_out=true
     kill -TERM "$pid" 2>/dev/null || true
   fi
   wait "$pid" || start_exit=$?
+  if [[ -s $cwd/watchdog.pid && -e $root/proc/$(cat "$cwd/watchdog.pid") ]]; then workers_ok=false; fi
+  if [[ $prove_workers == true ]]; then
+    jq -n --argjson passed "$workers_ok" '{passed:$passed,workspaceIndex:$passed,gpuWorker:$passed,watchdogJoined:$passed}' > "$cwd/workers.json"
+  fi
   status=$(sed -n '1p' "$cwd/version.log")
   jq -n --arg variant "$mode" --arg version "$status" --arg http "$http" --arg asset "$asset" \
     --argjson versionExit "$version_exit" --argjson startExit "$start_exit" --argjson elapsedMs "$elapsed" \
@@ -93,12 +125,17 @@ if [[ ${1:-} == --namespace ]]; then
       /usr/bin/mount -o remount,bind,ro "$root/source"
       probe "$mode" "$cwd" "$uid" "$gid" /tool/bun --no-env-file /source/runtime/src/index.ts
     else
-      /usr/bin/install -m 755 "$out/piclaw" "$root/tool/piclaw"
+      mkdir -p "$root/tool/bin with spaces" "$root/fixture/workspace/.piclaw"
+      /usr/bin/install -m 755 "$out/piclaw" "$root/tool/bin with spaces/piclaw"
+      /usr/bin/install -m 644 "$out/libnvidia-ml.so.1" "$root/lib/x86_64-linux-gnu/"
+      printf '%s\n' '{"domains":{"watchdog":{"enabled":true,"timeoutMs":300000,"externalMonitorEnabled":true}}}' > "$root/fixture/workspace/.piclaw/config.json"
+      printf '# Compiled worker fixture\nIndexed from a fresh workspace.\n' > "$root/fixture/workspace/notes/compiler-fixture.md"
+      chown "$uid:$gid" "$root/fixture/workspace/.piclaw" "$root/fixture/workspace/.piclaw/config.json" "$root/fixture/workspace/notes/compiler-fixture.md"
       [[ ! -e $root/source && ! -e $root/tool/bun && ! -e $root/workspace && ! -e $root/usr && ! -e $root/node_modules ]]
       mkdir -p "$root/assets/web"
       mount --bind "$out/web-assets" "$root/assets/web"
       mount -o remount,bind,ro "$root/assets/web"
-      probe "$mode" "$cwd" "$uid" "$gid" /tool/piclaw
+      probe "$mode" "$cwd" "$uid" "$gid" --prove-workers "/tool/bin with spaces/piclaw"
       if jq -e '.http=="200" and .asset=="200" and .startExit==0' "$cwd/result.json" >/dev/null; then
         store="$root/fixture/workspace/.piclaw/store/messages.db"
         lock="$root/fixture/workspace/.piclaw/store/runtime.lock"
@@ -110,7 +147,7 @@ if [[ ${1:-} == --namespace ]]; then
         mkdir "$cwd/reopen"
         # The second run uses the exact same root and database; only its logs differ.
         ln -s ../root "$cwd/reopen/root"
-        probe "$mode" "$cwd/reopen" "$uid" "$gid" /tool/piclaw
+        probe "$mode" "$cwd/reopen" "$uid" "$gid" "/tool/bin with spaces/piclaw"
         rm "$cwd/reopen/root"
         [[ $(stat -c '%d:%i' "$store") == "$inode" && ! -e $lock ]]
         sqlite3 -readonly "$store" "$state" > "$cwd/after-reopen.tsv"
@@ -162,12 +199,13 @@ fi
 cp -a runtime/web/static "$out/web-assets"
 [[ -z $(find "$out/web-assets" -type l -print -quit) ]] || exit 2
 export TMPDIR="$out/tmp"
+cc -std=c99 -Wall -Wextra -Werror -fPIC -shared -o "$out/libnvidia-ml.so.1" scripts/qualification/compiled-core-nvml-fixture.c
 "$bun" --no-env-file scripts/qualification/compiled-core-identity.ts > "$out/identity.json"
 identity=$(jq -ec . "$out/identity.json")
 build=("$bun" --no-env-file build --compile --target=bun-linux-x64 --format=esm --bytecode --entry-naming='[name].[ext]'
   --define "__PICLAW_COMPILED_IDENTITY__=$identity"
   --no-compile-autoload-dotenv --no-compile-autoload-bunfig --compile-executable-path="$bun"
-  --metafile="$out/build.json" --outfile="$out/piclaw" runtime/src/index.ts runtime/src/db/sqlite-checkpoint-worker.ts)
+  --metafile="$out/build.json" --outfile="$out/piclaw" runtime/src/index.ts runtime/src/db/sqlite-checkpoint-worker.ts runtime/src/channels/web/agent/gpu-metrics-worker.ts)
 printf '%q ' "${build[@]}" > "$out/build-command.txt"; printf '\n' >> "$out/build-command.txt"
 nice -n 10 "${build[@]}" > "$out/build.log" 2>&1
 if [[ $qualification == codex ]]; then
@@ -189,6 +227,10 @@ if ! ready source; then
 fi
 if ! ready compiled || ! ready compiled/reopen || [[ ! -s $out/compiled/reopen-store.json ]]; then
   echo "Compiled version, startup or same-store reopen failed; see $out/inventory.json" >&2
+  exit 1
+fi
+if ! jq -e '.passed' "$out/compiled/workers.json" >/dev/null; then
+  echo "Compiled workers failed; see $out/compiled/server.log and workers.json" >&2
   exit 1
 fi
 if [[ $qualification == codex ]]; then
