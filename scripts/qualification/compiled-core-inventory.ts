@@ -69,6 +69,7 @@ if (import.meta.main) {
   const graph = new Set(outputs.flatMap(output => Object.keys(output.inputs)));
   const requiredInputs = [
     'runtime/durable-engine/src/default-application-runtime.ts',
+    'runtime/src/db/sqlite-checkpoint-worker.ts',
     'node_modules/@earendil-works/pi-durable/dist/harness/harness.js',
     'node_modules/@earendil-works/pi-ai/dist/api/openai-codex-json-bytes.js',
   ];

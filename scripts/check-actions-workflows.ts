@@ -135,7 +135,7 @@ expectTrue(exportPaths?.run?.includes('readFileSync("scripts/native-gate-contrac
 for (const [event, filter] of Object.entries(ci.on)) {
   const paths = values((filter as Workflow).paths);
   for (const path of ["scripts/native-*.ts", "scripts/native-gate-contract.json", "scripts/integration-test-suite.ts",
-    "scripts/check-actions-workflows.ts", ".github/actions/native-qualification-setup/**", ".github/workflows/integration-gate.yml"]) {
+    "scripts/check-actions-workflows.ts", "scripts/qualification/compiled-core-*", ".github/actions/native-qualification-setup/**", ".github/workflows/integration-gate.yml"]) {
     expectTrue(paths.includes(path), `CI ${event} path filter must include ${path}.`);
   }
 }
