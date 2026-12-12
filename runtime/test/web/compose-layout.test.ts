@@ -30,11 +30,11 @@ test("hides compose agent affordance when there are no visible agents", () => {
   })).toBe(false);
 });
 
-test("the session switcher follows submission controls without reserving textarea space", () => {
+test("the session switcher precedes submission controls without reserving textarea space", () => {
   const compose = classic("src/components/compose-box.ts");
   const footer = compose.indexOf('class="compose-footer"');
   expect(footer).toBeGreaterThan(compose.indexOf('data-testid="compose-input"'));
-  expect(compose.indexOf('data-testid="session-switcher"', footer)).toBeGreaterThan(compose.indexOf('data-testid="stop-button"', footer));
+  expect(compose.indexOf('data-testid="session-switcher"', footer)).toBeLessThan(compose.indexOf('data-testid="send-button"', footer));
   for (const file of ["chat.css", "responsive.css"]) {
     expect(classic(`static/classic/css/${file}`)).not.toContain("compose-session-trigger-top");
   }

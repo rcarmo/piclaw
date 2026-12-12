@@ -2040,7 +2040,7 @@ body:has(.timeline-menu-portal:not(.in-activity-bar)) .hashtag-header {
     display: inline-flex;
     align-items: center;
     min-width: 0;
-    margin-inline-start: var(--spacing-xs);
+    margin-inline-end: var(--spacing-xs);
 }
 
 .compose-session-trigger {

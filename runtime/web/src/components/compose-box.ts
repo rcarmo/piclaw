@@ -4017,6 +4017,26 @@ export function ComposeBox({
                     `}
                     ${showComposeMetaRow && !statusbarSlot && composeMetaRow}
                     <div class="compose-actions ${searchMode ? 'search-mode' : ''}">
+                    ${showSessionSwitcherButton && html`
+                        <div
+                            ref=${sessionTriggerRef}
+                            class="compose-session-trigger-group"
+                        >
+                            <button
+                                type="button"
+                                class=${`compose-session-trigger compose-session-trigger-pill${showSessionPopup ? ' active' : ''}`}
+                                data-testid="session-switcher"
+                                onClick=${toggleSessionPopup}
+                                title=${currentSessionAgent?.chat_jid || currentChatJid}
+                                aria-label=${currentSessionAgent?.agent_name
+                                    ? `Manage sessions for @${currentSessionAgent.agent_name}`
+                                    : 'Manage Sessions/Agents'}
+                                aria-expanded=${showSessionPopup ? 'true' : 'false'}
+                            >
+                                <span class="compose-current-agent-label active">${currentSessionAgent?.agent_name ? `@${currentSessionAgent.agent_name}` : 'Sessions'}</span>
+                            </button>
+                        </div>
+                    `}
                     ${searchMode && html`
                         <label class="compose-search-scope-wrap" title=${t('compose.searchScope')}>
                             <span class="compose-search-scope-label">${t('compose.scope')}</span>
@@ -4171,26 +4191,6 @@ export function ComposeBox({
                                             : html`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="16" height="16" rx="2.5"/></svg>`}
                                     </button>
                                 `}
-                        </div>
-                    `}
-                    ${showSessionSwitcherButton && html`
-                        <div
-                            ref=${sessionTriggerRef}
-                            class="compose-session-trigger-group"
-                        >
-                            <button
-                                type="button"
-                                class=${`compose-session-trigger compose-session-trigger-pill${showSessionPopup ? ' active' : ''}`}
-                                data-testid="session-switcher"
-                                onClick=${toggleSessionPopup}
-                                title=${currentSessionAgent?.chat_jid || currentChatJid}
-                                aria-label=${currentSessionAgent?.agent_name
-                                    ? `Manage sessions for @${currentSessionAgent.agent_name}`
-                                    : 'Manage Sessions/Agents'}
-                                aria-expanded=${showSessionPopup ? 'true' : 'false'}
-                            >
-                                <span class="compose-current-agent-label active">${currentSessionAgent?.agent_name ? `@${currentSessionAgent.agent_name}` : 'Sessions'}</span>
-                            </button>
                         </div>
                     `}
                 </div>
