@@ -32,3 +32,28 @@ test("startup admits the single patched SDK and rejects stock or shadowing copie
     expect(() => assertDurableEngineDependencies(root)).toThrow("incompatible");
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
+
+test.skipIf(process.platform !== "linux")("compiled verification rejects an absent identity, wrong SDK or wrong patch", async () => {
+  const root = mkdtempSync(join(process.env.PICLAW_WORKSPACE!, "compiled-sdk-"));
+  const buildInput = join(root, "check.ts");
+  const source = join(repo, "runtime/src/runtime/durable-engine-dependencies.ts");
+  try {
+    writeFileSync(buildInput, `import { assertDurableEngineDependencies } from ${JSON.stringify(source)};\nassertDurableEngineDependencies();`);
+    const executionEnv = { PATH: "/nonexistent", HOME: root, PICLAW_COMPILED_IDENTITY: '{"sdkVersion":"1.10.0"}' };
+    for (const [label, identity, diagnostic] of [
+      ["missing", undefined, "no verified build identity"],
+      ["version", { version: "4.0.7", sdkVersion: "0.0.0" }, "SDK or patch identity"],
+      ["patch", { version: "4.0.7", sdkVersion: "1.10.0", codexSha256: "wrong", erasureSha256: "wrong" }, "SDK or patch identity"],
+    ] as const) {
+      const output = join(root, label);
+      const child = Bun.spawnSync([process.execPath, "--no-env-file", "build", "--compile", "--no-compile-autoload-dotenv",
+        "--no-compile-autoload-bunfig", `--outfile=${output}`,
+        ...(identity ? ["--define", `__PICLAW_COMPILED_IDENTITY__=${JSON.stringify(identity)}`] : []), buildInput], { cwd: root });
+      expect(child.exitCode, child.stderr.toString()).toBe(0);
+      const result = Bun.spawnSync([output], { cwd: root, env: executionEnv, timeout: 5000 });
+      expect(result.exitCode).toBe(1);
+      expect(result.stderr.toString()).toContain(diagnostic);
+      rmSync(output);
+    }
+  } finally { rmSync(root, { recursive: true, force: true }); }
+}, 30_000);

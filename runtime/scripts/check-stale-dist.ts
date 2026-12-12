@@ -26,17 +26,12 @@ function walkFiles(baseDir: string, suffix: string): string[] {
 }
 
 export function findStaleDistFiles(projectDir: string): string[] {
-  const srcDir = join(projectDir, "src");
   const distDir = join(projectDir, "generated", "dist");
   if (!existsSync(distDir)) return [];
 
-  const sourceTs = walkFiles(srcDir, ".ts");
-  const expected = new Set(
-    sourceTs.map((file) => {
-      const rel = relative(srcDir, file);
-      return join(distDir, rel).replace(/\.ts$/, ".js");
-    })
-  );
+  // The runtime and Durable engine now emit from a common runtime/ root.
+  const sources = ["src", "durable-engine/src"].flatMap(root => walkFiles(join(projectDir, root), ".ts"));
+  const expected = new Set(sources.map(file => join(distDir, relative(projectDir, file)).replace(/\.ts$/, ".js")));
 
   const builtJs = walkFiles(distDir, ".js");
   return builtJs
@@ -53,7 +48,7 @@ if (import.meta.main) {
   const stale = findStaleDistFiles(process.cwd());
   const unexpected = filterUnexpectedStaleDistFiles(stale);
   if (unexpected.length > 0) {
-    console.error("[stale-dist] found unexpected generated/dist files without matching src/*.ts:");
+    console.error("[stale-dist] found unexpected generated/dist files without matching runtime or Durable sources:");
     for (const file of unexpected) {
       console.error(` - ${file}`);
     }

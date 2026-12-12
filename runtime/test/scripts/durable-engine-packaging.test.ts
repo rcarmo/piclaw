@@ -26,5 +26,6 @@ test("install and startup validate the same patched SDK without provisioning ano
   expect(text("scripts/docker/build-piclaw-package.sh")).toContain('"$DEST_REAL/scripts/postinstall.ts"');
   expect(text("scripts/release/build-portable-artifact.ts")).toContain('["run", "scripts/postinstall.ts"], { cwd: appDir, env: installEnv }');
   const bootstrap = text("runtime/src/runtime/bootstrap.ts");
-  expect(bootstrap.indexOf("assertDurableEngineDependencies();")).toBeLessThan(bootstrap.indexOf("await import(MODULE_PATH)"));
+  expect(bootstrap).toContain('await import("../../durable-engine/src/default-application-runtime.js")');
+  expect(bootstrap.indexOf("assertDurableEngineDependencies();")).toBeLessThan(bootstrap.indexOf('await import("../../durable-engine/src/default-application-runtime.js")'));
 });

@@ -1,13 +1,14 @@
 {
   "compilerOptions": {
-    "target": "ES2022",
+    "target": "ES2024",
+    "rewriteRelativeImportExtensions": true,
     "module": "ES2022",
     "moduleResolution": "bundler",
     "strict": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
     "outDir": "generated/dist",
-    "rootDir": "src",
+    "rootDir": ".",
     "types": ["bun-types"]
   },
   "include": ["src/**/*.ts", "src/**/*.d.ts"],
