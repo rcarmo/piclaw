@@ -242,8 +242,8 @@ Image-editing example:
 - `switch_thinking` — change thinking level (off → xhigh)
 - `keychain` — [list local credential references and eligible shell variables](keychain.md#agent-tool); use Settings → Keychain to manage secrets
 - `env` — get, set, or clear persistent workspace-scoped environment variables (managed block in `/workspace/.env.sh`, with immediate `process.env` updates for later tool calls; `set` also accepts `$NAME`/`${NAME}` copies)
-- `schedule_task` — schedule agent prompts or shell commands (cron, interval, or one-shot)
-- `scheduled_tasks` — inspect scheduled-task records via a shared query surface (`list` / `get`, optional latest-run summaries)
+- `scheduled_tasks` — create, list, inspect, pause, resume, mute or delete tasks in the current single-user session. Use `include_run_logs` with `get` for recent runs. Cron accepts an IANA `timezone` and saves the server zone if omitted.
+- `schedule_task` — compatibility alias for `scheduled_tasks` with `action: "create"`.
 The legacy `introspect_sql` executor is retired. Native conversations do not register arbitrary SQL execution; use the existing authorised `messages` query surface.
 - `list_tools` — list available tools with compact summaries, active-state markers, toolset membership, capability metadata, and intent-based recommendations via `intent`
 - `list_scripts` — discover packaged skill scripts plus workspace skill/note scripts with compact summaries, role markers (`entrypoint` vs `module`), Bun invocation hints, and the same kind of query/intent shortlisting used for tool discovery

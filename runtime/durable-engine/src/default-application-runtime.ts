@@ -68,6 +68,7 @@ import { createRetainedOutputReader, createRetainedOutputTools } from "./retaine
 import { createHostFetch } from "./host-fetch.js";
 import { taskModelRequestScope, taskModelHookScope, taskModelToolScope, type TaskModelRequestScope } from "./task-model-boundary-shim.js";
 import { createHostA2uiTool } from "./host-a2ui-tool.js";
+import { createHostScheduledTaskTools } from "./host-scheduled-tasks-tool.js";
 import { createHostChatTool, nativeChatInstructions } from "./host-chat-tool.js";
 import { createHostAttachFileTool, hasNativeAnswerAttachments, takeNativeAnswerAttachments } from "./host-attach-file-tool.js";
 import { readForegroundMessages, searchForegroundWorkspace } from "./host-workspace-search-tool.js";
@@ -1148,6 +1149,7 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
   }));
   tools.push(createHostA2uiRendererTool({ root, runtime, assertOwner:assertA2uiOwner, renderer:a2uiRendererRpc }));
   tools.push(createHostChatTool({ root, runtime, assertOwner: assert }));
+  tools.push(...createHostScheduledTaskTools({ root, runtime, assertOwner: assert }));
   tools.push(createHostAttachFileTool({ root, cwd: WORKSPACE_DIR, runtime, assertOwner() {
     assert(); lifetime.signal.throwIfAborted();
     if (getDb() !== root) throw Error("Native attachment database binding changed");

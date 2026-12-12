@@ -23,7 +23,7 @@ import { getDb } from "./db/connection.js";
 
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, unlinkSync } from "fs";
 import { basename, join } from "path";
-import { CronExpressionParser } from "cron-parser";
+import { computeNextRun, resolveScheduledTimezone } from "./task-scheduler-utils.js";
 import { DATA_DIR, getRuntimeTimingConfig } from "./core/config.js";
 import { MediaService } from "./channels/web/media/media-service.js";
 import { createTask, deleteTask, getTaskById, updateTask } from "./db.js";
@@ -253,23 +253,10 @@ async function processIpcDir(
 
 function computeScheduledNextRun(
   scheduleType: IpcScheduleType,
-  scheduleValue: string
+  scheduleValue: string,
+  timezone?: string,
 ): string | undefined {
-  if (scheduleType === "cron") {
-    try {
-      const timezone = process.env.TZ || getRuntimeTimingConfig().timezone;
-      const next = CronExpressionParser.parse(scheduleValue, { tz: timezone }).next().toISOString();
-      return next ?? undefined;
-    } catch {
-      return undefined;
-    }
-  }
-
-  if (scheduleType === "interval") {
-    const ms = parseInt(scheduleValue, 10);
-    if (isNaN(ms) || ms <= 0) return undefined;
-    return new Date(Date.now() + ms).toISOString();
-  }
+  if (scheduleType !== "once") return computeNextRun(scheduleType, scheduleValue, { timezone }) ?? undefined;
 
   const d = new Date(scheduleValue);
   if (isNaN(d.getTime())) return undefined;
@@ -394,7 +381,10 @@ export async function processTaskCommand(data: JsonRecord, deps: IpcDeps): Promi
       if (!scheduleTypeValue || !scheduleValue || !isScheduleType(scheduleTypeValue)) return;
 
       const taskKind = data.task_kind === "shell" || Boolean(data.command) ? "shell" : "agent";
-      const nextRun = computeScheduledNextRun(scheduleTypeValue, String(scheduleValue));
+      let timezone: string | undefined;
+      try { timezone = resolveScheduledTimezone(scheduleTypeValue, data.timezone); }
+      catch (error) { await deps.sendMessage(chatJid, `Cannot schedule task: ${(error as Error).message}`); return; }
+      const nextRun = computeScheduledNextRun(scheduleTypeValue, String(scheduleValue), timezone);
       if (nextRun === undefined) return;
 
       if (taskKind === "shell") {
@@ -427,6 +417,7 @@ export async function processTaskCommand(data: JsonRecord, deps: IpcDeps): Promi
           notify_on_complete: normalizeNotifyOnComplete(data),
           schedule_type: scheduleTypeValue,
           schedule_value: String(scheduleValue),
+          timezone,
           next_run: nextRun,
           status: "active" as const,
           created_at: new Date().toISOString(),
@@ -469,6 +460,7 @@ export async function processTaskCommand(data: JsonRecord, deps: IpcDeps): Promi
         notify_on_complete: normalizeNotifyOnComplete(data),
         schedule_type: scheduleTypeValue,
         schedule_value: String(scheduleValue),
+        timezone,
         next_run: nextRun,
         status: "active" as const,
         created_at: new Date().toISOString(),
@@ -627,17 +619,23 @@ export async function processTaskCommand(data: JsonRecord, deps: IpcDeps): Promi
 
       // Recalculate next_run if schedule changed. Ignore an invalid schedule
       // pair rather than persisting legacy state that EF-S07 cannot represent.
-      if (updates.schedule_type || updates.schedule_value) {
-        const currentScheduleType = String(updates.schedule_type ?? t.schedule_type);
+      if (updates.schedule_type || updates.schedule_value || data.timezone !== undefined) {
+        const currentScheduleType = updates.schedule_type ?? t.schedule_type;
         const currentScheduleValue = String(updates.schedule_value ?? t.schedule_value);
-        const nextRun = isScheduleType(currentScheduleType)
-          ? computeScheduledNextRun(currentScheduleType, currentScheduleValue)
-          : undefined;
+        let timezone: string | undefined;
+        try {
+          timezone = resolveScheduledTimezone(currentScheduleType, data.timezone === undefined && currentScheduleType === "cron" ? t.timezone : data.timezone);
+        } catch (error) {
+          if (chatJid) await deps.sendMessage(chatJid, `Cannot update task: ${(error as Error).message}`);
+          return;
+        }
+        const nextRun = computeScheduledNextRun(currentScheduleType, currentScheduleValue, timezone);
         if (nextRun === undefined) {
           delete updates.schedule_type;
           delete updates.schedule_value;
         } else {
           updates.next_run = nextRun;
+          if (timezone !== undefined) updates.timezone = timezone;
         }
       }
 

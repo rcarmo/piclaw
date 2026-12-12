@@ -147,6 +147,8 @@ piclaw/
 
 ## Extensions
 
+The native runtime registers `scheduled_tasks` and its `schedule_task` alias directly. They use the accepted session as the task scope and the S07 task store for writes.
+
 ### Inline extension factories
 
 These are compiled into the package and registered via `extensionFactories` on the resource loader:
@@ -159,7 +161,6 @@ These are compiled into the package and registered via `extensionFactories` on t
 | `internalTools` | `list_tools` with capability metadata + intent-based shortlisting |
 | `runtimeScripts` | `list_scripts` for packaged/workspace script discovery and script-JDoc-powered recommendations |
 | `toolActivation` | `activate_tools`, `reset_active_tools` |
-| `scheduledTasks` | `schedule_task`, `scheduled_tasks`, `/tasks`, `/scheduled` |
 | `workspaceSearch` | `search_workspace`, `refresh_workspace_index` |
 | `workspaceMemoryBootstrap` | startup memory bootstrap hook (`before_agent_start`) |
 | `dreamMaintenance` | `/dream` memory-consolidation slash command |

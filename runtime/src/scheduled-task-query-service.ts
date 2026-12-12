@@ -21,6 +21,8 @@ export interface ScheduledTaskQuery {
   include_latest_run_log?: boolean;
   include_run_logs?: boolean;
   run_log_limit?: number;
+  /** By default dashboard totals remain instance-wide, independent of filters. */
+  scope_counts_to_chat?: boolean;
 }
 
 export interface ScheduledTaskRunLogSummary {
@@ -41,6 +43,7 @@ export interface ScheduledTaskInspectionRecord {
   status: ScheduledTaskStatus;
   schedule_type: ScheduledTask["schedule_type"];
   schedule_value: string;
+  timezone?: string;
   next_run: string | null;
   last_run: string | null;
   last_result: string | null;
@@ -104,10 +107,10 @@ function normalizeStatus(status: string | null | undefined): ScheduledTaskStatus
   return TASK_STATUS_VALUES.has(status as ScheduledTaskStatus) ? (status as ScheduledTaskStatus) : null;
 }
 
-function getTaskCounts(): ScheduledTaskCounts {
+function getTaskCounts(chatJid: string | null): ScheduledTaskCounts {
   const rows = getDb()
-    .prepare(`WITH tasks AS (${canonicalScheduledTasksSql}) SELECT status, COUNT(*) as count FROM tasks GROUP BY status`)
-    .all() as Array<{ status: string; count: number }>;
+    .prepare(`WITH tasks AS (${canonicalScheduledTasksSql}) SELECT status, COUNT(*) as count FROM tasks${chatJid ? " WHERE chat_jid = ?" : ""} GROUP BY status`)
+    .all(...(chatJid ? [chatJid] : [])) as Array<{ status: string; count: number }>;
   const map = new Map(rows.map((row) => [row.status, row.count]));
   return {
     active: map.get("active") ?? 0,
@@ -150,6 +153,7 @@ function mapTaskRow(row: ScheduledTask, includeLatestRunLog: boolean, includeRun
     status: row.status,
     schedule_type: row.schedule_type,
     schedule_value: row.schedule_value,
+    ...(row.timezone ? { timezone: row.timezone } : {}),
     next_run: row.next_run,
     last_run: row.last_run,
     last_result: row.last_result,
@@ -202,7 +206,7 @@ export function listScheduledTasks(query: ScheduledTaskQuery = {}): ScheduledTas
       .all(...params, limit) as { id: string }[];
 
     return {
-      counts: getTaskCounts(),
+      counts: getTaskCounts(query.scope_counts_to_chat ? chatJid : null),
       tasks: rows.map(row => mapTaskRow(readCanonicalScheduledTask(db, row.id)!, includeLatestRunLog, includeRunLogs, runLogLimit)),
     };
   })();
