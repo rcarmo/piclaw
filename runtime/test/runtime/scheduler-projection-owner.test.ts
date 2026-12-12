@@ -36,7 +36,9 @@ for(const mode of ['success','error','abandon'] as const)test(`S07 is the sole s
       expect(getTaskById(id)?.status).toBe('completed');
       const logs=getTaskRunLogs(id);expect(logs).toHaveLength(1);expect(logs[0]?.status).toBe(mode);
       expect(mode==='success'?logs[0]?.result:logs[0]?.error).toContain(mode==='success'?'captured-success':'captured-error');
-      expect(sent).toHaveLength(mode==='success'?1:0);
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).toContain(mode==='success'?'captured-success':'captured-error');
+      if(mode==='error')expect(sent[0]).toContain(`Scheduled task failed: ${id}`);
     }
     expect(db.query('PRAGMA busy_timeout').get()).toEqual({timeout:0});
   }finally{transactionSpy?.mockRestore();await closeDatabase();restore();ws.cleanup();}

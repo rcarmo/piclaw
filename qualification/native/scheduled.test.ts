@@ -34,7 +34,7 @@ function captureRenewals() {
   return { callbacks, restore: () => { globalThis.setTimeout = original; } };
 }
 
-async function setup(rootOnDisk = false) {
+async function setup(rootOnDisk = false, reportFailure = false) {
   await mkdir(resolve(process.env.PICLAW_WORKSPACE!, ".piclaw"), { recursive: true });
   await writeFile(resolve(process.env.PICLAW_WORKSPACE!, ".piclaw/config.json"), JSON.stringify({ domains: { access: { mode: "single-user" } } }));
   process.env.PICLAW_DB_IN_MEMORY = rootOnDisk ? "0" : "1";
@@ -112,7 +112,8 @@ async function setup(rootOnDisk = false) {
         expect(leases.get(lease.record.runId)).toEqual(lease);
         const record=value(await actual.get(lease.record.runId));
         if(!record||record.acceptedSourceSeq===null||record.operationId===null||!options?.signal)throw Error('Real scheduler source/lifetime required');
-        return {status:'success',result:await dispatch({requestId:record.runId,chatJid:lease.task.chatJid,sourceSeq:record.acceptedSourceSeq,operationId:record.operationId,payloadRef:lease.task.payloadRef,modelLabel:lease.task.modelLabel,signal:options.signal})};
+        const result = await dispatch({requestId:record.runId,chatJid:lease.task.chatJid,sourceSeq:record.acceptedSourceSeq,operationId:record.operationId,payloadRef:lease.task.payloadRef,modelLabel:lease.task.modelLabel,signal:options.signal});
+        return reportFailure ? { status: 'error', result: null, error: 'Synthetic scheduled failure' } : { status: 'success', result };
       },
     } as unknown as SchedulerDeps["agentPool"],
     sendMessage: async (_jid, text) => { sent.push(text); },
@@ -216,6 +217,32 @@ for (const lostAcks of [1, 2, "unknown_then_not_applied", "unknown_probe_unavail
     expect(h.db.query("SELECT count(*) AS n FROM service_effect_s07_run_logs").get()).toEqual({ n: 1 });
   } finally { await h.close(); }
 }, 15000);
+
+test("lost failure completion acknowledgement publishes one notice without replay", async () => {
+  const h = await setup(false, true);
+  const complete = h.store.complete.bind(h.store);
+  let first = true;
+  h.store.complete = async request => {
+    const result = await complete(request);
+    if (first && result.ok) {
+      first = false;
+      expect(h.sent).toEqual([]);
+      return { ok: false, error: { _tag: "storage_unavailable", certainty: "unknown", retryable: true } };
+    }
+    return result;
+  };
+  try {
+    await h.poll();
+    await until(() => h.queue.getMetrics().succeeded === 1);
+    await h.poll();
+    expect(first).toBe(false);
+    expect(h.fixture.host.modelCalls).toBe(1);
+    expect(h.sent).toHaveLength(1);
+    expect(h.sent[0]).toContain("Scheduled task failed: scheduled-fixture");
+    expect(h.sent[0]).toContain("Synthetic scheduled failure");
+    expect(getTaskRunLogs("scheduled-fixture")).toEqual([expect.objectContaining({ status: "error" })]);
+  } finally { await h.close(); }
+}, 15_000);
 
 test("real renewal failure cancels pending durable work; late callback cannot settle a revised successor", async () => {
   const h = await setup();

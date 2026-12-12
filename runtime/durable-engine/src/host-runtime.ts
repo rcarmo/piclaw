@@ -2834,7 +2834,11 @@ export class HostConversationRuntime {
         }
         status=await verify();this.fence();
       }
-      if(status.status!=='done')return{status:'error' as const,result:null,error:'Scheduled native work cancelled or unanswered'};
+      if(status.status!=="done") {
+        const detail = status.status === "unanswered" ? status.detail : undefined;
+        return { status: "error" as const, result: null, error: parseModelFailure(detail)
+          ? modelFailureNotice(detail, submissionId) : "Scheduled native work cancelled or unanswered" };
+      }
       const answer=status.answer,entry=(await this.storage.entry(copy.conversationId,answer,cleanup))?.entry;this.fence();
       if(entry?.kind!=='pi.assistant'||entry.conversationId!==copy.conversationId||entry.model?.length!==1||entry.model[0]?.role!=='assistant')throw Error('Scheduled SDK answer missing');
       const message=entry.model[0];return{status:'success' as const,result:message.content.filter(part=>part.type==='text').map(part=>part.text).join(''),usage:message.usage};

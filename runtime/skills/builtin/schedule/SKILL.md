@@ -17,7 +17,6 @@ Example:
 ```text
 scheduled_tasks({
   action: "create",
-  chat_jid: "web:default",
   schedule_type: "once",
   schedule_value: "2026-03-09T09:00:00Z",
   task_kind: "agent",
@@ -34,6 +33,7 @@ Compatibility note: `schedule_task(...)` is the older alias if the structured to
   - `once`: ISO timestamp (UTC recommended)
   - `cron`: cron expression
   - `interval`: milliseconds
+- `timezone`: cron only. Pass `"UTC"` for a fixed UTC time or an IANA zone such as `"Europe/Lisbon"` for local time with daylight saving. If omitted, the current server zone is saved with the task.
 - `task_kind`: `agent` or `shell`
 - `prompt` for agent tasks
 - `command` for shell tasks
@@ -41,7 +41,7 @@ Compatibility note: `schedule_task(...)` is the older alias if the structured to
 
 ## IPC fallback
 
-If tool access is unavailable, write an IPC JSON file to `$PICLAW_DATA/ipc/tasks/`:
+On a single-user installation, operators can write an IPC JSON file to `$PICLAW_DATA/ipc/tasks/`:
 
 ```bash
 cat > "$PICLAW_DATA/ipc/tasks/schedule_$(date +%s)_$$.json" <<EOF
@@ -69,23 +69,13 @@ For a shell task, keep the same envelope and change only the task-specific field
 }
 ```
 
+Cron IPC requests also accept `"timezone"`. An `update_task` request keeps the saved zone unless it explicitly sets a new one or switches away from cron.
+
 ## Verify it was scheduled
 
-```sql
-SELECT id, chat_jid, task_kind, schedule_type, schedule_value, status, next_run
-FROM scheduled_tasks
-ORDER BY created_at DESC
-LIMIT 5;
-```
-
-Execution history:
-
-```sql
-SELECT task_id, run_at, duration_ms, status
-FROM task_run_logs
-ORDER BY id DESC
-LIMIT 10;
-```
+- Use `scheduled_tasks` with `action: "list"` to list tasks in this session.
+- Use `action: "get"`, the task `id`, and `include_run_logs: true` to inspect the saved schedule, next run and recent history.
+- Use `pause`, `resume`, `mute`, `unmute` or `delete` with the task ID. Muting suppresses push, not chat output or failure notices.
 
 ## Response requirements
 
@@ -94,12 +84,13 @@ After creating a schedule, respond with:
 - task ID
 - schedule type
 - schedule value
-- next run time in human-readable local time, if available
+- cron timezone, if applicable
+- next run time, with its timezone
 
 ## Notes
 
 - Shell tasks are pre-validated: no newlines, no destructive patterns, and `cwd` must stay inside `/workspace`.
-- Use UTC for human-facing schedules unless the user asked for another timezone.
+- Ask which timezone the user means if the requested wall-clock time is ambiguous.
 
 ## Environment
 

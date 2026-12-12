@@ -11,7 +11,7 @@ import {
   listScheduledTasks,
   type ScheduledTaskInspectionRecord,
 } from "../scheduled-task-query-service.js";
-import { computeNextRun } from "../task-scheduler-utils.js";
+import { computeNextRun, resolveScheduledTimezone } from "../task-scheduler-utils.js";
 import type { ScheduledTask } from "../types.js";
 import { createUuid } from "../utils/ids.js";
 import { validateShellCommand, validateShellCwd } from "../utils/task-validation.js";
@@ -34,6 +34,8 @@ type ScheduledTaskToolParams = {
   no_nudge?: boolean;
   schedule_type?: ScheduleType;
   schedule_value?: string | number;
+  timezone?: string;
+  include_run_logs?: boolean;
   prompt?: string;
   model?: string;
   task_kind?: "agent" | "shell";
@@ -42,13 +44,13 @@ type ScheduledTaskToolParams = {
   timeout_sec?: number;
 };
 
-function computeInitialRun(scheduleType: ScheduleType, scheduleValue: string): string | null {
+function computeInitialRun(scheduleType: ScheduleType, scheduleValue: string, timezone?: string): string | null {
   if (scheduleType === "once") {
     const d = new Date(scheduleValue);
     if (isNaN(d.getTime())) return null;
     return d.toISOString();
   }
-  return computeNextRun(scheduleType, scheduleValue);
+  return computeNextRun(scheduleType, scheduleValue, { timezone });
 }
 
 const STATUS_VALUES = new Set(["active", "paused", "completed"] as const);
@@ -87,7 +89,8 @@ function formatTask(row: ScheduledTaskInspectionRecord): string {
     : row.task_kind === "internal"
       ? "internal"
       : "agent";
-  return `• ${row.id} (${row.status}${muted}) — ${kind} ${row.schedule_type} ${row.schedule_value}, ${next}${model} — ${row.summary}`;
+  const zone = row.timezone ? ` (${row.timezone})` : "";
+  return `• ${row.id} (${row.status}${muted}) — ${kind} ${row.schedule_type} ${row.schedule_value}${zone}, ${next}${model} — ${row.summary}`;
 }
 
 function listTasks(filter: string | null): { summary: string; lines: string[] } {
@@ -121,22 +124,23 @@ const TaskKindSchema = Type.Union([
 ], { description: "Task kind: agent or shell." });
 
 /** Parameters for the backward-compatible schedule_task alias. */
-const ScheduleTaskSchema = Type.Object({
-  chat_jid: Type.Optional(Type.String({ description: "Target chat JID (default: web:default)." })),
+export const ScheduleTaskSchema = Type.Object({
+  chat_jid: Type.Optional(Type.String({ description: "Optional chat JID. Native calls may only use the current session." })),
   schedule_type: ScheduleTypeSchema,
   schedule_value: ScheduleValueSchema,
+  timezone: Type.Optional(Type.String({ maxLength: 128, description: "IANA zone for cron; defaults to the server zone at creation." })),
   prompt: Type.Optional(Type.String({ description: "Agent prompt (for task_kind=agent)." })),
   model: Type.Optional(Type.String({ description: "Model override (agent tasks only)." })),
   task_kind: Type.Optional(TaskKindSchema),
   command: Type.Optional(Type.String({ description: "Shell command to execute using the host shell (bash/sh on POSIX, PowerShell/cmd on Windows)." })),
   cwd: Type.Optional(Type.String({ description: "Working directory for shell tasks (relative to workspace)." })),
   timeout_sec: Type.Optional(Type.Integer({ description: "Shell timeout in seconds.", minimum: 1, maximum: 3600 })),
-  notify: Type.Optional(Type.Boolean({ description: "Whether successful task output should trigger a Pushover nudge. Defaults true." })),
+  notify: Type.Optional(Type.Boolean({ description: "Whether task output should trigger a Pushover nudge. Defaults true." })),
   muted: Type.Optional(Type.Boolean({ description: "Set true to suppress Pushover nudges for this task." })),
   no_nudge: Type.Optional(Type.Boolean({ description: "Compatibility alias for muted=true." })),
-});
+}, { additionalProperties: false });
 
-const ScheduledTaskToolSchema = Type.Object({
+export const ScheduledTaskToolSchema = Type.Object({
   action: Type.Optional(Type.Union([
     Type.Literal("create"),
     Type.Literal("list"),
@@ -148,7 +152,7 @@ const ScheduledTaskToolSchema = Type.Object({
     Type.Literal("delete"),
   ], { description: "Scheduled task action." })),
   id: Type.Optional(Type.String({ description: "Specific task ID for get/pause/resume/mute/unmute/delete." })),
-  chat_jid: Type.Optional(Type.String({ description: "Optional chat JID filter or create target." })),
+  chat_jid: Type.Optional(Type.String({ description: "Optional chat JID. Native calls may only use the current session." })),
   status: Type.Optional(Type.Union([
     Type.Literal("active"),
     Type.Literal("paused"),
@@ -157,18 +161,20 @@ const ScheduledTaskToolSchema = Type.Object({
   limit: Type.Optional(Type.Integer({ description: "Max tasks to return for action=list (1-50).", minimum: 1, maximum: 50 })),
   include_latest_run_log: Type.Optional(Type.Boolean({ description: "Include the most recent task run log summary when available." })),
   allow_internal: Type.Optional(Type.Boolean({ description: "Allow pause/resume/delete/mute/unmute for builtin internal tasks." })),
-  notify: Type.Optional(Type.Boolean({ description: "For action=create, whether successful task output should trigger a Pushover nudge. Defaults true." })),
+  notify: Type.Optional(Type.Boolean({ description: "For action=create, whether task output should trigger a Pushover nudge. Defaults true." })),
   muted: Type.Optional(Type.Boolean({ description: "For action=create, set true to suppress Pushover nudges for this task." })),
   no_nudge: Type.Optional(Type.Boolean({ description: "For action=create, compatibility alias for muted=true." })),
   schedule_type: Type.Optional(ScheduleTypeSchema),
   schedule_value: Type.Optional(ScheduleValueSchema),
+  timezone: ScheduleTaskSchema.properties.timezone,
+  include_run_logs: Type.Optional(Type.Boolean({ description: "Include up to five recent run logs (get only)." })),
   prompt: Type.Optional(Type.String({ description: "Agent prompt (for action=create and task_kind=agent)." })),
   model: Type.Optional(Type.String({ description: "Model override (create only; agent tasks only)." })),
   task_kind: Type.Optional(TaskKindSchema),
   command: Type.Optional(Type.String({ description: "Shell command for action=create and task_kind=shell." })),
   cwd: Type.Optional(Type.String({ description: "Working directory for shell tasks (relative to workspace)." })),
   timeout_sec: Type.Optional(Type.Integer({ description: "Shell timeout in seconds.", minimum: 1, maximum: 3600 })),
-});
+}, { additionalProperties: false });
 
 function formatTaskDetail(row: ScheduledTaskInspectionRecord): string {
   const lines = [
@@ -176,7 +182,7 @@ function formatTaskDetail(row: ScheduledTaskInspectionRecord): string {
     `chat: ${row.chat_jid}`,
     `kind: ${row.task_kind}`,
     `status: ${row.status}`,
-    `schedule: ${row.schedule_type} ${row.schedule_value}`,
+    `schedule: ${row.schedule_type} ${row.schedule_value}${row.timezone ? ` (${row.timezone})` : ""}`,
     `next_run: ${row.next_run ?? "n/a"}`,
     `last_run: ${row.last_run ?? "n/a"}`,
     `last_result: ${row.last_result ?? "n/a"}`,
@@ -191,6 +197,10 @@ function formatTaskDetail(row: ScheduledTaskInspectionRecord): string {
     );
     if (row.latest_run_log.result_summary) lines.push(`latest_result: ${row.latest_run_log.result_summary}`);
     if (row.latest_run_log.error_summary) lines.push(`latest_error: ${row.latest_run_log.error_summary}`);
+  }
+  if (row.recent_run_logs?.length) {
+    lines.push("Recent runs:", ...row.recent_run_logs.map(run =>
+      `• ${run.run_at}: ${run.status}${run.error_summary || run.result_summary ? ` — ${run.error_summary || run.result_summary}` : ""}`));
   }
   return lines.join("\n");
 }
@@ -240,6 +250,10 @@ function createScheduledTask(params: ScheduledTaskToolParams): AgentToolResult<R
     return makeTextResult("Invalid schedule value.", failureDetails("create", { chat_jid: chatJid }));
   }
 
+  let timezone: string | undefined;
+  try { timezone = resolveScheduledTimezone(scheduleType, params.timezone); }
+  catch (error) { return makeTextResult((error as Error).message, failureDetails("create", { chat_jid: chatJid })); }
+
   const taskKind = params.task_kind === "shell" || params.command ? "shell" : "agent";
   if (taskKind === "agent") {
     const prompt = typeof params.prompt === "string" ? params.prompt.trim() : "";
@@ -247,7 +261,7 @@ function createScheduledTask(params: ScheduledTaskToolParams): AgentToolResult<R
       return makeTextResult("Missing prompt for agent task.", failureDetails("create", { chat_jid: chatJid }));
     }
 
-    const nextRun = computeInitialRun(scheduleType, scheduleValue);
+    const nextRun = computeInitialRun(scheduleType, scheduleValue, timezone);
     if (!nextRun) {
       return makeTextResult("Invalid schedule value.", failureDetails("create", { chat_jid: chatJid }));
     }
@@ -264,17 +278,19 @@ function createScheduledTask(params: ScheduledTaskToolParams): AgentToolResult<R
       notify_on_complete: normalizeNotifyOnComplete(params),
       schedule_type: scheduleType,
       schedule_value: scheduleValue,
+      timezone,
       next_run: nextRun,
       status: "active",
       created_at: new Date().toISOString(),
     });
     return makeTextResult(
-      `Scheduled agent task for ${chatJid}.`,
+      `Scheduled agent task ${taskId}. Next run: ${nextRun}${timezone ? ` (cron zone: ${timezone})` : ""}.`,
       successDetails("create", {
         schedule_accepted: true,
         id: taskId,
         task_kind: "agent",
         next_run: nextRun,
+        timezone,
         chat_jid: chatJid,
         notify_on_complete: normalizeNotifyOnComplete(params),
       }),
@@ -296,7 +312,7 @@ function createScheduledTask(params: ScheduledTaskToolParams): AgentToolResult<R
     return makeTextResult(cwdResult.error || "Invalid cwd.", failureDetails("create", { chat_jid: chatJid, task_kind: "shell" }));
   }
 
-  const nextRun = computeInitialRun(scheduleType, scheduleValue);
+  const nextRun = computeInitialRun(scheduleType, scheduleValue, timezone);
   if (!nextRun) {
     return makeTextResult("Invalid schedule value.", failureDetails("create", { chat_jid: chatJid, task_kind: "shell" }));
   }
@@ -314,17 +330,19 @@ function createScheduledTask(params: ScheduledTaskToolParams): AgentToolResult<R
     notify_on_complete: normalizeNotifyOnComplete(params),
     schedule_type: scheduleType,
     schedule_value: scheduleValue,
+    timezone,
     next_run: nextRun,
     status: "active",
     created_at: new Date().toISOString(),
   });
 
   return makeTextResult(
-    `Scheduled shell task for ${chatJid}.`,
+    `Scheduled shell task ${taskId}. Next run: ${nextRun}${timezone ? ` (cron zone: ${timezone})` : ""}.`,
     successDetails("create", {
       id: taskId,
       task_kind: "shell",
       next_run: nextRun,
+      timezone,
       chat_jid: chatJid,
       notify_on_complete: normalizeNotifyOnComplete(params),
     }),
@@ -340,7 +358,7 @@ function getTaskForMutation(action: "pause" | "resume" | "mute" | "unmute" | "de
   }
 
   const task = getTaskById(id);
-  if (!task) {
+  if (!task || (params.chat_jid && task.chat_jid !== params.chat_jid)) {
     return makeTextResult(`No scheduled task found for ${id}.`, failureDetails(action, { found: false, id }));
   }
 
@@ -450,6 +468,7 @@ function resumeTask(params: ScheduledTaskToolParams): AgentToolResult<Record<str
       old_status: task.status,
       new_status: updated.status,
       next_run: updated.next_run,
+      timezone: updated.timezone,
     }),
   );
 }
@@ -510,7 +529,7 @@ function deleteScheduledTask(params: ScheduledTaskToolParams): AgentToolResult<R
   );
 }
 
-function inspectScheduledTasks(params: ScheduledTaskToolParams): AgentToolResult<Record<string, unknown>> {
+function inspectScheduledTasks(params: ScheduledTaskToolParams, scopeCounts: boolean): AgentToolResult<Record<string, unknown>> {
   const action = params.action || "list";
   const includeLatestRunLog = params.include_latest_run_log === true;
   if (action === "get") {
@@ -526,6 +545,7 @@ function inspectScheduledTasks(params: ScheduledTaskToolParams): AgentToolResult
       chat_jid: typeof params.chat_jid === "string" ? params.chat_jid.trim() : null,
       status: typeof params.status === "string" ? params.status as TaskStatus : null,
       include_latest_run_log: includeLatestRunLog,
+      include_run_logs: params.include_run_logs === true,
     });
     if (!task) {
       return makeTextResult(`No scheduled task found for ${id}.`, {
@@ -547,6 +567,7 @@ function inspectScheduledTasks(params: ScheduledTaskToolParams): AgentToolResult
     chat_jid: typeof params.chat_jid === "string" ? params.chat_jid.trim() : null,
     status: typeof params.status === "string" ? params.status as TaskStatus : null,
     limit: typeof params.limit === "number" ? params.limit : undefined,
+    scope_counts_to_chat: scopeCounts,
     include_latest_run_log: includeLatestRunLog,
   });
   const header = `Scheduled tasks\nActive ${result.counts.active} • Paused ${result.counts.paused} • Completed ${result.counts.completed}`;
@@ -566,9 +587,15 @@ function inspectScheduledTasks(params: ScheduledTaskToolParams): AgentToolResult
   });
 }
 
-function executeScheduledTasks(params: ScheduledTaskToolParams): AgentToolResult<Record<string, unknown>> {
+export function executeScheduledTasks(params: ScheduledTaskToolParams, ownedChat?: string): AgentToolResult<Record<string, unknown>> {
   if (readAccessConfig().mode !== "single-user") return makeTextResult("Scheduling tools are disabled until owner-bound task and queue authority is integrated.", { error: "access_denied" });
   const action = params.action || "list";
+  if (ownedChat) {
+    if (params.chat_jid !== undefined && params.chat_jid !== ownedChat) {
+      return makeTextResult("Scheduling is limited to this session.", failureDetails(action));
+    }
+    params = { ...params, chat_jid: ownedChat };
+  }
   switch (action) {
     case "create":
       return createScheduledTask(params);
@@ -585,7 +612,7 @@ function executeScheduledTasks(params: ScheduledTaskToolParams): AgentToolResult
     case "get":
     case "list":
     default:
-      return inspectScheduledTasks(params);
+      return inspectScheduledTasks(params, !!ownedChat);
   }
 }
 
