@@ -54,22 +54,6 @@
         height: 3px;
     }
 
-    .compose-session-trigger-top {
-        position: absolute;
-        top: 4px;
-        right: 6px;
-        z-index: 7;
-        align-self: auto;
-        max-width: min(42vw, 148px);
-        margin-bottom: 0;
-    }
-
-    /* Reserve the pill's first row without narrowing every text line. */
-    .compose-session-trigger-top + .compose-input-main textarea {
-        padding-top: 30px;
-        padding-right: 0;
-    }
-
     .compose-queue-stack {
         margin: var(--chat-surface-stack-gap) 0 0;
     }
@@ -226,21 +210,6 @@
 
     .compose-model-meta {
         min-width: 0;
-    }
-
-    .compose-session-trigger-top {
-        position: absolute;
-        top: 4px;
-        right: 6px;
-        z-index: 7;
-        align-self: auto;
-        max-width: min(42vw, 148px);
-        margin-bottom: 0;
-    }
-
-    .compose-session-trigger-top + .compose-input-main textarea {
-        padding-top: 30px;
-        padding-right: 0;
     }
 
     .compose-model-hint,

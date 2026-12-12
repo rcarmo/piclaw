@@ -40,7 +40,7 @@
   "web/src/components/compose-box.ts(3393,37): error TS2554: Expected 1 arguments, but got 0.",
   "web/src/components/compose-box.ts(3405,41): error TS2554: Expected 1 arguments, but got 0.",
   "web/src/components/compose-box.ts(3608,127): error TS2554: Expected 2-3 arguments, but got 1.",
-  "web/src/components/compose-box.ts(4160,46): error TS2554: Expected 2-3 arguments, but got 0.",
+  "web/src/components/compose-box.ts(4140,46): error TS2554: Expected 2-3 arguments, but got 0.",
   "web/src/components/intel-gpu-meters.ts(166,50): error TS2339: Property 'nowMs' does not exist on type '{}'.",
   "web/src/components/intel-gpu-meters.ts(166,75): error TS2339: Property 'nowMs' does not exist on type '{}'.",
   "web/src/components/intel-gpu-meters.ts(167,52): error TS2339: Property 'lastSuccessAtMs' does not exist on type '{}'.",
