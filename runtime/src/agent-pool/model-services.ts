@@ -8,6 +8,7 @@ import {
 import type { ModelsRefreshOptions, ModelsRefreshResult } from "@earendil-works/pi-ai";
 
 import { getPiclawAgentDir } from "../core/agent-dir.js";
+import { isCompiledCore } from "../runtime/compiled-build-identity.js";
 import { FileCredentialStore, type PiclawCredentialStore } from "./credential-store.js";
 import { createRuntimeCredentialStore } from "./runtime-credential-store.js";
 import { installOpenAICompletionsUsageCompatibility } from "./openai-completions-usage-compat.js";
@@ -48,6 +49,9 @@ export interface CreateRuntimeModelServicesOptions {
 export async function createRuntimeModelServices(
   options: CreateRuntimeModelServicesOptions = {},
 ): Promise<RuntimeModelServices> {
+  // The SDK exposes literal lazy flow loaders for bundled consumers. Keep the
+  // source install and standalone Pi CLI on their existing provider resolver.
+  if (isCompiledCore()) (await import("@earendil-works/pi-ai/lazy-oauth")).registerLazyOAuthFlows();
   const agentDir = options.agentDir ?? getPiclawAgentDir();
   const credentialStore = options.credentialStore ?? new FileCredentialStore(join(agentDir, "auth.json"));
   const createModelRuntime = options.createModelRuntime ?? ((runtimeOptions) => ModelRuntime.create(runtimeOptions));

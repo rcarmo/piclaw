@@ -79,7 +79,7 @@ make_root() {
 }
 
 if [[ ${1:-} == --namespace ]]; then
-  [[ $(id -u) == 0 && $$ == 1 && $# == 6 && ( $6 == true || $6 == false ) && $3 =~ ^[1-9][0-9]*$ && $4 =~ ^[1-9][0-9]*$ ]] || exit 2
+  [[ $(id -u) == 0 && $$ == 1 && $# == 6 && ( $6 == baseline || $6 == recovery || $6 == codex ) && $3 =~ ^[1-9][0-9]*$ && $4 =~ ^[1-9][0-9]*$ ]] || exit 2
   out=$2; uid=$3; gid=$4; bun=$5
   [[ $(/usr/bin/ip -o link show | wc -l) == 1 ]] || exit 2
   /usr/bin/ip link set lo up
@@ -119,17 +119,28 @@ if [[ ${1:-} == --namespace ]]; then
       fi
     fi
   ); done
-  if [[ $6 == true ]]; then
+  if [[ $6 == recovery ]]; then
     source "$repo/scripts/qualification/compiled-core-recovery.sh"
     probe_recovery "$out/recovery" "$uid" "$gid" "$bun"
-  fi
+  elif [[ $6 == codex ]]; then (
+    cwd="$out/codex"; root="$cwd/root"
+    make_root "$cwd" "$uid" "$gid"
+    install -d -o "$uid" -g "$gid" "$root/fixture/home/agent"
+    install -m 755 "$out/codex-wire" "$root/tool/codex-wire"
+    /usr/bin/timeout 15s env -i HOME=/fixture/home TMPDIR=/fixture/tmp PATH=/nonexistent PI_OFFLINE=1 \
+      /usr/sbin/chroot --userspec="$uid:$gid" --groups="$gid" "$root" /tool/setpriv --no-new-privs \
+      /tool/codex-wire /fixture/home/agent > "$cwd/result.json" 2> "$cwd/probe.log"
+  ); fi
   exit
 fi
 
-recovery=false
-if [[ ${1:-} == --recovery-zfs ]]; then recovery=true; shift; fi
+qualification=baseline
+case ${1:-} in
+  --recovery-zfs) qualification=recovery; shift ;;
+  --codex-wire) qualification=codex; shift ;;
+esac
 [[ $(id -u) != 0 && $(uname -sm) == 'Linux x86_64' && $# == 2 ]] || {
-  echo 'Usage: compiled-core-smoke.sh [--recovery-zfs] /absolute/path/to/bun /absolute/path/to/new-output-directory' >&2; exit 2;
+  echo 'Usage: compiled-core-smoke.sh [--recovery-zfs|--codex-wire] /absolute/path/to/bun /absolute/path/to/new-output-directory' >&2; exit 2;
 }
 bun=$(realpath -e -- "$1")
 [[ -f $bun && -x $bun && $2 == /* && ! -e $2 && ! -L $2 ]] || exit 2
@@ -141,9 +152,11 @@ cd "$repo"
 # Compare both modes against the same checkout. Record candidate changes in the receipt.
 mkdir -m 700 -- "$out"
 mkdir -- "$out/source" "$out/compiled" "$out/tmp"
-if [[ $recovery == true ]]; then
+if [[ $qualification == recovery ]]; then
   [[ $(stat -fc '%T' "$out") == zfs ]] || { echo 'Recovery qualification requires a new output directory on ZFS' >&2; exit 2; }
   mkdir -- "$out/recovery"
+elif [[ $qualification == codex ]]; then
+  mkdir -- "$out/codex"
 fi
 # Copy the read-only UI payload out of the checkout. No SDK or server code is copied.
 cp -a runtime/web/static "$out/web-assets"
@@ -157,8 +170,13 @@ build=("$bun" --no-env-file build --compile --target=bun-linux-x64 --format=esm 
   --metafile="$out/build.json" --outfile="$out/piclaw" runtime/src/index.ts runtime/src/db/sqlite-checkpoint-worker.ts)
 printf '%q ' "${build[@]}" > "$out/build-command.txt"; printf '\n' >> "$out/build-command.txt"
 nice -n 10 "${build[@]}" > "$out/build.log" 2>&1
+if [[ $qualification == codex ]]; then
+  nice -n 10 "$bun" --no-env-file build --compile --target=bun-linux-x64 --format=esm --bytecode \
+    --define "__PICLAW_COMPILED_IDENTITY__=$identity" --no-compile-autoload-dotenv --no-compile-autoload-bunfig \
+    --compile-executable-path="$bun" --outfile="$out/codex-wire" scripts/qualification/compiled-core-codex-wire.ts > "$out/codex/build.log" 2>&1
+fi
 /usr/bin/timeout --signal=TERM --kill-after=8s 170s sudo -n /usr/bin/unshare --mount --pid --fork --kill-child --net --propagation private /usr/bin/env -i PATH=/usr/bin:/bin \
-  /bin/bash "$repo/scripts/qualification/compiled-core-smoke.sh" --namespace "$out" "$(id -u)" "$(id -g)" "$bun" "$recovery"
+  /bin/bash "$repo/scripts/qualification/compiled-core-smoke.sh" --namespace "$out" "$(id -u)" "$(id -g)" "$bun" "$qualification"
 "$bun" --no-env-file scripts/qualification/compiled-core-inventory.ts "$out"
 expected=$(jq -er .version package.json)
 ready() {
@@ -172,5 +190,8 @@ fi
 if ! ready compiled || ! ready compiled/reopen || [[ ! -s $out/compiled/reopen-store.json ]]; then
   echo "Compiled version, startup or same-store reopen failed; see $out/inventory.json" >&2
   exit 1
+fi
+if [[ $qualification == codex ]]; then
+  jq -e '.explicitUtf8Sse and .websocketFallback and .compressionFallback' "$out/codex/result.json" >/dev/null
 fi
 printf 'Source and compiled startup passed; compiled SQLite reopened: %s\n' "$out/inventory.json"

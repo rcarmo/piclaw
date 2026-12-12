@@ -25,12 +25,17 @@ Run the same harness with `--recovery-zfs` and a new output directory on ZFS. Th
 
 The recovery probe starts an offline test provider on loopback and serves it to the real compiled process. It verifies that a competing process cannot acquire the store. A scheduled-task tool call commits one effect; the probe kills the disposable server while the provider holds its next response and the submission is still active. The reopened server must acquire the stale lock through normal recovery, finish the exact submission and keep the original task ID with no duplicate effect. A subsequent cold reopen must preserve the compaction entry, a private side prompt's fork and the erasure of a separate selected session. The probe requires the managed checkpoint worker and a PASSIVE checkpoint observation, with no fallback. It records the result in `recovery/result.json`.
 
+## Qualify the Codex wire
+
+Use `--codex-wire` to build a separate test executable against the same verified SDK as the server. It exercises the production model factory's compiled OAuth registration and runs the same wire cases as the installed-source smoke: explicit UTF-8 SSE, rejected WebSocket upgrade, and refusal by the zstd compressor. All provider responses are synthetic. The test binary runs in a separate loopback-only root without an installed SDK, and records its digest and results in `inventory.json`.
+
+Earendil now ships literal lazy OAuth loaders for bundles. Compiled Core registers them through the public SDK before model preparation. Source Core keeps the installed resolver, and the standalone Pi launcher is unchanged. The build rejects mismatched source or patch bytes before emitting either binary.
+
 ## Baseline and remaining edges
 
 The unmodified 4.0.7 baseline at `42e71eaaa` produced a 142,567,600-byte executable (3,627 metafile inputs). It printed `unknown` and exited before listening, because the SDK verifier tried to resolve `@earendil-works/pi-coding-agent/package.json` from `/`. The computed URL in bootstrap left `default-application-runtime.ts` out of the bundle. A literal lazy import now includes it and preserves startup ordering.
 
 The first compiled build with the engine and verified identity contained 4,163 metafile inputs and weighed 164,333,744 bytes. It served Classic and its bundle with a separately staged web tree. These single-run sizes do not establish startup or RSS improvements over the portable package.
 
-- [#2231](https://github.com/rcarmo/piclaw/issues/2231): prove the compiled Codex SSE wire path.
 - [#2232](https://github.com/rcarmo/piclaw/issues/2232): make the remaining workers and static assets relocatable; determine the exact QuickJS, image, Sharp and Iroh files used on each target. The recovery probe covers the SQLite checkpoint worker on ZFS, not the other workers or the full Classic interaction suite.
 - [#2233](https://github.com/rcarmo/piclaw/issues/2233): keep approved add-on entrypoints behind the existing runtime loader. The smoke does not admit independently installed add-ons or invoke real providers.
