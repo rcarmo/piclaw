@@ -1687,7 +1687,7 @@ export function ComposeBox({
         const nextHeight = clampComposeManualHeight(height);
         textarea.style.minHeight = `${nextHeight}px`;
         textarea.style.height = `${nextHeight}px`;
-        textarea.style.overflowY = textarea.scrollHeight > nextHeight ? 'auto' : 'hidden';
+        textarea.style.overflowY = textarea.scrollHeight > textarea.clientHeight ? 'auto' : 'hidden';
         return nextHeight;
     };
 
@@ -1708,7 +1708,7 @@ export function ComposeBox({
             Math.min(textarea.scrollHeight, getComposeAutoMaxHeight()),
         );
         textarea.style.height = `${nextHeight}px`;
-        textarea.style.overflowY = textarea.scrollHeight > nextHeight ? 'auto' : 'hidden';
+        textarea.style.overflowY = textarea.scrollHeight > textarea.clientHeight ? 'auto' : 'hidden';
     };
 
     /** Update slash autocomplete matches based on current input. */
@@ -3615,26 +3615,6 @@ export function ComposeBox({
                 onDragLeave=${handleDragLeave}
                 onDrop=${handleDrop}
             >
-                ${showSessionSwitcherButton && html`
-                    <div
-                        ref=${sessionTriggerRef}
-                        class="compose-session-trigger-group compose-session-trigger-top"
-                    >
-                        <button
-                            type="button"
-                            class=${`compose-session-trigger compose-session-trigger-pill${showSessionPopup ? ' active' : ''}`}
-                            data-testid="session-switcher"
-                            onClick=${toggleSessionPopup}
-                            title=${currentSessionAgent?.chat_jid || currentChatJid}
-                            aria-label=${currentSessionAgent?.agent_name
-                                ? `Manage sessions for @${currentSessionAgent.agent_name}`
-                                : 'Manage Sessions/Agents'}
-                            aria-expanded=${showSessionPopup ? 'true' : 'false'}
-                        >
-                            <span class="compose-current-agent-label active">${currentSessionAgent?.agent_name ? `@${currentSessionAgent.agent_name}` : 'Sessions'}</span>
-                        </button>
-                    </div>
-                `}
                 <div class="compose-input-main">
                     ${hasAttachments && html`
                         <div class="compose-file-refs">
@@ -4191,6 +4171,26 @@ export function ComposeBox({
                                             : html`<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="16" height="16" rx="2.5"/></svg>`}
                                     </button>
                                 `}
+                        </div>
+                    `}
+                    ${showSessionSwitcherButton && html`
+                        <div
+                            ref=${sessionTriggerRef}
+                            class="compose-session-trigger-group"
+                        >
+                            <button
+                                type="button"
+                                class=${`compose-session-trigger compose-session-trigger-pill${showSessionPopup ? ' active' : ''}`}
+                                data-testid="session-switcher"
+                                onClick=${toggleSessionPopup}
+                                title=${currentSessionAgent?.chat_jid || currentChatJid}
+                                aria-label=${currentSessionAgent?.agent_name
+                                    ? `Manage sessions for @${currentSessionAgent.agent_name}`
+                                    : 'Manage Sessions/Agents'}
+                                aria-expanded=${showSessionPopup ? 'true' : 'false'}
+                            >
+                                <span class="compose-current-agent-label active">${currentSessionAgent?.agent_name ? `@${currentSessionAgent.agent_name}` : 'Sessions'}</span>
+                            </button>
                         </div>
                     `}
                 </div>

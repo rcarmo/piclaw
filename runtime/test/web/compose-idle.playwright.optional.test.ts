@@ -22,38 +22,48 @@ beforeAll(async () => {
 afterAll(async () => { for (const browser of browsers.values()) await browser.close(); server?.stop(true); });
 for (const engineName of ["chromium", "webkit"]) {
 const browser = () => browsers.get(engineName)!;
-browserTest(`${engineName}: phone compose uses the full width below its session label`, async () => {
-  const page = await browser().newPage({ viewport: { width: 390, height: 844 } });
+browserTest(`${engineName}: compose wraps across its full width with the session pill after Send`, async () => {
+  const page = await browser().newPage({ viewport: { width: 320, height: 750 } });
   try {
     await page.route("**/*", route => new URL(route.request().url()).origin === server.url.origin ? route.continue() : route.abort());
     await page.goto(`${server.url}?thinking`);
     const input = page.getByTestId('compose-input');
     const trigger = page.getByTestId('session-switcher');
-    await input.fill('The input field wraps too early on mobile because the session label reserves the entire textarea width.');
-    const geometry = await page.evaluate(() => {
-      const textarea = document.querySelector<HTMLTextAreaElement>('[data-testid="compose-input"]')!;
-      const label = document.querySelector<HTMLElement>('[data-testid="session-switcher"]')!;
-      const style = getComputedStyle(textarea);
-      const inputBox = textarea.getBoundingClientRect(), labelBox = label.getBoundingClientRect();
-      return {
-        clientWidth: textarea.clientWidth,
-        contentWidth: parseFloat(style.width) - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
-        paddingRight: parseFloat(style.paddingRight),
-        paddingTop: parseFloat(style.paddingTop),
-        lineHeight: parseFloat(style.lineHeight),
-        scrollHeight: textarea.scrollHeight,
-        labelBottom: labelBox.bottom,
-        inputTop: inputBox.top,
-      };
-    });
-    expect(await trigger.isVisible()).toBe(true);
-    expect(geometry.paddingRight).toBe(0);
-    expect(geometry.paddingTop).toBeGreaterThanOrEqual(28);
-    expect(geometry.contentWidth).toBeCloseTo(geometry.clientWidth, 0);
-    expect(geometry.labelBottom).toBeLessThanOrEqual(geometry.inputTop + geometry.paddingTop + 1);
-    // The prose should occupy the same full width as a plain mobile textarea,
-    // while still fitting the screenshot's sentence in two compact lines.
-    expect(geometry.scrollHeight).toBeLessThanOrEqual(geometry.paddingTop + geometry.lineHeight * 2.5 + 2);
+    for (const width of [320, 390, 1280]) {
+      await page.setViewportSize({ width, height: 840 });
+      await input.fill('Short draft');
+      await page.waitForFunction(height => document.querySelector('textarea')!.clientHeight === height, width >= 1024 ? 70 : 50, { timeout: 3000 });
+      const draft = `A draft with words and an unbroken link https://example.invalid/${'x'.repeat(width)}`;
+      await input.fill(draft);
+      const geometry = await page.evaluate(async () => {
+        await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+        const textarea = document.querySelector<HTMLTextAreaElement>('[data-testid="compose-input"]')!;
+        const label = document.querySelector<HTMLElement>('[data-testid="session-switcher"]')!;
+        const send = document.querySelector<HTMLElement>('[data-testid="send-button"]')!;
+        const input = textarea.getBoundingClientRect(), main = textarea.parentElement!.getBoundingClientRect();
+        const footer = label.closest('.compose-footer')!.getBoundingClientRect();
+        const pill = label.getBoundingClientRect(), button = send.getBoundingClientRect();
+        return {
+          fullWidth: Math.abs(input.width - main.width) < 1,
+          horizontalOverflow: textarea.scrollWidth - textarea.clientWidth,
+          grew: textarea.clientHeight > (innerWidth >= 1024 ? 70 : 50),
+          paddingTop: parseFloat(getComputedStyle(textarea).paddingTop),
+          belowInput: footer.top >= input.bottom - 1,
+          afterSend: pill.left >= button.right - 1,
+          onSameRow: pill.top < button.bottom && pill.bottom > button.top,
+          fits: pill.right <= footer.right + 3,
+        };
+      });
+      expect(await trigger.isVisible()).toBe(true);
+      expect(await input.inputValue()).toBe(draft);
+      expect(geometry, `viewport ${width}px`).toEqual({ fullWidth: true, horizontalOverflow: 0, grew: true, paddingTop: 0, belowInput: true, afterSend: true, onSameRow: true, fits: true });
+    }
+    await page.setViewportSize({ width: 390, height: 360 });
+    await input.fill('Long draft '.repeat(400));
+    expect(await input.evaluate(textarea => {
+      const area = textarea as HTMLTextAreaElement;
+      return area.scrollHeight > area.clientHeight && getComputedStyle(area).overflowY === 'auto';
+    })).toBe(true);
   } finally { await page.close(); }
 }, 15000);
 browserTest(`${engineName}: phone model switches omit the off-only Thinking control and keep the session trigger tappable`, async () => {

@@ -468,7 +468,7 @@ body:has(.timeline-menu-portal:not(.in-activity-bar)) .hashtag-header {
 }
 
 .compose-box textarea {
-    flex: 1;
+    flex: none;
     width: 100%;
     max-width: 100%;
     min-height: 50px;
@@ -483,8 +483,8 @@ body:has(.timeline-menu-portal:not(.in-activity-bar)) .hashtag-header {
     padding: 0;
     line-height: 1.5;
     overflow-y: auto;
+    white-space: pre-wrap;
     overflow-wrap: anywhere;
-    word-break: break-word;
 }
 
 .compose-resize-handle {
@@ -2024,6 +2024,7 @@ body:has(.timeline-menu-portal:not(.in-activity-bar)) .hashtag-header {
     gap: calc(var(--spacing-xs) - 2px);
     margin-right: -2px;
     flex-shrink: 0;
+    max-width: 100%;
     margin-left: auto;
 }
 
@@ -2038,22 +2039,9 @@ body:has(.timeline-menu-portal:not(.in-activity-bar)) .hashtag-header {
 .compose-session-trigger-group {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
-    flex-shrink: 0;
+    min-width: 0;
+    margin-inline-start: var(--spacing-xs);
 }
-
-.compose-session-trigger-top {
-    position: absolute;
-    top: 4px;
-    right: 6px;
-    z-index: 5;
-    max-width: min(34vw, 140px);
-}
-
-.compose-session-trigger-top + .compose-input-main textarea {
-    padding-top: 2px;
-}
-
 
 .compose-session-trigger {
     display: inline-flex;
@@ -2078,6 +2066,7 @@ body:has(.timeline-menu-portal:not(.in-activity-bar)) .hashtag-header {
 
 .compose-session-trigger-pill {
     justify-content: flex-start;
+    min-width: 0;
 }
 
 .compose-session-trigger-icon-btn {
@@ -2086,12 +2075,11 @@ body:has(.timeline-menu-portal:not(.in-activity-bar)) .hashtag-header {
 }
 
 .compose-current-agent-label {
-    display: inline-flex;
-    align-items: center;
+    display: block;
     min-height: 24px;
     border: 1px solid transparent;
     background: transparent;
-    font: 600 12px/16px var(--font-family-mono, monospace);
+    font: 600 12px/22px var(--font-family-mono, monospace);
     color: var(--text-secondary);
     padding: 0 8px;
     white-space: nowrap;

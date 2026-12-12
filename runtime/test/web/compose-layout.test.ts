@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { shouldShowComposeAgentAffordance } from "../../web/src/ui/compose-layout.js";
 
-const responsiveCss = readFileSync(path.join(import.meta.dir, "../../web/static/classic/css/responsive.css"), "utf8");
+const classic = (file: string) => readFileSync(path.join(import.meta.dir, "../../web", file), "utf8");
 
 test("shows compose agent affordance when the footer is wide enough", () => {
   expect(shouldShowComposeAgentAffordance({
@@ -30,15 +30,12 @@ test("hides compose agent affordance when there are no visible agents", () => {
   })).toBe(false);
 });
 
-test("mobile compose layout keeps the session switcher floated above the textarea", () => {
-  const triggerRules = [...responsiveCss.matchAll(/\.compose-session-trigger-top\s*\{[^}]+\}/g)].map(([rule]) => rule);
-
-  expect(triggerRules.length).toBeGreaterThanOrEqual(2);
-  expect(responsiveCss).toContain(".compose-session-trigger-top + .compose-input-main textarea");
-  expect(responsiveCss).toContain("position: absolute;");
-  expect(responsiveCss).toContain("z-index: 7;");
-  expect(responsiveCss).toContain("padding-top: 30px;");
-  expect(responsiveCss).toContain("padding-right: 0;");
-  expect(responsiveCss).not.toContain("padding-right: max(calc(var(--spacing-xs) + 28px), min(44vw, 156px));");
-  expect(triggerRules.every((rule) => !rule.includes("position: static;"))).toBe(true);
+test("the session switcher follows submission controls without reserving textarea space", () => {
+  const compose = classic("src/components/compose-box.ts");
+  const footer = compose.indexOf('class="compose-footer"');
+  expect(footer).toBeGreaterThan(compose.indexOf('data-testid="compose-input"'));
+  expect(compose.indexOf('data-testid="session-switcher"', footer)).toBeGreaterThan(compose.indexOf('data-testid="stop-button"', footer));
+  for (const file of ["chat.css", "responsive.css"]) {
+    expect(classic(`static/classic/css/${file}`)).not.toContain("compose-session-trigger-top");
+  }
 });
