@@ -118,29 +118,43 @@ test("jitter and multiple readers share one cadence and never duplicate observat
   expect(h.cache.read().history.map(row => row.timestampMs)).toEqual([1000007, 1002103, 1004060]);
 });
 
+for (const hiddenMs of [8000, 15_000, 59_999]) {
+  test(`return after ${hiddenMs} ms without HUD requests keeps GPU history continuous`, () => {
+    const h = setup();
+    h.cache.read(); h.worker.reply();
+    for (let t = 2000; t <= hiddenMs; t += 2000) {
+      h.advance(t); h.worker.reply();
+    }
+    h.advance(hiddenMs);
+    expect(h.cache.read().history.map(row => row.snapshot?.usedBytes)).toEqual(Array(Math.floor(hiddenMs / 2000) + 1).fill(100));
+  });
+}
+
 test("demand expires; resume keeps identity, adds a real gap only after recovery", () => {
   const h = setup();
   h.cache.read();
-  for (let t = 0; t < 10000; t += 2000) { h.advance(t + 10); h.worker.reply(); }
-  h.advance(24000);
-  expect(h.worker.requests).toHaveLength(5);
+  for (let t = 0; t < 60_000; t += 2000) { h.advance(t + 10); h.worker.reply(); }
+  h.advance(75_000);
+  expect(h.worker.requests).toHaveLength(30);
   expect(h.timers.size).toBe(0);
   const idle = h.cache.read();
   expect(idle).toMatchObject({ state: "idle", current: null, device: { provider: "nvml", totalBytes: 1000 } });
-  expect(idle.history).toHaveLength(5);
-  h.advance(24008); h.worker.reply();
-  expect(h.worker.requests).toHaveLength(6);
-  expect(h.cache.read().history.slice(-3).map(row => [row.timestampMs, row.snapshot?.usedBytes ?? null])).toEqual([[1008010, 100], [1010010, null], [1024008, 100]]);
+  expect(idle.history).toHaveLength(30);
+  expect(idle.history.every(row => row.snapshot !== null)).toBe(true);
+  h.advance(75_008); h.worker.reply();
+  expect(h.worker.requests).toHaveLength(31);
+  expect(h.cache.read().history).toHaveLength(30);
+  expect(h.cache.read().history.slice(-3).map(row => [row.timestampMs, row.snapshot?.usedBytes ?? null])).toEqual([[1058010, 100], [1060010, null], [1075008, 100]]);
 });
 
-test("a delayed scheduler does not replay missed ticks or insert a gap on read", () => {
+test("a delayed scheduler plots the late sample without replaying missed ticks or showing a gap", () => {
   const h = setup();
   h.cache.read(); h.worker.reply();
   h.advance(6500, true);
   expect(h.cache.read()).toMatchObject({ state: "stale", current: null, history: [{ timestampMs: 1000000, snapshot: sample }] });
   expect(h.worker.requests).toHaveLength(2);
   h.advance(6503); h.worker.reply();
-  expect(h.cache.read().history.map(row => row.snapshot?.usedBytes ?? null)).toEqual([100, null, 100]);
+  expect(h.cache.read().history).toEqual([{ timestampMs: 1000000, snapshot: sample }, { timestampMs: 1006503, snapshot: sample }]);
 });
 
 test("confirmed driver failure retains capacity and history and backs off before retry", () => {
