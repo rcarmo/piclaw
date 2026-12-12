@@ -4,7 +4,7 @@ The web HUD reads NVIDIA VRAM through NVML (`libnvidia-ml.so.1`) using Bun FFI. 
 
 ## Sampling and availability
 
-One lazy, unreferenced Bun worker owns the library and native buffers. All `SystemMetricsSampler` instances share its cache. A metrics request opens or renews a ten-second demand window. During that window the worker samples at two-second intervals independently of HTTP polling, with at most one call in flight. When demand expires, no new calls start and the unreferenced worker stays idle for reuse. General UI-status polling does not renew demand or change GPU history. Requests never wait for the worker.
+One lazy, unreferenced Bun worker owns the library and native buffers. All `SystemMetricsSampler` instances share its cache. A metrics request opens or renews a 60-second demand window, matching the 30-sample chart. During that window the worker samples at two-second intervals independently of HTTP polling, with at most one call in flight. When demand expires, no new calls start and the unreferenced worker stays idle for reuse. General UI-status polling does not renew demand or change GPU history. If a sample is in flight or due within 200 ms, the HUD request can wait up to 250 ms before returning available data.
 
 A successful sample sums physical-device memory; one failed device invalidates the whole aggregate rather than publishing a misleading partial total. Device handles are reacquired each sample. The reader bounds device enumeration to 64 devices and validates byte counts and percentages before publishing them.
 
@@ -15,7 +15,7 @@ A successful sample sums physical-device memory; one failed device invalidates t
 | No card or a lost card | Release NVML state; unavailable; rediscover after 60 seconds. |
 | Missing/unsupported memory-v2 API | Fall back to memory-v1; expose the accounting difference through `gpu_provider`. |
 | Invalid values or incompatible native calls | Discard the sample; release state and back off. No CLI fallback. |
-| Discovery or return from idle | The first request returns immediately without a current reading. Prior history, if any, stays visible. |
+| Discovery or return from idle | Until a new sample arrives, the HUD can show prior history without a current reading. |
 | Refresh in flight | Keep the last reading while it is under five seconds old. Its timestamp does not change. |
 | Old data or a query taking five seconds | Mark current readings stale, not zero. Keep the known provider, capacity and history. |
 | Native query that never returns | Keep only that single request/worker; do not create replacement workers. |
@@ -34,7 +34,7 @@ The existing `vram_*` JSON fields and HUD layout are unchanged. These values mea
 - `gpu_provider: "nvml-v1"`: legacy used bytes, which include reserved memory. The HUD's existing provider tooltip exposes this fallback.
 - `gpu_sampling_state` distinguishes discovery (`initialising`), a usable observation (`fresh` or `refreshing`), return from expired demand (`idle`), overdue data (`stale`) and provider failure (`unavailable`). An opted-out collector has no state.
 - If a device is known but its current reading is missing, `vram_percent`, `vram_used_bytes` and `gpu_busy_percent` are null. The provider and total capacity remain available.
-- `gpu_sample_times`, `gpu_busy_series`, `gpu_resident_series` and `vram_series` share one bounded timeline. Repeated reads do not add samples. Nulls mark unavailable counters, failed samples or missed sampling periods, not HTTP refreshes. The charts use these timestamps for both series.
+- `gpu_sample_times`, `gpu_busy_series`, `gpu_resident_series` and `vram_series` share one bounded timeline. Repeated reads do not add samples. Nulls mark unavailable counters, failed samples, or sampling paused after demand expired. A delayed successful sample during active demand is plotted at its actual time. The charts use these timestamps for both series.
 
 V2 fallback is allowed only for missing symbols, `NOT_SUPPORTED`, `FUNCTION_NOT_FOUND` or `ARGUMENT_VERSION_MISMATCH`. Permission, device-loss and unknown errors do not select a different accounting method. If a later device requires v1, aggregation restarts using v1 for every device. Each aggregation pass queries physical handles once; a compatibility fallback restarts enumeration under uniform v1 semantics. MIG instances are not separately enumerated or double-counted.
 
