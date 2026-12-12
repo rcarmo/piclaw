@@ -6,7 +6,7 @@ import {join,dirname,resolve} from 'node:path';
 import {tmpdir} from 'node:os';
 if (!process.getuid || !process.getgid) throw Error('Linux UID/GID and network namespaces are required');
 const root=resolve(import.meta.dir, '../../..');
-const release = process.argv.includes('--release=1.9.1') ? '1.9.1' : process.argv.includes('--release=1.9.0') ? '1.9.0' : process.argv.includes('--release=1.8.0') ? '1.8.0' : process.argv.includes('--release=1.7.0') ? '1.7.0' : process.argv.includes('--release=1.6.1') ? '1.6.1' : '1.6.0';
+const release = process.argv.includes('--release=1.10.0') ? '1.10.0' : process.argv.includes('--release=1.9.1') ? '1.9.1' : process.argv.includes('--release=1.9.0') ? '1.9.0' : process.argv.includes('--release=1.8.0') ? '1.8.0' : process.argv.includes('--release=1.7.0') ? '1.7.0' : process.argv.includes('--release=1.6.1') ? '1.6.1' : '1.6.0';
 const witness = release.replaceAll('.','');
 const shared = process.argv.includes('--shared-cli');
 const artifactPath=join(root,`runtime/test/fixtures/earendil-package-admission/cli-artifact-${release}.json`);

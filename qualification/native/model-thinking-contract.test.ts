@@ -39,6 +39,20 @@ const { estimateContextTokens: rootEstimate } =
 const { streamSimple: sdkStreamSimple }: typeof import('../../node_modules/@earendil-works/pi-ai/dist/api/openai-completions.js') =
   await import(import.meta.resolve('@earendil-works/pi-ai/api/openai-completions', root));
 
+test('built-in GPT-6.3 Astra exposes the same thinking levels to the host and engine', async () => {
+  const { builtinModels } = await import('@earendil-works/pi-ai/providers/all');
+  const models = builtinModels();
+  for (const provider of ['openai', 'openai-codex']) {
+    const model = models.getModel(provider, 'gpt-6.3-astra');
+    if (!model) throw new Error(`Missing GPT-6.3 Astra on ${provider}`);
+    expect(rootLevels(model)).toContain('medium');
+    expect(rootLevels(model)).not.toContain('off');
+    // Codex exposes the minimal label but sends low; neither provider offers off.
+    expect(model.thinkingLevelMap?.minimal).toBe(provider === 'openai-codex' ? 'low' : null);
+    expect(engineLevels(model)).toEqual(rootLevels(model));
+  }
+});
+
 const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value));
 
 const ref = { provider: 'qualification-request-contract', id: 'offline-reasoner' };

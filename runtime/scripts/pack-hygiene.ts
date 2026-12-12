@@ -5,8 +5,8 @@ const BLOCKED_EXACT = new Set(["runtime/src/session-archive.ts","runtime/src/age
 export const REQUIRED_PACK_ENTRIES = [
   "patches/@a2ui%2Fweb_core@0.15.0.patch",
   "runtime/src/runtime/durable-engine-dependencies.ts",
-  "patches/pi-durable@1.9.1.piclaw-session-erase.patch",
-  "patches/pi-ai@1.9.1.direct-utf8-sse.patch",
+  "patches/pi-durable@1.10.0.piclaw-session-erase.patch",
+  "patches/pi-ai@1.10.0.direct-utf8-sse.patch",
   "runtime/src/runtime/codex-sse-sdk-LICENSE.txt",
   "runtime/durable-engine/src/default-application-runtime.ts",
   "runtime/durable-engine/src/legacy-import-schema.ts",

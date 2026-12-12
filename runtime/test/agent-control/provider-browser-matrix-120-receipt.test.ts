@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync, readlinkSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import currentProvenance from "../../../qualification/native/provenance-1.9.1.json";
+import currentProvenance from "../../../qualification/native/provenance-1.10.0.json";
 
 const fingerprints = {
   "anthropic.js": "835268caed5dab6a0c7f157c551ed59a00635c76305e6e0c41b579c41aa07bc5",
@@ -56,7 +56,7 @@ test("historical 1.6.0 browser/copy-code receipt preserves the measured outcomes
   assertMatrix(receipt);
 });
 
-test("1.9.1 browser/copy-code methods preserve the synthetic matrix", async () => {
+test("1.10.0 browser/copy-code methods preserve the synthetic matrix", async () => {
   const probe = resolve(import.meta.dir, "fixtures/provider-browser-matrix-120.mjs");
   const path = `${dirname(process.execPath)}:/usr/bin:/bin`;
   const child = Bun.spawn(["sudo", "-n", "unshare", "--net", "/bin/sh", "-c",
@@ -73,7 +73,7 @@ test("1.9.1 browser/copy-code methods preserve the synthetic matrix", async () =
     const receipt = JSON.parse(out);
     const files = currentProvenance.packages.find(pkg => pkg.name === "@earendil-works/pi-ai")?.files as Record<string, string>;
     const currentHashes = Object.fromEntries(Object.keys(fingerprints).map(file => [file, files[`dist/auth/oauth/${file}`]]));
-    expect(receipt).toMatchObject({ version: "1.9.1", runtime: `Bun ${Bun.version}`, sdkFileSha256: currentHashes });
+    expect(receipt).toMatchObject({ version: "1.10.0", runtime: `Bun ${Bun.version}`, sdkFileSha256: currentHashes });
     assertMatrix(receipt);
   } finally { clearTimeout(timer); if (child.exitCode === null) child.kill("SIGKILL"); await child.exited; }
 }, 35_000);
