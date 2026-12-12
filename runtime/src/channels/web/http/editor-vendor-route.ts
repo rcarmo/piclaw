@@ -7,6 +7,7 @@
  * Registered as a side effect when imported by request-router-service.ts.
  */
 
+import { compiledCompanionPath } from "../../../runtime/compiled-companion.js";
 import { createHash } from "node:crypto";
 import { dirname, extname, resolve } from "node:path";
 import { readFileSync, realpathSync, statSync } from "node:fs";
@@ -21,7 +22,7 @@ const EXT_DIR = resolve(
   "viewers",
   "editor",
 );
-const VENDOR_DIR = resolve(EXT_DIR, "vendor");
+const VENDOR_DIR = compiledCompanionPath("editor") ?? resolve(EXT_DIR, "vendor");
 const ROUTE_PREFIX = "/editor-vendor";
 const VENDOR_META_PATH = resolve(VENDOR_DIR, "codemirror.meta.json");
 const CONTENT_ETAG_CACHE = new Map<string, {

@@ -9,6 +9,7 @@
  * previewed/searched later.
  */
 
+import { isCompiledCore } from "../runtime/compiled-build-identity.js";
 import { spawn } from "child_process";
 import { existsSync, statSync } from "fs";
 import path from "path";
@@ -236,7 +237,14 @@ export async function runBunScript(
   signal?: AbortSignal,
 ): Promise<RunBunScriptResult> {
   const target = resolveBunScriptTarget(params);
-  const bunPath = process.execPath || "bun";
+  const compiled = isCompiledCore();
+  const bunPath = compiled ? Bun.which("bun") : process.execPath || "bun";
+  const missingBun = () => Error("Running a workspace Bun script requires a separate Bun executable on PATH.");
+  if (!bunPath) throw missingBun();
+  if (compiled) {
+    const interpreter = statSync(bunPath), current = statSync(process.execPath);
+    if (interpreter.dev === current.dev && interpreter.ino === current.ino) throw missingBun();
+  }
 
   return await new Promise<RunBunScriptResult>((resolve, reject) => {
     let settled = false;

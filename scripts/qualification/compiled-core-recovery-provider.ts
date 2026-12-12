@@ -12,7 +12,13 @@ const server = Bun.serve({ hostname: '127.0.0.1', port: 18150, async fetch(reque
   const toolResult = body.messages.some(message => message.role === 'tool' && typeof message.content === 'string' && message.content.includes('Scheduled agent task task-'));
   const phase = existsSync(join(out, 'fresh')) ? 'fresh' : 'recovery';
   const offered = !!body.tools?.some(tool => tool.function.name === callName);
+  const cancel = existsSync(join(out, 'codemode-timeout'));
+  const stage = cancel || existsSync(join(out, 'codemode'));
+  const expectedToolText = cancel ? 'Script timed out:' : 'compiled-quickjs-✓';
+  const codemodeResult = body.messages.some(message => message.role === 'tool' && typeof message.content === 'string' && message.content.includes(expectedToolText));
+  const codemodeOffered = !!body.tools?.some(tool => tool.function.name === 'codemode');
   const ordinal = ++calls;
+  if (stage) appendFileSync(join(out, cancel ? 'codemode-timeout.ndjson' : 'codemode.ndjson'), `${JSON.stringify({ codemodeOffered, codemodeResult })}\n`);
   appendFileSync(join(out, 'provider.ndjson'), `${JSON.stringify({ ordinal, offered, toolResult, phase })}\n`);
   if (phase === 'recovery' && (!offered || (ordinal > 1 && !toolResult))) return new Response('fixture expected exact tool receipt', { status: 400 });
   if (ordinal === 2) {
@@ -22,11 +28,15 @@ const server = Bun.serve({ hostname: '127.0.0.1', port: 18150, async fetch(reque
     } }), { headers: { 'content-type': 'text/event-stream' } });
   }
   if (ordinal > 2 && !existsSync(join(out, 'restart'))) return new Response('unexpected duplicate generation', { status: 409 });
-  const delta = ordinal === 1 ? { role: 'assistant', tool_calls: [{ index: 0, id: 'compiled-fixture-tool-1', type: 'function', function: {
+  if (stage && !codemodeOffered) return new Response('fixture expected native Code Mode tool', { status: 400 });
+  const callCodemode = stage && !codemodeResult;
+  const delta = callCodemode ? { role: 'assistant', tool_calls: [{ index: 0, id: cancel ? 'compiled-quickjs-timeout-tool' : 'compiled-quickjs-tool', type: 'function', function: {
+    name: 'codemode', arguments: JSON.stringify({ code: cancel ? '// @options: {"timeout_ms": 1200}\nfor (;;) {}' : 'text("compiled-quickjs-" + String.fromCodePoint(0x2713));' }),
+  } }] } : stage ? { role:'assistant', content: cancel ? 'Compiled QuickJS cancelled reply' : 'Compiled QuickJS tool reply' } : ordinal === 1 ? { role: 'assistant', tool_calls: [{ index: 0, id: 'compiled-fixture-tool-1', type: 'function', function: {
     name: callName, arguments: JSON.stringify({ schedule_type: 'once', schedule_value: '2099-01-01T00:00:00Z', prompt: marker }),
   } }] } : { role: 'assistant', content: phase === 'fresh' ? 'Compiled follow-up reply' : 'Recovered compiled turn' };
   const chunk = (value: object, finish_reason: string | null, tail = {}) => ({ id: 'chatcmpl-fixture-' + ordinal, object: 'chat.completion.chunk', model: 'offline', created: 1, choices: [{ index: 0, delta: value, finish_reason }], ...tail });
-  const chunks = [chunk(delta, null), chunk({}, ordinal === 1 ? 'tool_calls' : 'stop', { usage: { prompt_tokens: 5, completion_tokens: 2, total_tokens: 7 } })];
+  const chunks = [chunk(delta, null), chunk({}, ordinal === 1 || callCodemode ? 'tool_calls' : 'stop', { usage: { prompt_tokens: 5, completion_tokens: 2, total_tokens: 7 } })];
   return new Response(`${chunks.map(row => `data: ${JSON.stringify(row)}\n\n`).join('')}data: [DONE]\n\n`, { headers: { 'content-type': 'text/event-stream' } });
 } });
 process.on('SIGTERM', () => server.stop(true));

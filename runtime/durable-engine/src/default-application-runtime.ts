@@ -36,7 +36,8 @@ import { apply } from "@earendil-works/chord/delta";
 import { drainErasedAnswerFiles } from "./session-erasure-payloads.js";
 import { Harness, AgentDoc, LiveDoc, configure, createRegistry, defineDoc, defineExtension, defineTool, type ToolExecutionApi, type ToolHooks, type ConversationId } from "@earendil-works/pi-durable";
 import { SqliteStorage } from "@earendil-works/pi-durable/storage/sqlite";
-import { CodemodeSandbox } from "@earendil-works/pi-codemode";
+import type { CodemodeSandbox } from "@earendil-works/pi-codemode";
+import { createHostCodemodeSandbox } from "./mcp/host-codemode-sandbox.js";
 import { accessSync, constants } from "node:fs";
 import { createReadToolDefinition, SettingsManager, normalizeContext } from "../../src/durable-legacy-sdk.js";
 import { assertModelContextFits, modelSelectionFrame } from "./host-model-context.js";
@@ -1259,7 +1260,7 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
       }, readFiles: createHostDelegateFileReader(WORKSPACE_DIR), readonlyTools: readers, readonlyExtensions: [readerExtension], standardTools: builtins, standardExtensions: [standardExtension],
     }));
   }
-  sandbox = new CodemodeSandbox({ memoryLimitBytes: 128 * 1024 * 1024 });
+  sandbox = await createHostCodemodeSandbox({ memoryLimitBytes: 128 * 1024 * 1024 });
   // Native tool description includes discovery instructions. Deliberately no dynamic
   // declaration section: scheduled overrides retain their own model choice.
   const codemode = createMcpCodemodeTool(sandbox);

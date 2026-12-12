@@ -11,6 +11,7 @@ import {
 import { createLogger, debugSuppressedError } from "./utils/logger.js";
 import { workspaceIndexAccess,WorkspaceIndexAccessDenied } from './core/workspace-index-access.js';
 import { getStoreDir,getDataDir } from './core/config-context.js';
+import { isCompiledCore } from "./runtime/compiled-build-identity.js";
 import { registerPreShutdownHook } from './runtime/shutdown-registry.js';
 
 import { captureNoteIndexBinding, NoteIndexDenied } from "./note-retrieval/access.js";
@@ -65,7 +66,7 @@ function isChildStillActive(child: ChildProcess | null): boolean {
 }
 
 function buildArgs(params: WorkspaceIndexProcessParams): string[] {
-  const args = [ENTRY_PATH];
+  const args = [isCompiledCore() ? "--internal-workspace-index" : ENTRY_PATH];
   const scope = typeof params.scope === "string" && params.scope.trim() ? params.scope.trim() : "all";
   args.push("--scope", scope);
   if (typeof params.max_kb === "number" && Number.isFinite(params.max_kb)) {
@@ -175,7 +176,7 @@ export async function waitForWorkspaceIndexProcess(): Promise<void> {
   await activeWorkspaceIndexCompletion;
 }
 
-export async function runWorkspaceIndexProcessFromArgs(args = process.argv.slice(2)): Promise<void> {
+export async function runWorkspaceIndexProcessFromArgs(args = process.argv.slice(2), isWorkerEntrypoint = import.meta.main): Promise<void> {
   const access=workspaceIndexAccess();
   const expectedIndex=args.indexOf('--expected-mode');
   if(expectedIndex<0||args.lastIndexOf('--expected-mode')!==expectedIndex||args[expectedIndex+1]!==access.mode||args.some(arg=>arg.startsWith('--expected-mode=')))throw new WorkspaceIndexAccessDenied();
@@ -184,7 +185,7 @@ export async function runWorkspaceIndexProcessFromArgs(args = process.argv.slice
   // The executable worker admits its note phase through inherited fd3 before DB open.
   // Direct legacy helper invocations do not grant note-store writer authority.
   const noteBindingIndices=args.flatMap((arg,index)=>arg==='--note-binding-fd'?[index]:[]);
-  const notePhase = import.meta.main && access.mode === "single-user" && params.scope !== "skills" && noteBindingIndices.length===1 && args[noteBindingIndices[0]+1]==='3';
+  const notePhase = isWorkerEntrypoint && access.mode === "single-user" && params.scope !== "skills" && noteBindingIndices.length===1 && args[noteBindingIndices[0]+1]==='3';
   if(args.some(arg=>arg.startsWith('--note-binding-fd='))||noteBindingIndices.some(index=>index+1>=args.length||args[index+1]!=='3'))throw new WorkspaceIndexAccessDenied();
   if (notePhase) {
     try { await runNoteIndexPhase({ reconcile: true }); }

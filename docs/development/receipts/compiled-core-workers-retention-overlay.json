@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "sourceParent": "37600618e3b765a3947abfd6408abc532a65a4c2",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/native-scheduling-tools-retention-overlay.json",
+  "previousOverlaySha256": "2a8a0dcd89693b50475da35e5d6b0a52d1ef3713cffad077187117038ab6a366",
+  "scope": "Bind the compiled Code Mode runtime change without changing historical retention or expense accounting.",
+  "rows": [
+    {
+      "path": "runtime/durable-engine/src/default-application-runtime.ts",
+      "beforeSha256": "8700c4b9f0f2430a5d6306ff28a10eb95f7ec02d33d009063391f7d8c490254f",
+      "afterSha256": "18d6f1065c1b59d351683b77e24ed3bd0853a17700994992ef13ff581706f05f",
+      "purpose": "Use the verified companion QuickJS WASM and named worker in compiled Core while retaining the installed SDK defaults in source mode."
+    }
+  ]
+}

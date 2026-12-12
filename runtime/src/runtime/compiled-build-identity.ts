@@ -3,6 +3,7 @@ export type CompiledBuildIdentity = Readonly<{
   sdkVersion: string;
   codexSha256: string;
   erasureSha256: string;
+  companionSha256?: string;
 }>;
 
 declare const __PICLAW_COMPILED_IDENTITY__: CompiledBuildIdentity | undefined;

@@ -8,6 +8,7 @@
  * Consumers: web/http/response-service.ts and web/request-router.ts.
  */
 
+import { compiledCompanionPath } from "../../../runtime/compiled-companion.js";
 import { createHash } from "node:crypto";
 import { extname, relative, resolve } from "node:path";
 import { readFileSync, realpathSync, statSync } from "node:fs";
@@ -21,10 +22,10 @@ import { negotiateEncoding, type NegotiableEncoding } from "./content-encoding.j
 import { isPathWithin, isRealPathWithin } from "../../../utils/path-safety.js";
 
 const RUNTIME_DIR = resolve(import.meta.dir, "..", "..", "..", "..");
-const STATIC_DIR = resolve(
+const STATIC_DIR = compiledCompanionPath("web") ?? resolve(
   process.env.PICLAW_WEB_STATIC_DIR || resolve(RUNTIME_DIR, "web", "static")
 );
-const DOCS_DIR = resolve(
+const DOCS_DIR = compiledCompanionPath("docs") ?? resolve(
   process.env.PICLAW_RUNTIME_DOCS_DIR || resolve(RUNTIME_DIR, "docs")
 );
 const log = createLogger("web.static");
@@ -33,6 +34,7 @@ const MIME_TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
   ".mjs": "text/javascript; charset=utf-8",
+  ".md": "text/markdown; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".json": "application/json; charset=utf-8",
   ".png": "image/png",

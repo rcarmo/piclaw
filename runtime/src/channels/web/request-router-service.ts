@@ -24,6 +24,7 @@
  * Consumers: channels/web.ts delegates each request to handle().
  */
 
+import { compiledCompanionPath } from "../../runtime/compiled-companion.js";
 import { extname, resolve } from "path";
 import { readAccessConfig, type AccessMode } from "../../core/config-access.js";
 import { createUuid } from "../../utils/ids.js";
@@ -52,7 +53,7 @@ import { getRouteFlags } from "./http/route-flags.js";
 import { withSecurityHeaders } from "./http/security.js";
 import { appendServerTiming, measureAsync } from "./http/server-timing.js";
 
-const STATIC_DIR = resolve(
+const STATIC_DIR = compiledCompanionPath("web") ?? resolve(
   process.env.PICLAW_WEB_STATIC_DIR || resolve(import.meta.dir, "..", "..", "..", "web", "static")
 );
 const STATIC_MIME_TYPES: Record<string, string> = {

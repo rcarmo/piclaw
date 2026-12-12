@@ -135,8 +135,11 @@ export function parseProgressWatchdogMonitorArgs(args = process.argv.slice(2)): 
   };
 }
 
-export async function runProgressWatchdogMonitorFromArgs(args = process.argv.slice(2)): Promise<void> {
+export async function runProgressWatchdogMonitorFromArgs(args = process.argv.slice(2), expectedParent?: number): Promise<void> {
   const options = parseProgressWatchdogMonitorArgs(args);
+  if (expectedParent !== undefined && (expectedParent <= 1 || options.parentPid !== expectedParent)) {
+    throw Error("Compiled watchdog requires its actual parent process");
+  }
 
   let latestSnapshot: ProgressWatchdogSnapshot | null = null;
   let streamEnded = false;
@@ -171,7 +174,7 @@ export async function runProgressWatchdogMonitorFromArgs(args = process.argv.sli
   process.stdin.resume();
 
   while (true) {
-    if (streamEnded || !isPidAlive(options.parentPid)) return;
+    if (streamEnded || (expectedParent !== undefined && process.ppid !== expectedParent) || !isPidAlive(options.parentPid)) return;
 
     const currentSnapshot: ProgressWatchdogSnapshot | null = latestSnapshot;
     const currentSnapshotPid = currentSnapshot ? (currentSnapshot as ProgressWatchdogSnapshot).pid : Number.NaN;

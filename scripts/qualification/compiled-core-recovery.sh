@@ -5,9 +5,7 @@ probe_recovery() (
   [[ $(id -u) == 0 && $$ == 1 && $(stat -fc '%T' "$cwd") == zfs ]] || return 2
   make_root "$cwd" "$uid" "$gid"
   install -m 755 "$cwd/../piclaw" "$root/tool/piclaw"
-  mkdir -p "$root/assets/web"
-  mount --bind "$cwd/../web-assets" "$root/assets/web"
-  mount -o remount,bind,ro "$root/assets/web"
+  mount_companion "$cwd/../piclaw-assets" "$root/tool"
   install -d -o "$uid" -g "$gid" "$root/fixture/home/agent"
   printf '%s\n' '{"providers":{"fixture":{"baseUrl":"http://127.0.0.1:18150/v1","api":"openai-completions","apiKey":"synthetic-only","models":[{"id":"offline","name":"Offline fixture","contextWindow":100000,"maxTokens":1024}]}}}' > "$root/fixture/home/agent/models.json"
   printf '%s\n' '{"defaultProvider":"fixture","defaultModel":"offline","compaction":{"enabled":false,"keepRecentTokens":1}}' > "$root/fixture/home/agent/settings.json"
@@ -29,7 +27,7 @@ probe_recovery() (
   for i in {1..100}; do if "${curl_base[@]}" http://127.0.0.1:18150/alive >/dev/null 2>&1; then break; fi; sleep .05; done
   run=(env -i HOME=/fixture/home TMPDIR=/fixture/tmp PATH=/nonexistent PICLAW_WORKSPACE=/fixture/workspace
     PICLAW_DATA=/fixture/data PICLAW_PI_AGENT_DIR=/fixture/home/agent PI_CODING_AGENT_DIR=/fixture/home/agent PI_OFFLINE=1
-    OTEL_SDK_DISABLED=true PICLAW_WEB_STATIC_DIR=/assets/web /usr/sbin/chroot --userspec="$uid:$gid" --groups="$gid"
+    OTEL_SDK_DISABLED=true /usr/sbin/chroot --userspec="$uid:$gid" --groups="$gid"
     "$root" /tool/setpriv --no-new-privs /tool/piclaw --workspace /fixture/workspace --host 127.0.0.1 --port 18149)
   start() {
     "${run[@]}" > "$out/app-$1.log" 2>&1 & app=$!
@@ -46,6 +44,15 @@ probe_recovery() (
   sql() { sqlite3 -readonly -cmd '.timeout 500' "$store" "$@"; }
   row_count() { sql "SELECT count(*) FROM scheduled_tasks WHERE prompt='compiled-recovery-single-effect';"; }
   start first
+  # The crash is about a held native turn, not an in-flight index writer.
+  # The compiled indexer can now start; let its startup work finish first.
+  local index_pid
+  for i in {1..100}; do
+    index_pid=$(jq -Rr 'fromjson? | select(.operation=="workspace_index_process.launch") | .pid' "$out/app-first.log")
+    if [[ $index_pid =~ ^[0-9]+$ && ! -e $root/proc/$index_pid ]]; then break; fi
+    sleep .05
+  done
+  [[ $index_pid =~ ^[0-9]+$ && ! -e $root/proc/$index_pid ]]
   if timeout 3s "${run[@]}" > "$out/concurrent-owner.log" 2>&1; then exit 1; else refused=$?; fi
   [[ $refused == 1 && $(jq -er .pid "$lock") == "$app" ]]
   grep -Eiq 'runtime lock|already.*running|ownership.*busy' "$out/concurrent-owner.log"
@@ -117,10 +124,24 @@ probe_recovery() (
   [[ $(sql "SELECT count(*) FROM conversations WHERE id=$erase_conv;") == 0 && $(row_count) == 1 ]]
   [[ $(sql "SELECT conversation_id,source_id FROM piclaw_durable_bindings_v1 WHERE source_id LIKE 'side-prompt:%';") == "$(cat "$out/fork-binding.tsv")" ]]
   [[ $(sql "SELECT status FROM submissions WHERE id=$submission;") == done ]]
+  [[ $(sha256sum "$out/provider.ndjson") == "$provider_before" ]]
+  codemode_turn() {
+    local marker=$1 reply=$2 submission
+    touch "$out/$marker"
+    post /agent/default/message "{\"content\":\"Run the compiled $marker fixture\"}" > "$out/$marker-admission.json"
+    submission=$(jq -er .submission_id "$out/$marker-admission.json")
+    for i in {1..150}; do if [[ $(sql "SELECT status FROM submissions WHERE id=$submission;") == done && $(sql "SELECT count(*) FROM messages WHERE content='$reply';") == 1 ]]; then break; fi; sleep .05; done
+    [[ $(sql "SELECT status FROM submissions WHERE id=$submission;") == done ]]
+    [[ $(sql "SELECT count(*) FROM messages WHERE content='$reply';") == 1 ]]
+    jq -se 'length==2 and all(.[]; .codemodeOffered) and (.[0].codemodeResult|not) and .[1].codemodeResult' "$out/$marker.ndjson" >/dev/null
+  }
+  codemode_turn codemode 'Compiled QuickJS tool reply'
+  codemode_turn codemode-timeout 'Compiled QuickJS cancelled reply'
+  [[ $(sql 'PRAGMA integrity_check;') == ok && -z $(sql 'PRAGMA foreign_key_check;') ]]
   kill -TERM "$app"; wait "$app"; app=
-  [[ ! -e $lock && $(sha256sum "$out/provider.ndjson") == "$provider_before" ]]
+  [[ ! -e $lock ]]
   if grep -Fq '"operation":"sqlite_checkpoint.fallback"' "$out"/app-*.log; then return 1; fi
-  jq -n --arg inode "$inode" --arg effect "$effect" --argjson submission "$submission" --slurpfile provider "$out/provider.ndjson" '{inode:$inode,submissionId:$submission,toolEffectId:$effect,retainedEffectCount:1,provider:$provider,integrity:"ok",lockRecovered:true,checkpointWorker:true,compacted:true,privateFork:true,erasedOnlySelectedSession:true}' > "$out/result.json"
+  jq -n --arg inode "$inode" --arg effect "$effect" --argjson submission "$submission" --slurpfile provider "$out/provider.ndjson" '{inode:$inode,submissionId:$submission,toolEffectId:$effect,retainedEffectCount:1,provider:$provider,integrity:"ok",lockRecovered:true,checkpointWorker:true,compacted:true,codemodeWorker:true,codemodeCancelled:true,privateFork:true,erasedOnlySelectedSession:true}' > "$out/result.json"
   chown "$uid:$gid" "$out"/*.log "$out"/*.tsv "$out"/*.json
   # Keep the receipts, not live files from the scenario.
   umount "$root/fixture/workspace/.piclaw/store"
