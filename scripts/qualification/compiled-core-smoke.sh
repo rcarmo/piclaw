@@ -79,7 +79,7 @@ make_root() {
 }
 
 if [[ ${1:-} == --namespace ]]; then
-  [[ $(id -u) == 0 && $$ == 1 && $# == 5 && $3 =~ ^[1-9][0-9]*$ && $4 =~ ^[1-9][0-9]*$ ]] || exit 2
+  [[ $(id -u) == 0 && $$ == 1 && $# == 6 && ( $6 == true || $6 == false ) && $3 =~ ^[1-9][0-9]*$ && $4 =~ ^[1-9][0-9]*$ ]] || exit 2
   out=$2; uid=$3; gid=$4; bun=$5
   [[ $(/usr/bin/ip -o link show | wc -l) == 1 ]] || exit 2
   /usr/bin/ip link set lo up
@@ -119,11 +119,17 @@ if [[ ${1:-} == --namespace ]]; then
       fi
     fi
   ); done
+  if [[ $6 == true ]]; then
+    source "$repo/scripts/qualification/compiled-core-recovery.sh"
+    probe_recovery "$out/recovery" "$uid" "$gid" "$bun"
+  fi
   exit
 fi
 
+recovery=false
+if [[ ${1:-} == --recovery-zfs ]]; then recovery=true; shift; fi
 [[ $(id -u) != 0 && $(uname -sm) == 'Linux x86_64' && $# == 2 ]] || {
-  echo 'Usage: compiled-core-smoke.sh /absolute/path/to/bun /absolute/path/to/new-output-directory' >&2; exit 2;
+  echo 'Usage: compiled-core-smoke.sh [--recovery-zfs] /absolute/path/to/bun /absolute/path/to/new-output-directory' >&2; exit 2;
 }
 bun=$(realpath -e -- "$1")
 [[ -f $bun && -x $bun && $2 == /* && ! -e $2 && ! -L $2 ]] || exit 2
@@ -135,20 +141,24 @@ cd "$repo"
 # Compare both modes against the same checkout. Record candidate changes in the receipt.
 mkdir -m 700 -- "$out"
 mkdir -- "$out/source" "$out/compiled" "$out/tmp"
+if [[ $recovery == true ]]; then
+  [[ $(stat -fc '%T' "$out") == zfs ]] || { echo 'Recovery qualification requires a new output directory on ZFS' >&2; exit 2; }
+  mkdir -- "$out/recovery"
+fi
 # Copy the read-only UI payload out of the checkout. No SDK or server code is copied.
 cp -a runtime/web/static "$out/web-assets"
 [[ -z $(find "$out/web-assets" -type l -print -quit) ]] || exit 2
 export TMPDIR="$out/tmp"
 "$bun" --no-env-file scripts/qualification/compiled-core-identity.ts > "$out/identity.json"
 identity=$(jq -ec . "$out/identity.json")
-build=("$bun" --no-env-file build --compile --target=bun-linux-x64 --format=esm --bytecode
+build=("$bun" --no-env-file build --compile --target=bun-linux-x64 --format=esm --bytecode --entry-naming='[name].[ext]'
   --define "__PICLAW_COMPILED_IDENTITY__=$identity"
   --no-compile-autoload-dotenv --no-compile-autoload-bunfig --compile-executable-path="$bun"
-  --metafile="$out/build.json" --outfile="$out/piclaw" runtime/src/index.ts)
+  --metafile="$out/build.json" --outfile="$out/piclaw" runtime/src/index.ts runtime/src/db/sqlite-checkpoint-worker.ts)
 printf '%q ' "${build[@]}" > "$out/build-command.txt"; printf '\n' >> "$out/build-command.txt"
 nice -n 10 "${build[@]}" > "$out/build.log" 2>&1
-sudo -n /usr/bin/unshare --mount --pid --fork --net --propagation private /usr/bin/env -i PATH=/usr/bin:/bin \
-  /bin/bash "$repo/scripts/qualification/compiled-core-smoke.sh" --namespace "$out" "$(id -u)" "$(id -g)" "$bun"
+/usr/bin/timeout --signal=TERM --kill-after=8s 170s sudo -n /usr/bin/unshare --mount --pid --fork --kill-child --net --propagation private /usr/bin/env -i PATH=/usr/bin:/bin \
+  /bin/bash "$repo/scripts/qualification/compiled-core-smoke.sh" --namespace "$out" "$(id -u)" "$(id -g)" "$bun" "$recovery"
 "$bun" --no-env-file scripts/qualification/compiled-core-inventory.ts "$out"
 expected=$(jq -er .version package.json)
 ready() {
