@@ -18,8 +18,8 @@ export interface GpuMetricsWorker {
 const SAMPLE_MS = 2000;
 const STALE_MS = 5000;
 const RETRY_MS = 60000;
-const DEMAND_MS = 10000;
 const HISTORY_LIMIT = 30;
+const DEMAND_MS = HISTORY_LIMIT * SAMPLE_MS;
 // Browser and worker clocks run independently; only wait near a worker tick.
 const HUD_LOOKAHEAD_MS = 200;
 const HUD_WAIT_MS = 250;
@@ -73,7 +73,7 @@ export class GpuMetricsCache {
   private sequence = 0;
   private disabled = false;
   private failed = false;
-  private lastSuccessfulStart = -Infinity;
+  private resumedAt: number | null = null;
   private readonly wallOffset: number;
 
   constructor(
@@ -86,7 +86,10 @@ export class GpuMetricsCache {
     // Capture the closed demand window before renewing it. The first request
     // on return cannot advertise a sample from the previous window as live.
     const resumed = now >= this.demandUntil;
-    if (resumed && this.device && !this.failed) this.capturedAt = -Infinity;
+    if (resumed && this.device && !this.failed) {
+      this.capturedAt = -Infinity;
+      this.resumedAt = now;
+    }
     if (!this.disabled) {
       this.demandUntil = now + DEMAND_MS;
       this.pump();
@@ -185,14 +188,14 @@ export class GpuMetricsCache {
       }
       const last = this.history.at(-1);
       const timestamp = Math.max(last ? last.timestampMs + 1 : 0, Math.round(this.wallOffset + received));
-      // A missed sampling slot (idle or delayed scheduler) is a real gap. Do
-      // not insert one for latency on an otherwise regular sampling cadence.
-      if (last?.snapshot && started - this.lastSuccessfulStart >= 2 * SAMPLE_MS && timestamp - last.timestampMs > SAMPLE_MS) {
-        this.append(last.timestampMs + SAMPLE_MS, null);
+      // A reply from before demand resumed still belongs to the old window.
+      // Inside one window, plot late samples at their actual times.
+      if (this.resumedAt !== null && started >= this.resumedAt) {
+        if (last?.snapshot && timestamp - last.timestampMs > SAMPLE_MS) this.append(last.timestampMs + SAMPLE_MS, null);
+        this.resumedAt = null;
       }
       this.snapshot = sample;
       this.capturedAt = received;
-      this.lastSuccessfulStart = started;
       this.failed = false;
       this.append(timestamp, sample);
       this.nextAt = started + SAMPLE_MS;

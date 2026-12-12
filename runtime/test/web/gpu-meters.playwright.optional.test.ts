@@ -138,3 +138,60 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
   expect(await mobile.locator('path').evaluate(el => getComputedStyle(el).stroke)).toBe('rgb(56, 189, 248)');
  } finally { await browser.close(); }
 }, 15000);
+
+run('Classic tab return after 15 seconds keeps one continuous GPU sparkline', async () => {
+ let now = 0;
+ let sampled = 0;
+ const timers = new Map<() => void, number>();
+ const worker = {
+  onmessage: null as ((event: MessageEvent) => void) | null,
+  onerror: null as ((event: ErrorEvent) => void) | null,
+  postMessage(message: unknown) {
+   const request = message as { type: string; id: number };
+   if (request.type === 'sample') queueMicrotask(() => {
+    sampled++;
+    worker.onmessage?.({ data: { id: request.id, snapshot: { totalBytes: 4096, usedBytes: 2048, percent: 50, provider: 'nvml' } } } as MessageEvent);
+   });
+  },
+ };
+ const wallStart = Date.now();
+ const cache = new GpuMetricsCache(() => worker, {
+  now: () => now, wallNow: () => wallStart + now,
+  schedule(callback, ms) { timers.set(callback, now + ms); return () => { timers.delete(callback); }; },
+ });
+ const sampler = new SystemMetricsSampler();
+ pollingResponses = [];
+ pollHud = () => sampler.readHudSnapshot([], () => cache.readForHud());
+ const browser = await chromium.launch({ headless: true });
+ const page = await browser.newPage({ viewport: { width: 1024, height: 768 } });
+ const setHidden = (hidden: boolean) => page.evaluate(value => {
+  Object.defineProperty(document, 'visibilityState', { configurable: true, value: value ? 'hidden' : 'visible' });
+  document.dispatchEvent(new Event('visibilitychange'));
+ }, hidden);
+ try {
+  await page.goto(server.url.href);
+  await page.locator('.system-meters-row.intel-gmem').waitFor();
+  await setHidden(true);
+  const requests = pollingResponses.length;
+  for (now = 2000; now <= 14_000; now += 2000) {
+   for (const [callback, at] of timers) if (at <= now) { timers.delete(callback); callback(); }
+   await Promise.resolve();
+  }
+  now = 15_000;
+  await page.waitForTimeout(2100); // Longer than one browser polling interval.
+  expect(pollingResponses).toHaveLength(requests);
+  await setHidden(false);
+  await page.waitForFunction(() => {
+   const path = document.querySelector('.system-meters-row.intel-gmem path')?.getAttribute('d') ?? '';
+   return path.includes('56.00');
+  });
+  expect(sampled).toBe(8);
+  expect(pollingResponses.at(-1)?.vram_series).toEqual(Array(8).fill(50));
+  const path = await page.locator('.system-meters-row.intel-gmem path').getAttribute('d');
+  expect(path?.match(/M/g)).toHaveLength(1);
+ } finally {
+  await browser.close();
+  pollHud = null;
+  cache.dispose();
+ }
+}, 15_000);
