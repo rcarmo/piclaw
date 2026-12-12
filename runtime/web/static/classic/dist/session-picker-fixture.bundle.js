@@ -779,6 +779,24 @@ ${Me.map(({id:Z,name:He},ms)=>{let ar=He||`attachment-${ms+1}`;return`- attachme
                     `}
                     ${ta&&!Ze&&ha}
                     <div class="compose-actions ${n?"search-mode":""}">
+                    ${Et&&w`
+                        <div
+                            ref=${Yn}
+                            class="compose-session-trigger-group"
+                        >
+                            <button
+                                type="button"
+                                class=${`compose-session-trigger compose-session-trigger-pill${V?" active":""}`}
+                                data-testid="session-switcher"
+                                onClick=${Rd}
+                                title=${te?.chat_jid||N}
+                                aria-label=${te?.agent_name?`Manage sessions for @${te.agent_name}`:"Manage Sessions/Agents"}
+                                aria-expanded=${V?"true":"false"}
+                            >
+                                <span class="compose-current-agent-label active">${te?.agent_name?`@${te.agent_name}`:"Sessions"}</span>
+                            </button>
+                        </div>
+                    `}
                     ${n&&w`
                         <label class="compose-search-scope-wrap" title=${F("compose.searchScope")}>
                             <span class="compose-search-scope-label">${F("compose.scope")}</span>
@@ -919,24 +937,6 @@ ${Me.map(({id:Z,name:He},ms)=>{let ar=He||`attachment-${ms+1}`;return`- attachme
                                 `}
                         </div>
                     `}
-                    ${Et&&w`
-                        <div
-                            ref=${Yn}
-                            class="compose-session-trigger-group"
-                        >
-                            <button
-                                type="button"
-                                class=${`compose-session-trigger compose-session-trigger-pill${V?" active":""}`}
-                                data-testid="session-switcher"
-                                onClick=${Rd}
-                                title=${te?.chat_jid||N}
-                                aria-label=${te?.agent_name?`Manage sessions for @${te.agent_name}`:"Manage Sessions/Agents"}
-                                aria-expanded=${V?"true":"false"}
-                            >
-                                <span class="compose-current-agent-label active">${te?.agent_name?`@${te.agent_name}`:"Sessions"}</span>
-                            </button>
-                        </div>
-                    `}
                 </div>
             </div>
         </div>
@@ -961,5 +961,5 @@ ${Me.map(({id:Z,name:He},ms)=>{let ar=He||`attachment-${ms+1}`;return`- attachme
     </main>
   `}var $u=document.createElement("style");$u.textContent="html,body,#session-picker-fixture-root{margin:0;width:100%;height:100%;overflow:hidden}.session-picker-fixture{position:relative;width:100%;height:100%;display:flex;align-items:flex-end;background:var(--bg-primary,#111827)}.session-picker-fixture>.compose-box{width:100%}#session-picker-action{position:fixed;top:4px;left:4px;z-index:2;font:12px monospace;color:var(--text-primary,#fff)}";document.head.appendChild($u);var Eu=document.getElementById("session-picker-fixture-root")||document.body.appendChild(document.createElement("div"));Eu.id="session-picker-fixture-root";Rn(w`<${If} />`,Eu);
 
-//# debugId=E67B616250FC6A3364756E2164756E21
+//# debugId=006B82E3BA17E09564756E2164756E21
 //# sourceMappingURL=session-picker-fixture.bundle.js.map

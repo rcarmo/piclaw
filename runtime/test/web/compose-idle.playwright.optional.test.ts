@@ -22,7 +22,7 @@ beforeAll(async () => {
 afterAll(async () => { for (const browser of browsers.values()) await browser.close(); server?.stop(true); });
 for (const engineName of ["chromium", "webkit"]) {
 const browser = () => browsers.get(engineName)!;
-browserTest(`${engineName}: compose wraps across its full width with the session pill after Send`, async () => {
+browserTest(`${engineName}: compose wraps across its full width with the session pill before the submission controls`, async () => {
   const page = await browser().newPage({ viewport: { width: 320, height: 750 } });
   try {
     await page.route("**/*", route => new URL(route.request().url()).origin === server.url.origin ? route.continue() : route.abort());
@@ -49,14 +49,14 @@ browserTest(`${engineName}: compose wraps across its full width with the session
           grew: textarea.clientHeight > (innerWidth >= 1024 ? 70 : 50),
           paddingTop: parseFloat(getComputedStyle(textarea).paddingTop),
           belowInput: footer.top >= input.bottom - 1,
-          afterSend: pill.left >= button.right - 1,
+          beforeSend: pill.right <= button.left + 1,
           onSameRow: pill.top < button.bottom && pill.bottom > button.top,
-          fits: pill.right <= footer.right + 3,
+          fits: pill.left >= footer.left - 1 && button.right <= footer.right + 3,
         };
       });
       expect(await trigger.isVisible()).toBe(true);
       expect(await input.inputValue()).toBe(draft);
-      expect(geometry, `viewport ${width}px`).toEqual({ fullWidth: true, horizontalOverflow: 0, grew: true, paddingTop: 0, belowInput: true, afterSend: true, onSameRow: true, fits: true });
+      expect(geometry, `viewport ${width}px`).toEqual({ fullWidth: true, horizontalOverflow: 0, grew: true, paddingTop: 0, belowInput: true, beforeSend: true, onSameRow: true, fits: true });
     }
     await page.setViewportSize({ width: 390, height: 360 });
     await input.fill('Long draft '.repeat(400));
