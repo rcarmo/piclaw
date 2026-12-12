@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "sourceParent": "42e71eaaa3ff225fffc5a9591da2ee448b70dc8d",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/addon-compatibility-ranges-retention-overlay.json",
+  "previousOverlaySha256": "daa3b0ea8c15693b473af56cbd09e9329a1928f193ffd80ff24705debc22d655",
+  "scope": "Bind native scheduling tool and notification changes without altering historical retention or expense accounting.",
+  "rows": [
+    {
+      "path": "docs/architecture.md",
+      "beforeSha256": "ecefd5f6acd7533d1101687245337485c93c546e4422ca4e85aedf33a70609ad",
+      "afterSha256": "699c69ec6ec85eec895a88c6b0a5dbcb8527a10bca91942e4f82c1d892ef04f1",
+      "purpose": "Record direct native registration and the accepted session and S07 authority for scheduling tools."
+    },
+    {
+      "path": "docs/tools-and-skills.md",
+      "beforeSha256": "c41144771db037c66d642e5a5512c6969ca9bec4feed535b7754c0cb52f87770",
+      "afterSha256": "39fa30508637842af80b4983a181e31a1b3b13c125f517d77836e2af4f28570a",
+      "purpose": "Document scheduling actions, scoped run history and the saved cron time zone."
+    },
+    {
+      "path": "runtime/durable-engine/src/default-application-runtime.ts",
+      "beforeSha256": "333bc6b7e36ceab734001538f65aac64aa47c573f670dc81098fb92863d14e0a",
+      "afterSha256": "8700c4b9f0f2430a5d6306ff28a10eb95f7ec02d33d009063391f7d8c490254f",
+      "purpose": "Register both scheduling tools in the native application with the current root and source authority."
+    },
+    {
+      "path": "runtime/durable-engine/src/host-runtime.ts",
+      "beforeSha256": "78477041e9d28ddbc7e7f529c72eefaafb6562ea8b9dcef81a9f027918ac8669",
+      "afterSha256": "df5c9d191bf690fe7036be981b9051b5251c10d6be078be355692e064d4007ce",
+      "purpose": "Report a validated native model failure reason for a scheduled run without exposing unverified provider diagnostics."
+    },
+    {
+      "path": "runtime/src/extensions/scheduled-tasks.ts",
+      "beforeSha256": "cf2697c3cc525848d0db0fcf2ce181753751790447d4a3bf9f6d00f28f4d6976",
+      "afterSha256": "545117745219179a0fb2df2beaff65e937d3a71c09a90681ba84e7574a557e4d",
+      "purpose": "Share S07-backed scheduling handlers with native tools, enforce the accepted session, and expose the saved zone and recent history."
+    },
+    {
+      "path": "runtime/src/scheduled-task-query-service.ts",
+      "beforeSha256": "385999bf18620d68a065c86b98eb8f1176cd671f7e83333b3a5a4d4d5ce347ea",
+      "afterSha256": "4db976d9d4b052e2b6072f3ed42cf62fd3908630c352be42828f8637f196575f",
+      "purpose": "Return the authoritative cron zone and constrain native list counts to the accepted session."
+    },
+    {
+      "path": "runtime/src/service-effects/tool-preparation/manifest.ts",
+      "beforeSha256": "8f3e97389093cd1cf1112c6f80fa90f41499cf413893a39bad19701a76e0e550",
+      "afterSha256": "f79a6396a3d11ea67b901d29493c9fdf15d8d33280c0357357165edbe0960925",
+      "purpose": "Protect the tool timezone input before validation, when it may still contain arbitrary private text."
+    },
+    {
+      "path": "runtime/src/task-scheduler.ts",
+      "beforeSha256": "6eefec6f120716d079bbdbe29315dd672baa9e5d936a625e4c00f1bd9e0cce5e",
+      "afterSha256": "199b5531f92b4b8894e656b3baf3ba0646eca06a7dd2132f3e134220f0775239",
+      "purpose": "Publish a bounded failure preview only after the S07 completion decision and its run history commit."
+    }
+  ]
+}
