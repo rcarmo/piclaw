@@ -36,6 +36,7 @@ interface Options {
   outputDir: string;
   keepWorkdir: boolean;
   bunTarget: string | null;
+  compiled: boolean;
 }
 
 interface PlatformInfo {
@@ -59,6 +60,7 @@ function parseOptions(argv: string[]): Options {
     outputDir: defaultOutputDir,
     keepWorkdir: false,
     bunTarget: null,
+    compiled: false,
   };
 
   for (let index = 0; index < argv.length; index += 1) {
@@ -70,6 +72,10 @@ function parseOptions(argv: string[]): Options {
     }
     if (arg.startsWith("--output-dir=")) {
       options.outputDir = resolve(arg.slice("--output-dir=".length));
+      continue;
+    }
+    if (arg === "--compiled") {
+      options.compiled = true;
       continue;
     }
     if (arg === "--keep-workdir") {
@@ -91,11 +97,14 @@ function parseOptions(argv: string[]): Options {
     throw new Error(`Unknown argument: ${arg}`);
   }
 
+  if (options.compiled && (process.platform !== 'linux' || process.arch !== 'x64' || options.bunTarget)) {
+    throw Error('--compiled requires Linux x64 and selects its own baseline Bun target');
+  }
   return options;
 }
 
 function printHelpAndExit(): never {
-  console.log(`Usage: bun run scripts/release/build-portable-artifact.ts [options]\n\nOptions:\n  --output-dir DIR       Directory for the generated artifact (default: artifacts/release)\n  --bun-target TARGET    Bundle a specific Bun release target instead of process.execPath\n                         Supported today: linux-x64-baseline (non-AVX x64 Linux)\n  --keep-workdir         Keep the temporary build directory for inspection\n  -h, --help             Show this help\n`);
+  console.log(`Usage: bun run scripts/release/build-portable-artifact.ts [options]\n\nOptions:\n  --output-dir DIR       Directory for the generated artifact (default: artifacts/release)\n  --bun-target TARGET    Bundle a specific Bun release target instead of process.execPath\n                         Supported today: linux-x64-baseline (non-AVX x64 Linux)\n  --compiled             Build the separate Linux glibc x64 server-only archive\n  --keep-workdir         Keep the temporary build directory for inspection\n  -h, --help             Show this help\n`);
   process.exit(0);
 }
 
@@ -477,10 +486,16 @@ async function buildPortableArtifact(options: Options): Promise<void> {
   const bundleDir = join(workdir, info.bundleName);
 
   try {
+    mkdirSync(options.outputDir, { recursive: true });
+    if (options.compiled) {
+      const { buildCompiledLinuxArtifact } = await import('./build-compiled-linux-artifact.js');
+      const baseline = downloadBunReleaseBinary('linux-x64-baseline', workdir);
+      buildCompiledLinuxArtifact(repoRoot, workdir, options.outputDir, baseline, run);
+      return;
+    }
     mkdirSync(packDir, { recursive: true });
     mkdirSync(extractDir, { recursive: true });
     mkdirSync(bundleDir, { recursive: true });
-    mkdirSync(options.outputDir, { recursive: true });
 
     run("bun", ["pm", "pack", "--destination", packDir]);
     const tarball = findPackedTarball(packDir);

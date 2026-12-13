@@ -34,12 +34,17 @@ if (isCompiledCore() && (mode === "--internal-workspace-index" || mode === "--in
   process.exit(process.exitCode ?? 0);
 }
 
-const handled = await handleCliOptions();
-if (handled) {
-  process.exit(process.exitCode ?? 0);
-}
-
 try {
+  if (isCompiledCore() && mode === "--verify-compiled-install") {
+    // Check the adjacent native binding without opening a profile or store.
+    if (workerArgs.length) throw Error('--verify-compiled-install takes no arguments');
+    assertCompiledCompanion();
+    await import("sharp");
+    process.exit(0);
+  }
+  const handled = await handleCliOptions();
+  if (handled) process.exit(process.exitCode ?? 0);
+
   assertCompiledCompanion();
   syncUpstreamAgentDirEnv();
   const { main } = await import("./runtime.js");
