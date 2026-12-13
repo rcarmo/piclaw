@@ -9,7 +9,7 @@ const web = join(import.meta.dir, '../../web');
 
 beforeAll(() => {
   if (!enabled) return;
-  server = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch(request) {
+  server = Bun.serve({ hostname: '127.0.0.1', port: 0, async fetch(request) {
     const path = new URL(request.url).pathname;
     if (path === '/') return new Response(Bun.file(join(web, 'static/classic/index.html')));
     if (path === '/editor-vendor/codemirror.js') return new Response(Bun.file(join(web, '../extensions/viewers/editor/vendor/codemirror.js')));
@@ -18,6 +18,11 @@ beforeAll(() => {
       return new Response(new ReadableStream({ start(controller) { controller.enqueue(new TextEncoder().encode(': ready\n\n')); } }), {
         headers: { 'content-type': 'text/event-stream' },
       });
+    }
+    if (path === '/agent/branch-fork') {
+      // Only the timeout case reaches the server instead of a routed reply.
+      await Bun.sleep(1000);
+      return Response.json({ error: 'Late fixture response' }, { status: 504 });
     }
     if (path === '/agent/push/presence') return new Response(null, { status: 204 });
     const model = { current: 'fixture/model', models: ['fixture/model'], model_options: [], oobe: { provider_ready_completed_instance: true } };
@@ -56,11 +61,7 @@ for (const [engine, launcher] of Object.entries({ chromium, webkit })) {
           expect(route.request().method()).toBe('POST');
           expect(route.request().postDataJSON()).toEqual({ source_chat_jid: 'web:fixture' });
           count++;
-          if (outcome === 'timeout') {
-            await Bun.sleep(1000);
-            await route.abort().catch(() => { /* The browser may already have cancelled it. */ });
-            return;
-          }
+          if (outcome === 'timeout') return route.continue();
           if (outcome === 'success') return route.fulfill({ status: 201, json: { branch: { chat_jid: 'web:created' } } });
           return route.fulfill({ status: 400, json: {
             error: 'Native routing identities are immutable; legacy fork requires a supported native lifecycle. Rename the session handle instead.',
