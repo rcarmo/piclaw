@@ -399,13 +399,21 @@ export async function getChatBranches(rootChatJid = null, options: ApiOptions = 
  * Create a first-class forked branch from an existing chat branch.
  */
 export async function forkChatBranch(sourceChatJid, options: ApiOptions = {}) {
-    return request('/agent/branch-fork', {
-        method: 'POST',
-        body: JSON.stringify({
-            source_chat_jid: sourceChatJid,
-            ...(options?.agentName ? { agent_name: options.agentName } : {}),
-        }),
-    });
+    const signal: AbortSignal = options.signal ?? AbortSignal.timeout(30_000);
+    try {
+        return await request('/agent/branch-fork', {
+            method: 'POST',
+            signal,
+            body: JSON.stringify({
+                source_chat_jid: sourceChatJid,
+                ...(options.agentName ? { agent_name: options.agentName } : {}),
+            }),
+        });
+    } catch (error) {
+        // WebKit can reject fetch with AbortError even for a deadline.
+        if (signal.aborted && signal.reason?.name === 'TimeoutError') throw signal.reason;
+        throw error;
+    }
 }
 
 /**

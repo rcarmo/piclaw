@@ -1,6 +1,7 @@
 import { buildChatWindowUrl, describeBranchOpenError } from './chat-window.js';
 import { describeBranchRestoreResult, getBranchHandleDraftState } from './branch-lifecycle.js';
 import { RENAME_BRANCH_FORM_GUARD_MS, type RenameBranchFormLock } from './app-shell-state.js';
+import type { BranchLoaderState } from './app-pane-mode-render.js';
 
 export interface BranchRecord {
   chat_jid?: string;
@@ -385,7 +386,7 @@ export async function restoreBranch(options: RestoreBranchOptions): Promise<bool
 export interface RunBranchLoaderOptions {
   branchLoaderSourceChatJid: string;
   forkChatBranch: (chatJid: string) => Promise<{ branch?: BranchRecord | null }>;
-  setBranchLoaderState?: (state: { status: string; message: string }) => void;
+  setBranchLoaderState: (state: BranchLoaderState) => void;
   navigate?: NavigateFn;
   baseHref: string;
   isCancelled?: () => boolean;
@@ -403,7 +404,7 @@ export async function runBranchLoader(options: RunBranchLoaderOptions): Promise<
   } = options;
 
   try {
-    setBranchLoaderState?.({ status: 'running', message: 'Preparing a new chat branch…' });
+    setBranchLoaderState({ status: 'running', message: 'Preparing a new chat branch…' });
     const response = await forkChatBranch(branchLoaderSourceChatJid);
     if (isCancelled()) return false;
     const branch = response?.branch;
@@ -416,9 +417,10 @@ export async function runBranchLoader(options: RunBranchLoaderOptions): Promise<
     return true;
   } catch (error) {
     if (isCancelled()) return false;
-    setBranchLoaderState?.({
+    setBranchLoaderState({
       status: 'error',
       message: describeBranchOpenError(error),
+      returnHref: buildChatWindowUrl(baseHref, branchLoaderSourceChatJid),
     });
     return false;
   }
