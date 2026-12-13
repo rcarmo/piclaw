@@ -139,11 +139,12 @@ applicationTest("real HTTP submit/queue/steer bypass stale host activity and per
     const queueRequest=()=>new Request("https://fixture/agent/queue-state?chat_jid=web:default");
     const queue=await (await channel.handleAgentQueueState(queueRequest())).json() as any;
     expect(queue.count).toBe(2);expect(queue.items.map((item:any)=>item.row_id)).toEqual([followup.submission_id,steer.submission_id]);
+    expect(queue.items.map((item:any)=>item.source_row_id)).toEqual([followup.row_id,steer.row_id]);
     expect(queue.items.map((item:any)=>item.content)).toEqual(['follow-up instruction','steering instruction']);
     const liveFollowup = () => queuedEvents.find(event => event.row_id === followup.submission_id && event.mode === 'followUp');
     const watchDeadline = Date.now() + 2000;
     while (!liveFollowup() && Date.now() < watchDeadline) await Bun.sleep(10);
-    expect(liveFollowup()).toMatchObject({ chat_jid: 'web:default', content: 'follow-up instruction', source: 'native_sdk' });
+    expect(liveFollowup()).toMatchObject({ chat_jid: 'web:default', source_row_id: followup.row_id, content: 'follow-up instruction', source: 'native_sdk' });
     expect(JSON.stringify(queuedEvents)).not.toContain('A2UI renderer metadata');
     const action=(path:string,id:number)=>new Request(`https://fixture/agent/${path}`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({chat_jid:"web:default",row_id:id})});
     const modeBefore=database.query("SELECT record FROM submissions WHERE id=?").get(steer.submission_id);
@@ -152,6 +153,8 @@ applicationTest("real HTTP submit/queue/steer bypass stale host activity and per
     const disposable=await send("withdraw this queued input","queue");
     const removed=await (await channel.handleAgentQueueRemove(action("queue-remove",disposable.submission_id))).json() as any;
     expect(removed).toMatchObject({removed:true,count:2});
+    const withdrawn = database.query('SELECT id FROM messages WHERE rowid=?').get(disposable.row_id) as {id:string};
+    expect(await channel.readAcceptedInputReceipt!('web:default',withdrawn.id,disposable.row_id)).toBeUndefined();
     expect((await (await channel.handleAgentQueueState(queueRequest())).json() as any).count).toBe(2);
     expect(database.query("SELECT * FROM service_effect_s02_commits").all()).toEqual([]);
     const pendingTimeline=await (await channel.handleTimeline(50,undefined,"web:default")).json() as any;

@@ -7,7 +7,7 @@ import { useTranslation } from '../utils/i18n.js';
 import { isPopupTypeaheadKey, resolvePopupTypeaheadMatch, updatePopupTypeaheadBuffer } from '../ui/popup-typeahead.js';
 import { getAgentCommands, getAgentModels, isModelSelectionRequiredApiError, sendAgentMessage } from '../api.js';
 import { SubmissionFeedback, type SubmissionFeedbackState } from '../ui/submission-feedback.js';
-import { isComposeSteerShortcut, requireComposeAcknowledgement, getComposeDeliveryNotice } from '../ui/compose-submission.js';
+import { createOptimisticComposeMessage, isComposeSteerShortcut, requireComposeAcknowledgement, getComposeDeliveryNotice } from '../ui/compose-submission.js';
 import { uploadFileBatch, uploadChatAttachment } from '../ui/upload-transfers.js';
 import { getLocalStorageItem, setLocalStorageItem } from '../utils/storage.js';
 import { buildMentionValue, filterMentionAgents, parseMentionAutocompleteQuery } from '../ui/agent-mentions.js';
@@ -2658,6 +2658,7 @@ export function ComposeBox({
 
         // Fire-and-forget: send in background, never block the compose box
         (async () => {
+            let optimisticClientSubmissionId: string | null = null;
             try {
                 const intercepted = await onSubmitIntercept?.({
                     content: baseContent,
@@ -2702,11 +2703,16 @@ export function ComposeBox({
                     }).join('\n')}`
                     : '';
                 const message = [baseContent, fileBlock, folderBlock, messageRefBlock, mediaBlock].filter(Boolean).join('\n\n');
+                const optimistic = createOptimisticComposeMessage(submissionChatJid, message);
+                optimisticClientSubmissionId = optimistic.clientSubmissionId;
+                onMessageResponse?.(optimistic.response);
+                onPost?.(optimistic.response);
                 // The transfer status belongs only to attachment uploads. Message
                 // submission is a separate compose action with its own button state.
                 setUploadProgress(null);
                 const response = await sendMessage('default', message, null, mediaIds, resolveSubmitMode(submitMode), submissionChatJid);
                 requireComposeAcknowledgement(response);
+                response.client_submission_id = optimistic.clientSubmissionId;
                 const deliveryNotice = getComposeDeliveryNotice(response);
                 if (deliveryNotice && currentChatJidRef.current === submissionChatJid) setSubmitError(deliveryNotice);
                 onMessageResponse?.(response);
@@ -2728,10 +2734,17 @@ export function ComposeBox({
                     });
                 }
 
-                setSubmitNotice(resolveUiOnlyCommandNotice(baseContent, response));
+                setSubmitNotice(response?.admission === 'pending'
+                    ? 'Message saved.'
+                    : resolveUiOnlyCommandNotice(baseContent, response));
                 onPost?.(response);
             } catch (error) {
                 const responseIsCurrent = submissionChatJid === currentChatJidRef.current;
+                if (optimisticClientSubmissionId) onMessageResponse?.({
+                    optimistic_failed: true,
+                    client_submission_id: optimisticClientSubmissionId,
+                    chat_jid: submissionChatJid,
+                });
                 if (clearAfterSubmit && responseIsCurrent) restoreDraft();
                 const message = error?.message || 'Failed to send message.';
                 if (feedbackGeneration !== null) feedbackRef.current!.failed(feedbackGeneration);
