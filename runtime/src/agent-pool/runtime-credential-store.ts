@@ -1,9 +1,22 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import type { CredentialStore } from "@earendil-works/pi-ai";
 import { isTransientOAuthRefreshError } from "./credential-store.js";
+import { CredentialStorageFullError } from "./credential-storage-full.js";
 
 import { createLogger } from "../utils/logger.js";
 
 const log = createLogger("agent-pool.runtime-credential-store");
+const storageFailure = new AsyncLocalStorage<{ diskFull: boolean }>();
+
+/** SDK operations flatten auth exceptions to text. Keep local provenance in the
+ * invocation that started SDK auth, never in the provider's error message. */
+export function captureCredentialStorageFailure() {
+  const state = { diskFull: false };
+  return {
+    run: <T>(operation: () => T): T => storageFailure.run(state, operation),
+    get diskFull() { return state.diskFull; },
+  };
+}
 type Operation = "read" | "list" | "modify" | "delete";
 type Category = "aborted" | "storage_lock" | "storage_permissions" | "storage_io" | "storage_parse" | "transient_oauth" | "auth_rejected" | "unknown";
 type Failure = { category: Category; code?: string; status?: number };
@@ -28,7 +41,7 @@ function dataProperty(object: object, key: string): unknown {
   return undefined;
 }
 
-function classifyFailure(error: unknown, signal?: AbortSignal): Failure {
+function classifyFailure(error: unknown, signal?: AbortSignal, fromCallback = false): Failure {
   try {
     if (signal?.aborted) return { category: "aborted" };
     const text: string[] = [];
@@ -48,7 +61,8 @@ function classifyFailure(error: unknown, signal?: AbortSignal): Failure {
       if (current instanceof SyntaxError || name === "SyntaxError") return { category: "storage_parse" };
       const rawCode = dataProperty(current, "code");
       if (typeof rawCode === "string") {
-        if (Object.hasOwn(storageCodes, rawCode)) return { category: storageCodes[rawCode]!, code: rawCode };
+        if (Object.hasOwn(storageCodes, rawCode) && !(fromCallback && rawCode === "ENOSPC"))
+          return { category: storageCodes[rawCode]!, code: rawCode };
         if (networkCodes.has(rawCode) || authCodes.has(rawCode)) code = rawCode;
       }
       for (const key of ["status", "statusCode"]) {
@@ -86,6 +100,7 @@ function publicCredentialError(failure: Failure): Error {
   }
   if (failure.category === "auth_rejected") return new Error("Provider login required. Model credentials could not be resolved.");
   if (failure.category === "transient_oauth") return new Error("Model credential service temporarily unavailable (503).");
+  if (failure.code === "ENOSPC") return new CredentialStorageFullError();
   if (failure.category.startsWith("storage_")) return new Error("Model credential storage unavailable.");
   return new Error("Model credential resolution unavailable.");
 }
@@ -95,10 +110,13 @@ function publicCredentialError(failure: Failure): Error {
  * locking/retries first, so sanitization does not change its transaction logic.
  */
 export function createRuntimeCredentialStore(store: CredentialStore): CredentialStore {
-  const protect = async <T>(operation: Operation, run: () => Promise<T>, signal?: AbortSignal): Promise<T> => {
+  const protect = async <T>(operation: Operation, run: () => Promise<T>, signal?: AbortSignal,
+    fromCallback?: (error: unknown) => boolean): Promise<T> => {
     try { return await run(); }
     catch (error) {
-      const failure = classifyFailure(error, signal);
+      const failure = classifyFailure(error, signal, fromCallback?.(error));
+      const scope = storageFailure.getStore();
+      if (scope && failure.code === "ENOSPC") scope.diskFull = true;
       try {
         log.warn("Runtime credential operation failed", { event: "credential_store.runtime_failure", operation, ...failure });
       } catch { /* Diagnostics must not replace the sanitized failure. */ }
@@ -108,7 +126,15 @@ export function createRuntimeCredentialStore(store: CredentialStore): Credential
   return {
     read: (provider, options) => protect("read", () => store.read(provider, options), options?.signal),
     list: options => protect("list", () => store.list(options), options?.signal),
-    modify: (provider, fn, options) => protect("modify", () => store.modify(provider, fn, options), options?.signal),
+    modify: (provider, fn, options) => {
+      // A store mutation may run an upstream OAuth callback. Its error does not
+      // prove a local write failed, even if it carries an ENOSPC code.
+      let callbackFailure: unknown;
+      return protect("modify", () => store.modify(provider, async (current) => {
+        try { return await fn(current); }
+        catch (error) { callbackFailure = error; throw error; }
+      }, options), options?.signal, error => error === callbackFailure);
+    },
     delete: (provider, options) => protect("delete", () => store.delete(provider, options), options?.signal),
   };
 }

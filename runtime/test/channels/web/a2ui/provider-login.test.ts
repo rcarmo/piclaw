@@ -9,6 +9,7 @@ import type { WebChannelLike } from '../../../../src/channels/web/core/web-chann
 import { buildA2uiAction, type A2uiActionRequest } from '../../../../src/channels/web/a2ui/action.js';
 import { handleA2uiAction } from '../../../../src/channels/web/a2ui/admission.js';
 import { isA2uiSurfaceBlock } from '../../../../src/channels/web/a2ui/surface.js';
+import { createRuntimeCredentialStore } from '../../../../src/agent-pool/runtime-credential-store.js';
 
 const chat = 'web:a2ui-login';
 const sentinel = 'PRIVATE-integration-secret';
@@ -91,6 +92,21 @@ test('an actual provider reveals and consumes two private prompts through owned 
     expect(events).toEqual([['model_changed', expect.objectContaining({ chat_jid: chat, model: 'openai/one' })]]);
     expect((await submit(activate)).status).toBe(409);
     expect(current()?.state).toBe('completed');
+  } finally { control.dispose(); }
+});
+
+test('/login reports a full local credential store without exposing filesystem details', async () => {
+  initDatabase();
+  const registry = createTestModelRegistry([{ provider: 'openai', id: 'one' }]);
+  const fail = async () => { throw Object.assign(new Error(`mkdir ${sentinel}`), { code: 'ENOSPC', path: sentinel }); };
+  const credentials = createRuntimeCredentialStore({ read: fail, list: fail, modify: fail, delete: fail });
+  registry.modelRuntime.listCredentials = credentials.list;
+  const control = createNativeControlFixture(new TestAgentControlSession(getTestWorkspace().workspace, registry), registry, chat);
+  try {
+    const result = await withChatContext(chat, 'web', () => control.facade.applyControlCommand(chat, { type: 'login', raw: '/login' }));
+    expect(result).toMatchObject({ status: 'error', message: 'Local storage is full. Free disk space before continuing.' });
+    expect(result.contentBlocks).toBeUndefined();
+    expect(JSON.stringify(result)).not.toContain(sentinel);
   } finally { control.dispose(); }
 });
 

@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { closeSync, fsyncSync, openSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CredentialFileCommitError, type CredentialFileIO, writeCredentialFileAtomic } from "../../src/agent-pool/credential-file.js";
+import { CredentialStorageFullError } from "../../src/agent-pool/credential-storage-full.js";
 import { createTempWorkspace } from "../helpers.js";
 import { FileCredentialStore } from "../../src/agent-pool/credential-store.js";
 import { addLogSink, removeLogSink, type LogRecord } from "../../src/utils/logger.js";
@@ -31,7 +32,7 @@ test("directory-sync failure reports a committed store value without raw diagnos
 
 const oldBytes = '{"provider":{"type":"oauth","refresh":"synthetic-old"}}\n';
 const newBytes = '{"provider":{"type":"oauth","refresh":"synthetic-new"}}\n';
-for (const stage of ["none", "open", "write", "sync", "close", "close-before", "replace", "directory-sync", "cleanup"]) {
+for (const stage of ["none", "open", "write", "disk-full", "sync", "close", "close-before", "replace", "directory-sync", "cleanup"]) {
   test(`atomic credential file: ${stage}`, () => {
     const ws = createTempWorkspace("atomic-credential-");
     const path = join(ws.base, "auth.json");
@@ -51,7 +52,11 @@ for (const stage of ["none", "open", "write", "sync", "close", "close-before", "
       write: (fd, bytes) => {
         events.push("write");
         expect(readFileSync(path, "utf8")).toBe(oldBytes);
-        if (stage === "write" || stage === "cleanup") { writeFileSync(fd, bytes.slice(0, 7)); fail(); }
+        if (stage === "write" || stage === "disk-full" || stage === "cleanup") {
+          writeFileSync(fd, bytes.slice(0, 7));
+          if (stage === "disk-full") throw Object.assign(new Error("SENTINEL-secret-filesystem-diagnostic"), { code: "ENOSPC", path });
+          fail();
+        }
         writeFileSync(fd, bytes);
       },
       sync: fd => {
@@ -87,8 +92,9 @@ for (const stage of ["none", "open", "write", "sync", "close", "close-before", "
       } else {
         let caught: unknown;
         try { writeCredentialFileAtomic(path, newBytes, io); } catch (error) { caught = error; }
-        expect(caught).toBeInstanceOf(stage === "directory-sync" ? CredentialFileCommitError : Error);
+        expect(caught).toBeInstanceOf(stage === "directory-sync" ? CredentialFileCommitError : stage === "disk-full" ? CredentialStorageFullError : Error);
         expect(String(caught)).not.toContain("SENTINEL");
+        expect(JSON.stringify(caught)).not.toContain(path);
       }
       expect(readFileSync(path, "utf8")).toBe(stage === "none" || stage === "directory-sync" ? newBytes : oldBytes);
       expect(statSync(path).mode & 0o777).toBe(0o600);
