@@ -21,6 +21,7 @@ import { createHostRegretsBindings } from "./host-regrets-bindings.js";
 import { pathToFileURL } from "node:url";
 import { qualifyNativeResourceSource, createRootDashboardReader } from "./host-addon-resources.js";
 import { addonLocalContextApi } from "../../src/addons/local-context.js";
+import { importPreparedAddonModule, preparedAddonModulePath } from "../../src/addons/compiled-module-loader.js";
 import { registerOwnedAddonConfigApi, registerAddonConfigKvAuthority } from "../../src/channels/web/handlers/addon-config-api.js";
 import { createHash, randomUUID } from "node:crypto";
 import { createHostCodexToolGroup, type HostCodexToolGroupAddon } from "./host-codex-tool-group.js";
@@ -717,7 +718,7 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
       const qualified = await qualifyInstalledAddon(catalog, WORKSPACE_DIR, kind);
       if (!qualified) continue;
       resourceQualifications.push(qualified);
-      const source = await qualifyNativeResourceSource(kind, pathToFileURL(join(qualified.source.packageDir, "native-resources.ts")));
+      const source = await qualifyNativeResourceSource(kind, pathToFileURL(preparedAddonModulePath(qualified.source, join(qualified.source.packageDir, "native-resources.ts"))), qualified.source.packageDir);
       qualified.assertCurrent();
       const pkg = JSON.parse(readFileSync(join(qualified.source.packageDir, "package.json"), "utf8"));
       const descriptor = source.descriptor;
@@ -1689,7 +1690,7 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
     if(registerExtensionRoute('/agent/settings/mcp',handler,'core:outbound-mcp')==='rejected')throw Error('MCP settings route unavailable');
   }
   if (remotePeer) {
-    const native = await import(pathToFileURL(join(remotePeer.source.packageDir, "native.ts")).href);
+    const native = await importPreparedAddonModule<Record<string, any>>(remotePeer.source, join(remotePeer.source.packageDir, "native.ts"));
     assertRemote();
     const canonical = (target: any) => {
       assertRemote();
@@ -1787,7 +1788,8 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
     finally{codexServices?.releaseTurn(payload.policy.sourceId);dreamOwners.delete(payload.policy.sourceId);}
   };
   let closing: Promise<void> | undefined;
-  const releaseAddonDiscovery = bindInstalledAddonDiscovery(applicationAddonDiscovery(catalog, assert));
+  const addonDiscovery = applicationAddonDiscovery(catalog, assert);
+  const releaseAddonDiscovery = bindInstalledAddonDiscovery(addonDiscovery.check, addonDiscovery.resolve);
   resourceDisposers.push(releaseAddonDiscovery);
   const backend: RuntimeBackend = { storageFailure, sessionOptions: offlineMaintenance ? { getDurableSession(chat) {
       const position = bundle.sessionOptions.getDurableSession?.(chat);

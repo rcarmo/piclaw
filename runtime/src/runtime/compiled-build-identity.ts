@@ -4,6 +4,8 @@ export type CompiledBuildIdentity = Readonly<{
   codexSha256: string;
   erasureSha256: string;
   companionSha256?: string;
+  addonPeers?: Readonly<Record<string, string>>;
+  addonLoaderSha256?: string;
 }>;
 
 declare const __PICLAW_COMPILED_IDENTITY__: CompiledBuildIdentity | undefined;

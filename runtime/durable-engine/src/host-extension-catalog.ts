@@ -3,13 +3,13 @@ import { readToolCallSummary, type ToolCallSummary } from "../../src/tool-call-s
 import { InstalledAddonSourceChanged } from "./host-model-failure.js";
 import { installedAddonProfiles, type InstalledAddonProfile } from "./host-installed-addon-profiles.js";
 import { DefaultResourceLoader, type LoadExtensionsResult, type SettingsManager, type ToolDefinition, type RegisteredCommand } from "../../src/durable-legacy-sdk.js";
-import { getInstalledAddonExtensionPaths, resolveAddonPackageEntries, isRetiredCoreAddonPackage, listInstalledAddonPackageDirs, readInstalledAddonPackage } from "../../src/addons/package-entries.js";
+import { getInstalledAddonExtensionPaths, resolveAddonPackageEntries, resolveActiveAddonEntries, isRetiredCoreAddonPackage, listInstalledAddonPackageDirs, readInstalledAddonPackage } from "../../src/addons/package-entries.js";
 import { checkAddonCoreCompatibility, readDeclaredCompatibleVersions } from "../../src/addons/core-compatibility.js";
 import { basename, join, resolve, relative, isAbsolute, sep } from "node:path";
 import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { pathToFileURL } from "node:url";
 import { createLogger } from "../../src/utils/logger.js";
+import { assertPreparedAddonModulesCurrent, importPreparedAddonModule, prepareCompiledAddonModules, preparedAddonModulePath } from "../../src/addons/compiled-module-loader.js";
 import type { CodeReviewNativeExports } from "./host-code-review-tool.js";
 import type { EditableTableNativeExports } from "./host-editable-table-tool.js";
 import type { DrawioNativeExports } from "./host-drawio-tool.js";
@@ -162,6 +162,20 @@ function sameSource(a: InstalledSource | undefined, b: InstalledSource | undefin
   return !!a && !!b && a.cwd === b.cwd && a.packageDir === b.packageDir && a.entry === b.entry && a.manifest === b.manifest && a.files === b.files;
 }
 
+function applicationModuleFiles(kind: SourceProfile, source: InstalledSource): string[] {
+  const profile = sourceProfiles[kind];
+  const manifest = JSON.parse(source.manifest) as { pi?: { runtime?: { entries?: string[] } } };
+  const relativeFiles = new Set<string>();
+  const entry = "entry" in profile ? profile.entry : "index.ts";
+  if (entry) relativeFiles.add(entry);
+  if ("nativeExports" in profile) for (const file of Object.keys(profile.nativeExports)) relativeFiles.add(file);
+  if ("resourceEntry" in profile && profile.resourceEntry) relativeFiles.add(profile.resourceEntry);
+  for (const file of resolveActiveAddonEntries(source.packageDir, JSON.parse(source.manifest), manifest.pi?.runtime?.entries))
+    relativeFiles.add(relative(source.packageDir, file).split(sep).join("/"));
+  for (const file of relativeFiles) if (!source.sourceFiles.has(file)) throw Error(`Qualified add-on source missing compiled module: ${file}`);
+  return [...relativeFiles].sort().map(file => join(source.packageDir, file));
+}
+
 /** Only a pre-evaluation snapshot bound to this exact loaded registration can
  * qualify. Never infer what ran from a subsequently edited manifest. */
 function qualifyInstalled(catalog: LoadExtensionsResult, cwd: string, kind: Profile) {
@@ -175,7 +189,8 @@ function qualifyInstalled(catalog: LoadExtensionsResult, cwd: string, kind: Prof
   if (candidates.length !== 1) throw Error(`Ambiguous installed ${profile.label} package`);
   const [extension, { source, definition, execute, declaration, handlerMap, handlers, tools, commands }] = candidates[0]!;
   const assertCurrent = () => {
-    if (!catalog.extensions.includes(extension) || resolve(extension.resolvedPath) !== source.entry ||
+    assertPreparedAddonModulesCurrent(source);
+    if (!catalog.extensions.includes(extension) || resolve(extension.resolvedPath) !== preparedAddonModulePath(source, source.entry) ||
       !sameSource(source, captureApprovedSource(cwd, getInstalledAddonExtensionPaths(cwd), kind))) throw new InstalledAddonSourceChanged(profile.label, source.version);
     const names = kind === "observability" ? [] : [kind];
     if (definition?.name !== names[0] || extension.tools.size !== names.length || tools.length !== names.length ||
@@ -200,7 +215,7 @@ export async function qualifyInstalledCodeReview(catalog: LoadExtensionsResult, 
   if (!qualified) return undefined;
   // Native import is the same canonical runtime module used by startup and the
   // direct add-on API. Legacy loader execute is never called by the native port.
-  const exports = await import(pathToFileURL(qualified.source.entry).href) as Partial<CodeReviewNativeExports>;
+  const exports = await importPreparedAddonModule<Partial<CodeReviewNativeExports>>(qualified.source, qualified.source.entry);
   qualified.assertCurrent();
   const names = ["createCodeReviewTool", "reviewService", "prepareReviewService", "setReviewDatabaseSource", "closeReviewServices"] as const;
   if (names.some(name => typeof exports[name] !== "function")) throw Error("Code Review public native exports required");
@@ -218,7 +233,7 @@ export async function qualifyInstalledCodeReview(catalog: LoadExtensionsResult, 
 export async function qualifyInstalledDrawio(catalog: LoadExtensionsResult, cwd: string) {
   const qualified = qualifyInstalledTool(catalog, cwd, "open_drawio_editor");
   if (!qualified) return undefined;
-  const exports = await import(pathToFileURL(qualified.source.entry).href) as Partial<DrawioNativeExports>;
+  const exports = await importPreparedAddonModule<Partial<DrawioNativeExports>>(qualified.source, qualified.source.entry);
   qualified.assertCurrent();
   const names = ["createDrawioEditorTool", "bindDrawioVendorHost", "getDrawioVendorCacheDir", "handleRoute"] as const;
   if (names.some(name => typeof exports[name] !== "function")) throw Error("Draw.io public native exports required");
@@ -239,7 +254,7 @@ export function qualifyInstalledOfficeViewer(catalog: LoadExtensionsResult, cwd:
 export async function qualifyInstalledEditableTable(catalog: LoadExtensionsResult, cwd: string) {
   const qualified = qualifyInstalledTool(catalog, cwd, "editable_table");
   if (!qualified) return undefined;
-  const exports = await import(pathToFileURL(qualified.source.entry).href) as Partial<EditableTableNativeExports>;
+  const exports = await importPreparedAddonModule<Partial<EditableTableNativeExports>>(qualified.source, qualified.source.entry);
   qualified.assertCurrent();
   if (typeof exports.createEditableTableTool !== "function") throw Error("Editable table public factory required");
   const factory = exports.createEditableTableTool;
@@ -308,10 +323,22 @@ export async function loadApplicationExtensionCatalog(options: {
     if (existsSync(entry)) attemptedInstalledSources.set(entry, before);
     return !!before;
   });
+  const admittedSnapshots = [] as typeof snapshots;
+  for (const snapshot of snapshots) {
+    try { await prepareCompiledAddonModules(snapshot.before!, snapshot.before!.packageDir, applicationModuleFiles(snapshot.kind, snapshot.before!)); admittedSnapshots.push(snapshot); }
+    catch (error) {
+      attemptedInstalledSources.set(snapshot.entry, undefined);
+      log.warn("Installed add-on left inactive", { operation: "native.addon_inactive", addon: sourceProfiles[snapshot.kind].name, err: error });
+    }
+  }
+  snapshots.splice(0, snapshots.length, ...admittedSnapshots);
   for (const reason of problems) log.warn("Installed add-on left inactive", { operation: "native.addon_inactive", reason });
   const admittedEntries = new Set(snapshots.map(({ entry }) => entry));
   const loader = new DefaultResourceLoader({ ...options,
-    additionalExtensionPaths: captured.installedEntries.filter(entry => admittedEntries.has(resolve(entry))), noExtensions: true,
+    additionalExtensionPaths: captured.installedEntries.filter(entry => admittedEntries.has(resolve(entry))).map(entry => {
+      const snapshot = snapshots.find(({ entry: original }) => original === resolve(entry));
+      return snapshot?.before ? preparedAddonModulePath(snapshot.before, entry) : entry;
+    }), noExtensions: true,
     noSkills: true, noPromptTemplates: true, noThemes: true, noContextFiles: true,
   });
   const verified = new Set<SourceProfile>();
@@ -336,7 +363,7 @@ export async function loadApplicationExtensionCatalog(options: {
   for (const { kind, before } of snapshots) if (before && verified.has(kind)) {
     for (const extension of catalog.extensions) {
       const definition = extension.tools.get(kind)?.definition;
-      if (resolve(extension.resolvedPath) === before.entry && (definition || kind === "observability" || kind in installedAddonProfiles)) sources.set(extension, Object.freeze({
+      if (resolve(extension.resolvedPath) === preparedAddonModulePath(before, before.entry) && (definition || kind === "observability" || kind in installedAddonProfiles)) sources.set(extension, Object.freeze({
         source: before, definition, execute: definition?.execute, declaration: JSON.stringify(definition), handlerMap: extension.handlers,
         tools: [...extension.tools].map(([name, { definition }]) => {
           const summary = readToolCallSummary(definition);
@@ -357,20 +384,26 @@ export async function loadApplicationExtensionCatalog(options: {
  * legacy runtime/config imports must also be backend sources observed then. */
 export function applicationAddonDiscovery(catalog: LoadExtensionsResult, assertOwner: () => void) {
   const sources = new Map(Array.from(loadedProfileSources.get(catalog) ?? [], ([kind, source]) => [source.packageDir, { kind, source }] as const));
-  return (packageDir: string, executable?: string): boolean => {
+  const check = (packageDir: string, executable?: string): boolean => {
     assertOwner();
     const candidate = sources.get(resolve(packageDir));
     if (!candidate) return false;
     const { kind, source } = candidate;
+    assertPreparedAddonModulesCurrent(source);
     if (executable && !source.sourceFiles.has(relative(source.packageDir, executable).split(sep).join("/"))) return false;
     return sameSource(source, captureApprovedSource(source.cwd, [source.entry], kind));
   };
+  const resolveExecutable = (packageDir: string, executable: string): string => {
+    if (!check(packageDir, executable)) throw Error(`Installed add-on module is not admitted: ${executable}`);
+    return preparedAddonModulePath(sources.get(resolve(packageDir))!.source, executable);
+  };
+  return Object.freeze(Object.assign(check, { check, resolve: resolveExecutable }));
 }
 
 export async function qualifyInstalledRestic(catalog: LoadExtensionsResult, cwd: string) {
   const qualified = qualifyInstalledTool(catalog, cwd, "restic");
   if (!qualified) return undefined;
-  const exports = await import(pathToFileURL(qualified.source.entry).href) as Partial<import("./host-restic-tool.js").ResticNativeExports>;
+  const exports = await importPreparedAddonModule<Partial<import("./host-restic-tool.js").ResticNativeExports>>(qualified.source, qualified.source.entry);
   qualified.assertCurrent();
   if (typeof exports.createResticTool !== "function") throw Error("Restic native factory required");
   const factory = exports.createResticTool;
@@ -383,7 +416,7 @@ export async function qualifyInstalledRestic(catalog: LoadExtensionsResult, cwd:
 export async function qualifyInstalledObservability(catalog: LoadExtensionsResult, cwd: string) {
   const qualified = qualifyInstalled(catalog, cwd, "observability");
   if (!qualified) return undefined;
-  const exports = await import(pathToFileURL(qualified.source.entry).href) as Partial<import("./host-observability.js").ObservabilityNativeExports>;
+  const exports = await importPreparedAddonModule<Partial<import("./host-observability.js").ObservabilityNativeExports>>(qualified.source, qualified.source.entry);
   qualified.assertCurrent();
   if (typeof exports.createNativeTelemetryContext !== "function" || typeof exports.shutdownObservabilityRuntime !== "function" || typeof exports.bindObservabilityConfiguration !== "function" || typeof exports.prepareObservabilityRuntime !== "function" || typeof exports.buildObservabilitySystemPrompt !== "function") throw Error("Observability native lifecycle exports required");
   const addon = Object.freeze({ createNativeTelemetryContext: exports.createNativeTelemetryContext, shutdownObservabilityRuntime: exports.shutdownObservabilityRuntime, bindObservabilityConfiguration: exports.bindObservabilityConfiguration, prepareObservabilityRuntime: exports.prepareObservabilityRuntime, buildObservabilitySystemPrompt: exports.buildObservabilitySystemPrompt });
@@ -451,11 +484,12 @@ export async function qualifyInstalledAddon(catalog: LoadExtensionsResult, cwd: 
   const profile = installedAddonProfiles[kind];
   const source = loadedProfileSources.get(catalog)?.get(kind);
   if (!source) return undefined;
-  const extension = catalog.extensions.find(extension => resolve(extension.resolvedPath) === source.entry);
+  const extension = catalog.extensions.find(extension => resolve(extension.resolvedPath) === preparedAddonModulePath(source, source.entry));
   if (profile.entry && !extension) throw Error(`Installed ${kind} registration missing`);
   const prior = extension && loadedInstalledSources.get(catalog)?.get(extension);
   const modules: { file: string; exports: Record<string, unknown>; functions: Readonly<Record<string, unknown>> }[] = [];
   const assertCurrent = () => {
+    assertPreparedAddonModulesCurrent(source);
     if (!sameSource(source, captureApprovedSource(cwd, getInstalledAddonExtensionPaths(cwd), kind))) throw new InstalledAddonSourceChanged(profile.label, source.version);
     if (extension) {
       if (!prior || !catalog.extensions.includes(extension) || extension.handlers !== prior.handlerMap ||
@@ -472,7 +506,7 @@ export async function qualifyInstalledAddon(catalog: LoadExtensionsResult, cwd: 
   };
   assertCurrent();
   for (const [file, names] of Object.entries(profile.nativeExports)) {
-    const exports = await import(pathToFileURL(join(source.packageDir, file)).href);
+    const exports = await importPreparedAddonModule<Record<string, unknown>>(source, join(source.packageDir, file));
     assertCurrent();
     assertInstalledNativeExports(exports, names, `${kind}: ${file}`);
     modules.push({ file, exports, functions: Object.freeze(Object.fromEntries((names as readonly string[]).map(name => [name, exports[name]]))) });

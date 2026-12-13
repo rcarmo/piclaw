@@ -102,13 +102,13 @@ export function createRootDashboardReader(options: {
 
 /** Source-qualified declaration: parent can bind the actual exported service factory.
  * Resolves only caller-selected installed source; no catalog or default registration. */
-export async function qualifyNativeResourceSource(id: string, moduleUrl: URL) {
+export async function qualifyNativeResourceSource(id: string, moduleUrl: URL, assetRoot = dirname(fileURLToPath(moduleUrl))) {
   if (moduleUrl.protocol !== "file:") throw Error("Local resource source required");
   const source = fileURLToPath(moduleUrl);
   const exports = await import(source);
   const descriptor = qualifyNativeResources(id, exports.nativeResources);
   for (const path of [...descriptor.webEntries, ...descriptor.skillPaths]) {
-    if (!(await Bun.file(resolve(dirname(source), path)).exists())) throw Error("Missing resource source: " + path);
+    if (!(await Bun.file(resolve(assetRoot, path)).exists())) throw Error("Missing resource source: " + path);
   }
   const factory = descriptor.factoryExport ? exports[descriptor.factoryExport] : undefined;
   if (descriptor.settingsActions.length && typeof factory !== "function") throw Error("Resource settings factory required");

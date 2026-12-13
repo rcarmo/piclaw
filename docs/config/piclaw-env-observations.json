@@ -1012,6 +1012,7 @@
             "runtime/scripts/test-filesystem-isolation.ts",
             "scripts/audit-baseline-quality-deterministic.ts",
             "scripts/audit-piclaw-env-surface.ts",
+            "scripts/qualification/compiled-core-addon-probe.sh",
             "scripts/qualification/compiled-core-recovery.sh",
             "scripts/qualification/compiled-core-smoke.sh",
             "scripts/smoke-install-from-repo.sh",
@@ -2949,6 +2950,7 @@
           "files": [
             "runtime/scripts/test-filesystem-isolation.ts",
             "scripts/audit-piclaw-env-surface.ts",
+            "scripts/qualification/compiled-core-addon-probe.sh",
             "scripts/qualification/compiled-core-recovery.sh",
             "scripts/qualification/compiled-core-smoke.sh",
             "scripts/smoke-install-from-repo.sh"
@@ -4555,6 +4557,7 @@
             "scripts/audit-baseline-quality-deterministic.ts",
             "scripts/audit-piclaw-env-surface.ts",
             "scripts/backfill-token-usage.ts",
+            "scripts/qualification/compiled-core-addon-probe.sh",
             "scripts/qualification/compiled-core-smoke.sh",
             "scripts/smoke-install-from-repo.sh",
             "scripts/token-chart.ts"
@@ -7010,6 +7013,7 @@
             "scripts/audit-baseline-quality-deterministic.ts",
             "scripts/audit-piclaw-env-surface.ts",
             "scripts/check-actions-workflows.ts",
+            "scripts/qualification/compiled-core-addon-probe.sh",
             "scripts/qualification/compiled-core-recovery.sh",
             "scripts/qualification/compiled-core-smoke.sh",
             "scripts/smoke-install-from-repo.sh"
