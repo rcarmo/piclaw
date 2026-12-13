@@ -9,6 +9,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { satisfies, valid, validRange } from "semver";
+import { compiledBuildIdentity } from "../runtime/compiled-build-identity.js";
 
 export type AddonCompatibility = { compatible: true; range: string } | { compatible: false; range?: string; problem: string };
 
@@ -17,6 +18,8 @@ let cachedCoreVersion: string | undefined;
 /** Version of the running Core package (repo/release root package.json). */
 export function getCoreVersion(): string {
   if (cachedCoreVersion) return cachedCoreVersion;
+  const compiled = compiledBuildIdentity();
+  if (compiled) return cachedCoreVersion = compiled.version;
   const manifest = JSON.parse(readFileSync(join(import.meta.dir, "..", "..", "..", "package.json"), "utf8")) as { version?: unknown };
   if (typeof manifest.version !== "string" || !valid(manifest.version)) throw Error("Core package version unavailable");
   return (cachedCoreVersion = manifest.version);

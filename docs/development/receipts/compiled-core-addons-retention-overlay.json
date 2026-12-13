@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "sourceParent": "e8bea958dad19331f1e2d8ec979b08342e491289",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/compiled-core-workers-retention-overlay.json",
+  "previousOverlaySha256": "2ba0f5e6a8bc48a94645f875506b2087e5d5660c687ca22c6058a291181576f6",
+  "scope": "Bind compiled add-on module preparation and audited executable resolution without changing historical retention or expense accounting.",
+  "rows": [
+    {
+      "path": "runtime/durable-engine/src/default-application-runtime.ts",
+      "beforeSha256": "18d6f1065c1b59d351683b77e24ed3bd0853a17700994992ef13ff581706f05f",
+      "afterSha256": "ccadbcdc31dfedf1becf0ea9ae1f8d864113395b22fdb6ebfdb510dccb21029a",
+      "purpose": "Route qualified installed add-on resources, remote exports and runtime discovery through the compiled module boundary while retaining source-mode paths."
+    },
+    {
+      "path": "runtime/durable-engine/src/host-extension-catalog.ts",
+      "beforeSha256": "dd8af8b382a6f4716629a50edacb8b504fd474e6751fdfde86244512f0e474c5",
+      "afterSha256": "80993b6e7f4af028a88fbd848f9581fd3501b50d39a03f89082630a873ff68be",
+      "purpose": "Prepare approved installed add-on modules once, admit only bound exports and resolve peer identities through the compiled filesystem loader."
+    },
+    {
+      "path": "runtime/src/addons/runtime-contributions.ts",
+      "beforeSha256": "66e3dea34767ec37b35d8296e5da856e56337acd0c7665b6bf91a1a340ffaa8e",
+      "afterSha256": "f84482cf450f5c40c94e904c4a2601ef2dfeb5545b8e996c761cfa5cd439c198",
+      "purpose": "Import admitted runtime entries through the same prepared module resolver instead of the original package path in compiled mode."
+    }
+  ]
+}

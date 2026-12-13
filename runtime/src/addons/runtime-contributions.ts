@@ -27,6 +27,7 @@ import {
   listInstalledAddonPackageDirs,
   readInstalledAddonPackage,
   resolveActiveAddonEntries,
+  resolveInstalledAddonExecutable,
 } from "./package-entries.js";
 import {
   freezeExternalAddonRoutes,
@@ -401,12 +402,12 @@ async function importAddonRuntimeEntries(entries: ReturnType<typeof discoverAddo
           const runtimeGlobal=globalThis as RuntimeGlobal;
           const previous=runtimeGlobal.__piclaw_runtime!;
           runtimeGlobal.__piclaw_runtime={...previous,externalRoutes:{...previous.externalRoutes,register:bindAddonRegistration(registerExternalAddonRoute)},authenticatedSockets:{...previous.authenticatedSockets,register:bindAddonRegistration(registerAuthenticatedWebSocket)}};
-          try { await import(pathToFileURL(entry.path).href); }
+          try { await import(pathToFileURL(resolveInstalledAddonExecutable(entry.packageDir, entry.path)).href); }
           finally { runtimeGlobal.__piclaw_runtime=previous; }
         },
       );
     } else {
-      await import(pathToFileURL(entry.path).href);
+      await import(pathToFileURL(resolveInstalledAddonExecutable(entry.packageDir, entry.path)).href);
     }
   }
 }

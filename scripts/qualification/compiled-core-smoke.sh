@@ -129,6 +129,7 @@ if [[ ${1:-} == --namespace ]]; then
   [[ $(id -u) == 0 && $$ == 1 && $# == 6 && ( $6 == baseline || $6 == recovery || $6 == codex ) && $3 =~ ^[1-9][0-9]*$ && $4 =~ ^[1-9][0-9]*$ ]] || exit 2
   out=$2; uid=$3; gid=$4; bun=$5
   source "$repo/scripts/qualification/compiled-core-assets-probe.sh"
+  source "$repo/scripts/qualification/compiled-core-addon-probe.sh"
   [[ $(/usr/bin/ip -o link show | wc -l) == 1 ]] || exit 2
   /usr/bin/ip link set lo up
   for mode in source compiled; do (
@@ -180,6 +181,7 @@ if [[ ${1:-} == --namespace ]]; then
       fi
     fi
   ); done
+  probe_compiled_addons "$out/addons" "$uid" "$gid"
   if [[ $6 == recovery ]]; then
     source "$repo/scripts/qualification/compiled-core-recovery.sh"
     probe_recovery "$out/recovery" "$uid" "$gid" "$bun"
@@ -226,6 +228,9 @@ cc -std=c99 -Wall -Wextra -Werror -fPIC -shared -o "$out/libnvidia-ml.so.1" scri
 "$bun" --no-env-file scripts/qualification/compiled-core-identity.ts "$out/piclaw-assets/manifest.json" > "$out/identity.json"
 identity=$(jq -ec . "$out/identity.json")
 nice -n 10 "$bun" --no-env-file scripts/qualification/compiled-core-build.ts "$out" "$bun" > "$out/build.log" 2>&1
+nice -n 10 "$bun" --no-env-file build --compile --target=bun-linux-x64 --format=esm --bytecode \
+  --define "__PICLAW_COMPILED_IDENTITY__=$identity" --no-compile-autoload-dotenv --no-compile-autoload-bunfig \
+  --compile-executable-path="$bun" --outfile="$out/addon-probe" scripts/qualification/compiled-core-addon-probe.ts > "$out/addon-probe-build.log" 2>&1
 if [[ $qualification == codex ]]; then
   nice -n 10 "$bun" --no-env-file build --compile --target=bun-linux-x64 --format=esm --bytecode \
     --define "__PICLAW_COMPILED_IDENTITY__=$identity" --no-compile-autoload-dotenv --no-compile-autoload-bunfig \
@@ -249,6 +254,10 @@ if ! ready compiled || ! ready compiled/reopen || [[ ! -s $out/compiled/reopen-s
 fi
 if ! jq -e '.passed and .assets' "$out/compiled/workers.json" >/dev/null; then
   echo "Compiled workers or assets failed; see $out/compiled/server.log and workers.json" >&2
+  exit 1
+fi
+if ! jq -e '.none and .installed and .updated and .incompatibleRejected and .shadowRejected and .removed and .tool=="editable_table"' "$out/addons/result.json" >/dev/null; then
+  echo "Compiled add-on lifecycle failed; see $out/addons" >&2
   exit 1
 fi
 if [[ $qualification == codex ]]; then

@@ -114,6 +114,7 @@ if (import.meta.main) {
       reopen: { result: probe('compiled/reopen'), ...load(resolve(out, 'compiled/reopen-store.json')) },
     } : {}),
     routes: ['assets/routes.txt', 'login/routes.txt'].flatMap(file => (Bun.file(resolve(out, 'compiled', file)).size > 0) ? read(resolve(out, 'compiled', file)).trim().split('\n') : []),
+    addons: load(resolve(out, 'addons/result.json')),
     ...(await Bun.file(resolve(out, 'recovery/result.json')).exists() ? {
       recovery: load(resolve(out, 'recovery/result.json')),
     } : {}),

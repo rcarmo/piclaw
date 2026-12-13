@@ -48,6 +48,14 @@ Keep `piclaw-assets` beside the actual executable and make it read-only to the s
 
 Linux glibc x64 (x86-64-v2 for Sharp) is the qualified configuration. NVML is an optional system driver, and the test ABI shim is not a companion file. The browser decoder is a WASM static asset; the probe checks its delivered bytes and MIME, not a remote connection. Other targets, third-party add-ons, redistribution and release packaging need separate qualification.
 
+## Load installed add-ons
+
+The compiled host does not compile or pin optional add-on implementation code. A supported installed package is inspected before evaluation, then the one audited filesystem loader prepares a digest-bound ESM module in the private Core data directory. Bun resolves the package's relative and third-party imports without an external Bun process. Host-owned `pi-ai`, `pi-coding-agent`, `pi-telemetry`, `pi-tui` and TypeBox imports use the same embedded module objects through generated peer bridge files; add-on-local copies are rejected. Peer ranges are checked against the build identity.
+
+The loader accepts only profiles with an existing native host contract. The output hashes are checked before each qualified invocation, and package source is recaptured against the startup snapshot. An incompatible, shadowed or changed package is inactive; Core does not execute it or fall back to the development tree. First-party host tools and lifecycle code remain in the executable. Add-on routes, assets, skills and mutable data stay in the installed package or writable workspace.
+
+The smoke runs an approved editable-table fixture in a fresh compiled profile. It starts with no add-on, installs and updates the tool, rejects an incompatible peer range and a shadowed TypeBox package, and observes removal after reopen. The fixture uses the same package inspection, SDK extension loader, native export qualification and host peer bridge as a supported add-on. Its tool is invoked through the qualified public factory without a model or network.
+
 ## Baseline and remaining edges
 
 The unmodified 4.0.7 baseline at `42e71eaaa` produced a 142,567,600-byte executable (3,627 metafile inputs). It printed `unknown` and exited before listening, because the SDK verifier tried to resolve `@earendil-works/pi-coding-agent/package.json` from `/`. The computed URL in bootstrap left `default-application-runtime.ts` out of the bundle. A literal lazy import now includes it and preserves startup ordering.

@@ -19,15 +19,24 @@ export interface InstalledAddonPackage {
 
 // The native backend lends its qualified startup selection to secondary
 // discovery. Raw discovery remains available to the release/source audit.
-let admission: ((packageDir: string, executable?: string) => boolean) | null | undefined;
-export function bindInstalledAddonDiscovery(check: NonNullable<typeof admission>): () => void {
+type InstalledAddonAdmission = (packageDir: string, executable?: string) => boolean;
+type InstalledAddonResolver = (packageDir: string, executable: string) => string;
+let admission: InstalledAddonAdmission | null | undefined;
+let executableResolver: InstalledAddonResolver | null | undefined;
+export function bindInstalledAddonDiscovery(check: InstalledAddonAdmission, resolveExecutable?: InstalledAddonResolver): () => void {
   if (admission) throw Error("Installed add-on discovery is already bound");
   admission = check;
+  executableResolver = resolveExecutable ?? null;
   // Closing a native owner never re-enables legacy discovery between backends.
-  return () => { if (admission === check) admission = null; };
+  return () => { if (admission === check) { admission = null; executableResolver = null; } };
 }
 export function isInstalledAddonAdmitted(packageDir: string, executable?: string): boolean {
   return admission === undefined || (admission?.(packageDir, executable) ?? false);
+}
+
+export function resolveInstalledAddonExecutable(packageDir: string, executable: string): string {
+  if (!isInstalledAddonAdmitted(packageDir, executable)) throw Error(`Installed add-on module is not admitted: ${executable}`);
+  return executableResolver ? executableResolver(packageDir, executable) : executable;
 }
 
 function isInside(root: string, candidate: string): boolean {

@@ -21,6 +21,7 @@ import { join, dirname, extname, resolve, relative } from "path";
 import type { WebChannelLike } from "../core/web-channel-contracts.js";
 import { getWorkspaceDir as getConfiguredWorkspaceDir } from "../../../core/config.js";
 import { requestGracefulShutdown } from "../../../runtime/shutdown-registry.js";
+import { isCompiledCore } from "../../../runtime/compiled-build-identity.js";
 import { createLogger } from "../../../utils/logger.js";
 import { handleRegisteredAddonConfigApiRequest } from "./addon-config-api.js";
 import {
@@ -192,6 +193,7 @@ function findBundledNodeModulesDir(startDir = __dirname): string | null {
 }
 
 function linkBundledNodeModulesIntoAddon(addonDir: string): void {
+  if (isCompiledCore()) return;
   const bundledNodeModulesDir = findBundledNodeModulesDir();
   if (!bundledNodeModulesDir) return;
   const addonNodeModulesDir = join(addonDir, "node_modules");
