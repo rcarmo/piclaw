@@ -10,6 +10,7 @@ import { useAppShellShortcuts } from '../../../web/src/ui/app-shell-shortcuts.js
 import { buildMainShellClassName } from '../../../web/src/ui/app-main-shell-render.js';
 import { useBranchPaneLifecycle } from '../../../web/src/ui/app-branch-pane-lifecycle-actions.js';
 import { pruneChatBranch, purgeChatBranch } from '../../../web/src/api.js';
+import { applyThemeFromEvent, setThemeModePreference } from '../../../web/src/ui/theme.js';
 
 // Mirrors the structure rendered by app-main-shell-render: activity bar and side bar
 // (Sessions or Explorer) | chat | editor and viewer tabs, plus the status bar.
@@ -95,6 +96,10 @@ function Fixture() {
   useAppShellShortcuts({ hasDockPanes: false, toggleDock: () => {}, toggleZenMode: () => {}, exitZenMode: () => {}, zenMode: false, toggleWorkspace });
   (window as any).workbench = { shell: () => shell.current, current: () => current, workspaceOpen: () => workspaceOpen, setMenuMounted, probes,
     setStatus, setAllowanceModel, setPeerStatus: (value: any) => { peerStatus = value; }, releaseSlowPeer: () => slowPeer.resolve(),
+    setAllowanceTheme(mode: 'light' | 'dark', tint: string | null) {
+      setThemeModePreference(mode);
+      applyThemeFromEvent({ theme: 'default', tint });
+    },
   };
   return html`<div class=${buildMainShellClassName({ workspaceOpen, editorOpen, zenMode: false })} ref=${shell} style="--editor-width:320px;--sidebar-width:280px">
     <${WorkbenchSidebar} activeChatAgents=${sessionRows} currentChatJid=${current} currentAgentStatus=${status} currentModel=${allowanceModel} onSwitchChat=${setCurrent} appShellRef=${shell}
