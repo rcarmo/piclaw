@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { parseLinuxRamMeminfo, parseLinuxSwapMeminfo, readSystemMetricsSnapshot, SystemMetricsSampler } from "../../../src/channels/web/agent/system-metrics.js";
+import { parseLinuxRamMeminfo, parseLinuxSwapMeminfo, readSystemMetricsSnapshot, readWorkspaceStorage, SystemMetricsSampler } from "../../../src/channels/web/agent/system-metrics.js";
+import { WORKSPACE_DIR } from "../../../src/core/config.js";
 
 import type { GpuObservation, GpuVramUsageSnapshot } from "../../../src/channels/web/agent/gpu-metrics-cache.js";
 
@@ -123,6 +124,35 @@ test("SystemMetricsSampler returns bounded CPU/RAM payloads with rolling series"
   }
   expect(fourth.process_rss_series_bytes.length).toBe(3);
   expect(fourth.process_heap_used_series_bytes.length).toBe(3);
+});
+
+test("workspace capacity uses the configured path, available blocks and the accounting block size", () => {
+  expect(readWorkspaceStorage(undefined, path => {
+    expect(path).toBe(WORKSPACE_DIR);
+    return { blocks: 100n, bfree: 30n, bavail: 20n, bsize: 4096n, frsize: 1024n };
+  })).toEqual({ availableBytes: 20 * 1024, totalBytes: 100 * 1024 });
+  expect(readWorkspaceStorage(WORKSPACE_DIR, () => ({ blocks: 100n, bavail: 0n, bsize: 4096n })))
+    .toEqual({ availableBytes: 0, totalBytes: 100 * 4096 });
+  expect(readWorkspaceStorage(WORKSPACE_DIR, () => { throw Error("statfs unavailable"); })).toBeNull();
+  for (const [blocks, bavail, bsize] of [[0n, 0n, 4096n], [100n, -1n, 4096n], [100n, 101n, 4096n], [100n, 10n, 0n]]) {
+    expect(readWorkspaceStorage(WORKSPACE_DIR, () => ({ blocks, bavail, bsize }))).toBeNull();
+  }
+});
+
+test("workspace history is bounded and restarts after missing readings or capacity changes", async () => {
+  let storage: ReturnType<typeof readWorkspaceStorage> = { availableBytes: 20, totalBytes: 100 };
+  const sampler = new SystemMetricsSampler(2, 2000, () => null, () => null, () => storage);
+  expect(sampler.readSnapshot()).toMatchObject({ workspace_storage_available_bytes: 20, workspace_storage_total_bytes: 100, workspace_storage_available_percent_series: [20] });
+  storage.availableBytes = 10;
+  expect(sampler.readSnapshot().workspace_storage_available_percent_series).toEqual([20, 10]);
+  storage.availableBytes = 0;
+  expect(await sampler.readHudSnapshot([], async () => null)).toMatchObject({ workspace_storage_available_bytes: 0, workspace_storage_total_bytes: 100, workspace_storage_available_percent_series: [10, 0] });
+  storage = null;
+  expect(sampler.readSnapshot()).toMatchObject({ workspace_storage_available_bytes: null, workspace_storage_total_bytes: null, workspace_storage_available_percent_series: [] });
+  storage = { availableBytes: 80, totalBytes: 200 };
+  expect(sampler.readSnapshot().workspace_storage_available_percent_series).toEqual([40]);
+  storage.totalBytes = 400;
+  expect(sampler.readSnapshot().workspace_storage_available_percent_series).toEqual([20]);
 });
 
 test("SystemMetricsSampler includes optional bounded VRAM payloads when GPU telemetry is available", () => {

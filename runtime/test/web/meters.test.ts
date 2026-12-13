@@ -6,7 +6,7 @@ import {
   readStoredMetersCollapsed,
   toggleMetersCollapsed,
 } from '../../web/src/ui/meters.ts';
-import { SYSTEM_METERS_COMPACT_BREAKPOINT_PX, SYSTEM_METERS_POLL_MS, buildCompactMetersSummary, buildSparklinePath, formatBytesCompact, resolveCurrentRssBytes, resolveGpuMeterSnapshots, GpuSnapshotTracker, shouldShowRss, shouldShowVram } from '../../web/src/components/system-meters-hud.ts';
+import { SYSTEM_METERS_COMPACT_BREAKPOINT_PX, SYSTEM_METERS_POLL_MS, buildCompactMetersSummary, buildSparklinePath, formatBytesCompact, resolveCurrentRssBytes, resolveGpuMeterSnapshots, GpuSnapshotTracker, resolveWorkspaceStorageMeter, shouldShowRss, shouldShowVram } from '../../web/src/components/system-meters-hud.ts';
 
 import { normalizeGpuSnapshots } from '../../web/src/components/intel-gpu-meters.ts';
 
@@ -214,6 +214,27 @@ test('aggregate sample identities and resident gaps survive tracker outages and 
  expect(tracker.resolve(base)[0].sample_time_ms).toBe(10000);
  const missing=tracker.resolve({...base,vram_percent:null,vram_series:[],gpu_busy_series:[20,null],gpu_sample_times:[10000,12000],gpu_resident_series:[25,null]})[0];expect(missing.sample_time_ms).toBe(12000);expect(missing.history[1]).toEqual({timestamp_ms:12000,busy_percent:null,resident_bytes:null});
  const recovered=tracker.resolve({...base,vram_percent:50,vram_used_bytes:50,vram_series:[25,25,50],gpu_busy_series:[20,null,60],gpu_sample_times:[10000,12000,14000],gpu_resident_series:[25,null,50]})[0];expect(recovered.history.map(row=>row.resident_bytes)).toEqual([25,null,50]);expect(recovered.history.map(row=>row.timestamp_ms)).toEqual([10000,12000,14000]);
+});
+
+test('workspace free space has a fixed-scale chart and a compact value, including zero', () => {
+  const sample = {
+    cpu_percent: 5, ram_percent: 25,
+    workspace_storage_available_bytes: 0,
+    workspace_storage_total_bytes: 80 * 1024 ** 3,
+    workspace_storage_available_percent_series: [50, 25, 0],
+  };
+  expect(resolveWorkspaceStorageMeter(sample)).toMatchObject({
+    value: '0B', summary: 'Workspace storage: 0B free of 80G',
+    path: 'M 0.00 8.00 L 28.00 12.00 L 56.00 16.00',
+  });
+  expect(buildCompactMetersSummary(sample)).toBe('CPU 5% • RAM 25% • Free 0B');
+  expect(buildCompactMetersSummary({ ...sample, workspace_storage_available_bytes: 7.5 * 1024 ** 3 })).toContain('Free 7.5G');
+  for (const available of [undefined, null, -1, Infinity, sample.workspace_storage_total_bytes + 1]) {
+    const missing = { ...sample, workspace_storage_available_bytes: available };
+    expect(resolveWorkspaceStorageMeter(missing)).toBeNull();
+    expect(buildCompactMetersSummary(missing)).toBe('CPU 5% • RAM 25%');
+  }
+  expect(resolveWorkspaceStorageMeter({ ...sample, workspace_storage_total_bytes: null })).toBeNull();
 });
 
 test('compact byte values move up a unit from 1000 so they stay at three digits', async () => {

@@ -1,9 +1,10 @@
 /**
- * web/agent/system-metrics.ts – Lightweight host CPU/RAM/swap metrics for the web HUD.
+ * web/agent/system-metrics.ts – Lightweight host and workspace metrics for the web HUD.
  */
 
 import fs from "node:fs";
 import os from "node:os";
+import { WORKSPACE_DIR } from "../../../core/config.js";
 import { IntelGpuMetrics } from "./intel-gpu-metrics.js";
 import type { IntelGpuSnapshot } from "./intel-gpu-accounting.js";
 import { readGpuVramUsage, readGpuVramUsageForHud } from "./gpu-metrics.js";
@@ -61,6 +62,9 @@ export interface SystemMetricsSnapshot {
   cpu_series: number[];
   ram_series: number[];
   swap_series: number[];
+  workspace_storage_available_bytes: number | null;
+  workspace_storage_total_bytes: number | null;
+  workspace_storage_available_percent_series: number[];
   buffer_cache_bytes: number | null;
   buffer_cache_series_bytes: number[];
   process_rss_series_bytes: number[];
@@ -100,6 +104,32 @@ interface SwapUsageSnapshot {
   totalBytes: number;
   usedBytes: number;
   percent: number;
+}
+
+interface WorkspaceStorageSnapshot {
+  availableBytes: number;
+  totalBytes: number;
+}
+
+type StorageBlocks = Pick<fs.BigIntStatsFs, "bsize" | "blocks" | "bavail"> & { frsize?: bigint };
+
+/** Read the filesystem containing the configured workspace, not the process CWD. */
+export function readWorkspaceStorage(
+  path = WORKSPACE_DIR,
+  stat: (path: string) => StorageBlocks = path => fs.statfsSync(path, { bigint: true }),
+): WorkspaceStorageSnapshot | null {
+  try {
+    const { blocks, bavail, bsize, frsize } = stat(path);
+    // Use the accounting block size and exclude blocks reserved for privileged writers.
+    const blockSize = frsize && frsize > 0n ? frsize : bsize;
+    if (blockSize <= 0n || blocks <= 0n || bavail < 0n || bavail > blocks) return null;
+    const availableBytes = Number(bavail * blockSize);
+    const totalBytes = Number(blocks * blockSize);
+    return Number.isFinite(totalBytes) ? { availableBytes, totalBytes } : null;
+  } catch {
+    // An unsupported or unmounted filesystem is not a full disk.
+    return null;
+  }
 }
 
 interface ProcStatusSnapshot {
@@ -318,6 +348,8 @@ export class SystemMetricsSampler {
   private cpuSeries: number[] = [];
   private ramSeries: number[] = [];
   private swapSeries: number[] = [];
+  private workspaceStorageSeries: number[] = [];
+  private workspaceStorageTotal: number | null = null;
   private ioPressureSomeSeries: number[] = [];
   private ioPressureFullSeries: number[] = [];
   private bufferCacheSeriesBytes: number[] = [];
@@ -329,6 +361,7 @@ export class SystemMetricsSampler {
     private readonly sampleIntervalMs = 2000,
     private readonly gpuVramReader: () => GpuMetricsRead | null = readGpuVramUsage,
     private readonly ioPressureReader: () => LinuxIoPressureSnapshot | null = readLinuxIoPressure,
+    private readonly workspaceStorageReader: () => WorkspaceStorageSnapshot | null = readWorkspaceStorage,
   ) {}
 
   readSnapshot(_runtimeMemorySnapshot?: AgentPoolMemoryInstrumentationSnapshot | null, gpus: IntelGpuSnapshot[] = [], collectGpu = true): SystemMetricsSnapshot {
@@ -352,6 +385,14 @@ export class SystemMetricsSampler {
 
     const ramUsage = readRamUsage();
     const swapUsage = readSwapUsage();
+    const workspaceStorage = this.workspaceStorageReader();
+    const workspaceStorageTotal = workspaceStorage?.totalBytes ?? null;
+    if (workspaceStorageTotal !== this.workspaceStorageTotal) this.workspaceStorageSeries = [];
+    this.workspaceStorageTotal = workspaceStorageTotal;
+    if (workspaceStorage) {
+      this.workspaceStorageSeries = pushSample(this.workspaceStorageSeries,
+        workspaceStorage.availableBytes / workspaceStorage.totalBytes * 100, this.maxSamples);
+    }
     const ioPressure = this.ioPressureReader();
     this.ioPressureSomeSeries = ioPressure === null ? [] : pushSample(this.ioPressureSomeSeries, ioPressure.somePercent, this.maxSamples);
     this.ioPressureFullSeries = ioPressure?.fullPercent == null ? [] : pushSample(this.ioPressureFullSeries, ioPressure.fullPercent, this.maxSamples);
@@ -386,6 +427,9 @@ export class SystemMetricsSampler {
       cpu_series: [...this.cpuSeries],
       ram_series: [...this.ramSeries],
       swap_series: [...this.swapSeries],
+      workspace_storage_available_bytes: workspaceStorage?.availableBytes ?? null,
+      workspace_storage_total_bytes: workspaceStorageTotal,
+      workspace_storage_available_percent_series: [...this.workspaceStorageSeries],
       gpu_sampling_state: gpu?.state ?? null,
       gpu_busy_percent: gpuVramUsage?.busyPercent ?? null,
       gpu_busy_series: gpuHistory.map(row => row.snapshot?.busyPercent ?? null),

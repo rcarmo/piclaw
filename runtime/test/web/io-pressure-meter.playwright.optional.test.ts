@@ -1,13 +1,14 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { join } from 'node:path';
 import { chromium, webkit, type Browser, type Page } from 'playwright';
-import { parseLinuxIoPressure, SystemMetricsSampler } from '../../src/channels/web/agent/system-metrics.js';
+import { parseLinuxIoPressure, SystemMetricsSampler, type readWorkspaceStorage } from '../../src/channels/web/agent/system-metrics.js';
 
 const browserTest = process.env.PICLAW_RUN_OPTIONAL_BROWSER_TESTS === '1' ? test : test.skip;
 const browsers: Record<string, Browser> = {};
 let server: ReturnType<typeof Bun.serve>;
 let pressureText: string | null;
 let sampler: SystemMetricsSampler;
+let storage: ReturnType<typeof readWorkspaceStorage>;
 const psi = (some: number, full: number) => `some avg10=${some} avg60=0.00 avg300=0.00 total=123\nfull avg10=${full} avg60=0.00 avg300=0.00 total=45\n`;
 
 beforeAll(async () => {
@@ -20,6 +21,7 @@ beforeAll(async () => {
     if (url.pathname === '/fixture.js') return new Response(script, { headers: { 'content-type': 'text/javascript' } });
     if (url.pathname.startsWith('/static/')) return new Response(Bun.file(join(import.meta.dir, '../../web', url.pathname)));
     if (url.pathname === '/agent/system-metrics') return Response.json(sampler.readSnapshot(null, [], false));
+    if (url.pathname === '/agent/subscription-allowances') return Response.json({ accounts: [] });
     if (url.pathname === '/') return new Response('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/static/classic/dist/app.bundle.css"><style>html,body,#app{height:100%;margin:0}</style><div id="app"></div><script type="module" src="/fixture.js"></script>', { headers: { 'content-type': 'text/html' } });
     return Response.json({});
   } });
@@ -29,7 +31,9 @@ beforeAll(async () => {
 afterAll(async () => { for (const browser of Object.values(browsers)) await browser.close(); server?.stop(true); });
 
 async function open(engine: string, width: number, theme = 'light', zero = false) {
-  sampler = new SystemMetricsSampler(30, 2000, () => null, () => pressureText === null ? null : parseLinuxIoPressure(pressureText));
+  storage = null;
+  sampler = new SystemMetricsSampler(30, 2000, () => null,
+    () => pressureText === null ? null : parseLinuxIoPressure(pressureText), () => storage);
   for (const [some, full] of zero ? [[0, 0]] : [[10, 2], [40, 12], [25, 8]]) {
     pressureText = psi(some, full);
     sampler.readSnapshot(null, [], false);
@@ -47,7 +51,12 @@ async function open(engine: string, width: number, theme = 'light', zero = false
 async function setTheme(page: Page, theme: string) {
   await page.evaluate(theme => (window as any).setThemeModePreference(theme), theme);
   await page.waitForFunction(theme => document.documentElement.dataset.theme === theme, theme);
-  await page.waitForTimeout(350); // Let the footer ResizeObserver publish its reservation.
+  // Wait for the footer ResizeObserver rather than assuming it ran within a fixed delay.
+  await page.waitForFunction(() => {
+    const shell = document.querySelector('.app-shell')?.getBoundingClientRect();
+    const bar = document.querySelector('.workbench-statusbar')?.getBoundingClientRect();
+    return shell && bar && Math.abs(shell.bottom - bar.top) <= 1;
+  });
 }
 
 async function expectChart(page: Page, value = '25%') {
@@ -91,8 +100,6 @@ for (const engine of ['chromium', 'webkit']) {
       for (const theme of ['light', 'dark']) {
         await setTheme(page, theme);
         await expectChart(page);
-        const gap = await page.evaluate(() => document.querySelector('.app-shell')!.getBoundingClientRect().bottom - document.querySelector('.workbench-statusbar')!.getBoundingClientRect().top);
-        expect(Math.abs(gap)).toBeLessThanOrEqual(1);
         if (process.env.PICLAW_TEST_SCREENSHOT_DIR) await page.screenshot({ path: join(process.env.PICLAW_TEST_SCREENSHOT_DIR, `io-${engine}-${width}-${theme}.png`) });
       }
       expect(errors).toEqual([]);
@@ -114,6 +121,33 @@ for (const engine of ['chromium', 'webkit']) {
     } finally { await page.close(); }
   });
 }
+
+for (const engine of ['chromium', 'webkit']) browserTest(`${engine}: workspace storage follows sidebar, footer and compact layout and distinguishes zero from missing`, async () => {
+  const { page, errors } = await open(engine, 1440);
+  try {
+    storage = { availableBytes: 7.5 * 1024 ** 3, totalBytes: 80 * 1024 ** 3 };
+    const sidebar = page.locator('.workbench-sidebar-footer .workspace-storage');
+    await sidebar.waitFor();
+    expect(await sidebar.locator('.system-meters-value').innerText()).toBe('7.5G');
+    expect(await sidebar.getAttribute('title')).toContain('Workspace storage: 7.5G free of 80G');
+    expect(await sidebar.locator('path').evaluate(path => getComputedStyle(path).stroke)).not.toBe('none');
+    await page.locator('.workbench-activity-button[aria-label="Sessions"]').click();
+    const footer = page.locator('.workbench-statusbar .workspace-storage');
+    await footer.waitFor({ timeout: 5000 });
+    expect(await footer.getAttribute('aria-label')).toContain('Workspace storage: 7.5G free of 80G');
+    await page.setViewportSize({ width: 390, height: 900 });
+    const compact = page.locator('.system-meters-compact-system');
+    await compact.waitFor();
+    expect(await compact.innerText()).toContain('Free 7.5G');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(391);
+    storage.availableBytes = 0;
+    await page.waitForFunction(() => document.querySelector('.system-meters-compact-system')?.textContent?.includes('Free 0B'));
+    storage = null;
+    await page.waitForFunction(() => !document.querySelector('.system-meters-compact-system')?.textContent?.includes('Free'));
+    expect(await compact.innerText()).toContain('CPU');
+    expect(errors).toEqual([]);
+  } finally { await page.close(); }
+}, 20000);
 
 for (const engine of ['chromium', 'webkit']) for (const width of [1440, 820]) {
   browserTest(`${engine} ${width}px: footer meters pack label, chart and value tightly`, async () => {

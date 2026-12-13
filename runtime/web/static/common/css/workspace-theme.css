@@ -7,6 +7,7 @@
 :root .file-tree__item--file .file-tree__icon::before { color: var(--text-secondary); }
 .system-meters-row.cpu { --meter-color: var(--chart-1); }
 .system-meters-row.ram { --meter-color: var(--chart-2); }
+.system-meters-row.workspace-storage { --meter-color: var(--text-secondary); }
 .system-meters-row.swap { --meter-color: var(--chart-4); }
 .system-meters-row.buf { --meter-color: var(--chart-3); }
 .system-meters-row.rss { --meter-color: var(--chart-6); }
