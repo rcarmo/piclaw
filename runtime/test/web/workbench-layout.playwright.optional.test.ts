@@ -817,6 +817,50 @@ for (const engine of ['chromium', 'webkit']) {
     } finally { await page.close(); }
   }, 30000);
 
+  browserTest(`${engine}: allowance pace label, bar and rings share a contrasting theme colour`, async () => {
+    const { page, errors } = await open(engine, 1440, 900, '?allowances=1');
+    const resetsAt = new Date(Date.now() + 9000_000).toISOString();
+    await page.route('**/agent/subscription-allowances?*', route => route.fulfill({ json: { accounts: [{
+      provider: 'openai-codex', usage: { checkedAt: new Date().toISOString(), windows: [
+        { limitName: 'Codex', meteredFeature: null, usedPercent: 70, durationSeconds: 18000, resetsAt },
+        { limitName: 'Other', meteredFeature: 'other', usedPercent: 25, durationSeconds: 18000, resetsAt },
+      ] },
+    }] } }));
+    try {
+      const panel = page.getByRole('region', { name: 'Allowances', exact: true });
+      await page.getByRole('button', { name: 'Refresh allowances', exact: true }).click();
+      await panel.locator('.allowance-window .allowance-ahead').waitFor();
+      const colours = [];
+      for (const [mode, tint] of [['light', null], ['dark', null], ['dark', '#f0b429']] as const) {
+        const result = await page.evaluate(([mode, tint]) => {
+          (window as any).workbench.setAllowanceTheme(mode, tint);
+          const findStyle = (selector: string, pseudo?: string) => getComputedStyle(document.querySelector(selector)!, pseudo);
+          const ahead = findStyle('.allowances-legend .allowance-ahead').color;
+          const behind = findStyle('.allowances-legend .allowance-behind').color;
+          const normal = findStyle('.workbench-activity-allowances').color;
+          const bars = Array.from(document.querySelectorAll('.allowance-bar'), el => getComputedStyle(el).backgroundImage);
+          const rings = Array.from(document.querySelectorAll('.allowance-indicators .allowance-ring'), el => getComputedStyle(el, '::before').backgroundImage);
+          return { ahead, behind, normal, bars, rings, active: findStyle('.allowance-icon-ring', '::before').backgroundImage,
+            aheadLabel: findStyle('.allowance-window .allowance-ahead').color, behindLabel: findStyle('.allowance-window .allowance-behind').color };
+        }, [mode, tint] as const);
+        expect(result.ahead).not.toBe(result.normal);
+        expect(result.ahead).not.toBe(result.behind);
+        expect(result.aheadLabel).toBe(result.ahead);
+        expect(result.behindLabel).toBe(result.behind);
+        for (const pair of [result.bars, result.rings]) {
+          expect(pair[0]).toContain(result.ahead);
+          expect(pair[1]).toContain(result.behind);
+          expect(pair[0]).not.toContain(result.behind);
+          expect(pair[1]).not.toContain(result.ahead);
+        }
+        expect(result.active).toContain(result.ahead);
+        colours.push(result.ahead);
+      }
+      expect(new Set(colours).size).toBe(3);
+      expect(errors).toEqual([]);
+    } finally { await page.close(); }
+  }, 30000);
+
   browserTest(`${engine}: allowances remain accessible and independently toggleable in the 390px drawer`, async () => {
     const { page, errors } = await open(engine, 390, 844, '?allowances=1');
     await page.route('**/agent/system-metrics*', route => route.fulfill({ json: { cpu_percent: 12, ram_percent: 40 } }));

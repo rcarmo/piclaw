@@ -53,7 +53,7 @@ function windowView(window: Window, now: number) {
   const reference = clamp(elapsed ?? used);
   const style = {
     '--allow-shared-end': `${Math.min(used, reference)}%`, '--allow-gap-end': `${Math.max(used, reference)}%`,
-    '--allow-elapsed': `${reference}%`, '--allow-gap': used > reference ? 'var(--allow-over)' : 'var(--allow-under)',
+    '--allow-elapsed': `${reference}%`, '--allow-gap': used > reference ? 'var(--allow-ahead)' : 'var(--allow-behind)',
   };
   const tooltip = `${label}: ${percent(window.usedPercent)} used; ${elapsedText}\n${resetText}${window.resetsAt ? ` (${timestamp(window.resetsAt)})` : ''}\n${pace} · ${forecast}`;
   return { short, label, style, elapsed, diff, resetText, elapsedText, pace, forecast, tooltip };
@@ -127,7 +127,7 @@ function WindowDetail({ window, now, allowance }: { window: Window; now: number;
     <div class="allowance-bar" role="img" aria-label=${detail.tooltip} style=${detail.style}>${detail.elapsed !== null && html`<i aria-hidden="true"></i>`}</div>
     <div class="allowance-parts">
       <span>${detail.elapsedText}</span><span title=${window.resetsAt ? timestamp(window.resetsAt) : undefined}>${detail.resetText}</span>
-      <span class=${detail.diff === null ? '' : detail.diff > 0 ? 'allowance-ahead' : 'allowance-behind'} title="Distance from an even spending schedule, not time left">${detail.pace}</span>
+      <span class=${detail.diff === null || Math.abs(detail.diff) < 60 ? '' : detail.diff > 0 ? 'allowance-ahead' : 'allowance-behind'} title="Distance from an even spending schedule, not time left">${detail.pace}</span>
       <span title="Forecast at the average rate so far, ending at reset">${detail.forecast}</span>
     </div>
     ${allowance && facts(quotaFacts(allowance))}

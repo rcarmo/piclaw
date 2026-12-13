@@ -68,6 +68,25 @@ test("Fallout renames Petrol & Copper in Classic without changing saved identity
   expect(WEB_THEME_PRESETS.find((theme) => theme.id === "petrol-light")?.label).toBe("Ivory & Petrol");
 });
 
+test("the ahead-of-pace palette colour stays readable and differs from the allowance fill", () => {
+  for (const preset of WEB_THEME_PRESETS) {
+    for (const mode of ["light", "dark"] as const) {
+      const palette = preset[mode];
+      if (!palette) continue;
+      const vars = paletteVariables(palette, mode);
+      const ahead = vars["--allowance-ahead-color"];
+      expect(themeContrast(ahead, vars["--bg-primary"]), `${preset.id}/${mode}`).toBeGreaterThanOrEqual(4.5);
+      expect(themeContrast(ahead, vars["--accent-color"]), `${preset.id}/${mode}`).toBeGreaterThan(1.15);
+      if (preset.id === "as400") expect(ahead).toMatch(/^#00[0-9a-f]{2}00$/i);
+    }
+  }
+  const palette = WEB_THEME_PRESETS.find(preset => preset.id === "default")!.dark!;
+  const normal = paletteVariables(palette, "dark");
+  const amber = paletteVariables({ ...palette, accent: palette.warning! }, "dark");
+  expect(normal["--allowance-ahead-color"]).toBe(normal["--warning-color"]);
+  expect(amber["--allowance-ahead-color"]).not.toBe(normal["--allowance-ahead-color"]);
+});
+
 test("all palette variants have consistent aliases, readable text and complete syntax/ANSI roles", () => {
   for (const theme of WEB_THEME_PRESETS)
     for (const mode of ["light", "dark"] as const) {

@@ -1392,8 +1392,8 @@ html[data-iphone-standalone-compose-inset="1"] .app-shell:has(> .workbench-statu
 
 /* Provider allowances are separate from the machine meters and session scroll. */
 .workbench-sidebar {
-    --allow-over: var(--warning-color, var(--error-color));
-    --allow-under: var(--success-color);
+    --allow-ahead: var(--allowance-ahead-color, var(--warning-color));
+    --allow-behind: var(--success-color);
     --allow-shared: var(--accent-color);
     --allow-track: var(--border-color);
 }
@@ -1473,5 +1473,5 @@ html[data-iphone-standalone-compose-inset="1"] .app-shell:has(> .workbench-statu
 .allowance-parts, .allowance-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px 5px; font-variant-numeric: tabular-nums; }
 .allowance-facts { margin: 3px 0; }
 .allowance-facts dd, .allowance-parts span:nth-child(even) { margin: 0; text-align: end; }
-.allowance-ahead { color: var(--allow-over); }
-.allowance-behind { color: var(--allow-under); }
+.allowance-ahead { color: var(--allow-ahead); }
+.allowance-behind { color: var(--allow-behind); }
