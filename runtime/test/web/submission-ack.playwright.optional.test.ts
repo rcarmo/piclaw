@@ -176,9 +176,12 @@ for (const [engineName, engine] of Object.entries({ chromium, webkit })) {
       });
       const scroller = page.locator('.timeline').first();
       const readHistory = async () => {
+        await page.waitForFunction(() => {
+          const timeline = document.querySelector<HTMLElement>('.timeline');
+          return timeline !== null && timeline.scrollHeight > timeline.clientHeight + 60;
+        }, undefined, { timeout: 5000 });
         await scroller.evaluate((el:HTMLElement) => { el.scrollTop = -3000; });
-        await page.waitForTimeout(150);
-        expect(await scroller.evaluate(el => el.scrollTop)).toBeLessThan(-60);
+        await page.waitForFunction(() => (document.querySelector<HTMLElement>('.timeline')?.scrollTop ?? 0) < -60, undefined, { timeout: 5000 });
       };
       const expectSubmittedRowVisible = async (id:number) => {
         await page.waitForFunction(({id,_skin}) => {
