@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "sourceParent": "e908d81856e9a053080ca18ebd0f76492518b1d2",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/compiled-core-addons-retention-overlay.json",
+  "previousOverlaySha256": "23354956589e9aed854c0741f345e6a832887c7fcfec8e8056148c3e724df5b2",
+  "scope": "Record the bounded Classic branch-fork request without changing retention or expense accounting.",
+  "rows": [
+    {
+      "path": "runtime/web/src/api.ts",
+      "beforeSha256": "77f3dab60e4a64f97a640781851f47acbdd467ec583ad0376fd32394426e9fe4",
+      "afterSha256": "1c2904266c7c49f4625cf2f6dc5c7da8871b95edd71ea67800fcd81724a68100",
+      "purpose": "Bound the wait for a Classic branch-fork response without retrying a request whose outcome is unknown."
+    }
+  ]
+}

@@ -501,6 +501,7 @@ function MainApp({ locationParams, navigate }) {
             setRenameBranchNameDraft: surface.setRenameBranchNameDraft,
             setIsRenameBranchFormOpen: surface.setIsRenameBranchFormOpen,
             setIsRenamingBranch: surface.setIsRenamingBranch,
+            setBranchLoaderState: surface.setBranchLoaderState,
         },
         services: {
             searchPosts,

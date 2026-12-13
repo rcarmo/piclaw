@@ -21,6 +21,7 @@ export function resolveBranchLoaderHeading(status: string | null | undefined): s
 export interface BranchLoaderState {
   status: string;
   message: string;
+  returnHref?: string;
 }
 
 export function renderBranchLoaderMode(branchLoaderState: BranchLoaderState): any {
@@ -31,7 +32,15 @@ export function renderBranchLoaderMode(branchLoaderState: BranchLoaderState): an
           <h1 style=${{ margin: '0 0 12px', fontSize: '1.1rem' }}>
             ${resolveBranchLoaderHeading(branchLoaderState.status)}
           </h1>
-          <p style=${{ margin: 0, lineHeight: 1.6 }}>${branchLoaderState.message}</p>
+          <p role=${branchLoaderState.status === 'error' ? 'alert' : 'status'} style=${{ margin: 0, lineHeight: 1.6 }}>${branchLoaderState.message}</p>
+          ${branchLoaderState.status === 'error' && branchLoaderState.returnHref && html`
+            <p><a href=${branchLoaderState.returnHref} onClick=${(event: MouseEvent) => {
+              if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+              event.preventDefault();
+              // Do not leave a write-triggering loader in the Back history.
+              window.location.replace((event.currentTarget as HTMLAnchorElement).href);
+            }}>Return to source chat</a></p>
+          `}
         </div>
       </div>
     </div>

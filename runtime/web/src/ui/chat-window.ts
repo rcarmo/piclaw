@@ -239,6 +239,9 @@ export function getPaneWindowOpenOptions(panePath, runtime: ChatWindowRuntime = 
 }
 
 export function describeBranchOpenError(error) {
+    if (error?.name === 'TimeoutError') {
+        return 'PiClaw did not confirm the new branch in time. Check Sessions before trying again.';
+    }
     const raw = error instanceof Error ? error.message : String(error || '').trim();
     const message = String(raw || '').trim();
     if (!message) {
@@ -246,6 +249,9 @@ export function describeBranchOpenError(error) {
     }
 
     const normalized = message.toLowerCase();
+    if (normalized.includes('durable branch fork unavailable') || normalized.includes('legacy fork requires a supported native lifecycle')) {
+        return 'This runtime does not currently support forking chat branches. You can start a separate chat with New session.';
+    }
     if (normalized.includes('no stable turn boundary')) {
         return 'This chat is still in flight and does not yet have a stable turn boundary to fork from.';
     }
