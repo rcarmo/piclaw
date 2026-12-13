@@ -15,6 +15,7 @@ import { writeFileSync, readFileSync, existsSync, chmodSync, unlinkSync } from "
 import { join } from "path";
 import { randomUUID } from "node:crypto";
 import { getPiclawAgentDir } from "../../core/agent-dir.js";
+import { CREDENTIAL_STORAGE_FULL_MESSAGE, CredentialStorageFullError } from "../../agent-pool/credential-storage-full.js";
 import { getChatJid } from "../../core/chat-context.js";
 import { isSingleUserAccess } from "../../core/config-access.js";
 import { createLogger } from "../../utils/logger.js";
@@ -117,12 +118,13 @@ function runOwnedAuthCommand(session: NativeProviderAuthContext, operation: () =
           recovered = true;
         } catch { /* No credential rollback, login replay or exception forwarding. */ }
       }
+      const diskFull = error instanceof CredentialStorageFullError;
       log.warn("Native provider authentication did not finish", { operation: "agent_control_login.native_control_failed",
-        outcome: saved ? "saved_credentials_sync_failed" : "failed" });
+        outcome: saved ? "saved_credentials_sync_failed" : diskFull ? "local_disk_full" : "failed" });
       return { status: "error", message: saved
         ? recovered ? "Credential changes may already be saved. Model availability was refreshed offline. Check /model; do not repeat authentication."
           : "Credential changes may already be saved, but local model state could not be updated. Do not repeat authentication or restore old credentials."
-        : "Provider authentication failed. Check saved credentials before retrying." };
+        : diskFull ? CREDENTIAL_STORAGE_FULL_MESSAGE : "Provider authentication failed. Check saved credentials before retrying." };
     }
   });
 }

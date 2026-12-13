@@ -1,7 +1,8 @@
 import { isRetryableAssistantError, type AssistantMessage } from "@earendil-works/pi-ai";
 import { isProxy } from "node:util/types";
+import { CREDENTIAL_STORAGE_FULL_MESSAGE } from "../../src/agent-pool/credential-storage-full.js";
 const phases = ["validation", "source", "admission", "provider", "conversion", "accounting"] as const;
-const categories = ["aborted", "timeout", "authentication", "rate_limit", "quota", "budget", "context_limit", "transport", "unavailable", "goal_lifecycle", "scheduled_source_lost", "source_integrity", "unknown"] as const;
+const categories = ["aborted", "timeout", "authentication", "rate_limit", "quota", "budget", "context_limit", "transport", "unavailable", "goal_lifecycle", "scheduled_source_lost", "source_integrity", "local_disk_full", "unknown"] as const;
 export type ModelFailurePhase = typeof phases[number];
 export interface ModelFailure {
   phase: ModelFailurePhase;
@@ -112,6 +113,7 @@ export function parseModelFailure(detail: unknown): ModelFailure | undefined {
     : match[5] === "rate limit" ? match[2] !== "rate_limit"
     : match[2] !== "unavailable")) return;
   if (match[6] && match[2] !== "context_limit") return;
+  if (match[2] === "local_disk_full" && (match[1] !== "provider" || match[3] || match[7])) return;
   const hex = match[4]?.startsWith("hex:") ? match[4].slice(4).replace(/:/g, "") : undefined;
   const evidenceId = hex ? [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join("-") : match[4];
   let upstreamMessage: string | undefined;
@@ -135,6 +137,7 @@ export function modelFailureNotice(detail: unknown, submissionId: number): strin
     goal_lifecycle: "The Goal input lifecycle changed.",
     scheduled_source_lost: "This scheduled run no longer had a valid lease or current task source. Piclaw stopped only this run, not other turns.",
     source_integrity: "A local integrity check stopped this turn because an installed add-on changed after it was loaded. This is a local installation problem, not a model-provider rejection.",
+    local_disk_full: CREDENTIAL_STORAGE_FULL_MESSAGE,
     unavailable: "The model provider was unavailable.", unknown: "The model request failed or was denied.",
   };
   const reason = failure?.category === 'budget' ? reasons.budget : failure?.phase === "accounting" ? "The model request could not be reconciled safely; its outcome may be uncertain."

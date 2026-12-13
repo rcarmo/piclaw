@@ -1,5 +1,6 @@
 import type { HostCodexModelServices } from "./host-codex-model-services.js";
 import { createLogger } from "../../src/utils/logger.js";
+import { captureCredentialStorageFailure } from "../../src/agent-pool/runtime-credential-store.js";
 import { taskModelRequestScope, type TaskModelRequestScope } from "./task-model-boundary-shim.js";
 import { isBoxedPrimitive, isPromise, isProxy } from "node:util/types";
 import { GoalRequestDenied, ScheduledSourceLost, classifyModelFailure, modelFailureDetail, type ModelFailure, type ModelFailurePhase } from "./host-model-failure.js";
@@ -331,6 +332,7 @@ export function createHostModels(
   const relay = (simple: boolean, model: Model<Api>, context: TranscriptContext,
     options?: SimpleStreamOptions, deferred?: { handle: DeferredHandle; options?: DeferredFetchOptions }) => {
     const output = createAssistantMessageEventStream();
+    const credentials = captureCredentialStorageFailure();
     let terminalUsage: Usage | undefined;
     let phase: ModelFailurePhase = "validation";
     let providerFailure: ModelFailure | undefined;
@@ -382,7 +384,7 @@ export function createHostModels(
           if (!hostModelRuntime120.streamDeferred) throw new Error("Host operation unavailable");
           const admitted = await deferredAdmission(model, deferred.handle, deferred.options, "fetchDeferred");
           phase = "provider";
-          const stream = hostModelRuntime120.streamDeferred(admitted.physical, admitted.raw, admitted.options);
+          const stream = credentials.run(() => hostModelRuntime120.streamDeferred!(admitted.physical, admitted.raw, admitted.options));
           for await (const event of stream) {
             if (event.type === "error") { providerError = event.error; captureTerminalUsage(event.error); providerFailure = classifyModelFailure("provider", event.error); observeUsage(event.error); throw new Error("Host request failed"); }
             if (event.type === "done") { captureTerminalUsage(event.message); observeUsage(event.message); }
@@ -493,9 +495,9 @@ export function createHostModels(
             ? transformMessages([message], model)[0]! : message);
         const providerContext = codex ? codex.context(request) : request;
         phase = "provider";
-        const stream = simple
+        const stream = credentials.run(() => simple
           ? hostModelRuntime120.streamSimple(physical, providerContext, hostOptions)
-          : hostModelRuntime120.stream(physical, providerContext, hostOptions);
+          : hostModelRuntime120.stream(physical, providerContext, hostOptions));
         providerResult = stream;
         let terminalReason: Extract<AssistantMessageEvent, { type: "done" }>["reason"] | undefined;
         for await (const event of stream) {
@@ -566,7 +568,8 @@ export function createHostModels(
         // Keep the actual provider result in the private receipt and preserve usage.
         const localDenial = cause && typeof cause === "object" && !isProxy(cause) && cause instanceof ScheduledSourceLost ? cause
           : phase === "provider" || cause === sourceDenial ? sourceDenial : undefined;
-        const failure = localDenial ? classifyModelFailure("source", localDenial)
+        const failure: ModelFailure = localDenial ? classifyModelFailure("source", localDenial)
+          : phase === "provider" && credentials.diskFull && providerFailure?.category !== "aborted" ? { phase, category: "local_disk_full" }
           : providerFailure ? { ...providerFailure, phase } : classifyModelFailure(phase, cause);
         let evidenceId: string | undefined;
         try {
@@ -583,7 +586,7 @@ export function createHostModels(
         }
         // Provider explanation is redacted and byte-encoded separately from retry
         // classification. Never retain partial output or private exception stacks.
-        const upstreamMessage = failure.category === "goal_lifecycle" || failure.category === "scheduled_source_lost" ? undefined
+        const upstreamMessage = failure.category === "goal_lifecycle" || failure.category === "scheduled_source_lost" || failure.category === "local_disk_full" ? undefined
           : modelFailureUpstreamMessage(providerError ?? (failure.category === "source_integrity" ? cause : undefined));
         const error: AssistantMessage = { role: "assistant", content: [], api: model.api,
           provider: model.provider, model: model.id, timestamp: Date.now(),
@@ -596,20 +599,22 @@ export function createHostModels(
     })();
     return output;
   };
-  const operationFailure = async (model: AnyModel, phase: ModelFailure["phase"], cause: unknown, signal?: AbortSignal, providerError?: unknown) => {
-    const failure = classifyModelFailure(phase, providerError ?? cause);
+  const operationFailure = async (model: AnyModel, phase: ModelFailure["phase"], cause: unknown, signal?: AbortSignal, diskFull = false) => {
+    const failure: ModelFailure = phase === "provider" && diskFull && !signal?.aborted && !policy.signal.aborted
+      ? { phase, category: "local_disk_full" } : classifyModelFailure(phase, cause);
     let evidenceId: string | undefined;
     try {
       const scope = taskModelRequestScope(signal);
       const retained = await policy.retainFailure?.({ provider: model.provider, model: model.id,
         scope: scope ? { conversationId: scope.conversationId, taskId: scope.taskId, kind: scope.taskKind } : undefined,
-        failure, error: cause, providerError: providerError ?? (phase === "provider" ? cause : undefined) });
+        failure, error: cause, providerError: phase === "provider" ? cause : undefined });
       if (retained !== undefined) { modelFailureDetail({ ...failure, evidenceId: retained }); evidenceId = retained; }
     } catch {
       log.warn("Native model failure evidence could not be retained", { operation: "durable_model.evidence_failed", phase });
     }
     log.warn("Native model request failed", { operation: "durable_model.request_failed", provider: model.provider, model: model.id, ...failure, ...(evidenceId ? { evidenceId } : {}) });
-    const upstreamMessage = modelFailureUpstreamMessage(providerError ?? (phase === "provider" || failure.category === "source_integrity" ? cause : undefined));
+    const upstreamMessage = failure.category === "local_disk_full" ? undefined
+      : modelFailureUpstreamMessage(phase === "provider" || failure.category === "source_integrity" ? cause : undefined);
     return modelFailureDetail({ ...failure, ...(evidenceId ? { evidenceId } : {}), ...(upstreamMessage ? { upstreamMessage } : {}) });
   };
   const operationModel = (operation: "generateImages" | "classify", model: AnyModel) => {
@@ -643,13 +648,14 @@ export function createHostModels(
     return physical;
   };
   const images = async (model: ImageModel<ImageApi>, context: ImagesContext, options?: ImagesOptions): Promise<AssistantImages> => {
-    let phase: ModelFailure["phase"] = "admission", providerError: unknown;
+    const credentials = captureCredentialStorageFailure();
+    let phase: ModelFailure["phase"] = "admission";
     try {
       const hostOptions = await admit("generateImages", model, options);
       const physical = physicalOfType("image", model);
       if (!hostModelRuntime120.generateImages) throw new Error("Host operation is unavailable");
       phase = "provider";
-      const result = await hostModelRuntime120.generateImages(physical, data(context), hostOptions);
+      const result = await credentials.run(() => hostModelRuntime120.generateImages!(physical, data(context), hostOptions));
       if (result.stopReason !== "stop") throw new Error("Host request failed");
       return data({ api: model.api, provider: model.provider, model: model.id, stopReason: "stop" as const,
         timestamp: result.timestamp, responseId: result.responseId, usage: usage(result.usage),
@@ -658,17 +664,18 @@ export function createHostModels(
           : { type: "text" as const, text: part.text }) });
     } catch (cause) {
       return { api: model.api, provider: model.provider, model: model.id, output: [],
-        stopReason: "error", errorMessage: await operationFailure(model, phase, cause, options?.signal, providerError), timestamp: Date.now() };
+        stopReason: "error", errorMessage: await operationFailure(model, phase, cause, options?.signal, credentials.diskFull), timestamp: Date.now() };
     }
   };
   const classify = async (model: ClassifierModel<ClassifierApi>, context: ClassifierContext, options?: ClassifierOptions): Promise<ClassifierResult> => {
-    let phase: ModelFailure["phase"] = "admission", providerError: unknown, terminalUsage: Usage | undefined;
+    const credentials = captureCredentialStorageFailure();
+    let phase: ModelFailure["phase"] = "admission", terminalUsage: Usage | undefined;
     try {
       const hostOptions = await admit("classify", model, options);
       const physical = physicalOfType("classifier", model);
       if (!hostModelRuntime120.classify) throw new Error("Host operation is unavailable");
       phase = "provider";
-      const result = await hostModelRuntime120.classify(physical, data(context), hostOptions);
+      const result = await credentials.run(() => hostModelRuntime120.classify!(physical, data(context), hostOptions));
       terminalUsage = usage(result.usage);
       phase = 'source'; hostOptions.signal.throwIfAborted();
       policy.assertCurrent({provider:model.provider,id:model.id,type:'classifier'},'classify',hostOptions.signal);
@@ -682,7 +689,7 @@ export function createHostModels(
               : { type: answer.type, probability: answer.probability }])) });
     } catch (cause) {
       return { api: model.api, provider: model.provider, model: model.id, answers: {},
-        stopReason: "error", errorMessage: await operationFailure(model, phase, cause, options?.signal, providerError), timestamp: Date.now(), ...(terminalUsage ? {usage: terminalUsage} : {}) };
+        stopReason: "error", errorMessage: await operationFailure(model, phase, cause, options?.signal, credentials.diskFull), timestamp: Date.now(), ...(terminalUsage ? {usage: terminalUsage} : {}) };
     }
   };
   const fetchDeferred = (model: Model<Api>, handle: DeferredHandle, options?: DeferredFetchOptions) =>

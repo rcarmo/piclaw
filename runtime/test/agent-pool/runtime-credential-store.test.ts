@@ -2,7 +2,8 @@ import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { addLogSink, removeLogSink, type LogRecord } from "../../src/utils/logger.js";
 
 import type { CredentialStore } from "@earendil-works/pi-ai";
-import { createRuntimeCredentialStore } from "../../src/agent-pool/runtime-credential-store.js";
+import { captureCredentialStorageFailure, createRuntimeCredentialStore } from "../../src/agent-pool/runtime-credential-store.js";
+import { CredentialStorageFullError } from "../../src/agent-pool/credential-storage-full.js";
 import { classifyOpaqueAgentFailure } from "../helpers/recovery-classification.js";
 import { FileCredentialStore } from "../../src/agent-pool/credential-store.js";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -49,10 +50,11 @@ for (const property of ["name", "message", "cause", "status", "toString"]) {
   });
 }
 
-test("runtime facade forwards callback, options and successful credentials without changing store semantics", async () => {
+test("runtime facade invokes the callback and forwards options and successful credentials", async () => {
   const credential = { type: "api_key" as const, key: "synthetic-key" };
   const options = { signal: new AbortController().signal };
-  const fn = async () => credential;
+  let callbackCalls = 0;
+  const fn = async (current: unknown) => { expect(current).toBe(credential); callbackCalls++; return credential; };
   const calls: unknown[] = [];
   const underlying: CredentialStore = {
     read: async (...args) => { calls.push(args); return credential; },
@@ -65,7 +67,8 @@ test("runtime facade forwards callback, options and successful credentials witho
   expect(await store.list(options)).toEqual([{ providerId: "fixture", type: "api_key" }]);
   expect(await store.modify("fixture", fn, options)).toBe(credential);
   await store.delete("fixture", options);
-  expect(calls).toEqual([["fixture", options], [options], ["fixture", fn, options], ["fixture", options]]);
+  expect(callbackCalls).toBe(1);
+  expect(calls).toEqual([["fixture", options], [options], ["fixture", expect.any(Function), options], ["fixture", options]]);
 });
 
 test("DOMException cancellation retains category without an explicitly aborted signal", async () => {
@@ -115,7 +118,12 @@ for (const [thrown, category, code, status] of [
       expect(error.cause).toBeUndefined();
       expect(error.stack).not.toContain(sentinel);
       expect(error.message.includes("Provider login required")).toBe(category === "auth_rejected");
-      expect(classifyOpaqueAgentFailure(error.message)).toBe(category === "transient_oauth" ? "network" : category === "auth_rejected" ? "auth_config" : "credential_storage");
+      if (code === "ENOSPC") {
+        expect(error).toBeInstanceOf(CredentialStorageFullError);
+        expect(error.message).toBe("Local storage is full. Free disk space before continuing.");
+      } else {
+        expect(classifyOpaqueAgentFailure(error.message)).toBe(category === "transient_oauth" ? "network" : category === "auth_rejected" ? "auth_config" : "credential_storage");
+      }
       if (category !== "auth_rejected") expect(error.message).not.toMatch(/login|sign in|missing provider/i);
     }
     expect(logs).toHaveLength(4);
@@ -149,6 +157,18 @@ test("unknown modify callback failure with a stored token is not an auth rejecti
   const error = await store.modify(sentinel, async current => { expect(current).toBe(credential); throw new Error(sentinel); }).catch(error => error);
   expect(error.message).toBe(genericError);
   expect(logs[0]?.category).toBe("unknown");
+  expect(JSON.stringify(logs)).not.toContain(sentinel);
+});
+
+test("an ENOSPC from the upstream modify callback does not prove a local disk failure", async () => {
+  const store = createRuntimeCredentialStore({ read: async () => undefined, list: async () => [],
+    modify: async (_provider, fn) => fn(undefined), delete: async () => {} });
+  const scope = captureCredentialStorageFailure();
+  const error = await scope.run(() => store.modify("fixture", async () => {
+    throw new Error(sentinel, { cause: Object.assign(new Error(sentinel), { code: "ENOSPC" }) });
+  })).catch(error => error);
+  expect(error.message).toBe(genericError);
+  expect(scope.diskFull).toBe(false);
   expect(JSON.stringify(logs)).not.toContain(sentinel);
 });
 

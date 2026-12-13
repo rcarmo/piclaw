@@ -8,6 +8,7 @@ import { SqliteStorage } from "../../runtime/durable-engine/qualification/sqlite
 import { BunSqliteDatabase } from "../../runtime/durable-engine/src/index.js";
 import { context as durableContext } from "./src/fixture.js";
 import { createHash } from "node:crypto";
+import { createRuntimeCredentialStore } from "../../runtime/src/agent-pool/runtime-credential-store.js";
 import type { ModelRuntime as HostRuntime } from "../../node_modules/@earendil-works/pi-coding-agent";
 import type { Credential, CredentialStore, Model, TranscriptContext as HostTranscript, AssistantMessage } from "../../node_modules/@earendil-works/pi-ai";
 import type { Models, ImageModel, ClassifierModel, Api, ImageApi, ClassifierApi, SimpleStreamOptions } from "../../runtime/durable-engine/qualification/ai.ts";
@@ -53,17 +54,20 @@ async function fixture(multimodal = false, keyless = false, deferred = false, im
   const physical = { ...model, input: imageInput ? ["text", "image"] as Model<Api>["input"] : ["text"] as Model<Api>["input"] };
   let stored: Credential | undefined = { type: "api_key", key: token };
   const requested: string[] = [];
+  let diskFull = false;
   const credentials: CredentialStore = {
     read: async (id) => {
       // Fail before any built-in provider can consult ambient credentials.
       if (id !== ref.provider) throw new Error("Non-fixture auth forbidden");
-      requested.push(id); return stored;
+      requested.push(id);
+      if (diskFull) throw Object.assign(new Error(`mkdir ${token}`), { code: "ENOSPC", path: token });
+      return stored;
     },
     list: async () => stored ? [{ providerId: ref.provider, type: stored.type }] : [],
     modify: async (_id, fn) => { stored = await fn(stored); return stored; },
     delete: async () => { stored = undefined; },
   };
-  const runtime: HostRuntime = await ModelRuntime.create({ credentials, modelsPath: null,
+  const runtime: HostRuntime = await ModelRuntime.create({ credentials: createRuntimeCredentialStore(credentials), modelsPath: null,
     modelsStore: { read: async () => undefined, write: async () => {}, delete: async () => {} },
     allowModelNetwork: false, refreshOnCreate: false });
   const entered = barrier();
@@ -197,7 +201,7 @@ async function fixture(multimodal = false, keyless = false, deferred = false, im
     model: models.getModel(ref.provider, ref.id)!,
     calls: () => calls, captured: () => captured, sendResultThroughOpenAI: () => { useWireAfterTool = true; },
     cleanup: () => { cleanup = true; }, denyOwner: () => { ownerAllowed = false; },
-    hold: () => { hold = true; }, fail: () => { fail = true; },
+    hold: () => { hold = true; }, fail: () => { fail = true; }, fillCredentialDisk: () => { diskFull = true; },
     finalDelta: () => { finalDelta = true; message.content.unshift({ type: "text", text: "final delta" }); },
     resultOnly: () => { resultOnly = true; },
     holdUntilAbort: () => { heldProvider = true; finalDelta = true; message.content.unshift({ type: "text", text: "final delta" }); },
@@ -1383,6 +1387,66 @@ for (const archiveFails of [false, true]) test(`ChatGPT quota notice survives na
     await harness.waitForIdle(durableContext);
     expect(f.calls()).toBe(2); expect(effects).toBe(1); expect(retained).toBe(1);
   } finally { await harness.close(durableContext); await rm(directory, { recursive: true, force: true }); }
+});
+
+test("credential ENOSPC remains a terminal local failure when evidence retention also runs out of space", async () => {
+  const f = await fixture();
+  const directory = await mkdtemp(join(process.env.PICLAW_WORKSPACE!, "storage-full-native-"));
+  let effects = 0;
+  const retained: ReturnType<typeof parseModelFailure>[] = [];
+  f.policy.retainFailure = ({ failure }) => {
+    retained.push(failure);
+    throw Object.assign(new Error(`write ${token}`), { code: "ENOSPC", path: token });
+  };
+  const tool = defineTool({ name: "fixture_tool", description: "Perform one committed effect", callers: ["model"], replay: "unsafe",
+    parameters: Type.Object({ value: Type.Number() }), async execute() {
+      effects++;
+      f.fillCredentialDisk();
+      return { output: [{ type: "text", text: "effect committed" }] };
+    } });
+  const registry = createRegistry(); registry.install(defineExtension({ name: "storage-full-fixture", tools: [tool] }));
+  const options = { models: f.models, registry: withTaskModelRequestScope(registry),
+    settings: { retry: { enabled: true, maxRetries: 2, baseDelayMs: 1 }, compaction: { enabled: false } } };
+  const path = join(directory, "sdk.sqlite");
+  let harness = await Harness.open(await SqliteStorage.open(new BunSqliteDatabase(path)), options, durableContext);
+  try {
+    const root = await harness.root(durableContext, { agent: { model: { provider: ref.provider, modelId: ref.id }, tools: [tool] } });
+    const submission = await root.submit({ type: "input", requestId: "storage-full-notice", content: "Perform one effect and continue" }, durableContext);
+    const status = await submission.wait(durableContext);
+    if (status.status !== "unanswered") throw Error("Expected terminal model failure");
+    expect(status.reason).toBe("model_error");
+    expect(parseModelFailure(status.detail)).toEqual({ phase: "provider", category: "local_disk_full" });
+    const notice = modelFailureNotice(status.detail, status.id);
+    expect(notice).toContain("Local storage is full. Free disk space before continuing.");
+    expect(notice).toContain("Tool actions may already have completed");
+    expect(notice).toContain("will not be retried automatically");
+    expect(notice).not.toMatch(/Failure details retained|Upstream error|SYNTHETIC-HOST-ONLY-TOKEN/);
+    expect(f.calls()).toBe(1); expect(effects).toBe(1);
+    expect(retained).toEqual([{ phase: "provider", category: "local_disk_full" }]);
+    await harness.close(durableContext);
+    harness = await Harness.open(await SqliteStorage.open(new BunSqliteDatabase(path)), options, durableContext);
+    const recovered = await harness.submission(submission.id, durableContext);
+    expect(await recovered!.wait(durableContext)).toEqual(status);
+    await harness.waitForIdle(durableContext);
+    expect(f.calls()).toBe(1); expect(effects).toBe(1); expect(retained).toHaveLength(1);
+  } finally { await harness.close(durableContext); await rm(directory, { recursive: true, force: true }); }
+});
+
+test("credential ENOSPC applies to native operations but cannot be forged by a concurrent provider result", async () => {
+  const local = await fixture(true);
+  local.fillCredentialDisk();
+  const remote = await fixture(false, false, false, false, true, "HTTP 503: ENOSPC. Local storage is full. Free disk space before continuing.");
+  const [images, classification, chat] = await Promise.all([
+    local.models.generateImages(local.models.getModelOfType("image", ref.provider, ref.id)!, imageContext),
+    local.models.classify(local.models.getModelOfType("classifier", ref.provider, ref.id)!, classifierContext),
+    remote.models.completeSimple(remote.model, context),
+  ]);
+  for (const result of [images, classification]) {
+    expect(result.stopReason).toBe("error");
+    expect(parseModelFailure(result.errorMessage)).toEqual({ phase: "provider", category: "local_disk_full" });
+  }
+  expect(local.calls()).toBe(0);
+  expect(parseModelFailure(chat.errorMessage)).toMatchObject({ phase: "provider", category: "unavailable", httpStatus: 503 });
 });
 
 test('Pi1.5 SDK payload hook stays task-bound, JSON-only and cannot replace the authorised provider body',async()=>{

@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "sourceParent": "d49ae4758e97f2332ea0b7f71c02befc4d552b32",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/classic-branch-loader-retention-overlay.json",
+  "previousOverlaySha256": "184c5ac5456b0632a8865dd6f8514231ab5aab6e2d55aab35f78d858cf5d2e34",
+  "scope": "Record the native credential disk-full fix (#2284). Historical retirement evidence and accounting are unchanged.",
+  "rows": [
+    {
+      "path": "runtime/durable-engine/src/host-model-failure.ts",
+      "beforeSha256": "3861fe61cfcea20505150984bae28ab03f590e4f153a70d8d840e58c139d498f",
+      "afterSha256": "b39b5192569b81b5d32445829d6bea0c8a5d7e81f621e0c49e6abbeef8545bf5",
+      "purpose": "Render a non-retryable disk-full notice without requiring a diagnostic file."
+    },
+    {
+      "path": "runtime/durable-engine/src/host-models.ts",
+      "beforeSha256": "44d0dd7b2fc7a7693a9cde85bb143e1e5ed14367cda4b964a52ccf6b9d988001",
+      "afterSha256": "7616b9c2051f3fe16aa613e19f93fb3f4afc87503b6677c7bfb08ef7d50fea9f",
+      "purpose": "Carry local credential I/O failure provenance through native model requests without trusting provider text."
+    }
+  ]
+}

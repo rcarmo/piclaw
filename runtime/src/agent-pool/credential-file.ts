@@ -1,6 +1,8 @@
 import { closeSync, fsyncSync, openSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { randomUUID } from "node:crypto";
+import { isNativeError } from "node:util/types";
+import { CredentialStorageFullError } from "./credential-storage-full.js";
 
 /** App-owned file-I/O seam for disposable failure/crash fixtures. */
 export interface CredentialFileIO {
@@ -19,7 +21,7 @@ const nativeIO: CredentialFileIO = {
 /** A same-directory replacement keeps readers on complete old or new JSON. */
 export function writeCredentialFileAtomic(path: string, bytes: string, io: CredentialFileIO = nativeIO): void {
   const temp = `${path}.${process.pid}.${randomUUID()}.tmp`;
-  let staged = false, committed = false, failed = false, cleanupFailed = false;
+  let staged = false, committed = false, failed = false, cleanupFailed = false, diskFull = false;
   let descriptor: number | undefined;
   try {
     descriptor = io.open(temp, "wx", 0o600);
@@ -35,7 +37,10 @@ export function writeCredentialFileAtomic(path: string, bytes: string, io: Crede
       io.sync(descriptor);
       io.close(descriptor); descriptor = undefined;
     }
-  } catch { failed = true; }
+  } catch (error) {
+    failed = true;
+    diskFull = !committed && isNativeError(error) && Object.getOwnPropertyDescriptor(error, "code")?.value === "ENOSPC";
+  }
   // Cleanup happens outside finally so it cannot obscure commit state or the
   // primary failure. Retry close before opening any other descriptor.
   if (descriptor !== undefined) {
@@ -48,6 +53,7 @@ export function writeCredentialFileAtomic(path: string, bytes: string, io: Crede
   }
   if (failed || cleanupFailed) {
     if (committed) throw new CredentialFileCommitError();
+    if (diskFull) throw new CredentialStorageFullError();
     throw new Error(cleanupFailed
       ? "Credential file could not be replaced; staging cleanup also failed."
       : "Credential file could not be replaced.");
