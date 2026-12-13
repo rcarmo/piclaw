@@ -1316,15 +1316,16 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
   let backgroundPayloads=new Map<string,NativeBackgroundPayload>();
   // Bootstrap publishes metadata even in explicit offline maintenance. Runtime
   // creation checks execution admission separately, before and after publication.
-  async function publishApplicationBinding(tx: import("@earendil-works/pi-durable").Tx, domain: string, chatJid: string, branchId: string, importedId?: number, model = selected) {
+  async function publishApplicationBinding(tx: import("@earendil-works/pi-durable").Tx, domain: string, chatJid: string, branchId: string, existingId?: number, model = selected, preserveAgent = false) {
     assert(); lifetime.signal.throwIfAborted();
     const doc = await tx.doc(ApplicationConversations, 1 as ConversationId);
     if (doc.domain !== domain || doc.bindings.some(b => b.chatJid === chatJid || b.branchId === branchId)) throw Error("Application mapping conflict");
-    // Only validated, already-native imported history can supply an existing ID.
-    const conversation = importedId === undefined ? await tx.createConversation({ ownership: { kind: "ownerless" } }) : { id: importedId as ConversationId };
+    // Imported history is prevalidated; a native fork supplies a child staged in this transaction.
+    const conversation = existingId === undefined ? await tx.createConversation({ ownership: { kind: "ownerless" } }) : { id: existingId as ConversationId };
     const instructions = instructionsFor(chatJid);
-    await configure(tx, conversation.id, { ...(model ? { model: { provider: model.provider, modelId: model.id }, thinkingLevel: defaultThinking(model) } : {}), tools: null, instructions });
-    if (!model && !(await tx.doc(AgentDoc, conversation.id)).model) modelSelectionRequired.add(conversation.id);
+    await configure(tx, conversation.id, preserveAgent ? { instructions }
+      : { ...(model ? { model: { provider: model.provider, modelId: model.id }, thinkingLevel: defaultThinking(model) } : {}), tools: null, instructions });
+    if ((preserveAgent || !model) && !(await tx.doc(AgentDoc, conversation.id)).model) modelSelectionRequired.add(conversation.id);
     (await tx.doc(HostManagedInstructions, conversation.id)).managedHash = instructionHash(instructions);
     const binding = { chatJid, branchId, conversationId: conversation.id, sessionId: crypto.randomUUID() };
     const identity = { domain, chatJid, branchId, sessionId: binding.sessionId };
@@ -1677,6 +1678,8 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
       return { provider: choice.provider, modelId: choice.id };
     },
     historicalBindings: true,
+    publishForkBinding: offlineMaintenance ? undefined : (tx, binding) =>
+      publishApplicationBinding(tx, mapping.domain, binding.chatJid, binding.branchId, binding.conversationId, undefined, true),
     async createConversation(tx, chatJid, branchId) {
       const model = requireDefaultModel();
       const binding = await publishApplicationBinding(tx, mapping.domain, chatJid, branchId, undefined, model);

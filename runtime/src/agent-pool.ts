@@ -9,7 +9,7 @@ import { admitSqliteWrite } from "./db/sqlite-async-admission.js";
 
 import { existsSync, readFileSync, statSync } from "fs";
 import { join } from "path";
-import { hasNativeRouting, requireLegacyRoutingMutation } from "./db/native-routing-policy.js";
+import { hasNativeRouting } from "./db/native-routing-policy.js";
 import {
   type AgentSession,
   type AgentSessionRuntime,
@@ -251,6 +251,7 @@ export class AgentPool {
   private readonly durableApplication: boolean;
   private readonly durableSessionLookup?: AgentPoolOptions["getDurableSession"];
   private readonly durableSessionPurge?: AgentPoolOptions["purgeArchivedSession"];
+  private readonly durableSessionFork?: AgentPoolOptions["forkDurableSession"];
   private readonly hostCommandDispatch?: AgentPoolOptions["dispatchHostCommand"];
   dispatchScheduledAgent(lease: import("./service-effects/contracts/scheduled-run-store.js").ScheduledRunLease, options?: { signal?: AbortSignal }): Promise<AgentOutput> {
     if (!this.scheduledDispatch) throw new Error("Durable scheduled dispatcher unavailable");
@@ -273,6 +274,7 @@ export class AgentPool {
     this.durableApplication = true;
     this.durableSessionLookup = options.getDurableSession?.bind(options);
     this.durableSessionPurge = options.purgeArchivedSession?.bind(options);
+    this.durableSessionFork = options.forkDurableSession?.bind(options);
     if (!options.credentialStore || !options.modelRuntime) {
       throw new Error("AgentPool requires shared credentialStore and modelRuntime services");
     }
@@ -536,12 +538,14 @@ export class AgentPool {
 
   async createForkedChatBranch(
     sourceChatJid: string,
-    options: { agentName?: string | null; requestId?: string } = {},
+    options: BranchMutationContext & { agentName?: string | null } = {},
   ): Promise<ChatBranchRecord> {
-    if (this.durableApplication) {
-      requireLegacyRoutingMutation(getDb(), "legacy fork");
-    }
-    throw new Error("Durable branch fork unavailable");
+    if (!this.durableSessionFork) throw Error("Durable branch fork unavailable");
+    const assertBinding = captureHostDatabaseBinding(getDb());
+    return this.durableSessionFork(sourceChatJid, { ...options, authorise() {
+      assertBinding();
+      options.authorise?.();
+    } });
   }
 
   async createRootChatSession(agentName: string, context: BranchMutationContext = {}): Promise<ChatBranchRecord> {
