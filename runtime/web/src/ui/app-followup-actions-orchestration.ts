@@ -158,6 +158,7 @@ export function useFollowupActionsOrchestration(options: UseFollowupActionsOrche
     if (activeChatJidRef.current === currentChatJid) {
       setPosts(posts => appendAcknowledgedTimelinePost(posts, response, activeChatJidRef.current, viewStateRef.current));
     }
+    if (response?.optimistic || response?.optimistic_failed) return;
     runMessageResponseRefresh(response, {
       refreshActiveChatAgents,
       refreshCurrentChatBranches,

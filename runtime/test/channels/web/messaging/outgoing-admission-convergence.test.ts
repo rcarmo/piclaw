@@ -37,6 +37,23 @@ test('outgoing send yields and honours cancellation while the foreign WAL writer
     } finally { clearInterval(timer); if (blocker.inTransaction) blocker.exec('ROLLBACK'); await observed; blocker.close(); await store.closeDatabase(); }
   }));
 
+test('incoming compose admission survives a writer hold beyond the former five-second cutoff', () =>
+  withTempWorkspaceEnv('incoming-wal-long-hold-', {}, async ws => {
+    const store = await importFresh<Store>('../src/db.js'); await store.closeDatabase();
+    const path = join(ws.store, 'incoming.sqlite'); store.initDatabase({ ...getRuntimeConfigPaths(), databasePath: path });
+    store.storeChatMetadata(chat, '2026-11-02T00:00:00Z', 'Fixture');
+    const blocker = new Database(path); blocker.exec('BEGIN IMMEDIATE');
+    const pending = messages.admitWebMessage({} as any, { chatJid: chat, content: 'late admitted input', isBot: false,
+      mediaIds: [], agentId: 'default', agentName: 'Fixture' }, {});
+    try {
+      await Bun.sleep(5_100);
+      blocker.exec('COMMIT');
+      const interaction = await pending;
+      expect(interaction?.data.content).toBe('late admitted input');
+      expect(store.getDb().query('SELECT content FROM messages WHERE chat_jid=?').get(chat)).toEqual({ content: 'late admitted input' });
+    } finally { if (blocker.inTransaction) blocker.exec('ROLLBACK'); await Promise.allSettled([pending]); blocker.close(); await store.closeDatabase(); }
+  }), 20_000);
+
 test('admitted outgoing rows cannot adopt an archived target while waiting for SQL', () =>
   withTempWorkspaceEnv('outgoing-target-', {}, async ws => {
     const store = await importFresh<Store>('../src/db.js'); await store.closeDatabase();

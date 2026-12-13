@@ -123,6 +123,7 @@ for (const [engineName, engine] of Object.entries({ chromium, webkit })) {
       else if (url.pathname === "/agent/models") body = modelPayload();
       else if (url.pathname === "/agent/system-metrics") body = { cpu_percent: 2, ram_percent: 12, cpu_series: [2], ram_series: [12], swap_series: [] };
       else if (url.pathname === "/agent/context") body = contextPayload();
+      else if (url.pathname === "/agent/subscription-allowances") body = { accounts: [] };
       else if (url.pathname === "/timeline") body = { posts: durablePosts, has_more: false, chat_jid: chatJid, user: { name: "Fixture User" }, agent: { name: "Fixture" } };
       else if (url.pathname === "/agent/addons/web-entries") body = { entries: [] };
       else if (url.pathname === "/agent/roster") body = { agents: [], default_agent: "fixture" };
@@ -179,9 +180,11 @@ for (const [engineName, engine] of Object.entries({ chromium, webkit })) {
       expect(await page.locator('[data-submission-state="sending"]').textContent()).toContain('Sending');
       expect(await page.locator('[data-submission-state="sending"]').getAttribute('class')).toContain('agent-status');
       expect(await page.locator('[data-submission-state="sending"] .agent-status-spinner, [data-submission-state="sending"] .agent-status-panel__spinner').count()).toBe(1);
+      await page.locator('.post-saving-chip').waitFor({ timeout: 1500 });
       expect(await page.locator('#post-777001,[data-message-id="777001"]').count()).toBe(0);
       releaseAck();
       await page.waitForFunction(()=>document.querySelector('#post-777001,[data-message-id="777001"]'),{},{timeout:1500});
+      expect(await page.locator('.post-saving-chip').count()).toBe(0);
       expect(accepted).toBe(1);
       await expectSubmittedRowVisible(777001);
       await page.locator('[data-submission-state]').waitFor({state:'hidden',timeout:1500});
@@ -210,6 +213,7 @@ for (const [engineName, engine] of Object.entries({ chromium, webkit })) {
       await input.fill('Queued fixture prompt'); await input.press('Enter');
       await page.waitForTimeout(300);
       expect(await page.locator('[data-submission-state]').count()).toBe(0);
+      expect(await page.getByText('Queued fixture prompt',{exact:true}).count()).toBe(0);
       expect(accepted).toBe(2);
       await input.fill('Ctrl steer blocked shortcut');
       await input.evaluate(el => el.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter',ctrlKey:true,repeat:true,bubbles:true,cancelable:true})));

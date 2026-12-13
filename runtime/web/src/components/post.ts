@@ -1475,6 +1475,7 @@ export function Post({ post, onClick, onHashtagClick, onMessageRef, onScrollToMe
     const { content: cleanedWithAttachments, attachments } = extractAttachmentRefs(cleanedWithMsgRefs);
     displayContent = cleanedWithAttachments;
     const a2uiBlocks = allowSurfaces ? blocks.filter(isA2uiSurfaceBlock) : [];
+    const localSubmissionState = post?.data?.local_submission_state === 'saving' ? 'Saving…' : null;
     const recoveryMarkerBlocks = extractRecoveryMarkerBlocks(blocks);
     const recoveryMarker = recoveryMarkerBlocks[0] || null;
     const timeoutMarkerBlocks = extractTimeoutMarkerBlocks(blocks);
@@ -2009,6 +2010,9 @@ export function Post({ post, onClick, onHashtagClick, onMessageRef, onScrollToMe
                         aria-label=${postTimeTooltip}
                         onClick=${handleActivateMessageRef}
                     >${formatTime(post.timestamp)}</a>
+                    ${localSubmissionState && html`
+                        <span class="post-recovery-chip post-saving-chip" role="status" aria-live="polite">${localSubmissionState}</span>
+                    `}
                     ${recoveryMarker && html`
                         <span
                             class="post-recovery-chip"

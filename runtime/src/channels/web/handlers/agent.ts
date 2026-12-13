@@ -1,5 +1,4 @@
 import { captureHostDatabaseBinding } from "../../../db/connection.js";
-import { admitSqliteWrite } from "../../../db/sqlite-async-admission.js";
 import { captureWebRequestAuthority } from "../auth/auth-gateway.js";
 /**
  * web/handlers/agent.ts – HTTP handlers for agent-related API endpoints.
@@ -75,6 +74,8 @@ function assertNewNativeRelay(relay: NativeRelayIdentity, chatJid: string, prove
     UNION ALL SELECT 1 FROM service_effect_s01_sources WHERE chat_jid=?1 AND source_id=?2 LIMIT 1`).get(chatJid, relay.id)) throw new NativeRelayConflict();
 }
 const log = createLogger("web.handlers.agent");
+export const NATIVE_ADMISSION_HTTP_FEEDBACK_MS = 75;
+
 export type BrowserObservabilityContext = {
   userId?: string;
   sessionId?: string;
@@ -328,27 +329,56 @@ export async function handleAgentMessage(
     if (!interaction) return channel.json({error:"Failed to store message"},500);
     const stored = getDb().query("SELECT id FROM messages WHERE rowid=? AND chat_jid=?").get(interaction.id,chatJid) as {id:string}|null;
     if (!stored) return channel.json({error:"Accepted input source is unavailable."},503);
-    let receipt: Awaited<ReturnType<NonNullable<WebChannelLike['dispatchAcceptedInput']>>>;
-    try {
-      if (relay) revalidateInputAuthority('verify');
-      receipt = await dispatchNative!(chatJid,stored.id,interaction.id,requestMode==="steer"?"steer":"followUp");
+    if (relay) revalidateInputAuthority('verify');
+    const validReceipt = (receipt: Awaited<ReturnType<NonNullable<WebChannelLike['dispatchAcceptedInput']>>> | undefined) => {
       if (!receipt || !Number.isSafeInteger(receipt.submission_id) || receipt.submission_id <= 0 || typeof receipt.queued !== 'boolean')
         throw Error('Native SDK admission receipt required');
-    } catch (error) {
-      // The source is committed, but its SDK placement is unproven. Only a
-      // verified receipt/watch may publish it to the timeline or follow-up queue.
-      // Never create another source or replay it after an uncertain admission.
-      log.warn("Accepted input SDK admission could not be confirmed",{operation:"handle_agent_message.native_admission_uncertain",chatJid,err:error});
-      return channel.json({error:"Input saved; SDK admission could not be confirmed.",thread_id:interaction.data?.thread_id??interaction.id,accepted:true},503);
+      return receipt;
+    };
+    const publishReceipt = (receipt: { submission_id: number; queued: boolean }) => {
+      try {
+        if (receipt.queued) channel.broadcastEvent("agent_followup_queued",{
+          chat_jid:chatJid,row_id:receipt.submission_id,source_row_id:interaction!.id,content,
+          thread_id:interaction!.data?.thread_id??null,timestamp:interaction!.timestamp,source:"native_sdk",
+        });
+        else channel.broadcastEvent("new_post",interaction);
+      } catch (error) {
+        log.warn('SDK input accepted; optional publication failed', { operation: 'handle_agent_message.publication_pending', chatJid, err: error });
+      }
+    };
+    const admission = Promise.resolve().then(() => dispatchNative!(chatJid,stored.id,interaction!.id,requestMode==="steer"?"steer":"followUp").then(validReceipt))
+      .then(receipt => ({ kind: 'receipt' as const, receipt }), error => ({ kind: 'error' as const, error }));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const initial = await Promise.race([
+      admission,
+      new Promise<{ kind: 'pending' }>(resolve => { timer = setTimeout(() => resolve({ kind: 'pending' }), NATIVE_ADMISSION_HTTP_FEEDBACK_MS); }),
+    ]);
+    clearTimeout(timer);
+    if (initial.kind === 'receipt') {
+      publishReceipt(initial.receipt);
+      return channel.json({thread_id:interaction.data?.thread_id??interaction.id,row_id:interaction.id,created:true,
+        user_message:interaction,submission_id:initial.receipt.submission_id,
+        ...(initial.receipt.queued?{queued:requestMode==="steer"?"steer":"followup"}: {})},201);
     }
-    try {
-      if (receipt.queued) channel.broadcastEvent("agent_followup_queued",{chat_jid:chatJid,row_id:receipt.submission_id,content,thread_id:interaction.data?.thread_id??null,timestamp:interaction.timestamp,source:"native_sdk"});
-      else channel.broadcastEvent("new_post",interaction);
-    } catch (error) {
-      log.warn('SDK input accepted; optional publication failed', { operation: 'handle_agent_message.publication_pending', chatJid, err: error });
-    }
-    return channel.json({thread_id:interaction.data?.thread_id??interaction.id,row_id:interaction.id,created:true,submission_id:receipt.submission_id,
-      ...(receipt.queued?{queued:requestMode==="steer"?"steer":"followup"}: {})},201);
+
+    // The source transaction is already durable. Do not hold browser feedback
+    // on the engine's independent SQLite/SDK placement read, and never replay it.
+    // The exact receipt is recovered in the background or by normal startup recovery.
+    void admission.then(async result => {
+      // Let the already-sent 202 update the browser before the optional SSE
+      // queue/publication event, so a fast queue move cannot race a later row.
+      const publishAfterResponse = (receipt: { submission_id: number; queued: boolean }) => setTimeout(() => publishReceipt(receipt), 25);
+      if (result.kind === 'receipt') { publishAfterResponse(result.receipt); return; }
+      try {
+        const recovered = await channel.readAcceptedInputReceipt?.(chatJid, stored.id, interaction!.id);
+        if (recovered) { publishAfterResponse(validReceipt(recovered)); return; }
+      } catch (receiptError) {
+        debugSuppressedError(log, 'Accepted input receipt recovery is still uncertain.', receiptError, { operation: 'handle_agent_message.native_admission_recovery', chatJid });
+      }
+      log.warn("Accepted input source is pending engine admission",{operation:"handle_agent_message.native_admission_pending",chatJid,err:result.error});
+    });
+    return channel.json({accepted:true,admission:'pending',thread_id:interaction.data?.thread_id??interaction.id,
+      row_id:interaction.id,created:true,user_message:interaction},202);
   }
   if (mention && mentionTarget && mentionTarget.chat_jid !== chatJid) {
     const targetJid = mentionTarget.chat_jid;

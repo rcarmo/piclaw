@@ -35,7 +35,7 @@ for(const payload of payloads)test(`native input enters one source transaction a
   expect(f.admitted).toHaveLength(1);expect(f.admitted[0].message.content).toBe(text);
   expect(f.dispatches).toEqual([['web:queue-boundary',f.admitted[0].message.id,f.admitted[0].rowId,payload.mode==='steer'||payload.content.startsWith('/steer')?'steer':'followUp']]);
   expect(receipt).toMatchObject({created:true,row_id:f.admitted[0].rowId,submission_id:17,queued:payload.mode==='steer'||payload.content.startsWith('/steer')?'steer':'followup'});
-  expect(receipt.user_message).toBeUndefined();expect(f.calls).toEqual(['agent_followup_queued']);
+  expect(receipt.user_message).toMatchObject({id:f.admitted[0].rowId,chat_jid:'web:queue-boundary'});expect(f.calls).toEqual(['agent_followup_queued']);
 });
 for(const failed of ['source-unavailable','source-selector-fenced','prepared-authority'])test(`native admission refuses current source/authority failure without effects: ${failed}`,async()=>{
   const f=fixture();if(failed==='prepared-authority')f.fence.current=false;else f.channel.getInputSourceAdmission=failed==='source-unavailable'?()=>undefined:()=>{throw Error('fenced private source');};
@@ -49,6 +49,24 @@ for(const failure of ['revoke','abort'])test(`native source transaction rechecks
   if(failure==='abort')controller.abort();else f.fence.current=false;release();expect((await pending).status).toBe(failure==='abort'?400:503);
   expect(f.admitted).toEqual([]);expect(f.dispatches).toEqual([]);expect(f.calls).toEqual([]);expect(getDb().query('SELECT * FROM messages').all()).toEqual([]);
 });
+test('slow exact SDK admission returns the committed user row without waiting for placement',async()=>{
+  const f=fixture();let release!:()=>void;const ready=new Promise<void>(resolve=>{release=resolve});
+  f.channel.dispatchAcceptedInput=async(...args:any[])=>{f.dispatches.push(args);await ready;return {submission_id:71,queued:false};};
+  const started=performance.now();const pending=await f.send({content:'slow exact admission',mode:'auto'});
+  expect(performance.now()-started).toBeLessThan(500);expect(pending.status).toBe(202);
+  expect(await pending.json()).toMatchObject({accepted:true,admission:'pending',created:true,row_id:f.admitted[0].rowId,
+    user_message:{id:f.admitted[0].rowId,chat_jid:'web:queue-boundary'}});
+  expect(f.calls).toEqual([]);release();for(let i=0;i<100&&f.calls.length===0;i++)await Bun.sleep(5);
+  expect(f.calls).toEqual(['new_post']);
+});
+
+test('post-commit SDK failure remains a durable pending source instead of a false 503',async()=>{
+  const f=fixture();f.channel.dispatchAcceptedInput=async()=>{throw Error('transient exact receipt unavailable');};f.channel.readAcceptedInputReceipt=async()=>undefined;
+  const response=await f.send({content:'committed but pending',mode:'queue'});expect(response.status).toBe(202);
+  expect(await response.json()).toMatchObject({accepted:true,admission:'pending',created:true,user_message:{id:f.admitted[0].rowId}});
+  expect(getDb().query('SELECT 1 FROM messages WHERE rowid=?').get(f.admitted[0].rowId)).not.toBeNull();
+});
+
 test('raw native input requires source authority but no optional text transformation',async()=>{
   const f=fixture();delete f.channel.prepareInputText;const response=await f.send({content:'Raw accepted bytes',mode:'queue'});expect(response.status).toBe(201);expect(f.admitted[0].message.content).toBe('Raw accepted bytes');expect(f.dispatches).toHaveLength(1);expect(f.calls).toEqual(['agent_followup_queued']);
 });

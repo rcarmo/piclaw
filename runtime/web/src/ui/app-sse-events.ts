@@ -485,6 +485,9 @@ export function handleAppSseEvent(
 
   if (eventType === 'agent_followup_queued') {
     if (!isCurrentChatEvent) return;
+    if (Number.isSafeInteger(data?.source_row_id) && data.source_row_id > 0 && isMainTimelineView(viewStateRef.current)) {
+      setPosts((current) => removeTimelinePostsByIds(current, [data.source_row_id]));
+    }
     setFollowupQueueItems((current) => appendFollowupQueueItem(current, data));
     void refreshQueueState();
     return;
