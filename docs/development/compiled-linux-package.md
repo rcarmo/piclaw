@@ -6,9 +6,11 @@ The archive contains the server only. Use the existing portable for the bundled 
 
 ## Build and install
 
-Build from a checkout with the pinned Bun, the frozen root dependencies and current Classic assets. `make portable-compiled-linux` builds an experimental archive and its `.sha256` file. The builder downloads the pinned Bun baseline executable and checks the published archive digest. Installation does not download anything.
+Build from a checkout with pinned Bun and frozen root dependencies. The Make target requires `EXPERIMENTAL_AOT=1`. For a checkout with current Classic assets, the direct equivalent is `bun run release:build-portable --experimental-aot`. Both put the archive and its `.sha256` file in `artifacts/experimental-aot/` by default, outside the release output directory. The builder verifies the published digest of the downloaded Bun baseline executable. Installation does not download anything.
 
 ```sh
+make portable-compiled-linux EXPERIMENTAL_AOT=1
+cd artifacts/experimental-aot
 archive=piclaw-VERSION-linux-x64-compiled.tar.gz
 sha256sum -c "$archive.sha256"
 tar -xzf "$archive"
@@ -29,4 +31,4 @@ This selects files only; it does not revert database changes. Use a matching sto
 
 ## Release limits
 
-The build is local-only until the offline installer, same-store recovery, rollback, CLI and add-on behaviour, CPU/glibc floors and redistribution notices are qualified. Current release workflows do not publish it. See [compiled Core qualification](https://github.com/rcarmo/piclaw/blob/main/docs/development/compiled-core-baseline.md) and [#2234](https://github.com/rcarmo/piclaw/issues/2234).
+Release automation does not build or publish this archive. Keep it experimental and off by default until the startup memory increase, minimum-platform recovery, stop-and-switch behaviour, redistribution and exact-tag qualification are resolved. Existing portable packages remain the supported outputs. See [epic #2228](https://github.com/rcarmo/piclaw/issues/2228) and [#2234](https://github.com/rcarmo/piclaw/issues/2234).

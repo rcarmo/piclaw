@@ -8,7 +8,7 @@
 #   pack           – Pack piclaw into a .tgz (depends on build-piclaw).
 #   portable-linux – Build a Linux self-extracting .run artifact (depends on build-piclaw).
 #   portable-linux-baseline – Build a Linux x64 .run artifact with non-AVX Bun.
-#   portable-compiled-linux – Build the experimental Linux glibc x64 server archive.
+#   portable-compiled-linux – Build the experimental Linux x64 archive with EXPERIMENTAL_AOT=1.
 #   portable-mac/windows – Build platform-native portable artifacts on matching runners.
 #   local-install  – Pack and install globally (no restart).
 #   lint/test      – Run Oxlint and bun test suite.
@@ -61,7 +61,7 @@ policy-config: ## Print portable project cache/temp paths without creating them
 policy-dirs:
 	@mkdir -p "$(PROJECT_TMP_ROOT)/cache" "$(PROJECT_TMP_ROOT)/build" "$(PROJECT_TMP_ROOT)/tests" "$(PROJECT_TMP_ROOT)/logs" "$(PROJECT_TMP_ROOT)/runs" "$(BUN_INSTALL_CACHE_DIR)" "$(npm_config_cache)"
 
-vendor build-web build-ts build-piclaw pack portable portable-linux portable-linux-baseline portable-compiled-linux portable-mac portable-windows local-install lint test test-coverage ci-fast ci-native ci-full ci-integration pre-push-ci: | policy-dirs
+vendor build-web build-ts build-piclaw pack portable portable-linux portable-linux-baseline portable-mac portable-windows local-install lint test test-coverage ci-fast ci-native ci-full ci-integration pre-push-ci: | policy-dirs
 
 IMAGE ?= pibox
 TAG ?= latest
@@ -194,8 +194,13 @@ portable-linux-baseline: build-piclaw ## Build a Linux x64 .run artifact with no
 	@test "$$(uname -m)" = "x86_64" || { echo "portable-linux-baseline must run on x86_64" >&2; exit 1; }
 	bun run release:build-portable --bun-target linux-x64-baseline
 
-portable-compiled-linux: build-piclaw ## Build an experimental server-only Linux glibc x64 archive
-	bun run release:build-portable --compiled
+portable-compiled-linux: ## Build the experimental Linux x64 server archive (requires EXPERIMENTAL_AOT=1)
+ifeq ($(EXPERIMENTAL_AOT),1)
+	$(MAKE) build-piclaw
+	bun run release:build-portable --experimental-aot
+else
+	@printf '%s\n' 'Experimental AOT packaging is disabled. Pass EXPERIMENTAL_AOT=1 to build locally.' >&2; exit 1
+endif
 
 portable-mac: build-piclaw ## Build a macOS portable .tar.gz artifact on a macOS runner
 	@test "$$(uname -s)" = "Darwin" || { echo "portable-mac must run on macOS" >&2; exit 1; }

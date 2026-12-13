@@ -53,6 +53,7 @@ runtime/generated/controlled-test-report*.json
 runtime/web/static/**/*.gz
 runtime/extensions/viewers/editor/vendor/*.gz
 artifacts/release/
+artifacts/experimental-aot/
 skel/.piclaw/core-addons/defaults/
 
 # Workspace project tracking (Scotty)
