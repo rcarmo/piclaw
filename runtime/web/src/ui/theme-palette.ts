@@ -98,6 +98,12 @@ export function paletteVariables(
     danger = p.danger,
     success = p.success,
     warning = p.warning || "#f0b429";
+  // Allowance gaps sit next to the accent fill, and the same colour labels
+  // the pace on the panel. Keep warning when it contrasts; some themes and
+  // custom tints use a similar accent, so consider other palette colours.
+  const aheadChoices = [warning, danger, text].map(color => readableThemeColor(color, text, [bg, panel, raised]));
+  const allowanceAhead = aheadChoices.find(color => themeContrast(color, accent) >= 1.5)
+    ?? aheadChoices.reduce((best, color) => themeContrast(color, accent) > themeContrast(best, accent) ? color : best);
   const vars: Record<string, string> = {
     "--bg-primary": bg,
     "--bg-secondary": panel,
@@ -112,6 +118,7 @@ export function paletteVariables(
     "--danger-color": danger,
     "--success-color": success,
     "--warning-color": warning,
+    "--allowance-ahead-color": allowanceAhead,
     "--bg": bg,
     "--bg-sidebar": panel,
     "--bg-status": panel,
