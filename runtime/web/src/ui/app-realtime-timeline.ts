@@ -84,6 +84,7 @@ export function appendAcknowledgedTimelinePost<T extends TimelinePostLike>(
   response: any,
   activeChatJid: string,
   viewState: TimelineViewStateLike | null | undefined,
+  isQueuedSource?: (rowId: number) => boolean,
 ): T[] | null | undefined {
   const submissionId = response?.client_submission_id;
   const withoutLocal = Array.isArray(posts) && typeof submissionId === 'string'
@@ -94,5 +95,6 @@ export function appendAcknowledgedTimelinePost<T extends TimelinePostLike>(
     || !post || post.chat_jid !== activeChatJid
     || typeof post.id !== 'number' || !Number.isSafeInteger(post.id)) return withoutLocal;
   if (response?.optimistic !== true && post.id <= 0) return withoutLocal;
+  if (response?.admission === 'pending' && isQueuedSource?.(post.id)) return withoutLocal;
   return appendUniqueTimelinePost(withoutLocal, post);
 }

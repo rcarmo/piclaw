@@ -231,7 +231,7 @@ test("SDK inbox/placement deltas reuse queue and timeline events even when a who
     render(frame([],inbox));
     expect(published).toEqual([]);
     expect(events.filter(item=>item.event==='agent_followup_queued').map(item=>item.data)).toEqual([
-      {chat_jid:chat,row_id:7,mode:'followUp',source:'native_sdk',content:visible},
+      {chat_jid:chat,row_id:7,source_row_id:1,mode:'followUp',source:'native_sdk',content:visible},
     ]);
     expect(inbox[0]?.content).toBe(privateInput);
     const placed = [{id:9,conversationId:2,kind:'host.accepted',data:{chatJid:chat,sourceId:'source'}}];

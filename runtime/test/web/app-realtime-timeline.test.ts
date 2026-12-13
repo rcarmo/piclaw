@@ -78,6 +78,7 @@ test('optimistic rows are replaced by the durable response and removed on failur
   expect(appendAcknowledgedTimelinePost([local],{client_submission_id:'local-1',user_message:stored},'web:a',{})).toEqual([stored]);
   expect(appendAcknowledgedTimelinePost([local],{optimistic_failed:true,client_submission_id:'local-1'},'web:a',{})).toEqual([]);
   expect(appendAcknowledgedTimelinePost([local],{queued:'followup',client_submission_id:'local-1'},'web:a',{})).toEqual([]);
+  expect(appendAcknowledgedTimelinePost([local],{admission:'pending',client_submission_id:'local-1',user_message:stored},'web:a',{},id=>id===41)).toEqual([]);
 });
 
 test('acknowledgements do not contaminate another chat, filtered view or queued intent', () => {

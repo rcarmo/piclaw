@@ -375,13 +375,19 @@ export async function handleAgentMessage(
     // on the engine's independent SQLite/SDK placement read, and never replay it.
     // The exact receipt is recovered in the background or by normal startup recovery.
     void admission.then(async result => {
-      // Let the already-sent 202 update the browser before the optional SSE
-      // queue/publication event, so a fast queue move cannot race a later row.
-      const publishAfterResponse = (receipt: { submission_id: number; queued: boolean }) => setTimeout(() => publishReceipt(receipt), 25);
-      if (result.kind === 'receipt') { publishAfterResponse(result.receipt); return; }
+      // The live SDK inbox watch owns queue changes after a pending response.
+      // A late admission snapshot could already have been consumed or removed.
+      if (result.kind === 'receipt') {
+        if (!result.receipt.queued) publishReceipt(result.receipt);
+        return;
+      }
       try {
         const recovered = await readNativeReceipt?.(chatJid, stored.id, interaction!.id);
-        if (recovered) { publishAfterResponse(validReceipt(recovered)); return; }
+        if (recovered) {
+          const receipt = validReceipt(recovered);
+          if (!receipt.queued) publishReceipt(receipt);
+          return;
+        }
       } catch (receiptError) {
         debugSuppressedError(log, 'Accepted input receipt recovery is still uncertain.', receiptError, { operation: 'handle_agent_message.native_admission_recovery', chatJid });
       }

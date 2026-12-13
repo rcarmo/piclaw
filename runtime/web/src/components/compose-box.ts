@@ -2735,7 +2735,7 @@ export function ComposeBox({
                 }
 
                 setSubmitNotice(response?.admission === 'pending'
-                    ? 'Message saved. Waiting for engine acknowledgement…'
+                    ? 'Message saved.'
                     : resolveUiOnlyCommandNotice(baseContent, response));
                 onPost?.(response);
             } catch (error) {
