@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "sourceParent": "e908d81856e9a053080ca18ebd0f76492518b1d2",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/compiled-core-addons-retention-overlay.json",
+  "previousOverlaySha256": "23354956589e9aed854c0741f345e6a832887c7fcfec8e8056148c3e724df5b2",
+  "scope": "Record native fork publication without reviving legacy capture or altering expense-accounting history.",
+  "rows": [
+    {
+      "path": "runtime/durable-engine/src/application-bootstrap.ts",
+      "beforeSha256": "1ee09061fda719cb7374037253756e3c0c28fa45e62ab8571e11d1645fd565b2",
+      "afterSha256": "315b40b81c6646681ada8115799b57ab78ce38457aef340662461435df1d8baf",
+      "purpose": "Check the exact source and publish the SDK fork, host branch metadata and routing together under current authority."
+    },
+    {
+      "path": "runtime/durable-engine/src/default-application-runtime.ts",
+      "beforeSha256": "ccadbcdc31dfedf1becf0ea9ae1f8d864113395b22fdb6ebfdb510dccb21029a",
+      "afterSha256": "e08392d0a68c1e00e629ca08c846a24981c6afd274ae01afaf5f7834902ec815",
+      "purpose": "Publish a staged fork in the canonical application manifest while keeping its model choice and loading child instructions."
+    },
+    {
+      "path": "runtime/src/agent-pool.ts",
+      "beforeSha256": "6b621680d9e7ecbc48e1a4f7c4edf88b1fefc00ef3ac500fe0595f47c31ca742",
+      "afterSha256": "48cd039476c8e27a54ad15480c41f3702e35c99e822b8cd1131f0515541d3a77",
+      "purpose": "Delegate branch creation to the authorised native application port without restoring retired legacy execution."
+    },
+    {
+      "path": "runtime/src/agent-pool/contracts.ts",
+      "beforeSha256": "2b4728b72e6404bb0296a93770977e50bc00c0fd3a51fac36b5908d0c74ec252",
+      "afterSha256": "887456df7a0cf57a729a8d0e43eaec50276005e8642bfc53b5c2f431d4c8b938",
+      "purpose": "Describe the application-owned branch fork capability at the AgentPool boundary."
+    }
+  ]
+}

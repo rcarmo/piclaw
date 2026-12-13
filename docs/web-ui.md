@@ -68,6 +68,10 @@ Both model pickers and Models settings send the selection to the backend. Catalo
 
 Backend refusals leave the current selection unchanged. Successful selections require confirmation from `/agent/models` and apply to the next model request. Selecting a model never implicitly compacts or replays conversation input. Use the existing explicit compaction control when needed.
 
+### Fork a chat
+
+In single-user mode, **Fork** creates a child of the current, idle chat. The child starts with the parent’s committed conversation history and model selection. It starts its own timeline for new posts; existing posts and attachments stay in the source chat. Later turns and queued work are not shared. For a chat without inherited context, use **New session**.
+
 ### Native reply threads
 
 A native terminal reply uses the thread root of its accepted user message. The host resolves that message from the immutable source ID and payload reference. It never selects the latest timeline message. Existing null-rooted and self-threaded roots are valid; cross-chat and nested roots are rejected.
