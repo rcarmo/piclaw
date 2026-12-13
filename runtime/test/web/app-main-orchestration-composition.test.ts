@@ -141,6 +141,7 @@ test('composeMainAppLifecycleCompositionOptions forwards model bootstrap setters
       steerQueuedTurnIdRef: { current: null },
     },
     setters: {
+      setBranchLoaderState: noop,
       setFollowupQueueItems: noop,
       setContextUsage: noop,
       setExtensionStatusPanels: noop,

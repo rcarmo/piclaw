@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "sourceParent": "fb940796a400d8970793d887c6781f5a3aedd883",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/native-chat-fork-compose-merge-retention-overlay.json",
+  "previousOverlaySha256": "cdc6c2d93e9c306b7590b4ec97efafdd39d94fbaf1fac0dc744ece38ee1a90dd",
+  "scope": "Record the bounded Classic branch-fork request without changing retention or expense accounting.",
+  "rows": [
+    {
+      "path": "runtime/web/src/api.ts",
+      "beforeSha256": "77f3dab60e4a64f97a640781851f47acbdd467ec583ad0376fd32394426e9fe4",
+      "afterSha256": "1c2904266c7c49f4625cf2f6dc5c7da8871b95edd71ea67800fcd81724a68100",
+      "purpose": "Bound the wait for a Classic branch-fork response without retrying a request whose outcome is unknown."
+    }
+  ]
+}

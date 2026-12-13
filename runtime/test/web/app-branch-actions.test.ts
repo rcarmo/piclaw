@@ -326,8 +326,9 @@ test('runBranchLoader redirects on success and reports errors when the fork fail
   });
 
   expect(failed).toBe(false);
-  expect(states[1]?.status).toBe('error');
-  expect(states[1]?.message).toContain('Popup blocked');
+  expect(states[1]).toEqual({
+    status: 'error', message: 'Popup blocked', returnHref: 'https://example.test/?chat_jid=web%3Asource',
+  });
 });
 
 test('session mutations publish the committed change without waiting for a list reload', async () => {
