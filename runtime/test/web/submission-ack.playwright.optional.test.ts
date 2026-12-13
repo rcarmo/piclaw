@@ -34,7 +34,7 @@ for (const [engineName, engine] of Object.entries({ chromium, webkit })) {
     let accepted = 0;
     let sseFirst = false;
     let rejectNext = false;
-    let uncertainPosts=0,uncertainPending=false,releaseUncertain!:()=>void;
+    let pendingPosts=0,uncertainPosts=0,uncertainPending=false,releaseUncertain!:()=>void;
     const uncertainGate=new Promise<void>(resolve=>{releaseUncertain=resolve;});
     let queueNext = false;
     let invalidAck: 'json' | 'empty' | null = null;
@@ -92,6 +92,11 @@ for (const [engineName, engine] of Object.entries({ chromium, webkit })) {
       requests.push(`${req.method()} ${url.pathname}`);
       let body: unknown;
       if (url.pathname.startsWith('/agent/') && url.pathname.endsWith('/message') && req.method() === 'POST') {
+        if (req.postDataJSON().content === 'Pending saved prompt') {
+          pendingPosts++;
+          const user_message = { id:779002,chat_jid:chatJid,type:'user',timestamp:new Date().toISOString(),data:{type:'user_message',content:'Pending saved prompt',sender_name:'Fixture User',is_bot_message:false,thread_id:779002} };
+          return route.fulfill({status:202,json:{accepted:true,admission:'pending',created:true,thread_id:779002,row_id:779002,user_message}});
+        }
         if(req.postDataJSON().content==='Uncertain saved prompt'){uncertainPosts++;uncertainPending=true;await uncertainGate;return route.fulfill({status:503,json:{accepted:true,thread_id:779001,error:'Input saved; SDK admission could not be confirmed.'}});}
         if (req.postDataJSON().content === '/theme default') return route.fulfill({json:{ui_only:true,command:{status:'success',message:'Theme set'},response_delivery:'failed'}});
         if (invalidAck) invalidRequests.push(req.postDataJSON().content);
@@ -280,6 +285,14 @@ for (const [engineName, engine] of Object.entries({ chromium, webkit })) {
       rejectNext=false;await input.fill('/theme default');await waitForSubmitReady();await input.press('Enter');
       await page.getByText('Command handled, but its timeline reply could not be delivered. Do not resend the command.',{exact:false}).waitFor({timeout:5000});
       expect(await input.inputValue()).toBe('');expect(accepted).toBe(2);
+      await input.fill('Pending saved prompt');await waitForSubmitReady();await input.press('Enter');
+      await expectSubmittedRowVisible(779002);
+      expect(await page.locator('.post-saving-chip').count()).toBe(0);
+      expect(await input.inputValue()).toBe('');
+      expect(await page.getByText('Input saved, but SDK admission is unconfirmed. Do not resend this input.',{exact:false}).count()).toBe(0);
+      await page.evaluate(payload=>(window as any).emitShellEvent('agent_followup_queued',payload),{chat_jid:chatJid,row_id:17,source_row_id:779002,content:'Pending saved prompt',source:'native_sdk'});
+      await page.locator('#post-779002').waitFor({state:'detached'});
+      expect(pendingPosts).toBe(1);
       await input.fill('Uncertain saved prompt');await waitForSubmitReady();await input.press('Enter');
       await page.waitForFunction(()=>document.querySelector('[data-submission-state="sending"]')!==null);
       const until=Date.now()+1500;while(!uncertainPending&&Date.now()<until)await page.waitForTimeout(5);expect(uncertainPending).toBe(true);
