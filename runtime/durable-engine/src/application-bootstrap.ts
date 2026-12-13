@@ -407,7 +407,8 @@ export async function createApplicationBootstrapBundle(config: ApplicationBootst
       // neither an ACK failure nor a request ID alone grants a successful reply.
       const state = await runtime.messageSubmissionStatus(input); assertLive();config.assertAdmission?.(input);
       bindings.assertSourceCurrent?.(input);
-      if(!state||state.id!==id||lookup(chat,scope.branchId)?.conversationId!==scope.conversationId)throw Error("Native SDK admission evidence changed");
+      if(!state||state.type!=="input"||state.id!==id||lookup(chat,scope.branchId)?.conversationId!==scope.conversationId)throw Error("Native SDK admission evidence changed");
+      if(state.status!=="queued"&&state.entry===undefined)throw Error("Native SDK input has no transcript placement");
       if(pendingAck)observerLog.warn("SDK input accepted; Root source/cursor acknowledgement pending",{operation:"application.message_cursor_ack_pending",chatJid:chat,submissionId:id,err:pendingAck.error});
       return {submission_id:id,queued:state.status==="queued"};
       })();
@@ -431,6 +432,7 @@ export async function createApplicationBootstrapBundle(config: ApplicationBootst
       if (!record) return undefined;
       bindings.assertSourceCurrent?.(input);
       if (record.type !== 'input' || record.conversationId !== scope.conversationId) throw Error('Native relay receipt changed');
+      if (record.status !== 'queued' && record.entry === undefined) return undefined;
       return { submission_id: record.id, queued: record.status === 'queued' };
     };
     const filterNativeTimeline:NonNullable<WebChannelOpts["filterNativeTimeline"]>=async(chat,ids)=>{
@@ -461,9 +463,9 @@ export async function createApplicationBootstrapBundle(config: ApplicationBootst
       assertLive();const scope=routeIndex.get(chat);if(!scope||!lookup(chat,scope.branchId))throw Error("Unbound native queue");
       const items=await runtime.readMessageInbox({incarnation:r.incarnation,...scope});assertLive();
       return items.map(item=>{
-        const row=root.query("SELECT content,timestamp,thread_id FROM messages WHERE chat_jid=? AND id=?").get(chat,item.input.sourceId) as {content:string|null;timestamp:string;thread_id:number|null}|null;
+        const row=root.query("SELECT rowid,content,timestamp,thread_id FROM messages WHERE chat_jid=? AND id=? AND is_bot_message=0").get(chat,item.input.sourceId) as {rowid:number;content:string|null;timestamp:string;thread_id:number|null}|null;
         // The SDK inbox has the model input, including private A2UI metadata. The queue shows only its public source.
-        return {row_id:item.submissionId,mode:item.mode,content:row?.content??'',timestamp:row?.timestamp??r.now(),thread_id:row?.thread_id??null,source:"native_sdk"};
+        return {row_id:item.submissionId,...(row ? {source_row_id:row.rowid} : {}),mode:item.mode,content:row?.content??'',timestamp:row?.timestamp??r.now(),thread_id:row?.thread_id??null,source:"native_sdk"};
       });
     };
     const controlNativeQueue:NonNullable<WebChannelOpts["controlNativeQueue"]>=async(chat,id,action,authorise)=>{

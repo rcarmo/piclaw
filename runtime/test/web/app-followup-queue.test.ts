@@ -3,6 +3,7 @@ import { expect, test } from 'bun:test';
 import {
   appendFollowupQueueItem,
   filterQueuedTimelinePosts,
+  followupTimelineRowId,
   haveSameFollowupQueueRows,
   LEGACY_QUEUE_STATUS,
   normalizeFollowupQueueItems,
@@ -23,6 +24,15 @@ test('filterQueuedTimelinePosts hides queued placeholder rows and marker bot pos
   );
 
   expect(filtered).toEqual([visible]);
+});
+
+test('native queue observations hide the source row, never a post sharing the SDK submission ID', () => {
+  const oldItem = { row_id: 17, source: 'native_sdk' };
+  const observed = appendFollowupQueueItem([oldItem], { ...oldItem, source_row_id: 41, content: 'queued' });
+  expect(observed).toEqual([{ ...oldItem, source_row_id: 41 }]);
+  expect(haveSameFollowupQueueRows([oldItem], observed)).toBe(false);
+  expect(followupTimelineRowId(oldItem)).toBeUndefined();
+  expect(filterQueuedTimelinePosts([{ id: 17 }, { id: 41 }], new Set([followupTimelineRowId(observed[0])!]))).toEqual([{ id: 17 }]);
 });
 
 test('filterQueuedTimelinePosts preserves the original array reference when nothing is hidden', () => {
@@ -91,7 +101,8 @@ test('appendFollowupQueueItem keeps array identity for duplicate or invalid payl
   expect(appendFollowupQueueItem(existing, null)).toBe(existing);
 });
 
-test('shouldRefreshQueueStateFromResponse detects queued responses and queued commands', () => {
+test('shouldRefreshQueueStateFromResponse detects pending admission, queued responses and queued commands', () => {
+  expect(shouldRefreshQueueStateFromResponse({ admission: 'pending' })).toBe(true);
   expect(shouldRefreshQueueStateFromResponse({ queued: 'followup' })).toBe(true);
   expect(shouldRefreshQueueStateFromResponse({ queued: 'steer' })).toBe(true);
   expect(shouldRefreshQueueStateFromResponse({ command: { queued_followup: true } })).toBe(true);

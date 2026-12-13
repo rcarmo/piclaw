@@ -220,6 +220,9 @@ for(const ingress of ['peer-http','chat-tool','runtime-message'] as const)for(co
     f.pool.isStreaming=()=>!busy;f.pool.isActive=()=>!busy;
     (f.channel as any).getQueuedFollowupCount=()=>{throw Error('Host queue cannot choose relay placement');};
     f.channel.resumeChat=()=>{throw Error('SDK relay must not wake a host worker');};
+    // These ingress paths need an exact receipt even beyond the browser deadline.
+    const dispatch=f.channel.dispatchAcceptedInput!.bind(f.channel);
+    f.channel.dispatchAcceptedInput=async (...args)=>{await Bun.sleep(125);return dispatch(...args);};
     let receipt:any;
     if(ingress==='peer-http'){
       const response=await f.channel.handleAgentPeerMessage(new Request('https://fixture/agent/peer-message',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({source_chat_jid:source.chat_jid,target_chat_jid:target,content:'Relay payload body',mode:'steer'})}));
@@ -247,4 +250,4 @@ for(const ingress of ['peer-http','chat-tool','runtime-message'] as const)for(co
     await f.reopen();expect(f.calls()).toBe(busy?2:1);expect(f.root.query('SELECT * FROM submissions ORDER BY id').all()).toEqual(sdk);expect(f.root.query('SELECT * FROM entries ORDER BY id').all()).toEqual(history);expect(f.root.query('SELECT * FROM service_effect_s01_sources ORDER BY source_seq').all()).toEqual(sources);
     for(const table of ['service_effect_s01_operations','service_effect_s02_commits','budget_work','budget_request_reservations','budget_usage_events'])expect(table.startsWith('budget_') ? historicalExpenseRows(f.root,[table])[0] : f.root.query(`SELECT * FROM ${table}`).all()).toEqual([]);
   }finally{await f.close();}
-},5000);
+},15000);

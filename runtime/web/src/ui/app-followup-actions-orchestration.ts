@@ -5,7 +5,7 @@ import {
   handleInjectQueuedFollowupAction,
   handleRemoveQueuedFollowupAction,
 } from './app-floating-widget-followup.js';
-import { moveFollowupQueueItem } from './app-followup-queue.js';
+import { followupTimelineRowId, moveFollowupQueueItem } from './app-followup-queue.js';
 
 type StateSetter<T> = (next: T | ((prev: T) => T)) => void;
 
@@ -156,8 +156,10 @@ export function useFollowupActionsOrchestration(options: UseFollowupActionsOrche
     // Do not wait for SSE delivery or a refresh to echo an already stored row.
     // The ref prevents a late response from leaking into a different session.
     if (activeChatJidRef.current === currentChatJid) {
-      setPosts(posts => appendAcknowledgedTimelinePost(posts, response, activeChatJidRef.current, viewStateRef.current));
+      setPosts(posts => appendAcknowledgedTimelinePost(posts, response, activeChatJidRef.current, viewStateRef.current,
+        rowId => followupQueueItemsRef.current.some(item => followupTimelineRowId(item) === rowId)));
     }
+    if (response?.optimistic || response?.optimistic_failed) return;
     runMessageResponseRefresh(response, {
       refreshActiveChatAgents,
       refreshCurrentChatBranches,
@@ -165,7 +167,7 @@ export function useFollowupActionsOrchestration(options: UseFollowupActionsOrche
       refreshAutoresearchStatus,
       refreshQueueState,
     });
-  }, [activeChatJidRef, currentChatJid, setPosts, viewStateRef, refreshActiveChatAgents, refreshAutoresearchStatus, refreshContextUsage, refreshCurrentChatBranches, refreshQueueState]);
+  }, [activeChatJidRef, currentChatJid, followupQueueItemsRef, setPosts, viewStateRef, refreshActiveChatAgents, refreshAutoresearchStatus, refreshContextUsage, refreshCurrentChatBranches, refreshQueueState]);
 
   return {
     handleInjectQueuedFollowup,

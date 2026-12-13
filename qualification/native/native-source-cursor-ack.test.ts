@@ -76,11 +76,13 @@ for(const revoked of ['source','closing'] as const)applicationTest(`${revoked} r
     f.root.exec("CREATE TEMP TRIGGER fail_native_source_ack BEFORE UPDATE OF consumed_through_source_seq ON service_effect_s01_chats BEGIN SELECT RAISE(ABORT,'synthetic optional Root ACK failure'); END");
     const {handleAgentMessage}=await import('../../runtime/src/channels/web/handlers/agent.js');
     const response=await handleAgentMessage(f.channel,new Request('https://fixture/agent/default/message',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({content:'Revoked queued source',mode:'queue'})}),'/agent/default/message','web:default','default');
-    expect(response.status).toBe(503);const receipt=await response.json() as any;expect(receipt.accepted).toBe(true);
-    expect(events.filter(event=>event.type==='new_post'&&event.data.id===receipt.thread_id)).toEqual([]);
+    expect(response.status).toBe(202);const receipt=await response.json() as any;
+    expect(receipt).toMatchObject({accepted:true,admission:'pending',user_message:{id:receipt.row_id,data:{content:'Revoked queued source'}}});
+    expect(receipt).not.toHaveProperty('submission_id');expect(receipt).not.toHaveProperty('queued');
+    expect(events.filter(event=>event.type==='new_post'&&event.data.id===receipt.row_id)).toEqual([]);
     // A public SDK watch can already have truthfully reported the accepted
-    // queued input before revocation. The failed HTTP handoff adds no placement
-    // or handler acknowledgement (which would carry thread_id).
+    // queued input before revocation. The HTTP storage receipt adds no placement
+    // or handler queue acknowledgement (which would carry thread_id).
     for(const event of events.filter(event=>event.type==='agent_followup_queued'))expect(event.data).not.toHaveProperty('thread_id');
     expect(f.root.query('SELECT count(*) n FROM submissions').get()).toEqual({n:2});expect(f.calls()).toBe(1);
   }finally{revoke.mockRestore();f.root.exec('DROP TRIGGER IF EXISTS fail_native_source_ack');await f.close();}

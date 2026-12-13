@@ -34,7 +34,10 @@ for (const [engineName, engine] of Object.entries({ chromium, webkit })) {
     let accepted = 0;
     let sseFirst = false;
     let rejectNext = false;
-    let uncertainPosts=0,uncertainPending=false,releaseUncertain!:()=>void;
+    let pendingPosts=0,uncertainPosts=0,uncertainPending=false,releaseUncertain!:()=>void;
+    const queued: { row_id: number; source_row_id: number; content: string; source: string }[] = [];
+    let releaseQueueFirst!: () => void;
+    const queueFirstGate = new Promise<void>(resolve => { releaseQueueFirst = resolve; });
     const uncertainGate=new Promise<void>(resolve=>{releaseUncertain=resolve;});
     let queueNext = false;
     let invalidAck: 'json' | 'empty' | null = null;
@@ -92,6 +95,19 @@ for (const [engineName, engine] of Object.entries({ chromium, webkit })) {
       requests.push(`${req.method()} ${url.pathname}`);
       let body: unknown;
       if (url.pathname.startsWith('/agent/') && url.pathname.endsWith('/message') && req.method() === 'POST') {
+        const pendingContent = req.postDataJSON().content;
+        if (pendingContent === 'Pending saved prompt' || pendingContent === 'Queued before storage receipt') {
+          pendingPosts++;
+          const id = 779001 + pendingPosts;
+          const user_message = { id,chat_jid:chatJid,type:'user',timestamp:new Date().toISOString(),data:{type:'user_message',content:pendingContent,sender_name:'Fixture User',is_bot_message:false,thread_id:id} };
+          if (pendingPosts === 2) {
+            queued.push({row_id:18,source_row_id:id,content:pendingContent,source:'native_sdk'});
+            await page.evaluate(payload=>(window as any).emitShellEvent('agent_followup_queued',payload),{...queued.at(-1),chat_jid:chatJid});
+            // The test releases the HTTP response only once Classic shows the queue row.
+            await queueFirstGate;
+          }
+          return route.fulfill({status:202,json:{accepted:true,admission:'pending',created:true,thread_id:id,row_id:id,user_message}});
+        }
         if(req.postDataJSON().content==='Uncertain saved prompt'){uncertainPosts++;uncertainPending=true;await uncertainGate;return route.fulfill({status:503,json:{accepted:true,thread_id:779001,error:'Input saved; SDK admission could not be confirmed.'}});}
         if (req.postDataJSON().content === '/theme default') return route.fulfill({json:{ui_only:true,command:{status:'success',message:'Theme set'},response_delivery:'failed'}});
         if (invalidAck) invalidRequests.push(req.postDataJSON().content);
@@ -123,12 +139,13 @@ for (const [engineName, engine] of Object.entries({ chromium, webkit })) {
       else if (url.pathname === "/agent/models") body = modelPayload();
       else if (url.pathname === "/agent/system-metrics") body = { cpu_percent: 2, ram_percent: 12, cpu_series: [2], ram_series: [12], swap_series: [] };
       else if (url.pathname === "/agent/context") body = contextPayload();
+      else if (url.pathname === "/agent/subscription-allowances") body = { accounts: [] };
       else if (url.pathname === "/timeline") body = { posts: durablePosts, has_more: false, chat_jid: chatJid, user: { name: "Fixture User" }, agent: { name: "Fixture" } };
       else if (url.pathname === "/agent/addons/web-entries") body = { entries: [] };
       else if (url.pathname === "/agent/roster") body = { agents: [], default_agent: "fixture" };
       else if (url.pathname === "/agent/branches") body = { chats: [{ chat_jid: chatJid, root_chat_jid: "web:default", branch_id: "cold-start", agent_name: "fixture" }] };
       else if (url.pathname === "/agent/active-chats") body = { chats: [{ chat_jid: chatJid, root_chat_jid: "web:default", agent_name: "fixture", is_active: false }] };
-      else if (["/agent/queue", "/agent/queue-state"].includes(url.pathname)) body = { count: 0, items: [], queue: [], queued: [] };
+      else if (["/agent/queue", "/agent/queue-state"].includes(url.pathname)) body = { count: queued.length, items: queued };
       else if (url.pathname === "/workspace/tree") body = { root: { name: "fixture", path: "", type: "directory", children: [] }, entries: [], tree: [] };
       else if (url.pathname === "/workspace/index-status") body = { state: "ready", indexed_file_count: 0, roots: [] };
       else if (url.pathname === "/workspace/visibility") body = { visible: false, open: false };
@@ -179,9 +196,11 @@ for (const [engineName, engine] of Object.entries({ chromium, webkit })) {
       expect(await page.locator('[data-submission-state="sending"]').textContent()).toContain('Sending');
       expect(await page.locator('[data-submission-state="sending"]').getAttribute('class')).toContain('agent-status');
       expect(await page.locator('[data-submission-state="sending"] .agent-status-spinner, [data-submission-state="sending"] .agent-status-panel__spinner').count()).toBe(1);
+      await page.locator('.post-saving-chip').waitFor({ timeout: 1500 });
       expect(await page.locator('#post-777001,[data-message-id="777001"]').count()).toBe(0);
       releaseAck();
       await page.waitForFunction(()=>document.querySelector('#post-777001,[data-message-id="777001"]'),{},{timeout:1500});
+      expect(await page.locator('.post-saving-chip').count()).toBe(0);
       expect(accepted).toBe(1);
       await expectSubmittedRowVisible(777001);
       await page.locator('[data-submission-state]').waitFor({state:'hidden',timeout:1500});
@@ -210,6 +229,7 @@ for (const [engineName, engine] of Object.entries({ chromium, webkit })) {
       await input.fill('Queued fixture prompt'); await input.press('Enter');
       await page.waitForTimeout(300);
       expect(await page.locator('[data-submission-state]').count()).toBe(0);
+      expect(await page.getByText('Queued fixture prompt',{exact:true}).count()).toBe(0);
       expect(accepted).toBe(2);
       await input.fill('Ctrl steer blocked shortcut');
       await input.evaluate(el => el.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter',ctrlKey:true,repeat:true,bubbles:true,cancelable:true})));
@@ -276,6 +296,25 @@ for (const [engineName, engine] of Object.entries({ chromium, webkit })) {
       rejectNext=false;await input.fill('/theme default');await waitForSubmitReady();await input.press('Enter');
       await page.getByText('Command handled, but its timeline reply could not be delivered. Do not resend the command.',{exact:false}).waitFor({timeout:5000});
       expect(await input.inputValue()).toBe('');expect(accepted).toBe(2);
+      await input.fill('Pending saved prompt');await waitForSubmitReady();await input.press('Enter');
+      await expectSubmittedRowVisible(779002);
+      expect(await page.locator('.post-saving-chip').count()).toBe(0);
+      expect(await input.inputValue()).toBe('');
+      expect(await page.getByText('Input saved, but SDK admission is unconfirmed. Do not resend this input.',{exact:false}).count()).toBe(0);
+      queued.push({row_id:17,source_row_id:779002,content:'Pending saved prompt',source:'native_sdk'});
+      await page.evaluate(payload=>(window as any).emitShellEvent('agent_followup_queued',payload),{...queued[0],chat_jid:chatJid});
+      await page.locator('#post-779002').waitFor({state:'detached'});
+      const queueItems = page.getByTestId('queue-item');
+      await queueItems.filter({hasText:'Pending saved prompt'}).waitFor();
+      await input.fill('Queued before storage receipt');await waitForSubmitReady();await input.press('Enter');
+      await page.locator('[data-submission-state="sending"]').waitFor();
+      const queueFirstItem = queueItems.filter({hasText:'Queued before storage receipt'});
+      await queueFirstItem.waitFor();
+      releaseQueueFirst();
+      await page.locator('[data-submission-state]').waitFor({state:'hidden'});
+      expect(await page.locator('#post-779003,.post-saving-chip').count()).toBe(0);
+      expect(await queueFirstItem.count()).toBe(1);
+      expect(pendingPosts).toBe(2);
       await input.fill('Uncertain saved prompt');await waitForSubmitReady();await input.press('Enter');
       await page.waitForFunction(()=>document.querySelector('[data-submission-state="sending"]')!==null);
       const until=Date.now()+1500;while(!uncertainPending&&Date.now()<until)await page.waitForTimeout(5);expect(uncertainPending).toBe(true);
@@ -292,6 +331,6 @@ for (const [engineName, engine] of Object.entries({ chromium, webkit })) {
     } catch (error) {
       console.log("SHELL_FAILURE", JSON.stringify({ engineName, skin, errors, unhandled: [...unhandled], requests, invalidRequests, shortcutPosts, feedbackEvents: await page.evaluate(() => (window as any).feedbackEvents), body: (await page.locator("body").innerText()).slice(-2500), badges: await page.locator(".model-badge-wrapper,.compose-model-meta").evaluateAll(nodes => nodes.map(n => n.outerHTML)), scripts: await page.locator("script[src]").evaluateAll(nodes => nodes.map(n => n.getAttribute("src"))) }));
       throw error;
-    } finally { await context.close(); await browser.close(); }
+    } finally { releaseQueueFirst(); await context.close(); await browser.close(); }
   }, 60000);
 }

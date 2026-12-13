@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "sourceParent": "95f7699ca1ce8ce7b186d0ac35053edccf2cc8e8",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/compiled-core-addons-retention-overlay.json",
+  "previousOverlaySha256": "23354956589e9aed854c0741f345e6a832887c7fcfec8e8056148c3e724df5b2",
+  "scope": "Bind the Durable bootstrap changes for compose receipts without changing historical retention or expense accounting.",
+  "rows": [
+    {
+      "path": "runtime/durable-engine/src/application-bootstrap.ts",
+      "beforeSha256": "1ee09061fda719cb7374037253756e3c0c28fa45e62ab8571e11d1645fd565b2",
+      "afterSha256": "f74e02939dd905200d96f8ce918f001abcada75f79a6254e9c3bb5a7d6cd2896",
+      "purpose": "Project the stored source row ID alongside the SDK inbox ID, and require a transcript entry before treating an input that has left the queue as placed."
+    }
+  ]
+}

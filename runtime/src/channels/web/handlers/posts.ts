@@ -30,6 +30,8 @@ export async function handlePost(channel: WebChannelLike, req: Request, isReply:
     // Retain the old real-row response shape, alongside the actual SDK receipt.
     return channel.json({ ...interaction, submission_id: receipt.submission_id,
       thread_id: receipt.thread_id, created: receipt.created,
+      ...(receipt.accepted === true ? { accepted: true } : {}),
+      ...(receipt.admission === 'pending' ? { admission: 'pending' } : {}),
       ...(receipt.queued ? { queued: receipt.queued } : {}) }, response.status);
   } catch {
     // A row-formatting failure cannot revoke acceptance or invite resubmission.

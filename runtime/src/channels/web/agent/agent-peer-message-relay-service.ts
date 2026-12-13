@@ -73,7 +73,7 @@ export function createWebAgentPeerMessageRelayService(
     agentPool: channel.agentPool,
     getChatBranchByChatJid,
     forwardAgentMessageRequest: (req, pathname, chatJid, agentId) =>
-      handleAgentMessageRequest(channel as unknown as WebChannelLike, req, pathname, chatJid, agentId),
+      handleAgentMessageRequest(channel as unknown as WebChannelLike, req, pathname, chatJid, agentId, { requireExactReceipt: true }),
   });
 }
 
