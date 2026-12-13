@@ -18,18 +18,27 @@ const content = [
 
 function Fixture() {
   const [preview, setPreview] = useState<{ mediaId: number; info: PostMediaInfo } | null>(null);
+  const [replacement, setReplacement] = useState(false);
+  const filenameAttachments = params.has('filename-attachments');
   const structuredOnly = params.has('structured-only');
   const structured = structuredOnly || params.has('structured');
   const capabilities = params.has('passive') ? { mediaActions: false } : null;
-  const source = params.has('bounded')
+  const source = filenameAttachments
+    ? '[CSV download](attachment:report.csv)\n\n![Token chart](attachment:chart.svg)\n\n![Raster chart](attachment:photo.png)'
+    : params.has('bounded')
     ? [...Array.from({ length: 12 }, (_, index) => `[Item ${index + 1}](/media/${index + 80})`),
       '[Oversized ID](/media/9007199254740992)', '[Zero ID](/media/0)'].join('\n\n')
     : structuredOnly ? '' : content;
   const post = { id: 42, data: {
     type: 'agent_response', content: source, timestamp: '2026-12-03T10:00:00Z',
-    ...(structured ? { media_ids: [1], content_blocks: [{ type: 'file', name: 'clip.mp4' }] } : {}),
+    ...(filenameAttachments ? { media_ids: [replacement ? 7 : 6, 8, 3], content_blocks: [
+      { type: 'file', name: 'chart.svg', mime_type: 'image/svg+xml' },
+      { type: 'file', name: 'report.csv', mime_type: 'text/csv' },
+      { type: 'file', name: 'photo.png', mime_type: 'image/png' },
+    ] } : structured ? { media_ids: [1], content_blocks: [{ type: 'file', name: 'clip.mp4' }] } : {}),
   } };
   return html`
+    ${filenameAttachments && html`<button onClick=${() => setReplacement(true)}>Replace chart attachment</button>`}
     <${Post} post=${post} capabilities=${capabilities} onOpenAttachmentPreview=${setPreview} />
     ${preview && html`<${AttachmentPreviewModal} mediaId=${preview.mediaId} info=${preview.info} onClose=${() => setPreview(null)} />`}
   `;
