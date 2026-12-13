@@ -434,6 +434,7 @@ export class WebAgentControlPlaneService {
   }
 
   async handleAgentBranchFork(req: Request): Promise<Response> {
+    const authorise = this.options.captureWriteAuthority?.(req);
     const parsed = await parseJsonObjectRequest(req);
     if (!parsed.ok) return this.options.json({ error: parsed.error }, 400);
 
@@ -443,7 +444,7 @@ export class WebAgentControlPlaneService {
 
     try {
       const branch = await this.options.agentPool.createForkedChatBranch?.(sourceChatJid, {
-        agentName: agentName || null,
+        authorise, signal: req.signal, agentName: agentName || null,
       });
       if (!branch) {
         return this.options.json({ error: "Branch forking is not available." }, 501);

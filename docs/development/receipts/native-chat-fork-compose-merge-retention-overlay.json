@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "sourceParent": "3d854bd8dff83b5d6824b83b969d4c6e18e04829",
+  "incomingParent": "47a2a8c0d473b80251726ccbee6e0c2a26964c3a",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/compose-admission-retention-overlay.json",
+  "previousOverlaySha256": "0d071446acd31a4676484086c449fb5588fc048652e9fe823fc21493d112a475",
+  "incomingOverlay": "docs/development/receipts/native-chat-fork-retention-overlay.json",
+  "incomingOverlaySha256": "d2c13e2fa1273dae504c28f1cd2cda20136769c4e5cfae52aae7aaec2d0f5388",
+  "scope": "Join the compose-admission and native fork changes without rewriting either input receipt.",
+  "rows": [
+    {
+      "path": "runtime/durable-engine/src/application-bootstrap.ts",
+      "beforeSha256": "f74e02939dd905200d96f8ce918f001abcada75f79a6254e9c3bb5a7d6cd2896",
+      "incomingSha256": "315b40b81c6646681ada8115799b57ab78ce38457aef340662461435df1d8baf",
+      "afterSha256": "2f1bcbeba9f99bc61fa0fb5c17dedde9704088acaeb8273c5019f5ff68d28e29",
+      "purpose": "Retain exact compose admission and placement receipts while adding an independent, atomic native chat fork path."
+    }
+  ]
+}
