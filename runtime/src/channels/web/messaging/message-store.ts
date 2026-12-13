@@ -27,6 +27,7 @@ import { captureHostDatabaseBinding } from '../../../db/connection.js';
 import { admitSqliteWrite } from '../../../db/sqlite-async-admission.js';
 import { createLogger, debugSuppressedError } from '../../../utils/logger.js';
 const log = createLogger('web.message-store');
+export const WEB_MESSAGE_ADMISSION_TIMEOUT_MS = 15_000;
 
 /** Options for storing a web channel message (content, media, thread). */
 export interface StoreWebMessageOptions {
@@ -225,7 +226,7 @@ export async function admitWebMessage(channel: LinkPreviewChannel, params: Store
       throw new Error('Source admission callback must be synchronous');
     }
     return stored;
-  }, check, signal, 5000, assertBinding);
+  }, check, signal, params.isBot ? 5_000 : WEB_MESSAGE_ADMISSION_TIMEOUT_MS, assertBinding);
   return committed ? finishWebMessage(channel, committed) : null;
 }
 

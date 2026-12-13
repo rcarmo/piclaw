@@ -42,7 +42,7 @@ for (const reply of [false, true]) test(`post forwards its exact persisted ident
 
 test('post keeps its saved-source uncertainty receipt and never resubmits or publishes an unproven input', async () => {
   const f = fixture(true), response = await f.post({ content: 'saved once' });
-  expect(response.status).toBe(503); expect(await response.json()).toMatchObject({ accepted: true });
+  expect(response.status).toBe(202); expect(await response.json()).toMatchObject({ accepted: true, admission: 'pending', created: true, data: { content: 'saved once' } });
   expect(f.dispatches).toHaveLength(1); expect(f.events).toEqual([]);
   expect(getDb().query("SELECT count(*) n FROM messages WHERE content='saved once'").get()).toEqual({ n: 1 });
 });

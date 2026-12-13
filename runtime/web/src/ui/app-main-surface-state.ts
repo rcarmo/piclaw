@@ -3,6 +3,7 @@ import type { TimelineSearchRequest } from './app-boot-load-orchestration.js';
 import { useNotifications } from './use-notifications.js';
 import { isStandaloneWebAppMode } from './chat-window.js';
 import { getBranchHandleDraftState } from './branch-lifecycle.js';
+import { followupTimelineRowId } from './app-followup-queue.js';
 import {
   describeSearchScope,
   loadStoredBtwSession,
@@ -117,7 +118,7 @@ export function useMainAppSurfaceState(options: {
   const dismissedQueueRowIdsRef = useRef(new Set<string | number>());
   const queueRefreshGenRef = useRef(0);
   const silentRecoveryRef = useRef({ inFlight: false, lastAttemptAt: 0, turnId: null as string | null });
-  followupQueueRowIdsRef.current = new Set(followupQueueItems.filter((item) => item.source !== 'native_sdk').map((item) => item.row_id));
+  followupQueueRowIdsRef.current = new Set(followupQueueItems.map(followupTimelineRowId).filter(id => id != null));
   followupQueueItemsRef.current = followupQueueItems;
 
   const {

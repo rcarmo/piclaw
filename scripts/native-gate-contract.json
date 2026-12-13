@@ -121,6 +121,7 @@
     "native-admission-close.test.ts",
     "native-answer-attachments.test.ts",
     "native-autoresearch-a2ui.test.ts",
+    "native-chat-fork.test.ts",
     "native-compaction-settings.test.ts",
     "native-config-request.test.ts",
     "native-control-bootstrap.test.ts",

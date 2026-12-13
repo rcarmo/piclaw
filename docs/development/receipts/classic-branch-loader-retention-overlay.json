@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "sourceParent": "e908d81856e9a053080ca18ebd0f76492518b1d2",
+  "sourceParent": "fb940796a400d8970793d887c6781f5a3aedd883",
   "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
   "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
-  "previousOverlay": "docs/development/receipts/compiled-core-addons-retention-overlay.json",
-  "previousOverlaySha256": "23354956589e9aed854c0741f345e6a832887c7fcfec8e8056148c3e724df5b2",
+  "previousOverlay": "docs/development/receipts/native-chat-fork-compose-merge-retention-overlay.json",
+  "previousOverlaySha256": "cdc6c2d93e9c306b7590b4ec97efafdd39d94fbaf1fac0dc744ece38ee1a90dd",
   "scope": "Record the bounded Classic branch-fork request without changing retention or expense accounting.",
   "rows": [
     {

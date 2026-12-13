@@ -4,6 +4,27 @@ export function isComposeSteerShortcut(event: { key?: string; ctrlKey?: boolean;
     && !event.shiftKey && !event.altKey && !event.isComposing && !event.repeat && !event.defaultPrevented;
 }
 
+let nextOptimisticPost = 0;
+
+/** Render local input immediately, while keeping its uncommitted state explicit. */
+export function createOptimisticComposeMessage(chatJid: string, content: string): {
+  response: any;
+  clientSubmissionId: string;
+} {
+  nextOptimisticPost = (nextOptimisticPost + 1) % 1000;
+  const clientSubmissionId = `compose-${Date.now()}-${nextOptimisticPost}`;
+  const id = Date.now() * 100 + nextOptimisticPost;
+  const timestamp = new Date().toISOString();
+  const user_message = {
+    id, chat_jid: chatJid, type: 'user', timestamp,
+    data: {
+      type: 'user_message', content, sender_name: 'You', is_bot_message: false,
+      thread_id: id, local_submission_state: 'saving', client_submission_id: clientSubmissionId,
+    },
+  };
+  return { clientSubmissionId, response: { optimistic: true, client_submission_id: clientSubmissionId, user_message } };
+}
+
 /** This proves only committed input storage, never SDK placement or execution. */
 export function isCommittedComposeInput(response: any): boolean {
   return response?.accepted === true && Number.isSafeInteger(response.thread_id) && response.thread_id > 0;
@@ -11,7 +32,7 @@ export function isCommittedComposeInput(response: any): boolean {
 
 /** Accepted input/commands must not be resent when only their handoff fails. */
 export function getComposeDeliveryNotice(response: any): string | null {
-  if(isCommittedComposeInput(response))return 'Input saved, but SDK admission is unconfirmed. Do not resend this input.';
+  if(isCommittedComposeInput(response) && response?.admission !== 'pending')return 'Input saved, but SDK admission is unconfirmed. Do not resend this input.';
   return response?.ui_only === true && response?.response_delivery === 'failed'
     ? 'Command handled, but its timeline reply could not be delivered. Do not resend the command.' : null;
 }

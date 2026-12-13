@@ -1,5 +1,4 @@
 import { captureHostDatabaseBinding } from "../../../db/connection.js";
-import { admitSqliteWrite } from "../../../db/sqlite-async-admission.js";
 import { captureWebRequestAuthority } from "../auth/auth-gateway.js";
 /**
  * web/handlers/agent.ts – HTTP handlers for agent-related API endpoints.
@@ -75,6 +74,8 @@ function assertNewNativeRelay(relay: NativeRelayIdentity, chatJid: string, prove
     UNION ALL SELECT 1 FROM service_effect_s01_sources WHERE chat_jid=?1 AND source_id=?2 LIMIT 1`).get(chatJid, relay.id)) throw new NativeRelayConflict();
 }
 const log = createLogger("web.handlers.agent");
+export const NATIVE_ADMISSION_HTTP_FEEDBACK_MS = 75;
+
 export type BrowserObservabilityContext = {
   userId?: string;
   sessionId?: string;
@@ -136,7 +137,8 @@ export async function handleAgentMessage(
   pathname: string,
   chatJid: string,
   defaultAgentId: string,
-  post?: { requireReplyThread: boolean; authorise: ValidateInputAuthority; onAccepted?: StoreWebMessageOptions["acceptSource"];
+  options?: { requireReplyThread?: boolean; authorise?: ValidateInputAuthority; onAccepted?: StoreWebMessageOptions["acceptSource"];
+    requireExactReceipt?: boolean;
     a2uiSubmission?: Pick<A2uiRendererInput, 'submittedSurfaceId' | 'editedSurface' | 'peer' | 'action'> },
 ): Promise<Response> {
   if (!isSingleUserAccess()) return channel.json({ error: "Single-user message admission is required." }, 403);
@@ -146,13 +148,14 @@ export async function handleAgentMessage(
     const binding = captureHostDatabaseBinding();
     internalAuthority = readInputRequestAuthority(req, chatJid, pathname);
     const request = internalAuthority?.validate ?? captureInputAuthority(channel, req);
-    revalidateInputAuthority = phase => { if (phase !== undefined) binding(); request(phase); post?.authorise(phase); };
+    revalidateInputAuthority = phase => { if (phase !== undefined) binding(); request(phase); options?.authorise?.(phase); };
     revalidateInputAuthority();
   }
   catch { return channel.json({ error: 'Input authority is unavailable.' }, 403); }
   // Pin the trusted host selection to this route before any body read/await.
   // Request contents cannot select an engine or replace this SQL-only callback.
   const dispatchNative = channel.dispatchAcceptedInput?.bind(channel);
+  const readNativeReceipt = channel.readAcceptedInputReceipt?.bind(channel);
   const admitUserInput = channel.admitMessage?.bind(channel);
   const prepareAdmission = channel.prepareInputSourceAdmission?.bind(channel);
   const prepareInputText = channel.prepareInputText?.bind(channel);
@@ -181,7 +184,7 @@ export async function handleAgentMessage(
   try { capabilities = negotiateClassicA2ui(parsed.payload.metadata); }
   catch { return channel.json({ error:'Invalid A2UI renderer capabilities.' }, 400); }
   const normalized = normalizeAgentMessagePayload(parsed.payload);
-  if (post?.requireReplyThread && !normalized.threadId) return channel.json({ error: "Missing 'thread_id' field" }, 400);
+  if (options?.requireReplyThread && !normalized.threadId) return channel.json({ error: "Missing 'thread_id' field" }, 400);
   const localDispatch = getAddonLocalDispatchBlock(req, chatJid, normalized.content ?? "");
   if (localDispatch) normalized.contentBlocks = [...(normalized.contentBlocks ?? []), localDispatch];
   let content = typeof normalized.content === "string" ? normalized.content : "";
@@ -216,7 +219,7 @@ export async function handleAgentMessage(
 
   const relay = internalAuthority?.relay;
   let command = parseControlCommand(content, getRoutingConfig().triggerPattern);
-  if (relay && (command || mention || post || capabilities || isSlashCommandInvocation(content)))
+  if (relay && (command || mention || options || capabilities || isSlashCommandInvocation(content)))
     return channel.json({ error: 'Native relay must be ordinary text input.' }, 400);
   if (command?.type === 'login' && command.provider?.startsWith('__step')) {
     return channel.json({ error: 'Open provider actions from /login.' }, 400);
@@ -296,11 +299,11 @@ export async function handleAgentMessage(
       interaction = await admitUserInput(chatJid,content,false,normalized.mediaIds,{
         contentBlocks:normalized.contentBlocks,linkPreviews:normalized.linkPreviews,threadId:normalized.threadId??undefined,
         screenHint:normalized.screenHint,...(relay ? { nativeRelayId: relay.id } : {}),acceptSource: stored => {
-          const result = acceptSource!(stored, { ...post?.a2uiSubmission, capabilities, draftSurface,
-            peer: post?.a2uiSubmission?.peer ?? (capabilities ? bindRendererOffer(channel,req,chatJid,parsed.payload!.renderer_peer,parsed.payload!.metadata) : undefined),
+          const result = acceptSource!(stored, { ...options?.a2uiSubmission, capabilities, draftSurface,
+            peer: options?.a2uiSubmission?.peer ?? (capabilities ? bindRendererOffer(channel,req,chatJid,parsed.payload!.renderer_peer,parsed.payload!.metadata) : undefined),
           });
           if (result !== undefined) return result;
-          return post?.onAccepted?.(stored);
+          return options?.onAccepted?.(stored);
         },isSteeringMessage:requestMode==="steer",
       }, phase => {
         revalidateInputAuthority(phase);
@@ -311,7 +314,7 @@ export async function handleAgentMessage(
       if (relay && error instanceof NativeRelayAlreadyAccepted) {
         try {
           revalidateInputAuthority('verify');
-          const receipt = await channel.readAcceptedInputReceipt?.(chatJid, relay.id, error.rowId);
+          const receipt = await readNativeReceipt?.(chatJid, relay.id, error.rowId);
           revalidateInputAuthority('verify');
           if (receipt && Number.isSafeInteger(receipt.submission_id) && receipt.submission_id > 0) return channel.json({ thread_id:error.threadId,row_id:error.rowId,created:false,submission_id:receipt.submission_id,
             ...(receipt.queued ? { queued:requestMode==='steer'?'steer':'followup' } : {}) },200);
@@ -328,27 +331,70 @@ export async function handleAgentMessage(
     if (!interaction) return channel.json({error:"Failed to store message"},500);
     const stored = getDb().query("SELECT id FROM messages WHERE rowid=? AND chat_jid=?").get(interaction.id,chatJid) as {id:string}|null;
     if (!stored) return channel.json({error:"Accepted input source is unavailable."},503);
-    let receipt: Awaited<ReturnType<NonNullable<WebChannelLike['dispatchAcceptedInput']>>>;
-    try {
-      if (relay) revalidateInputAuthority('verify');
-      receipt = await dispatchNative!(chatJid,stored.id,interaction.id,requestMode==="steer"?"steer":"followUp");
+    // Host-bound forwards (peer, chat tool, runtime and A2UI) still require
+    // exact SDK placement. Only direct web input can acknowledge storage early.
+    const allowPendingReceipt = !internalAuthority && !options?.requireExactReceipt;
+    if (relay) revalidateInputAuthority('verify');
+    const validReceipt = (receipt: Awaited<ReturnType<NonNullable<WebChannelLike['dispatchAcceptedInput']>>> | undefined) => {
       if (!receipt || !Number.isSafeInteger(receipt.submission_id) || receipt.submission_id <= 0 || typeof receipt.queued !== 'boolean')
         throw Error('Native SDK admission receipt required');
-    } catch (error) {
-      // The source is committed, but its SDK placement is unproven. Only a
-      // verified receipt/watch may publish it to the timeline or follow-up queue.
-      // Never create another source or replay it after an uncertain admission.
-      log.warn("Accepted input SDK admission could not be confirmed",{operation:"handle_agent_message.native_admission_uncertain",chatJid,err:error});
+      return receipt;
+    };
+    const publishReceipt = (receipt: { submission_id: number; queued: boolean }) => {
+      try {
+        if (receipt.queued) channel.broadcastEvent("agent_followup_queued",{
+          chat_jid:chatJid,row_id:receipt.submission_id,source_row_id:interaction!.id,content,
+          thread_id:interaction!.data?.thread_id??null,timestamp:interaction!.timestamp,source:"native_sdk",
+        });
+        else channel.broadcastEvent("new_post",interaction);
+      } catch (error) {
+        log.warn('SDK input accepted; optional publication failed', { operation: 'handle_agent_message.publication_pending', chatJid, err: error });
+      }
+    };
+    const admission = Promise.resolve().then(() => dispatchNative!(chatJid,stored.id,interaction!.id,requestMode==="steer"?"steer":"followUp").then(validReceipt))
+      .then(receipt => ({ kind: 'receipt' as const, receipt }), error => ({ kind: 'error' as const, error }));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const initial = allowPendingReceipt ? await Promise.race([
+      admission,
+      new Promise<{ kind: 'pending' }>(resolve => { timer = setTimeout(() => resolve({ kind: 'pending' }), NATIVE_ADMISSION_HTTP_FEEDBACK_MS); }),
+    ]) : await admission;
+    clearTimeout(timer);
+    if (initial.kind === 'receipt') {
+      publishReceipt(initial.receipt);
+      return channel.json({thread_id:interaction.data?.thread_id??interaction.id,row_id:interaction.id,created:true,
+        ...(allowPendingReceipt ? { user_message: interaction } : {}),
+        submission_id:initial.receipt.submission_id,
+        ...(initial.receipt.queued?{queued:requestMode==="steer"?"steer":"followup"}: {})},201);
+    }
+    if (!allowPendingReceipt && initial.kind === 'error') {
+      log.warn("Accepted input SDK admission could not be confirmed",{operation:"handle_agent_message.native_admission_uncertain",chatJid,err:initial.error});
       return channel.json({error:"Input saved; SDK admission could not be confirmed.",thread_id:interaction.data?.thread_id??interaction.id,accepted:true},503);
     }
-    try {
-      if (receipt.queued) channel.broadcastEvent("agent_followup_queued",{chat_jid:chatJid,row_id:receipt.submission_id,content,thread_id:interaction.data?.thread_id??null,timestamp:interaction.timestamp,source:"native_sdk"});
-      else channel.broadcastEvent("new_post",interaction);
-    } catch (error) {
-      log.warn('SDK input accepted; optional publication failed', { operation: 'handle_agent_message.publication_pending', chatJid, err: error });
-    }
-    return channel.json({thread_id:interaction.data?.thread_id??interaction.id,row_id:interaction.id,created:true,submission_id:receipt.submission_id,
-      ...(receipt.queued?{queued:requestMode==="steer"?"steer":"followup"}: {})},201);
+
+    // The source transaction is already durable. Do not hold browser feedback
+    // on the engine's independent SQLite/SDK placement read, and never replay it.
+    // The exact receipt is recovered in the background or by normal startup recovery.
+    void admission.then(async result => {
+      // The live SDK inbox watch owns queue changes after a pending response.
+      // A late admission snapshot could already have been consumed or removed.
+      if (result.kind === 'receipt') {
+        if (!result.receipt.queued) publishReceipt(result.receipt);
+        return;
+      }
+      try {
+        const recovered = await readNativeReceipt?.(chatJid, stored.id, interaction!.id);
+        if (recovered) {
+          const receipt = validReceipt(recovered);
+          if (!receipt.queued) publishReceipt(receipt);
+          return;
+        }
+      } catch (receiptError) {
+        debugSuppressedError(log, 'Accepted input receipt recovery is still uncertain.', receiptError, { operation: 'handle_agent_message.native_admission_recovery', chatJid });
+      }
+      log.warn("Accepted input source is pending engine admission",{operation:"handle_agent_message.native_admission_pending",chatJid,err:result.error});
+    });
+    return channel.json({accepted:true,admission:'pending',thread_id:interaction.data?.thread_id??interaction.id,
+      row_id:interaction.id,created:true,user_message:interaction},202);
   }
   if (mention && mentionTarget && mentionTarget.chat_jid !== chatJid) {
     const targetJid = mentionTarget.chat_jid;

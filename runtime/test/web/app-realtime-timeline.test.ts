@@ -71,6 +71,16 @@ test('HTTP acknowledged rows appear immediately and dedupe against earlier/later
   expect(appendAcknowledgedTimelinePost(sseFirst,response,'web:a',{})).toBe(sseFirst);
 });
 
+test('optimistic rows are replaced by the durable response and removed on failure or queueing', () => {
+  const local={id:-1,chat_jid:'web:a',data:{content:'draft',client_submission_id:'local-1',local_submission_state:'saving'}};
+  const stored={id:41,chat_jid:'web:a',data:{content:'draft'}};
+  expect(appendAcknowledgedTimelinePost([local],{optimistic:true,client_submission_id:'local-1',user_message:local},'web:a',{})).toEqual([local]);
+  expect(appendAcknowledgedTimelinePost([local],{client_submission_id:'local-1',user_message:stored},'web:a',{})).toEqual([stored]);
+  expect(appendAcknowledgedTimelinePost([local],{optimistic_failed:true,client_submission_id:'local-1'},'web:a',{})).toEqual([]);
+  expect(appendAcknowledgedTimelinePost([local],{queued:'followup',client_submission_id:'local-1'},'web:a',{})).toEqual([]);
+  expect(appendAcknowledgedTimelinePost([local],{admission:'pending',client_submission_id:'local-1',user_message:stored},'web:a',{},id=>id===41)).toEqual([]);
+});
+
 test('acknowledgements do not contaminate another chat, filtered view or queued intent', () => {
   const existing=[{id:1}];
   const response={user_message:{id:41,chat_jid:'web:a'}};

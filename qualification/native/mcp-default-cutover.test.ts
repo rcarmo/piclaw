@@ -231,8 +231,8 @@ test('fresh native startup exposes model settings without accepting input until 
     let uncertain!: Response;
     try { uncertain = await send('Committed source with uncertain SDK placement'); }
     finally { channel.dispatchAcceptedInput = dispatch; }
-    expect(uncertain.status).toBe(503);
-    expect(await uncertain.json()).toMatchObject({ error: 'Input saved; SDK admission could not be confirmed.', accepted: true });
+    expect(uncertain.status).toBe(202);
+    expect(await uncertain.json()).toMatchObject({ accepted: true, admission: 'pending', created: true, user_message: { chat_jid: chat } });
     expect(root.query("SELECT 1 FROM messages WHERE content=?").get('Committed source with uncertain SDK placement')).not.toBeNull();
     expect(modelCalls).toBe(1);
   } finally {
