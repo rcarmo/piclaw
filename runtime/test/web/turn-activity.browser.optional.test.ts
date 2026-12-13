@@ -2,7 +2,8 @@ import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { createNativeTurnView } from '../../src/channels/web/agent/native-turn-view.js';
 import { join } from 'node:path';
-import { chromium, type Browser } from 'playwright';
+import { chromium, webkit, type Browser } from 'playwright';
+import { projectTurnActivity } from '../../src/channels/web/agent/turn-activity.js';
 import { formatToolTitle } from '../../src/channels/web/agent/agent-utils.js';
 import { createToolCallSummaryResolver, toolCallSummary } from '../../src/tool-call-summary.js';
 import { summariseDelegateCall } from '../../src/delegate/tool-summary.js';
@@ -99,7 +100,8 @@ beforeAll(async () => {
     }
     return new Response(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/static/classic/dist/app.bundle.css"><main id="app"></main><script type="module" src="/fixture.js"></script>`, { headers: { 'Content-Type': 'text/html' } });
   } });
-  browser = process.env.PLAYWRIGHT_CDP_ENDPOINT ? await chromium.connectOverCDP(process.env.PLAYWRIGHT_CDP_ENDPOINT) : await chromium.launch({ headless: true });
+  browser = process.env.PLAYWRIGHT_CDP_ENDPOINT ? await chromium.connectOverCDP(process.env.PLAYWRIGHT_CDP_ENDPOINT)
+    : await (process.env.PLAYWRIGHT_BROWSER === 'webkit' ? webkit : chromium).launch({ headless: true });
 }, 20000);
 afterAll(async () => { await browser?.close(); server?.stop(true); });
 
@@ -291,11 +293,90 @@ browserTest('committed reasoning and the current native preview each appear once
     });
     const live = page.locator('.turn-activity-live');
     const header = live.locator('.turn-activity-header');
-    if (await header.getAttribute('aria-expanded') === 'false') await header.click();
-    await live.locator('.turn-activity-tool', { hasText: 'bash: long scan' }).waitFor();
+    if (await header.getAttribute('aria-expanded') === 'false') await header.press('Enter');
+    await live.locator('.turn-activity-tool', { hasText: 'bash: long scan' }).waitFor({ timeout: 5000 });
     expect(await live.getByText('Scan the workspace first.').count()).toBe(1);
     expect(await live.locator('.turn-activity-live-thinking').innerText()).toBe('Check the scan results next.');
     expect(await live.locator('.turn-activity-live-draft').innerText()).toBe('Here is the draft reply.');
+  } finally { await page.close(); }
+}, 20000);
+
+browserTest('commentary moves from draft into ordered activity and survives reload without duplication', async () => {
+  const page = await browser.newPage({ viewport: { width: 1000, height: 700 } });
+  page.setDefaultTimeout(5000);
+  const base = `http://127.0.0.1:${server.port}`;
+  const round = (id: number, thinking: string, text: string, call: string) => ({
+    id, kind: 'pi.assistant', model: [{ role: 'assistant', stopReason: 'toolUse', content: [
+      { type: 'thinking', thinking }, { type: 'text', text }, { type: 'toolCall', id: call, name: 'read', arguments: { path: call } },
+    ] }],
+  });
+  const first = round(20, 'First heading', 'Starting the scan.', 'first');
+  const second = round(22, 'Second heading', 'Checking the result.', 'second');
+  const answer = { id: 24, kind: 'pi.assistant', model: [{ role: 'assistant', stopReason: 'stop', content: [
+    { type: 'text', text: 'Final answer 41' },
+  ] }] };
+  let entries: Array<typeof first | typeof answer> = [];
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    if (url.origin !== base) return route.abort();
+    if (url.pathname !== '/agent/turn-activity') return route.continue();
+    if (url.searchParams.get('live') === '1') {
+      return route.fulfill({ json: projectTurnActivity({ entries, tasks: {}, truncated: false }, null) });
+    }
+    if (url.searchParams.get('message_id') === '41') {
+      return route.fulfill({ json: projectTurnActivity({ entries, tasks: {}, truncated: false }, 24) });
+    }
+    return route.continue();
+  });
+  const showLive = (draft: string, activityEntry?: number) => page.evaluate(value => (window as any).turnActivityFixture.live(value), {
+    status: { type: 'thinking', phase: 'thinking', activity_entry: activityEntry }, draft, thought: '', turnId: 'durable:1',
+  });
+  const live = page.locator('.turn-activity-live');
+  const liveHeader = live.locator('.turn-activity-header');
+  const openWorking = async () => {
+    if (await liveHeader.getAttribute('aria-expanded') === 'false') await liveHeader.press('Enter');
+    expect(await liveHeader.getAttribute('aria-expanded')).toBe('true');
+  };
+  const firstRows = ['First heading', 'Starting the scan.', 'read: first'];
+  const bothRows = [...firstRows, 'Second heading', 'Checking the result.', 'read: second'];
+  const textRows = (scope: typeof live) => scope.locator('.turn-activity-step').evaluateAll(rows => rows.map(row =>
+    row.querySelector('.turn-activity-markdown, .turn-activity-tool-title')?.textContent?.trim()));
+  try {
+    await page.goto(base);
+    await page.waitForFunction(() => Boolean((window as any).turnActivityFixture));
+    await showLive('Starting the scan.');
+    await openWorking();
+    expect(await live.locator('.turn-activity-live-draft').innerText()).toBe('Starting the scan.');
+
+    entries = [first];
+    await showLive('Checking the result.', 20);
+    await live.locator('.turn-activity-text').getByText('Starting the scan.').waitFor();
+    expect(await textRows(live)).toEqual(firstRows);
+    expect(await live.getByText('Starting the scan.', { exact: true }).count()).toBe(1);
+
+    entries = [first, second];
+    await showLive('Final answer 41', 22);
+    await live.locator('.turn-activity-text').getByText('Checking the result.').waitFor();
+    expect(await textRows(live)).toEqual(bothRows);
+    expect(await live.getByText('Checking the result.', { exact: true }).count()).toBe(1);
+
+    await page.reload();
+    await page.waitForFunction(() => Boolean((window as any).turnActivityFixture));
+    await showLive('Final answer 41', 22);
+    await openWorking();
+    await live.locator('.turn-activity-text').getByText('Checking the result.').waitFor();
+    expect(await textRows(live)).toEqual(bothRows);
+    expect(await live.locator('.turn-activity-live-draft').innerText()).toBe('Final answer 41');
+
+    entries = [first, second, answer];
+    await page.evaluate(() => (window as any).turnActivityFixture.live(null));
+    await live.waitFor({ state: 'detached' });
+    const settled = page.locator('#post-41');
+    await settled.scrollIntoViewIfNeeded();
+    await settled.locator('.turn-activity-header').press('Enter');
+    await settled.getByText('Checking the result.', { exact: true }).waitFor();
+    expect(await textRows(settled)).toEqual(bothRows);
+    expect(await settled.getByText('Final answer 41', { exact: true }).count()).toBe(1);
   } finally { await page.close(); }
 }, 20000);
 
@@ -343,7 +424,7 @@ for (const width of [390, 1000]) {
       const status = { type: 'tool_call', title: tool.title, tool_call_id: 'call-live', status: 'running', started_at: new Date().toISOString() };
       await page.evaluate((value) => (window as any).turnActivityFixture.live(value), { status, draft: { text: '', fullText: '' }, thought: { text: '', fullText: '' }, turnId: 'turn-2' });
       const live = page.locator('.turn-activity-live');
-      await live.locator('.turn-activity-header').click();
+      await live.locator('.turn-activity-header').press('Enter');
       const row = live.locator('.turn-activity-tool-row').filter({ has: page.locator('.turn-activity-stop') });
       await row.locator('.turn-activity-stop').waitFor();
       await row.locator('.turn-activity-tool-header').hover();
@@ -387,7 +468,7 @@ for (const width of [390, 1000]) {
       expect(g.insideRight).toBeGreaterThanOrEqual(4);
       expect(g.insideRight).toBeLessThanOrEqual(12);
       expect({ insideTop: g.insideTop, clearOfText: g.clearOfText }).toEqual({ insideTop: true, clearOfText: true });
-      await stop.click();
+      await stop.press('Enter');
       const form = pane.locator('.turn-activity-stop-confirm');
       const [formBox, cardBox] = await Promise.all([form.boundingBox(), pane.locator('.agent-status').boundingBox()]);
       expect(formBox!.y).toBeGreaterThanOrEqual(cardBox!.y + cardBox!.height - 1);

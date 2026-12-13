@@ -24,6 +24,7 @@ export async function openFixture(owner: { acquired: boolean }, allocated = () =
     transcripts: [] as string[],
     modelHold: undefined as ReturnType<typeof barrier> | undefined,
     onModelEnter: undefined as ((signal?: AbortSignal) => void) | undefined,
+    toolPrelude: [] as AssistantMessage["content"],
     finalContent: undefined as AssistantMessage["content"] | undefined, tokens: 0,
     toolHold: undefined as ReturnType<typeof barrier> | undefined,
     toolEntered: barrier(),
@@ -81,7 +82,7 @@ export async function openFixture(owner: { acquired: boolean }, allocated = () =
         const last = transcript.messages.findLast(message => message.role !== "system");
         const callsTool = last?.role === "user" && JSON.stringify(last.content).includes("use-tool");
         message = { ...message, stopReason: callsTool ? "toolUse" : "stop", content: callsTool
-          ? [{ type: "toolCall", id: `call-${attempt}`, name: "host_effect", arguments: { value: "synthetic" } }]
+          ? [...host.toolPrelude, { type: "toolCall", id: `call-${attempt}`, name: "host_effect", arguments: { value: "synthetic" } }]
           : host.finalContent ?? [{ type: "text", text: "synthetic answer" }] };
         output.push({ type: "done", reason: message.stopReason as "toolUse" | "stop", message });
       } catch (error) {

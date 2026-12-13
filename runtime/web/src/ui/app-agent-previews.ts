@@ -33,6 +33,8 @@ export function buildAuthoritativeAgentPreviewState(
   previousState: AgentPreviewState | null | undefined,
   options: { previewText?: string; totalLines?: unknown } = {},
 ): AgentPreviewState {
+  // An authoritative clear must not fall back to the previous snapshot.
+  if (!fullText) return { text: '', totalLines: 0, fullText };
   const inferredTotalLines = estimatePreviewLines(fullText);
   const explicitTotalLines = Number.isFinite(options.totalLines as number)
     ? Number(options.totalLines)

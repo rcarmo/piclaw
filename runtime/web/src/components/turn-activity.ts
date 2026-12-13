@@ -484,7 +484,7 @@ export function LiveTurnActivity({ chatJid, status, draft, thought, turnId, stat
     }, [active]);
 
     // Refetch the committed steps when the visible activity changes, only while open.
-    const signature = JSON.stringify([turnId, status?.type, status?.tool_call_id, status?.status, status?.phase, status?.optimizer_activity_entry,
+    const signature = JSON.stringify([turnId, status?.type, status?.tool_call_id, status?.status, status?.phase, status?.activity_entry, status?.optimizer_activity_entry,
         (status?.active_tools || []).map((tool) => [tool?.tool_call_id, tool?.status])]);
     useEffect(() => {
         if (!active || !expanded) return undefined;

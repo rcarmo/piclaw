@@ -113,12 +113,11 @@ function unionMs(spans: Array<[number, number]>): number {
 }
 
 /**
- * Project a turn's committed entries. For a settled turn the final answer text
- * stays in the reply post; for the running turn (`answerEntryId` null) the
- * timeline already streams its text, so `commentary: false` leaves it out.
+ * Project a turn's committed entries. Commentary from tool rounds belongs in
+ * both activity logs. The closing answer belongs in the reply post, including
+ * when a live read races with settlement and sees the answer commit first.
  */
-export function projectTurnActivity(turn: DurableTurnEntries, answerEntryId: number | null, options: { commentary?: boolean } = {}): TurnActivity {
-  const commentary = options.commentary !== false;
+export function projectTurnActivity(turn: DurableTurnEntries, answerEntryId: number | null): TurnActivity {
   const steps: TurnActivityStep[] = [];
   const toolSteps = new Map<string, NonNullable<TurnActivityStep["tool"]>>();
   const optimizerRows = optimizerActivityRows(turn.entries);
@@ -147,11 +146,14 @@ export function projectTurnActivity(turn: DurableTurnEntries, answerEntryId: num
     }
     if (entry.kind === "pi.assistant" && message?.role === "assistant") {
       if (finite(message.usage?.output)) outputTokens += message.usage!.output!;
-      const final = entry.id === answerEntryId;
-      blocks(message).forEach((block, index) => {
+      const content = blocks(message);
+      const commentary = answerEntryId === null
+        ? message.stopReason === "toolUse" && content.some((block) => block.type === "toolCall")
+        : entry.id !== answerEntryId;
+      content.forEach((block, index) => {
         if (block.type === "thinking" && block.thinking?.trim()) {
           steps.push({ id: `thinking:${entry.id}:${index}`, kind: "thinking", text: clip(block.thinking, TEXT_PREVIEW), chars: block.thinking.length });
-        } else if (block.type === "text" && block.text?.trim() && !final && commentary) {
+        } else if (block.type === "text" && block.text?.trim() && commentary) {
           steps.push({ id: `text:${entry.id}:${index}`, kind: "text", text: clip(block.text, TEXT_PREVIEW), chars: block.text.length });
         } else if (block.type === "toolCall" && block.id && block.name) {
           const args = argsText(block.arguments);

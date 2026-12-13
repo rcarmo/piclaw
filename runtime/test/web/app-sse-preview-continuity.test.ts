@@ -318,6 +318,21 @@ test('sub-throttle Draft and Thought suffixes render after a bounded live pause'
   expect(harness.getThought().fullText).toBe('thought-a-thought-b');
 });
 
+test('an empty draft or thought reset removes the previous snapshot and pending deltas', async () => {
+  const harness = createPreviewHarness();
+  const source = { chat_jid: 'chat:preview', turn_id: 'turn-preview' };
+  for (const panel of ['draft', 'thought']) {
+    handleAppSseEvent(`agent_${panel}`, { ...source, text: 'Before tool', total_lines: 1 }, harness.deps);
+    handleAppSseEvent(`agent_${panel}_delta`, { ...source, reset: true, delta: 'Before tool' }, harness.deps);
+    handleAppSseEvent(`agent_${panel}_delta`, { ...source, delta: ' (still streaming)' }, harness.deps);
+    handleAppSseEvent(`agent_${panel}`, { ...source, text: '', total_lines: 0 }, harness.deps);
+    handleAppSseEvent(`agent_${panel}_delta`, { ...source, reset: true, delta: '', text: '' }, harness.deps);
+  }
+  await new Promise((resolve) => setTimeout(resolve, 125));
+  expect(harness.getDraft()).toEqual({ text: '', totalLines: 0, fullText: '' });
+  expect(harness.getThought()).toEqual({ text: '', totalLines: 0, fullText: '' });
+});
+
 test('new-turn and chat lifecycle changes invalidate stale trailing preview callbacks', async () => {
   const turnHarness = createPreviewHarness();
   handleAppSseEvent('agent_draft_delta', {
