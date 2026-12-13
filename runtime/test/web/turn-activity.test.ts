@@ -27,7 +27,11 @@ function sampleTurn(): DurableTurnEntries {
       result(3, 30, "call-a", "bash", [{ type: "text", text: "line1\nline2\n" + "x".repeat(2000) }], { durationMs: 4000 }),
       result(4, 31, "call-b", "read", [{ type: "text", text: "nope" }], { isError: true, durationMs: 50 }),
       { id: 5, kind: "host.accepted", model: [{ role: "user", content: "also check lint" }] },
-      assistant(6, 21, [{ type: "toolCall", id: "call-c", name: "codemode", arguments: { code: "await tools.read({})" } }]),
+      assistant(6, 21, [
+        { type: "thinking", thinking: "Check the next result." },
+        { type: "text", text: "Now checking lint." },
+        { type: "toolCall", id: "call-c", name: "codemode", arguments: { code: "await tools.read({})" } },
+      ]),
       result(7, 32, "call-c", "codemode", [{ type: "image", data: "AAAA", mimeType: "image/png" }],
         { durationMs: 900, details: { calls: [{ id: 1, name: "read", args: "{\"path\":\"/w/x.ts\"}", status: "ok", durationMs: 5 }, { id: 2, name: "bash", args: "{}", status: "error", durationMs: 7 }] } }),
       assistant(8, 22, [{ type: "thinking", thinking: "Done." }, { type: "text", text: "All finished." }], "stop", 40),
@@ -74,7 +78,7 @@ describe("turn activity projection", () => {
   test("orders thinking, commentary, steering and tool steps and keeps the final answer in the post", () => {
     const activity = projectTurnActivity(sampleTurn(), 8);
     expect(activity.steps.map((step) => step.id)).toEqual([
-      "thinking:2:0", "text:2:1", "tool:call-a", "tool:call-b", "input:5", "tool:call-c", "thinking:8:0",
+      "thinking:2:0", "text:2:1", "tool:call-a", "tool:call-b", "input:5", "thinking:6:0", "text:6:1", "tool:call-c", "thinking:8:0",
     ]);
     expect(activity.steps.some((step) => step.text === "All finished.")).toBe(false);
     expect(activity.duration_ms).toBe(8_000);
@@ -169,19 +173,23 @@ describe("GET /agent/turn-activity", () => {
     expect(seen).toEqual([[chat, 8], [chat, 8]]);
   });
 
-  test("reads the running turn without commentary when asked for live activity", async () => {
+  test("reads committed commentary in order during a live turn without including the closing answer", async () => {
     const seen: Array<[string, number | undefined]> = [];
     const pool = { getTurnEntriesForChat: async (jid: string, answer?: number) => { seen.push([jid, answer]); return sampleTurn(); } };
     const response = await handleTurnActivity(pool, request({ chat_jid: chat, live: "1" }));
     expect(response.status).toBe(200);
     const body = await response.json() as any;
     expect(body.answer_entry_id).toBeNull();
-    expect(body.steps.some((step: any) => step.kind === "text")).toBe(false);
-    // Without an answer the last turn's closing text is commentary, and is left out too.
-    expect(body.steps.map((step: any) => step.id)).toEqual(["thinking:2:0", "tool:call-a", "tool:call-b", "input:5", "tool:call-c", "thinking:8:0"]);
+    // A live read can race with settlement. The committed closing answer is still not commentary.
+    expect(body.steps.map((step: any) => step.id)).toEqual([
+      "thinking:2:0", "text:2:1", "tool:call-a", "tool:call-b", "input:5", "thinking:6:0", "text:6:1", "tool:call-c", "thinking:8:0",
+    ]);
+    expect(body.steps.filter((step: any) => step.kind === "text").map((step: any) => step.text)).toEqual(["Running the tests first.", "Now checking lint."]);
     expect(seen).toEqual([[chat, undefined]]);
     const step = await handleTurnActivity(pool, request({ chat_jid: chat, live: "1", step: "tool:call-b" }));
     expect((await step.json()).output).toBe("nope");
+    const commentary = await handleTurnActivity(pool, request({ chat_jid: chat, live: "1", step: "text:6:1" }));
+    expect(await commentary.json()).toMatchObject({ kind: "text", text: "Now checking lint." });
   });
 
   test("answers 400 for missing parameters and a uniform 404 otherwise", async () => {

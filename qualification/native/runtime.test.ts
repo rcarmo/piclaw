@@ -637,6 +637,10 @@ test("runtime: settled activity includes late optimiser receipts but not the nex
 
 test("runtime: one running tool call can be stopped while its run continues", () => fixture(async f => {
   f.base.host.toolHold = barrier(); f.grantKnown();
+  f.base.host.toolPrelude = [
+    { type: "thinking", thinking: "Inspect the fixture" },
+    { type: "text", text: "I’ll check the fixture first." },
+  ];
   const input = await f.accept("request-1", "use-tool");
   const binding = { incarnation: input.incarnation, chatJid: input.chatJid, branchId: input.branchId, conversationId: input.conversationId };
   const id = await f.runtime.submit(input);
@@ -649,13 +653,20 @@ test("runtime: one running tool call can be stopped while its run continues", ()
     const live = await f.runtime.readTurnEntries(binding);
     expect(live?.entries[0]?.kind).toBe("host.accepted");
     expect(JSON.stringify(live?.entries.at(-1)?.model)).toContain(callId);
+    const liveActivity = projectTurnActivity(live!, null);
+    expect(liveActivity.steps.map(step => [step.kind, step.text])).toEqual([
+      ["thinking", "Inspect the fixture"], ["text", "I’ll check the fixture first."], ["tool", undefined],
+    ]);
     expect(await f.runtime.abortToolCall(binding, "missing-call")).toBe(false);
     await expect(f.runtime.abortToolCall({ ...binding, incarnation: "foreign" }, callId)).rejects.toThrow("Host binding conflict");
     expect(await f.runtime.abortToolCall(binding, callId, "wrong directory")).toBe(true);
     await waiting;
     const status = (await f.runtime.reconcile(input)).status;
     expect(status?.status).toBe("done");
-    const turn = await f.runtime.readTurnEntries(binding, status?.type === "input" && status.status === "done" ? status.answer : undefined);
+    const answerId = status?.type === "input" && status.status === "done" ? status.answer : undefined;
+    expect(answerId).toBeDefined();
+    const turn = await f.runtime.readTurnEntries(binding, answerId);
+    expect(projectTurnActivity(turn!, answerId!).steps.map(step => step.id)).toEqual(liveActivity.steps.map(step => step.id));
     const result = turn!.entries.find(entry => entry.kind === "pi.tool-result")!.model![0] as { isError?: boolean; content?: unknown };
     expect(result.isError).toBe(true);
     expect(JSON.stringify(result.content)).toContain("wrong directory");

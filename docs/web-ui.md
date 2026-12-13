@@ -53,7 +53,8 @@ These rules apply to core UI, add-ons and generated interactive surfaces. Visual
 
 ### Streaming chat
 
-- thought and draft panels during streaming
+- **Working** shows committed commentary, available thinking and tool calls in order when expanded. The live draft below it shows only text from the current generation.
+- **Worked for…** keeps the committed activity on the final reply after the turn ends.
 - live steering and queued follow-ups
 - A2UI Express forms with revision-bound submissions
 - `/btw` side conversations

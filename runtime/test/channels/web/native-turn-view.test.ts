@@ -31,7 +31,7 @@ test("public conversation frames feed existing thought, draft and nested tool UI
 });
 
 
-test("committed reasoning appears only in activity while the live preview follows the current generation", () => {
+test("committed reasoning and commentary hand off from live previews to ordered activity", () => {
   const database = new Database(":memory:");
   try {
     database.exec(`CREATE TABLE piclaw_durable_bindings_v1(operation_id,source_seq,source_id,chat_jid,conversation_id,submission_id);
@@ -40,42 +40,50 @@ test("committed reasoning appears only in activity while the live preview follow
       INSERT INTO service_effect_s01_operations VALUES('op',1); INSERT INTO messages VALUES('input','chat',NULL);
       INSERT INTO piclaw_durable_bindings_v1 VALUES('op',1,'input','chat',2,3);`);
     const events: any[] = [];
-    const buffers: string[] = [];
-    const render = createNativeTurnView(database, {
-      broadcastEvent(event, data) { events.push({event,data}); },
-      updateThoughtBuffer(_turn, text) { buffers.push(text); },
-    }, "chat");
-    const prior = {role:"assistant",content:[{type:"thinking",thinking:"Recorded public thought"}]};
+    const buffers: string[] = [], drafts: string[] = [];
+    const channel = {
+      broadcastEvent(event: string, data: Record<string, unknown>) { events.push({event,data}); },
+      updateThoughtBuffer(_turn: string, text: string) { buffers.push(text); },
+      updateDraftBuffer(_turn: string, text: string) { drafts.push(text); },
+    };
+    const render = createNativeTurnView(database, channel, "chat");
+    const prior = {role:"assistant",content:[{type:"thinking",thinking:"Recorded public thought"},{type:"text",text:"Starting a check."}]};
     const view: any = { conversation: {id:2}, entries: [{id:1,kind:"host.accepted",data:{operationId:"op"}}],
       docs:{"pi.live":{run:{taskId:4,inputs:[3]},generation:{attempt:0,message:prior}}}};
     render(view);
     expect(buffers).toEqual(["Recorded public thought"]);
     view.entries.push(
-      {id:2,kind:"pi.assistant",model:[{...prior,content:[...prior.content,{type:"toolCall",id:"call",name:"bash",arguments:{command:"printf pane-proof"}}]}]},
+      {id:2,kind:"pi.assistant",model:[{...prior,stopReason:"toolUse",content:[...prior.content,{type:"toolCall",id:"call",name:"bash",arguments:{command:"printf pane-proof"}}]}]},
       {id:3,kind:"pi.tool-result",model:[{role:"toolResult",toolCallId:"call",toolName:"bash",content:[{type:"text",text:"pane-proof"}]}]}
     );
+    // A watch can skip the running tool frame and see the next SDK task directly.
+    view.docs["pi.live"].run.taskId = 5;
     view.docs["pi.live"].generation={attempt:0};
     render(view);
     expect(buffers.at(-1)).toBe("");
     expect(events.filter(e => e.event === "agent_thought_delta").at(-1).data).toMatchObject({delta:"",reset:true,text:""});
-    const committed = projectTurnActivity({entries:view.entries,tasks:{}}, null, {commentary:false});
-    expect(committed.steps.filter(step => step.kind === "thinking")).toEqual([
-      {id:"thinking:2:0",kind:"thinking",text:"Recorded public thought",chars:23},
+    expect(events.filter(e => e.event === "agent_draft_delta").at(-1).data).toMatchObject({delta:"",reset:true,text:""});
+    const committed = projectTurnActivity({entries:view.entries,tasks:{},truncated:false}, null);
+    expect(committed.steps.map(step => [step.id, step.text])).toEqual([
+      ["thinking:2:0", "Recorded public thought"], ["text:2:1", "Starting a check."], ["tool:call", undefined],
     ]);
     const statuses = events.filter(e => e.event === "agent_status");
     expect(statuses.at(-1).data.tool_name).toBe("bash");
     expect(statuses.at(-1).data.tool_args).toEqual({command:"printf pane-proof"});
     expect(statuses.at(-1).data.output_preview).toBe("pane-proof");
-    expect(statuses.at(-1).data.last_activity).toBe(true);
+    expect(statuses.at(-1).data).toMatchObject({ last_activity: true, activity_entry: 3 });
     view.docs["pi.live"].generation={attempt:0,message:{role:"assistant",content:[
       {type:"thinking",thinking:"Current reasoning"},{type:"text",text:"Current reply draft"},
     ]}};
     render(view);
     expect(buffers).toEqual(["Recorded public thought","","Current reasoning"]);
-    expect(events.filter(e => e.event === "agent_draft").at(-1).data.text).toBe("Current reply draft");
+    expect(drafts).toEqual(["Starting a check.", "", "Current reply draft"]);
     const size = events.length;
     render(view);
     expect(events.length).toBe(size);
+    // The first watcher frame after reattach must not rehydrate committed commentary into the draft.
+    createNativeTurnView(database, channel, "chat")(view);
+    expect(drafts.slice(3)).toEqual(["Current reply draft"]);
   } finally {database.close();}
 });
 

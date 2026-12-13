@@ -21,17 +21,18 @@ export interface NativeTurnViewChannel {
 }
 export function createNativeTurnView(database: Database, channel: NativeTurnViewChannel, chat: string) {
   let runId: number | undefined, base: Record<string, unknown> | undefined;
-  let thought = "", draft = "", completedDraft = "", partialDraft = "";
+  let thought = "", draft = "";
   let operationId = "", lastTool: Record<string, unknown> | undefined;
   const tools = new Map<string, { signature: string; output: string; payload: Record<string, unknown> }>();
   const delegates = new Map<string, ReturnType<typeof readNativeDelegateProgress>>();
   const titles = createToolTitleTracker();
   let queuedIds=new Set<number>();
   let lastStatus = "", queued = 0, entryFrontier: number | undefined, lastPrimary="";
-  let optimizerFrontier = 0;
+  let activityFrontier = 0, optimizerFrontier = 0;
   const status = (data: Record<string, unknown>) => {
     const payload = { chat_jid: chat, source: "durable_runtime", sdk_observation: true, queued_count: queued,
-      state: "active", ...base, ...data, ...(optimizerFrontier ? { optimizer_activity_entry: optimizerFrontier } : {}) };
+      state: "active", ...base, ...data, ...(activityFrontier ? { activity_entry: activityFrontier } : {}),
+      ...(optimizerFrontier ? { optimizer_activity_entry: optimizerFrontier } : {}) };
     const signature = JSON.stringify(payload);
     if (signature === lastStatus) return;
     lastStatus = signature;
@@ -74,10 +75,10 @@ export function createNativeTurnView(database: Database, channel: NativeTurnView
     for(const id of queuedIds)if(!nextQueuedIds.has(id))channel.broadcastEvent("agent_followup_consumed",{chat_jid:chat,row_id:id});
     queuedIds=nextQueuedIds;queued=inbox.length;
     if (!live.run) {
-      runId = undefined; operationId = ""; optimizerFrontier = 0; titles.clear();
+      runId = undefined; operationId = ""; activityFrontier = optimizerFrontier = 0; titles.clear();
       // The buffer store owns expand/readback. This projection has no further
       // use for the previous turn's full strings, signatures or tool payloads.
-      thought = draft = completedDraft = partialDraft = "";
+      thought = draft = "";
       lastTool = undefined; tools.clear(); delegates.clear();
       if (live.compactions?.length) {
         base = undefined;
@@ -98,12 +99,19 @@ export function createNativeTurnView(database: Database, channel: NativeTurnView
       if (!input) return;
       if(lastPrimary!==input.source_id){channel.publishInput?.(input.source_id);lastPrimary=input.source_id;}
       runId = live.run.taskId;
-      operationId = input.operation_id; lastTool = undefined; optimizerFrontier = 0;
+      // The SDK hands off the task id between tool rounds, even if the watch
+      // skips straight from the old partial to the next task. Retain the prior
+      // buffers on that hand-off so panel() can replace or explicitly clear them.
+      if (operationId !== input.operation_id) {
+        thought = draft = "";
+        activityFrontier = optimizerFrontier = 0;
+      }
+      operationId = input.operation_id; lastTool = undefined;
       base = { chat_jid: chat, agent_id: "default", task_id: live.run.taskId, turn_id: input.rowid ? `durable:${input.rowid}` : `durable-operation:${input.operation_id}`,
         thread_id: input.thread_id ?? input.rowid,
         operation_id: input.operation_id.startsWith("native-message:") ? `sdk-run:${view.conversation.id}:${live.run.inputs[0]}` : input.operation_id,
         source: "durable_runtime", ...(startedAt !== undefined ? { started_at: new Date(startedAt).toISOString() } : {}) };
-      thought = draft = completedDraft = partialDraft = lastStatus = ""; tools.clear(); delegates.clear(); titles.clear();
+      lastStatus = ""; tools.clear(); delegates.clear(); titles.clear();
       status({ type: "thinking", title: "Thinking...", phase: "thinking" });
     }
     const message = live.generation?.message;
@@ -113,19 +121,20 @@ export function createNativeTurnView(database: Database, channel: NativeTurnView
     // entries are authoritative for completed text/results; partials are not a ledger.
     const first = view.entries.findIndex((entry: any) => entry.kind === "host.accepted" && entry.data?.operationId === operationId);
     const runEntries = first >= 0 ? view.entries.slice(first) : view.entries.filter((entry: any) => entry.byTaskId >= live.run.taskId);
-    const previousOptimizerFrontier = optimizerFrontier;
+    const previousActivityFrontier = activityFrontier, previousOptimizerFrontier = optimizerFrontier;
     for (const entry of runEntries) {
+      if ((entry.kind === "pi.assistant" || entry.kind === "pi.tool-result") && Number.isSafeInteger(entry.id)) {
+        activityFrontier = Math.max(activityFrontier, entry.id);
+      }
       if (entry.kind === optimizerOperationKind || entry.kind === optimizerFactContextKind) optimizerFrontier = Math.max(optimizerFrontier, entry.id);
     }
     const messages = runEntries.flatMap((entry: any) => entry.model ?? []);
-    const assistants = messages.filter((item: any) => item.role === "assistant");
     const textFor = (item: any, kind: string) => (item?.content ?? []).filter((block: any) => block.type === kind).map((block: any) => block[kind === "thinking" ? "thinking" : "text"] ?? "").join(kind === "thinking" ? "\n" : "");
-    completedDraft = assistants.map((item: any) => textFor(item, "text")).filter(Boolean).join("\n\n");
-    partialDraft = textFor(message, "text");
-    // The activity log owns committed thinking. The live preview only owns
-    // the current generation, including a reset when it commits or retries.
+    const partialDraft = textFor(message, "text");
+    // Working owns committed thinking and commentary in entry order. The
+    // live buffers own only the current generation; reset them on commit or retry.
     panel("thought", textFor(message, "thinking"));
-    panel("draft", [completedDraft, partialDraft].filter(Boolean).join("\n\n"));
+    panel("draft", partialDraft);
     const calls = new Map(messages.flatMap((item: any) => item.content ?? []).filter((block: any) => block.type === "toolCall").map((block: any) => [block.id, block]));
     const results = messages.filter((item: any) => item.role === "toolResult");
     const resultText = (result: any) => (result?.content ?? []).filter((block: any) => block.type === "text").map((block: any) => block.text).join("\n");
@@ -193,6 +202,6 @@ export function createNativeTurnView(database: Database, channel: NativeTurnView
       status(lastTool ? { ...lastTool, active_tools: [], active_tool_count: 0, last_activity: true, phase: partialDraft ? "drafting" : "thinking" }
         : { type: "thinking", title: partialDraft ? "Writing response..." : "Thinking...", phase: partialDraft ? "drafting" : "thinking", active_tools: [], active_tool_count: 0 });
     } else if (currentTool && lastTool) status(lastTool);
-    else if (optimizerFrontier !== previousOptimizerFrontier) status({ type: 'thinking', title: 'Thinking...', phase: 'thinking', active_tools: [], active_tool_count: 0 });
+    else if (activityFrontier !== previousActivityFrontier || optimizerFrontier !== previousOptimizerFrontier) status({ type: 'thinking', title: 'Thinking...', phase: 'thinking', active_tools: [], active_tool_count: 0 });
   };
 }
