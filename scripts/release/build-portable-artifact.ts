@@ -36,6 +36,7 @@ interface Options {
   outputDir: string;
   keepWorkdir: boolean;
   bunTarget: string | null;
+  experimentalAot: boolean;
 }
 
 interface PlatformInfo {
@@ -47,18 +48,18 @@ interface PlatformInfo {
 }
 
 const repoRoot = resolve(import.meta.dir, "..", "..");
-const defaultOutputDir = join(repoRoot, "artifacts", "release");
+const releaseOutputDir = join(repoRoot, "artifacts", "release");
+const experimentalOutputDir = join(repoRoot, "artifacts", "experimental-aot");
 
 export async function buildPortableArtifactFromCli(argv = process.argv.slice(2)): Promise<void> {
-  const options = parseOptions(argv);
-  await buildPortableArtifact(options);
+  await buildPortableArtifact(parsePortableBuildOptions(argv));
 }
 
-function parseOptions(argv: string[]): Options {
-  const options: Options = {
-    outputDir: defaultOutputDir,
+export function parsePortableBuildOptions(argv: string[]): Options {
+  const options: Omit<Options, 'outputDir'> & { outputDir?: string } = {
     keepWorkdir: false,
     bunTarget: null,
+    experimentalAot: false,
   };
 
   for (let index = 0; index < argv.length; index += 1) {
@@ -72,6 +73,11 @@ function parseOptions(argv: string[]): Options {
       options.outputDir = resolve(arg.slice("--output-dir=".length));
       continue;
     }
+    if (arg === "--experimental-aot") {
+      options.experimentalAot = true;
+      continue;
+    }
+    if (arg === "--compiled") throw Error('AOT packaging requires --experimental-aot');
     if (arg === "--keep-workdir") {
       options.keepWorkdir = true;
       continue;
@@ -91,11 +97,15 @@ function parseOptions(argv: string[]): Options {
     throw new Error(`Unknown argument: ${arg}`);
   }
 
-  return options;
+  if (options.experimentalAot && (process.platform !== 'linux' || process.arch !== 'x64' || options.bunTarget)) {
+    throw Error('--experimental-aot requires Linux x64 and selects its own baseline Bun target');
+  }
+  const outputDir = options.outputDir ?? (options.experimentalAot ? experimentalOutputDir : releaseOutputDir);
+  return { ...options, outputDir };
 }
 
 function printHelpAndExit(): never {
-  console.log(`Usage: bun run scripts/release/build-portable-artifact.ts [options]\n\nOptions:\n  --output-dir DIR       Directory for the generated artifact (default: artifacts/release)\n  --bun-target TARGET    Bundle a specific Bun release target instead of process.execPath\n                         Supported today: linux-x64-baseline (non-AVX x64 Linux)\n  --keep-workdir         Keep the temporary build directory for inspection\n  -h, --help             Show this help\n`);
+  console.log(`Usage: bun run scripts/release/build-portable-artifact.ts [options]\n\nOptions:\n  --output-dir DIR       Output directory (standard default: artifacts/release)\n  --bun-target TARGET    Bundle a specific Bun release target instead of process.execPath\n                         Supported today: linux-x64-baseline (non-AVX x64 Linux)\n  --experimental-aot     Build the experimental Linux glibc x64 server-only archive\n                         Default output: artifacts/experimental-aot\n  --keep-workdir         Keep the temporary build directory for inspection\n  -h, --help             Show this help\n`);
   process.exit(0);
 }
 
@@ -477,10 +487,16 @@ async function buildPortableArtifact(options: Options): Promise<void> {
   const bundleDir = join(workdir, info.bundleName);
 
   try {
+    mkdirSync(options.outputDir, { recursive: true });
+    if (options.experimentalAot) {
+      const { buildCompiledLinuxArtifact } = await import('./build-compiled-linux-artifact.js');
+      const baseline = downloadBunReleaseBinary('linux-x64-baseline', workdir);
+      buildCompiledLinuxArtifact(repoRoot, workdir, options.outputDir, baseline, run);
+      return;
+    }
     mkdirSync(packDir, { recursive: true });
     mkdirSync(extractDir, { recursive: true });
     mkdirSync(bundleDir, { recursive: true });
-    mkdirSync(options.outputDir, { recursive: true });
 
     run("bun", ["pm", "pack", "--destination", packDir]);
     const tarball = findPackedTarball(packDir);

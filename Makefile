@@ -8,6 +8,7 @@
 #   pack           – Pack piclaw into a .tgz (depends on build-piclaw).
 #   portable-linux – Build a Linux self-extracting .run artifact (depends on build-piclaw).
 #   portable-linux-baseline – Build a Linux x64 .run artifact with non-AVX Bun.
+#   portable-compiled-linux – Build the experimental Linux x64 archive with EXPERIMENTAL_AOT=1.
 #   portable-mac/windows – Build platform-native portable artifacts on matching runners.
 #   local-install  – Pack and install globally (no restart).
 #   lint/test      – Run Oxlint and bun test suite.
@@ -82,7 +83,7 @@ GLOBAL_LOCK := $(GLOBAL_DIR)/bun.lock
 PI_AGENT_VERSION ?= $(shell jq -r '.dependencies["@earendil-works/pi-coding-agent"] // "0.74.0"' package.json)
 WEB_BUILD_TEST_TIMEOUT_MS ?= 20000
 
-.PHONY: help up down enter build build-piclaw build-web build-ts vendor update-mermaid-vendor pack portable portable-linux portable-linux-baseline portable-mac portable-windows \
+.PHONY: help up down enter build build-piclaw build-web build-ts vendor update-mermaid-vendor pack portable portable-linux portable-linux-baseline portable-compiled-linux portable-mac portable-windows \
         local-install restart lint test test-coverage ci-fast ci-native ci-full ci-integration install-git-hooks pre-push-ci publish-smoke \
         dual-tag tag-ghcr sync-version bump-minor bump-patch push
 
@@ -192,6 +193,14 @@ portable-linux-baseline: build-piclaw ## Build a Linux x64 .run artifact with no
 	@test "$$(uname -s)" = "Linux" || { echo "portable-linux-baseline must run on Linux" >&2; exit 1; }
 	@test "$$(uname -m)" = "x86_64" || { echo "portable-linux-baseline must run on x86_64" >&2; exit 1; }
 	bun run release:build-portable --bun-target linux-x64-baseline
+
+portable-compiled-linux: ## Build the experimental Linux x64 server archive (requires EXPERIMENTAL_AOT=1)
+ifeq ($(EXPERIMENTAL_AOT),1)
+	$(MAKE) build-piclaw
+	bun run release:build-portable --experimental-aot
+else
+	@printf '%s\n' 'Experimental AOT packaging is disabled. Pass EXPERIMENTAL_AOT=1 to build locally.' >&2; exit 1
+endif
 
 portable-mac: build-piclaw ## Build a macOS portable .tar.gz artifact on a macOS runner
 	@test "$$(uname -s)" = "Darwin" || { echo "portable-mac must run on macOS" >&2; exit 1; }

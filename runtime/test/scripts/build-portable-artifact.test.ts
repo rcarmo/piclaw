@@ -3,7 +3,33 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-import { assertBundledPiCli, buildWindowsInstallScript, writeLaunchers } from "../../../scripts/release/build-portable-artifact.ts";
+import { assertBundledPiCli, buildWindowsInstallScript, parsePortableBuildOptions, writeLaunchers } from "../../../scripts/release/build-portable-artifact.ts";
+
+const repoRoot = resolve(import.meta.dir, "../../..");
+
+test("AOT needs the experimental flag and defaults outside release artifacts", () => {
+  expect(parsePortableBuildOptions([])).toMatchObject({ experimentalAot: false, outputDir: join(repoRoot, "artifacts/release") });
+  expect(() => parsePortableBuildOptions(["--compiled"])).toThrow("requires --experimental-aot");
+  if (process.platform !== "linux" || process.arch !== "x64") {
+    expect(() => parsePortableBuildOptions(["--experimental-aot"])).toThrow("requires Linux x64");
+    return;
+  }
+  expect(parsePortableBuildOptions(["--experimental-aot"])).toMatchObject({ experimentalAot: true, outputDir: join(repoRoot, "artifacts/experimental-aot") });
+  expect(() => parsePortableBuildOptions(["--experimental-aot", "--bun-target", "linux-x64-baseline"])).toThrow("selects its own baseline Bun target");
+});
+
+test.skipIf(process.platform !== "linux")("Make refuses AOT before building unless explicitly enabled", () => {
+  const run = (...args: string[]) => Bun.spawnSync(["make", "--no-print-directory", "portable-compiled-linux", ...args], { cwd: repoRoot, stdout: "pipe", stderr: "pipe" });
+  for (const value of ["", "0", "yes"]) {
+    const refused = run(`EXPERIMENTAL_AOT=${value}`);
+    expect(refused.exitCode).toBe(2);
+    expect(refused.stderr.toString()).toContain("EXPERIMENTAL_AOT=1");
+    expect(refused.stdout.toString()).toBe("");
+  }
+  const optedIn = run("-n", "MAKE=true", "EXPERIMENTAL_AOT=1");
+  expect(optedIn.exitCode).toBe(0);
+  expect(optedIn.stdout.toString()).toContain("bun run release:build-portable --experimental-aot");
+}, 15_000);
 
 describe("portable artifact Windows installer", () => {
   test("emits a PowerShell 5-compatible param block before executable statements", () => {
