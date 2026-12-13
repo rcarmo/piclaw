@@ -73,10 +73,28 @@ export function formatBytesCompact(value) {
     return `${scaled.toFixed(digits)}${units[unitIndex]}`;
 }
 
+export function resolveWorkspaceStorageMeter(metrics) {
+    const available = optionalBytes(metrics?.workspace_storage_available_bytes);
+    const total = optionalBytes(metrics?.workspace_storage_total_bytes);
+    if (available === null || total === null || total <= 0 || available > total) return null;
+    const value = formatBytesCompact(available);
+    const percent = available / total * 100;
+    const summary = `Workspace storage: ${value} free of ${formatBytesCompact(total)}`;
+    return {
+        value,
+        summary,
+        path: buildSparklinePath(clampPercentSeries(metrics?.workspace_storage_available_percent_series), 56, 16, { min: 0, max: 100 }),
+        title: `${summary} (${percent.toFixed(1)}% available). The chart shows available space as a percentage of capacity.`,
+    };
+}
+
 export function buildCompactMetersSummary(metrics, gpuMeters = []) {
+    const storage = resolveWorkspaceStorageMeter(metrics);
     const parts = [
         ...(optionalPercent(metrics?.cpu_percent) !== null ? [`CPU ${formatPercent(metrics.cpu_percent)}`] : []),
-        ...(optionalPercent(metrics?.ram_percent) !== null ? [`RAM ${formatPercent(metrics.ram_percent)}`] : []), ...(shouldShowRss(metrics) ? [`RSS ${formatBytesCompact(resolveCurrentRssBytes(metrics))}`] : []), // Narrowest layout has no RSS row.
+        ...(optionalPercent(metrics?.ram_percent) !== null ? [`RAM ${formatPercent(metrics.ram_percent)}`] : []),
+        ...(storage ? [`Free ${storage.value}`] : []),
+        ...(shouldShowRss(metrics) ? [`RSS ${formatBytesCompact(resolveCurrentRssBytes(metrics))}`] : []),
         ...buildGpuCompactSummaryParts(gpuMeters),
     ];
     if (Number(metrics?.buffer_cache_bytes) > 0) {
@@ -187,6 +205,9 @@ export function SystemMetersHud({ mode = 'overlay' }) {
         cpu_series: [],
         ram_series: [],
         swap_series: [],
+        workspace_storage_available_bytes: null,
+        workspace_storage_total_bytes: null,
+        workspace_storage_available_percent_series: [],
         io_pressure_some_percent: null,
         io_pressure_full_percent: null,
         io_pressure_some_series: [],
@@ -275,6 +296,9 @@ export function SystemMetersHud({ mode = 'overlay' }) {
                     cpu_series: clampPercentSeries(next?.cpu_series),
                     ram_series: clampPercentSeries(next?.ram_series),
                     swap_series: clampPercentSeries(next?.swap_series),
+                    workspace_storage_available_bytes: optionalBytes(next?.workspace_storage_available_bytes),
+                    workspace_storage_total_bytes: optionalBytes(next?.workspace_storage_total_bytes),
+                    workspace_storage_available_percent_series: clampPercentSeries(next?.workspace_storage_available_percent_series),
                     vram_series: Array.isArray(next?.vram_series) ? next.vram_series.slice(-30).map(optionalPercent) : [],
                     vram_total_bytes: optionalBytes(next?.vram_total_bytes),
                     vram_used_bytes: optionalBytes(next?.vram_used_bytes),
@@ -323,6 +347,7 @@ export function SystemMetersHud({ mode = 'overlay' }) {
     }, [isActiveInstance]);
 
     const ioPressure = useMemo(() => resolveIoPressureMeter(metrics), [metrics]);
+    const workspaceStorage = useMemo(() => resolveWorkspaceStorageMeter(metrics), [metrics]);
     const cpuPath = useMemo(() => buildSparklinePath(metrics.cpu_series, 56, 16, { min: 0, max: 100 }), [metrics.cpu_series]);
     const ramPath = useMemo(() => buildSparklinePath(metrics.ram_series, 56, 16, { min: 0, max: 100 }), [metrics.ram_series]);
     const swapPath = useMemo(() => buildSparklinePath(metrics.swap_series, 56, 16, { min: 0, max: 100 }), [metrics.swap_series]);
@@ -387,7 +412,7 @@ export function SystemMetersHud({ mode = 'overlay' }) {
                     ? html`<button class="system-meters-meter-button system-meters-collapse-tab" type="button" title=${title} aria-label=${title} aria-expanded="false" onClick=${handleToggleCollapsed}>${renderDisclosureTriangle('left')}</button>`
                     : compactLayout
                         ? html`<div class="system-meters-compact-summary">
-                            <button class="system-meters-meter-button system-meters-compact-system" type="button" title=${title} aria-label=${title} aria-expanded="true" onClick=${handleToggleCollapsed}>${compactSummary}</button>
+                            <button class="system-meters-meter-button system-meters-compact-system" type="button" title=${workspaceStorage ? `${workspaceStorage.summary}. ${title}` : title} aria-label=${workspaceStorage ? `${workspaceStorage.summary}. ${title}` : title} aria-expanded="true" onClick=${handleToggleCollapsed}>${compactSummary}</button>
                             ${ioMeter}
                             <${GpuMeterRows} meters=${gpuMeters} compact=${true} openGpuId=${openGpuId} onOpen=${handleGpuOpen} />
                         </div>`
@@ -405,6 +430,13 @@ export function SystemMetersHud({ mode = 'overlay' }) {
                                     <path vector-effect="non-scaling-stroke" d=${ramPath}></path>
                                 </svg>
                                 <span class="system-meters-value">${formatPercent(metrics.ram_percent)}</span>
+                            </${Row}>`}
+                            ${workspaceStorage && html`<${Row} class="system-meters-meter-button system-meters-row workspace-storage" ...${rowProps} title=${workspaceStorage.title} aria-label=${inSidebar ? undefined : `${workspaceStorage.summary}. ${title}`}>
+                                <span class="system-meters-label">Free</span>
+                                <svg class="system-meters-spark" viewBox="0 0 56 16" preserveAspectRatio="none" aria-hidden="true">
+                                    <path vector-effect="non-scaling-stroke" d=${workspaceStorage.path}></path>
+                                </svg>
+                                <span class="system-meters-value">${workspaceStorage.value}</span>
                             </${Row}>`}
                             ${ioMeter}
                             ${showRss && html`
