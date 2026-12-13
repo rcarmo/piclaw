@@ -57,7 +57,7 @@ export async function handleTurnActivity(pool: TurnActivityReader | undefined, u
   }
   if (!turn) return json({ error: "Not found" }, 404);
   const step = url.searchParams.get("step");
-  if (!step) return json(projectTurnActivity(turn, answerEntryId, { commentary: !live }));
+  if (!step) return json(projectTurnActivity(turn, answerEntryId));
   const imageParam = url.searchParams.get("image");
   if (imageParam !== null) {
     const index = /^\d{1,3}$/.test(imageParam) ? Number(imageParam) : -1;
