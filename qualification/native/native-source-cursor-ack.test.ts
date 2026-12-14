@@ -87,3 +87,61 @@ for(const revoked of ['source','closing'] as const)applicationTest(`${revoked} r
     expect(f.root.query('SELECT count(*) n FROM submissions').get()).toEqual({n:2});expect(f.calls()).toBe(1);
   }finally{revoke.mockRestore();f.root.exec('DROP TRIGGER IF EXISTS fail_native_source_ack');await f.close();}
 },30000);
+
+for (const revocation of ['delete post', 'dispose source'] as const) applicationTest(`${revocation}: a revoked queued native source cannot lock model controls or replay the input`, async () => {
+  const f = await nativeGoalFixture();
+  try {
+    await f.addAlternateModel();
+    const first = await f.send('Hold this native request');
+    await f.entered.promise;
+    const text = 'Do not execute this queued input';
+    const removed = await f.send(text, 'queue');
+    expect(removed.queued).toBe('followup');
+    if (revocation === 'delete post') {
+      const { handleDeletePostRequest } = await import('../../runtime/src/channels/web/post-mutations.js');
+      const deletion = await handleDeletePostRequest(f.channel, new Request(`https://fixture/post/${removed.row_id}`, { method:'DELETE' }), removed.row_id, false, 'web:default');
+      expect(await deletion.json()).toEqual({ deleted:1, ids:[removed.row_id] });
+    } else {
+      const change = f.root.query(`UPDATE service_effect_s01_sources SET state='disposed'
+        WHERE chat_jid='web:default' AND source_id=(SELECT id FROM messages WHERE rowid=?)`).run(removed.row_id);
+      expect(change.changes).toBe(1);
+    }
+    f.held.release();
+    await f.until(() => f.status(removed.submission_id) === 'unanswered');
+    expect(f.status(first.submission_id)).toBe('done');
+    expect(f.calls()).toBe(1);
+
+    const { handleAgentMessage } = await import('../../runtime/src/channels/web/handlers/agent.js');
+    const modelCommand = (content: string) => handleAgentMessage(f.channel, new Request('https://fixture/agent/default/message', {
+      method:'POST', headers:{ 'content-type':'application/json' }, body:JSON.stringify({ content }),
+    }), '/agent/default/message', 'web:default', 'default');
+    const response = await modelCommand('/model fixture/alternate');
+    expect(await response.json()).toMatchObject({ command:{ status:'success', model_label:'fixture/alternate' } });
+    expect(response.status).toBe(200);
+    expect(f.calls()).toBe(1);
+
+    const failed = () => f.root.query<{ record:string }, [number]>('SELECT record FROM submissions WHERE id=?').get(removed.submission_id)!.record;
+    const originalFailure = failed();
+    const { modelFailureNotice, parseModelFailure } = await import('../../runtime/durable-engine/src/host-model-failure.js');
+    const outcome = JSON.parse(originalFailure);
+    expect(outcome).toMatchObject({ status:'unanswered', reason:'model_error' });
+    expect(parseModelFailure(outcome.detail)).toMatchObject({ phase:'source', category:'message_source_lost' });
+    expect(modelFailureNotice(outcome.detail, removed.submission_id)).toContain('the session remains available');
+    expect(originalFailure).not.toContain(text);
+    expect(f.root.query('SELECT count(*) AS n FROM submissions').get()).toEqual({ n:2 });
+
+    const fresh = await f.send('Fresh input after model switch');
+    await f.until(() => f.status(fresh.submission_id) === 'done');
+    expect(f.calls()).toBe(2);
+    expect(f.root.query(`SELECT json_extract(e.record,'$.model[0].model') AS model FROM submissions s
+      JOIN entries e ON e.id=json_extract(s.record,'$.answer') WHERE s.id=?`).get(fresh.submission_id)).toEqual({ model:'alternate' });
+    expect(failed()).toBe(originalFailure);
+    const terminal = f.root.query('SELECT id,record FROM submissions ORDER BY id').all();
+    await f.reopen();
+    expect(f.calls()).toBe(2);
+    expect(f.root.query('SELECT id,record FROM submissions ORDER BY id').all()).toEqual(terminal);
+    expect(await (await modelCommand('/model')).json()).toMatchObject({
+      command:{ status:'success', message:expect.stringContaining('fixture/alternate (current)') },
+    });
+  } finally { await f.close(); }
+}, 30_000);

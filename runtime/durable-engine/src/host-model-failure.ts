@@ -2,7 +2,7 @@ import { isRetryableAssistantError, type AssistantMessage } from "@earendil-work
 import { isProxy } from "node:util/types";
 import { CREDENTIAL_STORAGE_FULL_MESSAGE } from "../../src/agent-pool/credential-storage-full.js";
 const phases = ["validation", "source", "admission", "provider", "conversion", "accounting"] as const;
-const categories = ["aborted", "timeout", "authentication", "rate_limit", "quota", "budget", "context_limit", "transport", "unavailable", "goal_lifecycle", "scheduled_source_lost", "source_integrity", "local_disk_full", "unknown"] as const;
+const categories = ["aborted", "timeout", "authentication", "rate_limit", "quota", "budget", "context_limit", "transport", "unavailable", "goal_lifecycle", "scheduled_source_lost", "message_source_lost", "source_integrity", "local_disk_full", "unknown"] as const;
 export type ModelFailurePhase = typeof phases[number];
 export interface ModelFailure {
   phase: ModelFailurePhase;
@@ -24,6 +24,11 @@ export class ScheduledSourceLost extends Error {
   constructor() { super("Scheduled source authority unavailable"); this.name = "ScheduledSourceLost"; }
 }
 
+/** One native message no longer has current source authority. The runtime still owns its store. */
+export class NativeMessageSourceLost extends Error {
+  constructor() { super("Native accepted message changed"); this.name = "NativeMessageSourceLost"; }
+}
+
 /** A loaded add-on lost its source identity. Never infer this from provider text. */
 export class InstalledAddonSourceChanged extends Error {
   constructor(label: string, version?: string) { super(`Installed ${label} source changed${version ? `. This Core release supports ${label} ${version}.` : ""}`); this.name = "InstalledAddonSourceChanged"; }
@@ -38,6 +43,8 @@ export function classifyModelFailure(phase: ModelFailurePhase, error: unknown): 
     return { phase, category: "goal_lifecycle" };
   if (phase === "source" && error && typeof error === "object" && !isProxy(error) && error instanceof ScheduledSourceLost)
     return { phase, category: "scheduled_source_lost" };
+  if (phase === "source" && error && typeof error === "object" && !isProxy(error) && error instanceof NativeMessageSourceLost)
+    return { phase, category: "message_source_lost" };
   if (phase === "source" && error && typeof error === "object" && !isProxy(error) && error instanceof InstalledAddonSourceChanged)
     return { phase, category: "source_integrity" };
   const parts: string[] = [], seen = new Set<object>();
@@ -107,7 +114,7 @@ export function parseModelFailure(detail: unknown): ModelFailure | undefined {
   const body=detail.startsWith(compactionPrefix)?detail.slice(compactionPrefix.length):detail;
   const match = body.match(/^Host model request failed \[phase=(\w+); category=(\w+)(?:; http=([45](?:\d\d|:\d:\d)))?(?:; evidence=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|hex:(?:[0-9a-f]{2}:){15}[0-9a-f]{2}))?(?:; retry=(connection error|rate limit|service unavailable|insufficient_quota))?(?:; context=(maximum context length exceeded))?(?:; upstream=hex:((?:[0-9a-f]{2}:){0,527}[0-9a-f]{2}))?\]$/);
   if (!match || !phases.includes(match[1] as ModelFailurePhase) || !categories.includes(match[2] as ModelFailure["category"])) return;
-  if ((match[2] === "goal_lifecycle" || match[2] === "scheduled_source_lost" || match[2] === "source_integrity") && match[1] !== "source") return;
+  if ((match[2] === "goal_lifecycle" || match[2] === "scheduled_source_lost" || match[2] === "message_source_lost" || match[2] === "source_integrity") && match[1] !== "source") return;
   if (match[5] && (match[5] === "insufficient_quota" ? match[2] !== "quota" && match[2] !== 'budget'
     : match[5] === "connection error" ? match[2] !== "transport"
     : match[5] === "rate limit" ? match[2] !== "rate_limit"
@@ -136,6 +143,7 @@ export function modelFailureNotice(detail: unknown, submissionId: number): strin
     context_limit: "The request exceeded the model's context or input limit.", transport: "The model connection failed.",
     goal_lifecycle: "The Goal input lifecycle changed.",
     scheduled_source_lost: "This scheduled run no longer had a valid lease or current task source. Piclaw stopped only this run, not other turns.",
+    message_source_lost: "An accepted message was deleted or no longer matched its saved source. PiClaw stopped this turn; the session remains available.",
     source_integrity: "A local integrity check stopped this turn because an installed add-on changed after it was loaded. This is a local installation problem, not a model-provider rejection.",
     local_disk_full: CREDENTIAL_STORAGE_FULL_MESSAGE,
     unavailable: "The model provider was unavailable.", unknown: "The model request failed or was denied.",

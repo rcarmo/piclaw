@@ -1473,9 +1473,10 @@ for(const billed of [false,true])test(`failed SDK outcome retains the provider-b
  const result=await f.models.completeSimple(f.model,context);expect(result.stopReason).toBe('error');expect(result.usage.cost.totalFromProvider).toBe(billed);expect(f.calls()).toBe(1);
 });
 
-for (const category of ["goal_lifecycle", "scheduled_source_lost"] as const) test(`${category} in the host header fence survives provider flattening without trusting provider wording`, async () => {
-  const { GoalRequestDenied, ScheduledSourceLost } = await import("../../runtime/durable-engine/src/host-model-failure.js");
-  const denial = category === "goal_lifecycle" ? new GoalRequestDenied("Goal input lifecycle changed") : new ScheduledSourceLost();
+for (const category of ["goal_lifecycle", "scheduled_source_lost", "message_source_lost"] as const) test(`${category} in the host header fence survives provider flattening without trusting provider wording`, async () => {
+  const { GoalRequestDenied, NativeMessageSourceLost, ScheduledSourceLost } = await import("../../runtime/durable-engine/src/host-model-failure.js");
+  const denial = category === "goal_lifecycle" ? new GoalRequestDenied("Goal input lifecycle changed")
+    : category === "scheduled_source_lost" ? new ScheduledSourceLost() : new NativeMessageSourceLost();
   const text = denial.message;
   for (const denied of [true, false]) {
     const f = await fixture();

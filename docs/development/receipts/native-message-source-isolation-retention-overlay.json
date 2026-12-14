@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "sourceParent": "cabdae19bbec9b4555012347847391310b0211f6",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/native-disk-full-retention-overlay.json",
+  "previousOverlaySha256": "acce8a4538c749e0f7cbab265723dcd421e61f5ee4bfb46442fa239fc83d244b",
+  "scope": "Isolate one revoked native message (#2293) without changing retained historical evidence or expense accounting.",
+  "rows": [
+    {
+      "path": "runtime/durable-engine/src/default-application-runtime.ts",
+      "beforeSha256": "e08392d0a68c1e00e629ca08c846a24981c6afd274ae01afaf5f7834902ec815",
+      "afterSha256": "4a8e5d09c1e878b6dd7f68422fca31331fa2e57d4e7cd6ed0cc159ba336d7813",
+      "purpose": "Keep lost source denials scoped to their exact SDK invocation and retain terminal evidence without publishing to a revoked source."
+    },
+    {
+      "path": "runtime/durable-engine/src/host-bindings.ts",
+      "beforeSha256": "06b36927276c0fb940c5bc66f4cbdac03459296a12139b4510678a57c1300846",
+      "afterSha256": "19ecc0f415189979b3fbaaa09205d0231a0604d9e3af9656c363adfcec961ed5",
+      "purpose": "Report failed exact message source proof separately from ownership, route, or database failures."
+    },
+    {
+      "path": "runtime/durable-engine/src/host-model-failure.ts",
+      "beforeSha256": "b39b5192569b81b5d32445829d6bea0c8a5d7e81f621e0c49e6abbeef8545bf5",
+      "afterSha256": "3c0841eefd9b0ff79e4f0727be25263c1a9269a5ca2c37ff1de6a015358289d7",
+      "purpose": "Record a non-retryable local source denial with a safe explanation independent of provider text."
+    },
+    {
+      "path": "runtime/durable-engine/src/host-models.ts",
+      "beforeSha256": "7616b9c2051f3fe16aa613e19f93fb3f4afc87503b6677c7bfb08ef7d50fea9f",
+      "afterSha256": "cb3e9853974bd14b183d9432d8059108ffcd2b6d61368de34620694d94b1f08f",
+      "purpose": "Preserve trusted source denial evidence if a provider flattens a callback failure into its own result."
+    }
+  ]
+}

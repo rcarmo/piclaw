@@ -34,9 +34,10 @@ export async function nativeGoalFixture(completeReplacement=false,holdGoalAuth=f
       out.push({type:'done',reason:message.stopReason,message});out.end(message);
     })();return out;
   };
-  host.registerNativeProvider({id:model.provider,name:'Fixture',getModels:()=>[model],auth:{apiKey:{name:'Keyless fixture',resolve:async()=>{if(onAuth)await onAuth();if(holdGoalAuth&&calls===1&&!authHeld){authHeld=true;authEntered.release();await authReleased.promise;}return {auth:{},source:'fixture'};}}},stream:run as any,streamSimple:run as any});
+  const catalog = [model];
+  host.registerNativeProvider({id:model.provider,name:'Fixture',getModels:()=>catalog,auth:{apiKey:{name:'Keyless fixture',resolve:async()=>{if(onAuth)await onAuth();if(holdGoalAuth&&calls===1&&!authHeld){authHeld=true;authEntered.release();await authReleased.promise;}return {auth:{},source:'fixture'};}}},stream:run as any,streamSimple:run as any});
   await host.refresh({allowNetwork:false});
-  const services:any={modelRuntime:host,modelRegistry:{getAvailable:()=>[model]}};
+  const services:any={modelRuntime:host,modelRegistry:{getAvailable:()=>catalog}};
   let backend=await createDefaultApplicationRuntime(owner,async()=>services),base=createRuntimeBaseServices({dataDir:workspace});
   let pool:AgentPool,channel:WebChannel;
   const bind=()=>{
@@ -54,6 +55,7 @@ export async function nativeGoalFixture(completeReplacement=false,holdGoalAuth=f
   const status=(id:number)=>(root.query('SELECT status FROM submissions WHERE id=?').get(id) as {status:string}|null)?.status;
   const stop=async()=>{const tool=addon.createGoalTools(()=> 'web:default',{async run<T>(_name:string,_args:unknown,_ctx:unknown,body:()=>Promise<T>):Promise<T>{return scope(body);}}).find((tool:any)=>tool.name==='goal_stop')!;return tool.execute('operator-stop',{reason:'user_needed',summary:'Stop the queued autonomous control'},undefined,undefined,{} as never);};
   return {root,owner,modelRuntime:host,model,get backend(){return backend;},get channel(){return channel;},get pool(){return pool;},entered,held,authEntered,authReleased,scope,state,command,send,queue,until,status,stop,calls:()=>calls,
+    async addAlternateModel(){catalog.push({...model,id:'alternate',name:'Alternate'});await host.refresh({allowNetwork:false});},
     async reopen(){await backend.close();await channel.stop();await base.queue.shutdown();await pool.shutdown();backend=await createDefaultApplicationRuntime(owner,async()=>services);base=createRuntimeBaseServices({dataDir:workspace});bind();},
     async close(){held.release();authReleased.release();await backend.close();await channel.stop();await base.queue.shutdown();await pool.shutdown();await closeDatabase();owner.release();},
   };

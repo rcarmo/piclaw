@@ -1,7 +1,7 @@
 import { durableIndexedText } from '../../src/db/durable-indexed-text.js';
 import { buildRecoverySurface } from "../../src/channels/web/a2ui/recovery.js";
 import { resolveAcceptedMessageThread } from "./host-message-thread.js";
-import { modelFailureNotice, parseModelFailure, GoalRequestDenied, ScheduledSourceLost } from "./host-model-failure.js";
+import { modelFailureNotice, parseModelFailure, GoalRequestDenied, NativeMessageSourceLost, ScheduledSourceLost } from "./host-model-failure.js";
 import { storeMessageInDatabase } from "../../src/db/messages.js";
 import { attachMediaToMessageInDatabase } from "../../src/db/media.js";
 import { getIdentityConfig } from "../../src/core/config.js";
@@ -978,14 +978,14 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
   const sideObservers = new Map<string, NonNullable<import("../../src/agent-pool/contracts.js").SidePromptOptions["onEvent"]>>();
   // The SDK may continue after a prompt hook throws. Carry expected denials to
   // the model bridge on the exact task signal, not the application lifetime.
-  const requestDenials = new WeakMap<AbortSignal, GoalRequestDenied | ScheduledSourceLost>();
+  const requestDenials = new WeakMap<AbortSignal, GoalRequestDenied | NativeMessageSourceLost | ScheduledSourceLost>();
   const failPromptClosed = (error: unknown, api: Parameters<typeof taskModelHookScope>[0]) => {
     const scope = taskModelHookScope(api);
-    if (scope && (error instanceof GoalRequestDenied || error instanceof ScheduledSourceLost ||
-        (scope.signal.aborted && error === scope.signal.reason))) {
+    const denial = error instanceof GoalRequestDenied || error instanceof NativeMessageSourceLost || error instanceof ScheduledSourceLost ? error : undefined;
+    if (scope && (denial || (scope.signal.aborted && error === scope.signal.reason))) {
       try { if (error instanceof GoalRequestDenied) assertGoal(); else assert(); }
       catch (fatal) { lifetime.abort(fatal); return; }
-      if (error instanceof GoalRequestDenied || error instanceof ScheduledSourceLost) requestDenials.set(scope.signal, error);
+      if (denial) requestDenials.set(scope.signal, denial);
       return;
     }
     lifetime.abort(error);
@@ -1569,6 +1569,16 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
           const applyGoal=status.status==="done"&&!result.answer?.processExit&&nativeGoalProjection?await nativeGoalProjection(primary,result):undefined;
           const publish = (plan?: ReturnType<typeof coreGoal.summarizeGoalPlan>) => admitSqliteWrite(root,()=>{
             assertReplyOwner();
+            if (failure?.category === "message_source_lost") {
+              try { runtime().assertCapturedSourceCurrent([primary]); }
+              catch (error) {
+                // The SDK retains the terminal receipt. A deleted or revoked
+                // source cannot own a timeline reply or its staged attachments.
+                if (!(error instanceof NativeMessageSourceLost)) throw error;
+                if (staged) takeNativeAnswerAttachments(root, primary, false);
+                return null;
+              }
+            }
             const threadId=resolveAcceptedMessageThread(root,primary);
             const prior=root.query("SELECT rowid,thread_id,is_bot_message,is_terminal_agent_reply FROM messages WHERE chat_jid=? AND id=?").get(input.chatJid,messageId) as {rowid:number;thread_id:number|null;is_bot_message:number;is_terminal_agent_reply:number}|null;
             if(prior){
