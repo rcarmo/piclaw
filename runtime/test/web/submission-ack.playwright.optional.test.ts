@@ -25,7 +25,7 @@ afterAll(() => server?.stop(true));
 for (const [engineName, engine] of Object.entries({ chromium, webkit })) {
   for (const skin of ["classic"]) browserTest(`${engineName}: ${skin} acknowledges submissions without SSE delay and deduplicates event order`, async () => {
     const browser = await engine.launch({ headless: true, ...(engineName === 'chromium' && process.env.PICLAW_TEST_CHROMIUM_PATH ? {executablePath:process.env.PICLAW_TEST_CHROMIUM_PATH} : {}) });
-    const context = await browser.newContext({ viewport: { width: 1024, height: 768 }, reducedMotion: "reduce", serviceWorkers: "block" });
+    const context = await browser.newContext({ viewport: { width: 1024, height: 768 }, hasTouch: true, reducedMotion: "reduce", serviceWorkers: "block" });
     const page = await context.newPage();
     const errors: string[] = [], unhandled = new Set<string>(), requests: string[] = [];
     page.on("pageerror", error => errors.push(error.message));
@@ -193,9 +193,16 @@ for (const [engineName, engine] of Object.entries({ chromium, webkit })) {
         }, {id,skin}, {timeout:1500});
       };
       await readHistory();
+      // Headless browsers have no software keyboard. Mimic Classic's smaller
+      // visual viewport while the composer is focused, and its expansion on blur.
+      const keyboardViewport = await page.addStyleTag({ content: ':root:has(.compose-box textarea:focus) { --app-height: calc(100dvh - 220px); }' });
       await input.fill('Latency probe submission');
-      await input.press('Enter');
+      await waitForSubmitReady();
+      expect(await input.evaluate(el => document.activeElement === el)).toBe(true);
+      await page.getByTestId('send-button').tap();
       await page.locator('[data-submission-state="sending"]').waitFor({ timeout: 1500 });
+      await keyboardViewport.evaluate(style => style.remove());
+      expect(await input.evaluate(el => document.activeElement === el)).toBe(true);
       expect(await page.locator('[data-submission-state="sending"]').textContent()).toContain('Sending');
       expect(await page.locator('[data-submission-state="sending"]').getAttribute('class')).toContain('agent-status');
       expect(await page.locator('[data-submission-state="sending"] .agent-status-spinner, [data-submission-state="sending"] .agent-status-panel__spinner').count()).toBe(1);
