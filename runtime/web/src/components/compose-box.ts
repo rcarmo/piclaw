@@ -1827,6 +1827,16 @@ export function ComposeBox({
         return true;
     };
 
+    const keepSessionPickerTextFocus = (event: MouseEvent) => {
+        const active = document.activeElement;
+        if (event.button !== 0 || !active) return;
+        if (active === textareaRef.current || (sessionPopupRef.current?.contains(active) && active.matches('.compose-session-search'))) {
+            // Blurring on press can move the picker as the soft keyboard closes,
+            // before click reaches the button. Keep native click and touch scrolling.
+            event.preventDefault();
+        }
+    };
+
     const toggleSessionPopup = (event) => {
         event?.preventDefault?.();
         event?.stopPropagation?.();
@@ -3849,6 +3859,7 @@ export function ComposeBox({
                                                 aria-label=${`${label}; chat ${chat.chat_jid}; root ${rootJid}; ${modelLabel ? `model ${modelLabel}; ` : ''}${lifecycleBadges.join(', ') || 'idle'}`}
                                                 class=${`compose-model-popup-item session-item${archived ? ' archived' : ''}${sessionPopupIndex === listIndex ? ' active' : ''}`}
                                                 data-testid="session-item"
+                                                onMouseDown=${keepSessionPickerTextFocus}
                                                 onClick=${() => {
                                                     if (archived) {
                                                         void handleRestoreSession(chat.chat_jid);
@@ -4039,6 +4050,7 @@ export function ComposeBox({
                                 type="button"
                                 class=${`compose-session-trigger compose-session-trigger-pill${showSessionPopup ? ' active' : ''}`}
                                 data-testid="session-switcher"
+                                onMouseDown=${keepSessionPickerTextFocus}
                                 onClick=${toggleSessionPopup}
                                 title=${currentSessionAgent?.chat_jid || currentChatJid}
                                 aria-label=${currentSessionAgent?.agent_name

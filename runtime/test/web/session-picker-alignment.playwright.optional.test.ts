@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { chromium, type Browser, type Page } from "playwright";
+import { chromium, devices, webkit, type Browser, type Page } from "playwright";
 
 const optionalBrowserTest = process.env.PICLAW_RUN_OPTIONAL_BROWSER_TESTS === "1" ? test : test.skip;
 let browser: Browser | null = null;
@@ -153,6 +153,35 @@ optionalBrowserTest("tablet picker pages through results and Escape restores tri
     expect(await page.getByTestId("session-switcher").evaluate(node => document.activeElement === node)).toBe(true);
   } finally { await page.close(); }
 });
+
+for (const [engine, launcher] of Object.entries({ chromium, webkit })) {
+  optionalBrowserTest(`${engine}: one iPad tap switches sessions without an intervening keyboard dismissal`, async () => {
+    const touchBrowser = await launcher.launch();
+    try {
+      const page = await touchBrowser.newPage({ ...devices["iPad (gen 7)"] });
+      page.setDefaultTimeout(4000);
+      await page.goto(baseUrl);
+      // Headless browsers have no software keyboard. Model its effect on the
+      // composer position and observe focus before the click closes the picker.
+      await page.addStyleTag({ content: `.session-picker-fixture:has(textarea:focus, .compose-session-search:focus) { height: calc(100% - 220px); }` });
+      await page.locator("textarea").focus();
+      await page.getByTestId("session-switcher").tap();
+      const search = page.locator(".compose-session-search");
+      await search.waitFor();
+      expect(await search.evaluate(node => document.activeElement === node)).toBe(true);
+      const target = page.getByRole("option", { name: /chat web:root-0:branch:1;/ });
+      await target.evaluate(node => {
+        node.addEventListener("mouseup", () => {
+          document.body.dataset.focusBeforeSelection = document.activeElement?.id ?? "";
+        }, { once: true });
+      });
+      await target.tap();
+      await page.waitForFunction(() => document.querySelector("#session-picker-action")?.textContent === "switch:web:root-0:branch:1", null, { timeout: 1500 });
+      expect(await page.locator("body").getAttribute("data-focus-before-selection")).toBe("compose-session-search");
+      expect(await page.getByTestId("session-popup").count()).toBe(0);
+    } finally { await touchBrowser.close(); }
+  }, 15000);
+}
 
 optionalBrowserTest("phone picker uses safe-area sheet geometry and can reveal archived matches", async () => {
   const page = await openPicker(412, 915);
