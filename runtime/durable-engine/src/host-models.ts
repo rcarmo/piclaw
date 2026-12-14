@@ -3,7 +3,7 @@ import { createLogger } from "../../src/utils/logger.js";
 import { captureCredentialStorageFailure } from "../../src/agent-pool/runtime-credential-store.js";
 import { taskModelRequestScope, type TaskModelRequestScope } from "./task-model-boundary-shim.js";
 import { isBoxedPrimitive, isPromise, isProxy } from "node:util/types";
-import { GoalRequestDenied, ScheduledSourceLost, classifyModelFailure, modelFailureDetail, type ModelFailure, type ModelFailurePhase } from "./host-model-failure.js";
+import { GoalRequestDenied, NativeMessageSourceLost, ScheduledSourceLost, classifyModelFailure, modelFailureDetail, type ModelFailure, type ModelFailurePhase } from "./host-model-failure.js";
 import { modelFailureUpstreamMessage, type ModelFailureEvidence } from "./host-model-failure-evidence.js";
 const log = createLogger("durable.models");
 import {
@@ -341,7 +341,7 @@ export function createHostModels(
     let codex: Awaited<ReturnType<HostCodexModelServices["bind"]>> | undefined;
     let transportAbort: AbortController | undefined;
     let providerResult: { result(): Promise<AssistantMessage> } | undefined;
-    let sourceDenial: GoalRequestDenied | ScheduledSourceLost | undefined;
+    let sourceDenial: GoalRequestDenied | NativeMessageSourceLost | ScheduledSourceLost | undefined;
     let observed = false;
     const observeUsage = (message: AssistantMessage) => {
       if (observed || !terminalUsage) return;
@@ -406,7 +406,7 @@ export function createHostModels(
           try { checkSource(); } catch (error) {
             // The provider may catch a callback rejection and return only its text.
             // Preserve provenance from this invocation's trusted source guard.
-            if (error && typeof error === "object" && !isProxy(error) && (error instanceof GoalRequestDenied || error instanceof ScheduledSourceLost)) sourceDenial = error;
+            if (error && typeof error === "object" && !isProxy(error) && (error instanceof GoalRequestDenied || error instanceof NativeMessageSourceLost || error instanceof ScheduledSourceLost)) sourceDenial = error;
             throw error;
           }
         };
@@ -566,7 +566,7 @@ export function createHostModels(
         }
         // A proven local source revocation takes precedence over a provider echo.
         // Keep the actual provider result in the private receipt and preserve usage.
-        const localDenial = cause && typeof cause === "object" && !isProxy(cause) && cause instanceof ScheduledSourceLost ? cause
+        const localDenial = cause && typeof cause === "object" && !isProxy(cause) && (cause instanceof NativeMessageSourceLost || cause instanceof ScheduledSourceLost) ? cause
           : phase === "provider" || cause === sourceDenial ? sourceDenial : undefined;
         const failure: ModelFailure = localDenial ? classifyModelFailure("source", localDenial)
           : phase === "provider" && credentials.diskFull && providerFailure?.category !== "aborted" ? { phase, category: "local_disk_full" }
@@ -586,7 +586,7 @@ export function createHostModels(
         }
         // Provider explanation is redacted and byte-encoded separately from retry
         // classification. Never retain partial output or private exception stacks.
-        const upstreamMessage = failure.category === "goal_lifecycle" || failure.category === "scheduled_source_lost" || failure.category === "local_disk_full" ? undefined
+        const upstreamMessage = failure.category === "goal_lifecycle" || failure.category === "scheduled_source_lost" || failure.category === "message_source_lost" || failure.category === "local_disk_full" ? undefined
           : modelFailureUpstreamMessage(providerError ?? (failure.category === "source_integrity" ? cause : undefined));
         const error: AssistantMessage = { role: "assistant", content: [], api: model.api,
           provider: model.provider, model: model.id, timestamp: Date.now(),

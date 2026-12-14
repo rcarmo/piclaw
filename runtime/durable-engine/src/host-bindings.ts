@@ -7,7 +7,7 @@ import { getQueuedInputIntent } from "../../src/service-effects/current-piclaw/q
 import type { ConversationId, SubmissionId } from "@earendil-works/pi-durable";
 import { hashCanonicalRequest } from "../../../runtime/src/service-effects/contracts/common.js";
 import { inputSnapshot, isNativeMessageInput, isNativeScheduledInput, type AcceptedInput, type HostInputBinding, type HostDurableBindings } from "./host-runtime.js";
-import { ScheduledSourceLost } from "./host-model-failure.js";
+import { NativeMessageSourceLost, ScheduledSourceLost } from "./host-model-failure.js";
 
 export interface HostBindingOptions {
   readonly domain: string;
@@ -106,11 +106,11 @@ export function createHostDurableBindings(db: Database, options: HostBindingOpti
       JOIN messages m ON m.chat_jid=s.chat_jid AND m.id=s.source_id AND m.is_bot_message=0
       WHERE s.chat_jid=? AND s.source_seq=? AND s.kind='message'`).get(i.chatJid,i.sourceSeq) as
       {source_id:string;payload_ref:string;state:string;rowid:number}|null;
+    assertOwner();
     if (!source || source.source_id!==i.sourceId || source.payload_ref!==i.payloadRef ||
       !["pending","consumed"].includes(source.state) ||
       ![`message-row:${source.rowid}`,`queued-source:${i.sourceId}`].includes(i.payloadRef) ||
-      i.requestId!==`message:${source.rowid}:${i.sourceId}`) throw Error("Native accepted message changed");
-    assertOwner();
+      i.requestId!==`message:${source.rowid}:${i.sourceId}`) throw new NativeMessageSourceLost();
   }
   function readBinding(i: AcceptedInput, table: "piclaw_durable_bindings_v1" | "piclaw_durable_intent_bindings_v1"): HostInputBinding | null {
     assertHostSchema(db);
