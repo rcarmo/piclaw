@@ -1487,6 +1487,69 @@ export function Post({ post, onClick, onHashtagClick, onMessageRef, onScrollToMe
     const thinkingRef = allowThinking ? blocks.find(b => b?.type === 'thinking_ref') : undefined;
     const a2uiFallback = a2uiBlocks.length === 1 ? a2uiBlocks[0].fallback_text.trim() : '';
     const hideRenderedFallback = Boolean(a2uiFallback) && displayContent?.trim() === a2uiFallback;
+    // Resolve attachment names before Markdown sanitisation can strip their URLs.
+    const imageItems: Array<{ id: number; annotations?: unknown; mimeType?: string }> = [];
+    const fileIds = [];
+    const attachmentEntries = [];
+    const resourceLinks = [];
+    const resources = [];
+    const generatedWidgets = [];
+    const textAnnotations = [];
+    let mediaIndex = 0;
+
+    if (blocks.length > 0) {
+        blocks.forEach((block) => {
+            if (allowAnnotations && block?.type === 'text' && block.annotations) {
+                textAnnotations.push(block.annotations);
+            }
+            if (allowWidgets && block?.type === 'generated_widget') {
+                generatedWidgets.push(block);
+            } else if (allowMedia && block?.type === 'resource_link') {
+                resourceLinks.push(block);
+            } else if (allowMedia && block?.type === 'resource') {
+                resources.push(block);
+            } else if (allowMedia && block?.type === 'file') {
+                const id = mediaIds[mediaIndex++];
+                if (id) {
+                    fileIds.push(id);
+                    attachmentEntries.push({ id, name: block?.name || block?.filename || block?.title });
+                }
+            } else if (allowMedia && (block?.type === 'image' || !block?.type)) {
+                const id = mediaIds[mediaIndex++];
+                if (id) {
+                    const mimeType =
+                        typeof block?.mime_type === 'string' ? block.mime_type : undefined;
+                    imageItems.push({ id, annotations: block?.annotations, mimeType });
+                    attachmentEntries.push({ id, name: block?.name || block?.filename || block?.title });
+                }
+            }
+        });
+    } else if (allowMedia && mediaIds.length > 0) {
+        const treatAsFiles = attachments.length > 0;
+        mediaIds.forEach((id, index) => {
+            const ref = attachments[index] || null;
+            attachmentEntries.push({ id, name: ref?.label || null });
+            if (treatAsFiles) {
+                fileIds.push(id);
+            } else {
+                imageItems.push({ id, annotations: null });
+            }
+        });
+    }
+
+    if (attachments.length > 0) {
+        attachments.forEach((ref) => {
+            if (!ref?.id) return;
+            const match = attachmentEntries.find((entry) => String(entry.id) === String(ref.id));
+            if (match && !match.name) {
+                match.name = ref.label;
+            }
+        });
+    }
+
+    const { content: resolvedContent, usedIds } = resolveInlineAttachments(displayContent, attachmentEntries);
+    displayContent = resolvedContent;
+
     const shouldRenderContent = Boolean(displayContent) && !isHardTruncated && !hideRenderedFallback;
     const highlightQueryText = typeof highlightQuery === 'string' ? highlightQuery.trim() : '';
     const projectRepository = useChatProjectRepository(post.chat_jid, post.project_repository);
@@ -1683,68 +1746,6 @@ export function Post({ post, onClick, onHashtagClick, onMessageRef, onScrollToMe
         speakPostText(post.id, speakableText);
     };
 
-    // Separate images from files using content_blocks info
-    const imageItems: Array<{ id: number; annotations?: unknown; mimeType?: string }> = [];
-    const fileIds = [];
-    const attachmentEntries = [];
-    const resourceLinks = [];
-    const resources = [];
-    const generatedWidgets = [];
-    const textAnnotations = [];
-    let mediaIndex = 0;
-
-    if (blocks.length > 0) {
-        blocks.forEach((block) => {
-            if (allowAnnotations && block?.type === 'text' && block.annotations) {
-                textAnnotations.push(block.annotations);
-            }
-            if (allowWidgets && block?.type === 'generated_widget') {
-                generatedWidgets.push(block);
-            } else if (allowMedia && block?.type === 'resource_link') {
-                resourceLinks.push(block);
-            } else if (allowMedia && block?.type === 'resource') {
-                resources.push(block);
-            } else if (allowMedia && block?.type === 'file') {
-                const id = mediaIds[mediaIndex++];
-                if (id) {
-                    fileIds.push(id);
-                    attachmentEntries.push({ id, name: block?.name || block?.filename || block?.title });
-                }
-            } else if (allowMedia && (block?.type === 'image' || !block?.type)) {
-                const id = mediaIds[mediaIndex++];
-                if (id) {
-                    const mimeType =
-                        typeof block?.mime_type === 'string' ? block.mime_type : undefined;
-                    imageItems.push({ id, annotations: block?.annotations, mimeType });
-                    attachmentEntries.push({ id, name: block?.name || block?.filename || block?.title });
-                }
-            }
-        });
-    } else if (allowMedia && mediaIds.length > 0) {
-        const treatAsFiles = attachments.length > 0;
-        mediaIds.forEach((id, index) => {
-            const ref = attachments[index] || null;
-            attachmentEntries.push({ id, name: ref?.label || null });
-            if (treatAsFiles) {
-                fileIds.push(id);
-            } else {
-                imageItems.push({ id, annotations: null });
-            }
-        });
-    }
-
-    if (attachments.length > 0) {
-        attachments.forEach((ref) => {
-            if (!ref?.id) return;
-            const match = attachmentEntries.find((entry) => String(entry.id) === String(ref.id));
-            if (match && !match.name) {
-                match.name = ref.label;
-            }
-        });
-    }
-
-    const { content: resolvedContent, usedIds } = resolveInlineAttachments(displayContent, attachmentEntries);
-    displayContent = resolvedContent;
     const { filteredImageItems, filteredFileIds } = filterResolvedAttachmentItems(imageItems.filter(item => !playbackMedia?.has(item.id)), fileIds, usedIds);
     const attachmentPills = attachments.length > 0
         ? attachments.map((ref, idx) => ({

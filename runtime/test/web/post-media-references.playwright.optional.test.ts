@@ -42,6 +42,9 @@ beforeAll(async () => {
     [2, insert('voice.wav', 'audio/wav', fixtures.get(2)!)],
     [3, insert('photo.png', 'image/png', Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j8v8AAAAASUVORK5CYII=', 'base64'))],
     [5, insert('notes.txt', 'text/plain', new TextEncoder().encode('notes'))],
+    [6, insert('chart.svg', 'image/svg+xml', new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" width="160" height="80"><style>rect{fill:#5796c9}</style><rect width="160" height="80"/><text x="8" y="30">Token chart</text></svg>'))],
+    [7, insert('chart.svg', 'image/svg+xml', new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" width="180" height="90"><rect width="180" height="90" fill="#459b87"/></svg>'))],
+    [8, insert('report.csv', 'text/csv', new TextEncoder().encode('model,tokens\nexample,42\n'))],
   ]);
   const bundle = await build({ entryPoints: [resolve(import.meta.dir, 'fixtures/post-media-reference-fixture.ts')], bundle: true, write: false, format: 'esm', platform: 'browser', target: 'es2022', external: ['#editor-vendor/codemirror'] });
   server = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch(req) {
@@ -74,6 +77,42 @@ afterAll(async () => {
 });
 
 for (const engine of ['chromium', 'webkit']) {
+  browserTest(`${engine} Classic: filename attachments resolve before Markdown rendering`, async () => {
+    const origin = server.url.origin;
+    const context = await browsers.get(engine)!.newContext({ hasTouch: engine === 'webkit', viewport: { width: engine === 'webkit' ? 390 : 1120, height: 780 } });
+    try {
+      await context.addCookies([{ name: 'fixture_media', value: 'allowed', url: origin }]);
+      const page = await context.newPage();
+      const errors: string[] = [];
+      page.on('pageerror', error => errors.push(error.message));
+      await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+      page.setDefaultTimeout(7500);
+      await page.goto(`${origin}/?filename-attachments`);
+      const chart = page.locator('.post-content img[alt="Token chart"]');
+      await chart.waitFor({ state: 'attached' });
+      expect(errors).toEqual([]);
+      expect(await chart.getAttribute('src')).toBe('/media/6');
+      await page.waitForFunction(() => document.querySelector<HTMLImageElement>('.post-content img[alt="Token chart"]')?.naturalWidth === 160);
+      expect(await page.locator('.post-content img[alt="Raster chart"]').getAttribute('src')).toBe('/media/3');
+      expect(await page.locator('.post-content').getByRole('link', { name: 'CSV download' }).getAttribute('href')).toBe('/media/8');
+      expect(await page.locator('.post-content svg').count()).toBe(0);
+      const svg = await context.request.get(`${origin}/media/6`);
+      expect(svg.status()).toBe(200);
+      expect(svg.headers()['content-type']).toBe('image/svg+xml');
+      expect(svg.headers()['content-disposition']).toStartWith('attachment;');
+      for (const theme of ['light', 'dark']) {
+        await page.emulateMedia({ colorScheme: theme });
+        expect(await chart.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth === 160)).toBe(true);
+      }
+      // The visible Markdown stays identical while a replacement attachment
+      // changes its media ID. The memoised image must follow the new ID.
+      await page.getByRole('button', { name: 'Replace chart attachment' }).click();
+      await page.waitForFunction(() => document.querySelector<HTMLImageElement>('.post-content img[alt="Token chart"]')?.naturalWidth === 180);
+      expect(await chart.getAttribute('src')).toBe('/media/7');
+      expect(errors).toEqual([]);
+    } finally { await context.close(); }
+  }, 20_000);
+
   browserTest(`${engine} Classic: local media references reuse attachment pills and only play in the modal`, async () => {
     const touch = engine === 'webkit';
     const origin = server.url.origin;

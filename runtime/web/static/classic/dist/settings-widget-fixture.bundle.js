@@ -1674,5 +1674,5 @@ ${X}`;if(!window.confirm(Q))return;if(G&&!window.confirm(n("settings.tasks.confi
     </div>
   `}function cR(){nR(),sR(),iR();let e=new URLSearchParams(window.location.search);l$(e.get("section")||"general");let t=document.getElementById("settings-widget-fixture-root")||document.body.appendChild(document.createElement("div"));t.id="settings-widget-fixture-root",Il(m`<${aR} />`,t),window.piclawWidget?.ready?.({title:"Settings fixture",mockMode:Rs})}cR();
 
-//# debugId=6508971E417E51D064756E2164756E21
+//# debugId=3AD30F28425484F264756E2164756E21
 //# sourceMappingURL=settings-widget-fixture.bundle.js.map

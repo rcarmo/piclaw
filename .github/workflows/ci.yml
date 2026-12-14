@@ -112,6 +112,7 @@ jobs:
         run: |
           bun run test:local --cwd runtime -- bun test --timeout=30000 test/web/svg-images.optional.test.ts
           PICLAW_OPTIONAL_BROWSER=webkit bun run test:local --cwd runtime -- bun test --timeout=30000 test/web/svg-images.optional.test.ts
+          bun run test:local --cwd runtime -- bun test --timeout=30000 test/web/post-media-references.playwright.optional.test.ts
           bun run test:local --cwd runtime -- bun test --timeout=30000 test/web/pele-renderer.playwright.optional.test.ts
           PICLAW_OPTIONAL_BROWSER=webkit bun run test:local --cwd runtime -- bun test --timeout=30000 test/web/pele-renderer.playwright.optional.test.ts
 
