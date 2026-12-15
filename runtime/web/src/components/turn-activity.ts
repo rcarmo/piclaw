@@ -544,8 +544,8 @@ export function LiveTurnActivity({ chatJid, status, draft, thought, turnId, stat
                                     ? html`<${ToolStep} key=${step.id} step=${step} chatJid=${chatJid} messageId=${null} live=${true} liveOutput=${liveOutputs.get(step.tool.call_id) || ''} />`
                                     : html`<${TextStep} key=${step.id} step=${step} chatJid=${chatJid} messageId=${null} />`)}
                                 ${showThinkingTail && html`<li class="turn-activity-step turn-activity-thinking turn-activity-live-thinking"><div class="turn-activity-markdown">${thinkingTail}</div></li>`}
+                                ${!activity && html`<li class="turn-activity-step"><span class="turn-activity-note">Loading…</span></li>`}
                             </ol>
-                            ${!activity && html`<p class="turn-activity-note">Loading…</p>`}
                         `}
                     </div>
                 </div>`}
