@@ -33,7 +33,6 @@ function generateImageViewerPage(): string {
   @media (prefers-color-scheme:dark) { :root { color-scheme:dark; --viewer-bg:#171b22; --viewer-fg:#e6edf3; --viewer-muted:#a2afbf; --viewer-panel:#242b36; --viewer-border:#586577; --viewer-accent:#79c0ff; } }
   :root[data-image-surface="light"] img { background:#ffffff; color-scheme:light; }
   :root[data-image-surface="dark"] img { background:#171b22; color-scheme:dark; }
-  :root[data-image-surface="transparent"] img { background:transparent; }
 
   html, body {
     width: 100%;
@@ -65,7 +64,6 @@ function generateImageViewerPage(): string {
     max-width: none; max-height: none;
     flex: 0 0 auto;
     border-radius: 2px;
-    background: var(--viewer-bg);
   }
   /* Hover toolbar — top-right */
   #toolbar-trigger { position: fixed; top: 0; right: 0; width: 140px; height: 24px; z-index: 99; }
@@ -97,7 +95,7 @@ function generateImageViewerPage(): string {
 <body>
 <div id="toolbar-trigger"></div>
 <div id="toolbar">
-  <select id="imageSurface" aria-label="Image background"><option value="theme">Theme</option><option value="light">Light</option><option value="dark">Dark</option><option value="transparent">Transparent</option></select>
+  <select id="imageSurface" aria-label="Image background"><option value="transparent">Transparent</option><option value="light">Light</option><option value="dark">Dark</option></select>
   <button aria-label="Zoom out" id="zoomOut">−</button>
   <span class="zoom-label" id="zoomLabel">100%</span>
   <button aria-label="Zoom in" id="zoomIn">+</button>

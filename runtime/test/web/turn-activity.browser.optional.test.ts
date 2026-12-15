@@ -56,7 +56,8 @@ const delegateActivity = {
 beforeAll(async () => {
   if (!enabled) return;
   const sharp = (await import('sharp')).default;
-  thumbnail = await sharp({ create: { width: 320, height: 160, channels: 3, background: '#2060c0' } }).webp().toBuffer();
+  thumbnail = await sharp({ create: { width: 300, height: 140, channels: 4, background: '#2060c0' } })
+    .extend({ top: 10, bottom: 10, left: 10, right: 10, background: '#00000000' }).webp().toBuffer();
   const build = await Bun.build({ entrypoints: [join(import.meta.dir, 'fixtures/turn-activity-fixture.ts')], target: 'browser', format: 'esm' });
   if (!build.success) throw new AggregateError(build.logs, 'Turn activity fixture build failed');
   server = Bun.serve({ hostname: '127.0.0.1', port: Number(process.env.PICLAW_BROWSER_FIXTURE_PORT ?? 0), async fetch(req) {
@@ -552,6 +553,7 @@ browserTest('tool image previews appear beside the title and in the open card, s
     const rowImage = codemode.locator('.turn-activity-tool-header .turn-activity-thumbs img');
     await page.waitForFunction(() => document.querySelectorAll('#post-41 .turn-activity-tool:last-child .turn-activity-thumbs img').length === 1);
     expect(await rowImage.getAttribute('alt')).toBe('');
+    expect(await rowImage.evaluate(img => getComputedStyle(img).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
     await page.waitForFunction(() => (document.querySelector('#post-41 .turn-activity-tool:last-child .turn-activity-thumbs img') as HTMLImageElement | null)?.naturalWidth === 320);
     const rowBox = await rowImage.boundingBox();
     expect(rowBox!.height).toBeLessThanOrEqual(20.5);
@@ -562,6 +564,7 @@ browserTest('tool image previews appear beside the title and in the open card, s
     const cardImage = codemode.locator('.turn-activity-images img');
     await page.waitForFunction(() => document.querySelectorAll('#post-41 .turn-activity-tool:last-child .turn-activity-images img').length === 1);
     expect(await cardImage.getAttribute('alt')).toBe('Image 1 returned by codemode (preview)');
+    expect(await cardImage.evaluate(img => getComputedStyle(img).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
     await page.waitForFunction(() => (document.querySelector('#post-41 .turn-activity-tool:last-child .turn-activity-images img') as HTMLImageElement | null)?.complete);
     const cardBox = await cardImage.boundingBox();
     expect(cardBox!.width).toBeLessThanOrEqual(240.5);

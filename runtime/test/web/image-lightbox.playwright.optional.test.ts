@@ -12,7 +12,8 @@ const browsers = new Map<string, Browser>();
 let image: Buffer;
 beforeAll(async () => {
   if (!enabled) return;
-  image = await sharp({create:{width:1600,height:1000,channels:4,background:'#2463eb'}}).png().toBuffer();
+  image = await sharp({create:{width:1580,height:980,channels:4,background:'#2463eb'}})
+    .extend({top:10,bottom:10,left:10,right:10,background:'#00000000'}).png().toBuffer();
   const bundle = await build({ entryPoints:[join(import.meta.dir,'fixtures/image-lightbox-fixture.ts')], bundle:true,write:false,format:'esm',platform:'browser',target:'es2022',jsx:'automatic',jsxImportSource:'preact',external:['#editor-vendor/codemirror'] });
   server = Bun.serve({hostname:'127.0.0.1',port:0,fetch(req){
     const url=new URL(req.url);
@@ -28,6 +29,17 @@ beforeAll(async () => {
   browsers.set('webkit',await webkit.launch({headless:true}));
 }, 30000);
 afterAll(async()=>{for(const browser of browsers.values())await browser.close();server?.stop(true);});
+for (const engine of ['chromium', 'webkit']) {
+  browserTest(`${engine}: attachment image preview does not paint its transparent padding`, async () => {
+    const page = await browsers.get(engine)!.newPage();
+    try {
+      await page.goto(`${server.url}?surface=attachment`);
+      const image = page.locator('.attachment-preview-image');
+      await image.evaluate((img: HTMLImageElement) => img.decode());
+      expect(await image.evaluate(img => getComputedStyle(img).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
+    } finally { await page.close(); }
+  }, 20000);
+}
 for(const engine of ['chromium','webkit'])for(const skin of ['classic'])for(const surface of ['thumbnail']) for (const viewport of [{width:320,height:640},{width:600,height:400},{width:900,height:780}]) {
   browserTest(`${engine} ${skin} ${surface} ${viewport.width}px: narrow pane preview covers the viewport`,async()=>{
     const context=await browsers.get(engine)!.newContext({viewport,reducedMotion:'reduce'});
