@@ -1681,7 +1681,6 @@
     object-fit: cover;
     border-radius: 3px;
     border: 1px solid color-mix(in srgb, var(--border-color) 80%, transparent);
-    background: var(--bg-secondary);
 }
 
 .turn-activity-thumbs-more {
@@ -1705,7 +1704,6 @@
     height: auto;
     border-radius: 6px;
     border: 1px solid var(--border-color);
-    background: var(--bg-secondary);
 }
 
 .turn-activity-duration {

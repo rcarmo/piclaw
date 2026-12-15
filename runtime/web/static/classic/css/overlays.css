@@ -137,6 +137,9 @@
     width: 100%;
     min-height: 60vh;
     border: 0;
+}
+
+.attachment-preview-frame {
     background: white;
 }
 
