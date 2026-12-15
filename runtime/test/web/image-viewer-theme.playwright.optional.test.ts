@@ -10,7 +10,7 @@ let server: ReturnType<typeof Bun.serve>;
 const browsers: Record<string, Browser> = {};
 const evidence = join(import.meta.dir, "../../../.artifacts/svg-themes");
 const image =
-  '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="120"><rect width="240" height="120" fill="#ffeedd"/><text x="10" y="65" fill="#123456">Authored colour</text></svg>';
+  '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="120"><rect x="8" y="8" width="224" height="104" fill="#ffeedd"/><text x="10" y="65" fill="#123456">Authored colour</text></svg>';
 beforeAll(async () => {
   if (!enabled) return;
   await mkdir(evidence, { recursive: true });
@@ -65,6 +65,8 @@ for (const engine of ["chromium", "webkit"])
         const frame = page.frameLocator("iframe");
         await frame.locator("img").waitFor();
         const source = await frame.locator("img").getAttribute("src");
+        const imageBackground = () => frame.locator("img").evaluate(e => getComputedStyle(e).backgroundColor);
+        expect(await imageBackground()).toBe("rgba(0, 0, 0, 0)");
         expect(
           await frame
             .locator("body")
@@ -89,6 +91,7 @@ for (const engine of ["chromium", "webkit"])
             .evaluate((e) => getComputedStyle(e).backgroundColor),
         ).toBe("rgb(32, 16, 40)");
         expect(await frame.locator("img").getAttribute("src")).toBe(source);
+        expect(await imageBackground()).toBe("rgba(0, 0, 0, 0)");
         for (const [value, expected] of [
           ["light", "rgb(255, 255, 255)"],
           ["dark", "rgb(23, 27, 34)"],
