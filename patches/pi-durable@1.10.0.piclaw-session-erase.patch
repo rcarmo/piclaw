@@ -308,7 +308,7 @@ diff --git a/dist/harness/view.js b/dist/harness/view.js
      report(error) {
          this.#session.report(error);
 diff --git a/dist/storage/sqlite/storage.js b/dist/storage/sqlite/storage.js
-index 047a2a4..d83f596 100644
+index 047a2a4..ca2b6e7 100644
 --- a/dist/storage/sqlite/storage.js
 +++ b/dist/storage/sqlite/storage.js
 @@ -1,4 +1,6 @@
@@ -417,11 +417,18 @@ index 047a2a4..d83f596 100644
              throw new StorageRequestError(`Unknown conversation: ${conversationId}`);
          let upper = atOrBeforeEntryId;
          while (true) {
-@@ -255,12 +281,12 @@ export class SqliteStorage {
+@@ -255,12 +281,19 @@ export class SqliteStorage {
              conversation = (await this.readConversation(conversation.parent.conversationId));
          }
      }
 -    async readEntries(query, limit, cursor) {
++    async readEntryPage(sql, params, context) {
++        const read = this.db[Symbol.for("piclaw.durable.read-entry-page.v1")];
++        if (typeof read === "function" && this.schema.tables.entries === "entries" && params.at(-1) > 16)
++            return read.call(this.db, sql, params, context?.abortSignal);
++        const rows = await this.db.all(sql, ...params);
++        return rows.map(({ record, raw_bytes }) => ({ entry: parseJson(record), raw_bytes }));
++    }
 +    async readEntries(query, limit, cursor, context) {
          const { order, after } = scanStart(query.order, cursor, "descending");
          if (order === "ascending")
@@ -433,7 +440,19 @@ index 047a2a4..d83f596 100644
              throw new StorageRequestError(`Unknown conversation: ${query.conversationId}`);
          let upper = query.maxEntryId;
          if (after !== undefined)
-@@ -290,10 +316,10 @@ export class SqliteStorage {
+@@ -278,8 +311,9 @@ export class SqliteStorage {
+                 params.push(upper);
+             }
+             params.push(limit + 1 - values.length);
+-            const rows = await this.db.all(`SELECT record FROM ${this.schema.tables.entries} WHERE ${clauses.join(" AND ")} ORDER BY id DESC ${BOUND_LIMIT}`, ...params);
+-            values.push(...rows.map((row) => parseJson(row.record)));
++            const rows = await this.readEntryPage(`SELECT record FROM ${this.schema.tables.entries} WHERE ${clauses.join(" AND ")} ORDER BY id DESC ${BOUND_LIMIT}`, params, context);
++            for (const { entry } of rows)
++                values.push(entry);
+             if (values.length > limit || conversation.parent === undefined)
+                 break;
+             upper = upper === undefined ? conversation.parent.at : Math.min(upper, conversation.parent.at);
+@@ -290,10 +324,10 @@ export class SqliteStorage {
          return page(values, limit, "descending");
      }
      /** Oldest first: the fork chain's segments from the root conversation forward, each up to its fork point. */
@@ -446,7 +465,7 @@ index 047a2a4..d83f596 100644
              throw new StorageRequestError(`Unknown conversation: ${query.conversationId}`);
          let upper = query.maxEntryId;
          while (true) {
-@@ -309,6 +335,8 @@ export class SqliteStorage {
+@@ -309,6 +343,8 @@ export class SqliteStorage {
          if (after !== undefined)
              lower = Math.max(lower ?? after + 1, after + 1);
          const values = [];
@@ -455,7 +474,7 @@ index 047a2a4..d83f596 100644
          for (const segment of segments.reverse()) {
              const clauses = ["conversation_id = ?"];
              const params = [segment.conversationId];
-@@ -321,8 +349,44 @@ export class SqliteStorage {
+@@ -321,8 +357,43 @@ export class SqliteStorage {
                  params.push(segment.upper);
              }
              params.push(limit + 1 - values.length);
@@ -469,8 +488,9 @@ index 047a2a4..d83f596 100644
 +                : sizes === undefined ? "record" : "record, octet_length(record) AS raw_bytes";
 +            const table = this.schema.tables.entries;
 +            const source = orderingOnly ? `${table} LEFT JOIN ${table}_order_v1 USING(id)` : table;
-+            const rows = await this.db.all(`SELECT ${columns} FROM ${source} WHERE ${clauses.join(" AND ")} ORDER BY id ASC ${BOUND_LIMIT}`, ...params);
++            const sql = `SELECT ${columns} FROM ${source} WHERE ${clauses.join(" AND ")} ORDER BY id ASC ${BOUND_LIMIT}`;
 +            if (orderingOnly) {
++                const rows = await this.db.all(sql, ...params);
 +                for (const row of rows) {
 +                    const item = decodeOrder(row.meta, row.id, row.raw_bytes);
 +                    if (item !== undefined) {
@@ -490,12 +510,10 @@ index 047a2a4..d83f596 100644
 +                    bodyRows++;
 +                    bodyBytes += row.raw_bytes;
 +                }
-+            } else if (sizes === undefined) {
-+                values.push(...rows.map((row) => parseJson(row.record)));
 +            } else {
-+                for (const row of rows) {
-+                    const entry = parseJson(row.record);
-+                    sizes.set(entry, row.raw_bytes);
++                const rows = await this.readEntryPage(sql, params, context);
++                for (const { entry, raw_bytes } of rows) {
++                    sizes?.set(entry, raw_bytes);
 +                    values.push(entry);
 +                }
 +            }

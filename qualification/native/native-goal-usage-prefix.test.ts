@@ -66,7 +66,11 @@ applicationTest('native SDK Goal continuation survives committed publication unc
     expect(f.root.query('SELECT count(*) n FROM submissions').get()).toEqual({n:1});
     const original=f.root.query('SELECT * FROM submissions WHERE id=?').get(id);
     holdPublication=false;await f.reopen();
-    await f.until(()=>f.state()?.status==='complete');expect(f.calls()).toBe(4);expect(f.state()).toMatchObject({status:'complete',tokens_used:8});
+    // A terminal Goal tool can commit before the final native model round
+    // and its usage settle. Wait for the recovered continuation's own reply.
+    const reply=f.root.query("SELECT 1 FROM messages WHERE is_bot_message=1 AND content='Goal continuation complete'");
+    await f.until(()=>reply.get()!==null);
+    expect(f.calls()).toBe(4);expect(f.state()).toMatchObject({status:'complete',tokens_used:8});
     expect(f.root.query('SELECT rowid,id,content FROM messages WHERE is_bot_message=0 ORDER BY rowid').all()).toEqual(accepted);
     expect(f.root.query('SELECT * FROM submissions WHERE id=?').get(id)).toEqual(original);expect(f.root.query('SELECT count(*) n FROM submissions').get()).toEqual({n:2});
     expect(f.root.query('SELECT content FROM messages WHERE is_bot_message=1 ORDER BY rowid').all()).toEqual([{content:'First native Goal step'},{content:'Goal continuation complete'}]);

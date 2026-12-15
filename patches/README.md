@@ -4,4 +4,4 @@
 
 # Earendil SDK patches
 
-The root lock applies the Codex SSE optimisation to `pi-ai` and the session-erasure support to `pi-durable`. PiClaw, Durable and the modular Pi CLI share this install. Native qualification checks the patch SHA-256s and the resulting package bytes against registry provenance.
+The root lock applies the Codex SSE optimisation to `pi-ai`. The `pi-durable` patch provides session erasure, compact history reads and an optional worker hook for large committed entry pages. The SDK still selects the fork segments, ordering and cursor. Backends without the hook use the original read path. PiClaw, Durable and the modular Pi CLI share this install. Native qualification checks the patch SHA-256s and the resulting package bytes against registry provenance.

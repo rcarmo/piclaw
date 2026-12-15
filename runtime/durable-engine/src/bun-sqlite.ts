@@ -8,6 +8,7 @@ import { Database } from "bun:sqlite";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { statSync } from "node:fs";
 import { RuntimeStartupCleanupError } from "../../src/runtime/startup-cleanup-error.js";
+import { readCommittedEntryPage, SqliteEntryReader, type EntryPageRow } from './sqlite-entry-reader.js';
 import type { SqliteDatabase, SqliteExecutor, SqliteValue } from "@earendil-works/pi-durable/storage/sqlite";
 
 type SqliteWriteScope = { admission?: () => void; source?: { check(): void; persist(tx: SqliteExecutor): Promise<void> } };
@@ -38,8 +39,11 @@ export class BunSqliteDatabase implements SqliteDatabase {
     try { check(); return await this.writeScope.run({ ...this.writeScope.getStore(), source: { check, persist } }, body); } finally { this.allocatingSource--; }
   }
   private readonly identity?: ReturnType<typeof statSync>;
+  private entryReader?: SqliteEntryReader;
+  readonly [readCommittedEntryPage]?: (sql: string, params: number[], signal?: AbortSignal) => Promise<EntryPageRow[]>;
+
   constructor(private readonly path: string, private readonly guard?: { root: Database; assertOwner(): void; fenceTransactions?: boolean; contentionSignal?: AbortSignal },
-    options: { create?: boolean; checkpoint?: 'managed' | 'builtin' } = {}) {
+    options: { create?: boolean; checkpoint?: 'managed' | 'builtin'; committedEntryWorker?: boolean } = {}) {
     guard?.assertOwner();
     this.identity = guard ? statSync(path) : undefined;
     let expectedPath: string | undefined;
@@ -58,6 +62,16 @@ export class BunSqliteDatabase implements SqliteDatabase {
       try { this.db.close(); }
       catch (cleanupError) { throw new RuntimeStartupCleanupError([error, cleanupError], "SQLite construction cleanup uncertain"); }
       throw error;
+    }
+    if (options.committedEntryWorker && guard && this.identity?.nlink === 1) {
+      const identity = `${this.identity.dev}:${this.identity.ino}`;
+      this[readCommittedEntryPage] = (sql, params, signal) => this.enqueue(async () => {
+        signal?.throwIfAborted(); guard.assertOwner();
+        const reader = this.entryReader ??= new SqliteEntryReader(path, identity);
+        const rows = await reader.read(sql, params);
+        guard.assertOwner(); signal?.throwIfAborted();
+        return rows;
+      });
     }
   }
 
@@ -234,6 +248,9 @@ export class BunSqliteDatabase implements SqliteDatabase {
   close(): Promise<void> {
     if (this.callback.getStore()) return Promise.reject(new Error("Use the transaction handle inside its callback"));
     // Seal now, close only after all admitted operations settle, including failures.
-    return this.closing ??= this.tail.then(async () => { await this.stopCheckpoint?.(); this.stopCheckpoint = undefined; this.db.close(); });
+    return this.closing ??= this.tail.then(async () => {
+      try { await this.entryReader?.close(); }
+      finally { await this.stopCheckpoint?.(); this.stopCheckpoint = undefined; this.db.close(); }
+    });
   }
 }

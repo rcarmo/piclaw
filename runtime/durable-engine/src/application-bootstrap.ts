@@ -202,7 +202,7 @@ export async function createApplicationBootstrapBundle(config: ApplicationBootst
     throw Error("Open idle FK-enabled root connection required");
   // Verify physical identity BEFORE any optional host schema mutation.
   const databaseGuard = { root, assertOwner: assert, fenceTransactions: true, contentionSignal: undefined as AbortSignal | undefined };
-  database = new BunSqliteDatabase(path, databaseGuard);
+  database = new BunSqliteDatabase(path, databaseGuard, { committedEntryWorker: true });
   const candidateDatabase = database;
     await prepareHostSchema(root, assert, config.offlineInitialize === true, context.abortSignal, () => candidateDatabase.assertApplicationRoot(root));
     const work = value(createCurrentPiclawServiceWorkStore(root, { hitFault: () => false, recordTrace() {}, validateAcceptance(method, operationId) {
