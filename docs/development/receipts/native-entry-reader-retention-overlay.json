@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "sourceParent": "77e2acfb000d3c59fb728d18e6a0b6ea1cae7b82",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/native-message-source-isolation-retention-overlay.json",
+  "previousOverlaySha256": "2772da03d643ee76466aa550ac6f464ffc22b601c56b1c4ce892702691d467eb",
+  "scope": "Move committed entry-page reading off the HTTP event loop (#2296). Historical retention and expense accounting are unchanged.",
+  "rows": [
+    {
+      "path": "runtime/durable-engine/src/application-bootstrap.ts",
+      "beforeSha256": "2f1bcbeba9f99bc61fa0fb5c17dedde9704088acaeb8273c5019f5ff68d28e29",
+      "afterSha256": "e56be6c71148b33f2e95971598cb7252f501c43667ac6d360e74c61e367f795e",
+      "purpose": "Enable the independent read-only entry worker for the live application adapter; keep transaction-local SQL on the owner."
+    }
+  ]
+}

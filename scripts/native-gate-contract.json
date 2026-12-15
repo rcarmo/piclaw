@@ -139,6 +139,7 @@
     "native-goal-usage-prefix.test.ts",
     "native-http-input.test.ts",
     "native-input-ack.test.ts",
+    "native-media-independence.test.ts",
     "native-model-choice.test.ts",
     "native-model-expense-independence.test.ts",
     "native-optimizer-cutover.test.ts",

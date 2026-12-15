@@ -1,12 +1,13 @@
 import "./src/test-guard.js";
 import { describe, expect, spyOn, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rename, rm } from "node:fs/promises";
 import { Database } from "bun:sqlite";
 import { join } from "node:path";
 import { SqliteStorage, applySqliteMigrations, SQLITE_MIGRATIONS, type SqliteExecutor } from "../../runtime/durable-engine/qualification/sqlite.ts";
 import {commitWrites} from "../../runtime/durable-engine/qualification/testing.ts";
 import { registerStorageConformance } from "../../runtime/durable-engine/qualification/testing.ts";
-import { AssistantEntry, Harness, defineTask, defineExtension, type TaskId } from "../../runtime/durable-engine/qualification/durable.ts";
+import { AssistantEntry, Harness, defineTask, defineExtension, type TaskId, type ConversationId, type EntryId, type StorageWrite } from "../../runtime/durable-engine/qualification/durable.ts";
+import { readCommittedEntryPage, SqliteEntryReader } from '../../runtime/durable-engine/src/sqlite-entry-reader.js';
 import { readSchemaInventory } from "../../runtime/scripts/lib/schema-ownership.js";
 import { BunSqliteDatabase } from "../../runtime/durable-engine/src/index.js";
 import { barrier, context, openFixture } from "./src/fixture.js";
@@ -503,6 +504,97 @@ describe("public Harness on actual disk SQLite", () => {
     } finally { await fresh.close(); }
   }));
 });
+
+test('committed reader preserves fork pages and keeps transaction-local SQL on the writer', () => disk(async path => {
+  const root = new Database(path);
+  root.exec('PRAGMA journal_mode=WAL');
+  const db = new BunSqliteDatabase(path, {root, assertOwner() {}, fenceTransactions:true}, {committedEntryWorker:true, checkpoint:'builtin'});
+  const storage = await SqliteStorage.open(db, {piclawCompactHistory:true});
+  const fallback = await storageAt(path);
+  const read = spyOn(SqliteEntryReader.prototype, 'read');
+  const scanSql = 'SELECT record FROM entries WHERE conversation_id = ? ORDER BY id ASC LIMIT +?';
+  try {
+    const parent = await storage.mintId() as ConversationId;
+    await commitWrites(storage, [{type:'conversation',value:{id:parent}}], context);
+    async function add(conversationId: ConversationId, count: number) {
+      const writes: StorageWrite[] = [];
+      for (let i=0;i<count;i++) {
+        const id = await storage.mintId() as EntryId;
+        writes.push({type:'entry',value:{id,conversationId,kind:'fixture.event',data:{ text:`${i} ä\u0000😀`, mark:i % 3 === 0 ? null : i }}});
+      }
+      await commitWrites(storage, writes, context);
+    }
+    await add(parent, 70);
+    const parentHead = (await fallback.scanEntries({conversationId:parent,order:'ascending'},1,undefined,context)).items[0]!.id;
+    const forkPoint = (await fallback.scanEntries({conversationId:parent,order:'ascending'},50,undefined,context)).items.at(-1)!.id;
+    const fork = await storage.mintId() as ConversationId;
+    await commitWrites(storage,[{type:'conversation',value:{id:fork,parent:{conversationId:parent,at:forkPoint}}}],context);
+    await add(fork, 51);
+    for (const order of ['ascending','descending'] as const) {
+      const query = {conversationId:fork,order,minEntryId:parentHead};
+      let cursor;
+      do {
+        const expected = await fallback.scanEntries(query, 23, cursor, context);
+        const result = await storage.scanEntries(query, 23, cursor, context);
+        expect(result).toEqual(expected);
+        cursor = result.next;
+      } while (cursor !== undefined);
+    }
+    expect(read).toHaveBeenCalled();
+    const before = read.mock.calls.length;
+    await db.transaction(async tx => {
+      await tx.exec('CREATE TABLE pending (n INTEGER)');
+      await tx.run('INSERT INTO pending VALUES (4)');
+      expect(await tx.all('SELECT n FROM pending')).toEqual([{n:4}]);
+      await expect(db[readCommittedEntryPage]!(scanSql,[parent,20])).rejects.toThrow('transaction handle');
+    });
+    expect(read.mock.calls.length).toBe(before);
+    const pending = db[readCommittedEntryPage]!(scanSql,[parent,23]);
+    const close = storage.close(context);
+    expect(await pending).toHaveLength(23);
+    await close;
+    await expect(db[readCommittedEntryPage]!(scanSql,[parent,23])).rejects.toThrow('closed');
+  } finally { read.mockRestore(); await storage.close(context); await fallback.close(context); root.close(); }
+}), 15_000);
+
+test('committed reader rejects writes, replaced files and revoked owner without falling back to the main thread', () => disk(async path => {
+  const root = new Database(path);
+  root.exec(`PRAGMA journal_mode=WAL; CREATE TABLE entries (id INTEGER PRIMARY KEY, conversation_id INTEGER, record TEXT);
+    INSERT INTO entries VALUES (1, 1, '{"id":1,"text":"original"}')`);
+  let owned = true;
+  const db = new BunSqliteDatabase(path,{root,assertOwner(){if(!owned)throw Error('owner revoked');},fenceTransactions:true},{committedEntryWorker:true,checkpoint:'builtin'});
+  const scanSql = 'SELECT record, octet_length(record) AS raw_bytes FROM entries WHERE conversation_id = ? ORDER BY id DESC LIMIT +?';
+  const read = db[readCommittedEntryPage]!;
+  try {
+    expect(await read(scanSql,[1,20])).toEqual([{entry:{id:1,text:'original'},raw_bytes:26}]);
+    expect(await read('DELETE FROM entries RETURNING record',[1,20]).catch(error => error.message)).toBe('Committed entry page read failed');
+    expect(await read(scanSql,[1,20])).toHaveLength(1);
+    root.exec(`BEGIN IMMEDIATE; INSERT INTO entries VALUES (2,1,'{"id":2}')`);
+    try { expect(await read(scanSql,[1,20])).toHaveLength(1); }
+    finally { root.exec('ROLLBACK'); }
+    root.exec(`INSERT INTO entries VALUES (2,1,'{"id":2}')`);
+    expect(await read(scanSql,[1,20])).toHaveLength(2);
+    const arrived = barrier(), release = barrier();
+    const original = SqliteEntryReader.prototype.read;
+    const held = spyOn(SqliteEntryReader.prototype, 'read').mockImplementation(async function(this:SqliteEntryReader, ...args:Parameters<typeof original>) {
+      const rows = await original.apply(this,args);
+      arrived.release(); await release.promise; return rows;
+    });
+    try {
+      const result = read(scanSql,[1,20]);
+      await arrived.promise;
+      owned = false; release.release();
+      await expect(result).rejects.toThrow('owner revoked');
+    } finally { owned = true; release.release(); held.mockRestore(); }
+    // Keep the original open handle and swap only the disposable path.
+    await rename(path, path+'.old');
+    try {
+      using replacement = new Database(path);
+      expect(await read(scanSql,[1,20]).catch(error => error.message)).toBe('Committed entry page read failed');
+    } finally { await rm(path); await rename(path+'.old', path); }
+    expect(root.query('SELECT record FROM entries ORDER BY id').all()).toEqual([{record:'{"id":1,"text":"original"}'},{record:'{"id":2}'}]);
+  } finally { await db.close(); root.close(); }
+}), 15_000);
 
 // Upgrade qualification only: the immutable v1 migration is the real 1.3
 // producer. No live store or downloaded old implementation is opened.

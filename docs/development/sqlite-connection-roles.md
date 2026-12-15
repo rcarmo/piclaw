@@ -31,6 +31,12 @@ SDK owner checks and per-transaction guards remain in the adapter. Scheduler ope
 
 Root retains its existing bootstrap `STORE_DIR`, mode and cache-key precedence. The helper receives explicit paths; it does not read new live path settings or perform workspace migration. The broader bootstrap/live configuration contract remains #1275, with its existing scope and parent unchanged.
 
+## Committed entry pages
+
+The live SDK adapter uses one read-only worker for bulk entry pages. It reads the same WAL database and decodes each page’s JSON off the HTTP thread. The SDK still selects the fork segments and page order. The worker opens lazily, checks the file and descriptor identity, and closes with the adapter. A failed worker read is not retried on the HTTP thread.
+
+Small reads and transaction-local SQL stay on the owner’s connection. Commit durability, source ownership and recovery are unchanged. The worker removes this source of contention with previews, downloads, pickers and submissions; context construction, response rendering and SQLite commits can still use the HTTP thread.
+
 ## Shared checkpoint participation
 
 Eligible ZFS WAL/FULL writers register with the existing off-thread PASSIVE coordinator after opening. Root, SDK and scheduler file handles join one group by canonical file and device/inode identity. A scheduler's private handle joins only after store construction succeeds and unregisters before close. Store-construction failure closes the owned handle; queued scheduler work retains its store until it can settle. A memory FK-enable failure also releases its borrowed reference before a later loop starts. Memory borrowing and stop/join semantics remain intact.
