@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { getPriority } from "node:os";
+import { createWorkspaceIndexPacing } from "../src/core/workspace-index-pacing.js";
 
 import { initDatabase } from "../src/db.js";
 import { getWorkspaceIndexStatus, searchWorkspace } from "../src/workspace-search.js";
@@ -105,9 +107,11 @@ describe("workspace index background process", () => {
     expect(called).toBe(false);
   });
 
-  test("runWorkspaceIndexProcessFromArgs refreshes the index without a session runtime", async () => {
+  test("runWorkspaceIndexProcessFromArgs refreshes the index without changing the caller's priority", async () => {
     setWorkspaceIndexProcessFinalizeForTests(() => {});
+    const priority = getPriority(0);
     await runWorkspaceIndexProcessFromArgs(["--scope", "notes", "--expected-mode", "single-user"]);
+    expect(getPriority(0)).toBe(priority);
 
     const status = getWorkspaceIndexStatus({ scope: "notes" });
     expect(status.state).toBe("ready");
@@ -128,6 +132,22 @@ describe("workspace index background process", () => {
 
     expect(cleanupCalls).toBe(1);
   });
+
+test('the pacing checkpoint sleeps after each CPU slice', async () => {
+  const { pause, pausedMs } = createWorkspaceIndexPacing();
+  for (let i = 0; i < 2; i++) {
+    const priorCredit = pausedMs();
+    let wait = pause();
+    const deadline = performance.now() + 2_000;
+    while (!wait && performance.now() < deadline) wait = pause();
+    expect(wait).toBeInstanceOf(Promise);
+    const started = performance.now();
+    await wait;
+    expect(performance.now() - started).toBeGreaterThanOrEqual(10);
+    expect(pausedMs() - priorCredit).toBeGreaterThanOrEqual(10);
+    expect(pausedMs() - priorCredit).toBeLessThanOrEqual(20);
+  }
+});
 
 test('background refresh queued while writer active runs after exit',async()=>{
  const {requestBackgroundWorkspaceIndexRefresh,setBackgroundWorkspaceIndexRefreshRequesterForTests,markWorkspaceIndexStale}=await import('../src/workspace-search.js');

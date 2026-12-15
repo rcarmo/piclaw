@@ -1,6 +1,7 @@
 import { admitSqliteWrite } from "../db/sqlite-async-admission.js";
 import { randomUUID } from 'node:crypto';
 import { workspaceIndexPolicySnapshot } from '../core/workspace-index-policy.js';
+import type { WorkspaceIndexPause, WorkspaceIndexPacing } from '../core/workspace-index-pacing.js';
 import { lstatSync } from 'node:fs';
 import { join } from 'node:path';
 import { getDb, openWorkspaceIndexDatabase } from '../db/connection.js';
@@ -38,7 +39,7 @@ export function markNoteIndexDirty(paths?: string[]): void | Promise<void> {
 }
 
 /** Reconcile external edits without staging another generation when all source revisions and exclusions match. */
-async function matchesPublishedNotes(db: ReturnType<typeof getDb>, workspace: string, row: State, check: () => void) {
+async function matchesPublishedNotes(db: ReturnType<typeof getDb>, workspace: string, row: State, check: () => void, pause?: WorkspaceIndexPause) {
   if (!completedPublication(row) || !row.namespace) return false;
   const sources = db.query<{path:string;revision:string}, [number, number]>(
     'SELECT path,revision FROM note_retrieval_sources WHERE generation=? LIMIT ?',
@@ -79,7 +80,7 @@ async function matchesPublishedNotes(db: ReturnType<typeof getDb>, workspace: st
         }
       }
       expected.delete(path);
-    });
+    }, pause);
     return expected.size === 0;
   } catch (error) {
     if (error === changed) return unavailablePath === undefined ? false : { unavailablePath };
@@ -88,14 +89,21 @@ async function matchesPublishedNotes(db: ReturnType<typeof getDb>, workspace: st
 }
 
 /** Sole content writer: requires and consumes the coordinator-owned inherited pipe. */
-export async function runNoteIndexPhase(options: { rebuild?: boolean; reconcile?: boolean; signal?: AbortSignal } = {}): Promise<void> {
+export async function runNoteIndexPhase(options: { rebuild?: boolean; reconcile?: boolean; signal?: AbortSignal; pacing?: WorkspaceIndexPacing } = {}): Promise<void> {
   const admission=receiveNoteIndexBinding(); // Before database open or option access.
-  const signal=options.signal;if(signal?.aborted)throw new Error('cancelled');
+  const { signal, pacing }=options;if(signal?.aborted)throw new Error('cancelled');
+  const pause = pacing?.pause;
   openWorkspaceIndexDatabase(undefined,admission.validate,admission.binding.databaseIdentity);
   const db=getDb();admission.bindDatabase(db);admission.validate();
   const started=performance.now(),policy=workspaceIndexPolicySnapshot();
   const checkAuthority=()=>{admission.validate();policy.validate();if(signal?.aborted)throw new Error('cancelled');};
-  const check=()=>{checkAuthority();if(performance.now()-started>=NOTE_LIMITS.elapsedMs)throw new NoteScanLimited();};
+  const check=()=>{
+    checkAuthority();
+    // Do not spend the scan budget on intentional pacing. Cap the credit at
+    // one scan budget so a paced worker still has a finite wall-time limit.
+    const credit = Math.min(pacing?.pausedMs() ?? 0, NOTE_LIMITS.elapsedMs);
+    if(performance.now()-started-credit>=NOTE_LIMITS.elapsedMs)throw new NoteScanLimited();
+  };
   // Optional projection schema belongs to this fd3-admitted writer, never core startup.
   await admitSqliteWrite(db,()=>ensureNoteSchema(db),check,signal,undefined,check);
   check();
@@ -108,7 +116,9 @@ export async function runNoteIndexPhase(options: { rebuild?: boolean; reconcile?
     current.published === prior.published && current.dirty === prior.dirty && current.coverage === prior.coverage &&
     current.last_complete === prior.last_complete;
   try {
-    const comparison = reconcile && await matchesPublishedNotes(db, admission.binding.workspace, prior, check);
+    const comparison = reconcile && await matchesPublishedNotes(db, admission.binding.workspace, prior, check, pause);
+    const wait = pause?.();
+    if (wait) { await wait; check(); }
     if (comparison === true) {
       await admitSqliteWrite(db, () => {
         check();
@@ -213,9 +223,16 @@ export async function runNoteIndexPhase(options: { rebuild?: boolean; reconcile?
       // A failed batch is fatal, not an exclusion attributed to the next path.
       if(staged.length>=16||stagedBytes>=1024*1024)await flush();
     };
-    if(incremental){for(const relative of dirtyPaths){check();await processSource(relative);}}
-    else await walkNotes(admission.binding.workspace,check,processSource);
+    if(incremental){
+      for(const relative of dirtyPaths){
+        const wait = pause?.();
+        if (wait) await wait;
+        check();await processSource(relative);
+      }
+    } else await walkNotes(admission.binding.workspace, check, processSource, pause);
     check();await flush();
+    const beforePublish = pause?.();
+    if (beforePublish) { await beforePublish; check(); }
     // An unavailable source is not evidence for deletion; retain the prior publication.
     if(unavailable)throw new Error('source_unavailable');
     await admitSqliteWrite(db,()=>{

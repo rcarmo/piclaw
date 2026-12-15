@@ -19,6 +19,7 @@ import { createLogger, debugSuppressedError } from "./utils/logger.js";
 import { workspaceIndexAccess,WorkspaceIndexAccessDenied } from './core/workspace-index-access.js';
 
 import { markNoteIndexDirty } from "./note-retrieval/coordinator.js";
+import type { WorkspaceIndexPause } from "./core/workspace-index-pacing.js";
 
 const log = createLogger("workspace-index-core");
 export const AGGRESSIVE_WORKSPACE_INDEX_MEMORY_ENV = "PICLAW_AGGRESSIVE_WORKSPACE_INDEX_MEMORY";
@@ -136,7 +137,7 @@ function aggressivelyReleaseWorkspaceIndexMemory(): void {
   }
 }
 
-async function walkFiles(root: string, validate: () => void, allowMissingRoot = true): Promise<string[]> {
+async function walkFiles(root: string, validate: () => void, pause?: WorkspaceIndexPause, allowMissingRoot = true): Promise<string[]> {
   const files: string[] = [];
   const relative = toRelative(root);
   if (!workspaceIndexPathDecision(relative).included || !workspaceIndexSafePath(getWorkspaceRoot(), relative)) return files;
@@ -151,11 +152,13 @@ async function walkFiles(root: string, validate: () => void, allowMissingRoot = 
   // Do not catch descendant failures at an optional-root boundary: a subtree
   // disappearing mid-walk is not evidence that the entire root is absent.
   for (const entry of entries) {
+    const wait = pause?.();
+    if (wait) { await wait; validate(); }
     const full = path.join(root, entry.name);
     if (!workspaceIndexPathDecision(toRelative(full)).included) continue;
     if (entry.isDirectory()) {
       if (["node_modules", ".git", ".cache", "generated"].includes(entry.name)) continue;
-      files.push(...await walkFiles(full, validate, false)); validate();
+      files.push(...await walkFiles(full, validate, pause, false)); validate();
     } else if (entry.isFile()) files.push(full);
   }
   return files;
@@ -249,7 +252,7 @@ function upsertStatus(
   );
 }
 
-async function indexWorkspace(roots: string[], maxBytes: number,validate:()=>void): Promise<void> {
+async function indexWorkspace(roots: string[], maxBytes: number, validate: () => void, pause?: WorkspaceIndexPause): Promise<void> {
   validate();
   const db = getDb();
   const seen = new Set<string>();
@@ -259,6 +262,8 @@ async function indexWorkspace(roots: string[], maxBytes: number,validate:()=>voi
   // virtual table for every unchanged file during content verification.
   const indexedRows = new Map<string, { rowid: number; count: number }>();
   for (const row of db.prepare("SELECT rowid, path FROM workspace_fts").all() as Array<{ rowid: number; path: string }>) {
+    const wait = pause?.();
+    if (wait) { await wait; validate(); }
     const existing = indexedRows.get(row.path);
     indexedRows.set(row.path, { rowid: row.rowid, count: (existing?.count ?? 0) + 1 });
   }
@@ -271,8 +276,10 @@ async function indexWorkspace(roots: string[], maxBytes: number,validate:()=>voi
 
   for (const root of roots) {
     const absRoot = path.resolve(root);
-    const files = await walkFiles(absRoot,validate);validate();
+    const files = await walkFiles(absRoot, validate, pause);validate();
     for (const file of files) {
+      const wait = pause?.();
+      if (wait) { await wait; validate(); }
       if (!isWorkspaceIndexTextFile(file)) continue;
       const rel = toRelative(file);
       try {
@@ -345,6 +352,8 @@ async function indexWorkspace(roots: string[], maxBytes: number,validate:()=>voi
 
   validate();const existingPaths = db.prepare("SELECT path FROM workspace_files UNION SELECT path FROM workspace_fts").all() as Array<{ path: string }>;
   for (const row of existingPaths) {
+    const wait = pause?.();
+    if (wait) { await wait; validate(); }
     if (!workspaceIndexPathDecision(row.path).included || !workspaceIndexSafePath(getWorkspaceRoot(), row.path)) { await removeFile(row.path); continue; }
     const inScope = rootPrefixes.some((prefix) => prefix === "" || row.path.startsWith(prefix));
     if (!inScope) continue;
@@ -407,7 +416,7 @@ export function markWorkspaceIndexCoreStale(
   }, validate, admission.signal, undefined, () => { if (getDb() !== database) throw new WorkspaceIndexAccessDenied(); });
 }
 
-export async function refreshWorkspaceIndex(params?: { scope?: WorkspaceSearchScope | string; max_kb?: number }): Promise<WorkspaceIndexStatus> {
+export async function refreshWorkspaceIndex(params?: WorkspaceIndexBackgroundRefreshParams, pause?: WorkspaceIndexPause): Promise<WorkspaceIndexStatus> {
   const access=workspaceIndexAccess();
   const database=getDb(), policy=workspaceIndexPolicySnapshot();let denied=false;
   const validate=()=>{access.validate();policy.validate();if(denied||getDb()!==database){denied=true;throw new WorkspaceIndexAccessDenied();}};
@@ -436,7 +445,7 @@ export async function refreshWorkspaceIndex(params?: { scope?: WorkspaceSearchSc
       lastError: null,
       indexedFileCount: previous?.indexed_file_count ?? 0,
     }), validate);
-    await indexWorkspace(roots, maxBytes,validate);validate();
+    await indexWorkspace(roots, maxBytes, validate, pause);validate();
     const indexedAt = new Date().toISOString();
     const indexedFileCount = countIndexedFilesForRoots(roots);
     await admitSqliteWrite(database, () => upsertStatus(scope, "ready", roots, {

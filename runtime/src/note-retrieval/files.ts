@@ -3,6 +3,7 @@ import { constants, lstatSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { workspaceIndexPathDecision, workspaceIndexPolicyRoots } from '../core/workspace-index-policy.js';
+import type { WorkspaceIndexPause } from '../core/workspace-index-pacing.js';
 export const NOTE_LIMITS = Object.freeze({ fileBytes: 512*1024, files: 2000, sourceBytes: 32*1024*1024, entries: 20000, depth: 16, chunks: 16384, contentBytes: 32*1024*1024, elapsedMs: 30000, reconcileMs: 300000 });
 export class NoteSourceExcluded extends Error { constructor(readonly code: string) { super(code); } }
 export class NoteScanLimited extends Error { constructor() { super('limit_exceeded'); } }
@@ -43,7 +44,7 @@ export async function readNote(workspace: string, relative: string, check: () =>
   } finally {await handle.close();}
 }
 /** Bounded streaming walk; failure/limits never imply that unseen paths were deleted. */
-export async function walkNotes(workspace: string, check: () => void, visit: (relative: string) => Promise<void>): Promise<void> {
+export async function walkNotes(workspace: string, check: () => void, visit: (relative: string) => Promise<void>, pause?: WorkspaceIndexPause): Promise<void> {
   let entries=0,files=0;const root=path.join(workspace,'notes');
   const selected=workspaceIndexPolicyRoots('notes');
   if(!selected.length)return;
@@ -52,7 +53,10 @@ export async function walkNotes(workspace: string, check: () => void, visit: (re
     let stat;try{stat=lstatSync(directory);}catch(error){if(directory===root&&(error as NodeJS.ErrnoException).code==='ENOENT')return;throw error;}
     if(!stat.isDirectory()||stat.isSymbolicLink()||realpathSync(directory)!==directory)throw new NoteSourceExcluded('link_or_path');
     const id=identity(stat);const dir=await fs.opendir(directory);
-    try {check();for(;;){const entry=await dir.read();check();if(!entry)break;if(++entries>NOTE_LIMITS.entries)throw new NoteScanLimited();
+    try {check();for(;;){
+      const wait = pause?.();
+      if (wait) { await wait; check(); }
+      const entry=await dir.read();check();if(!entry)break;if(++entries>NOTE_LIMITS.entries)throw new NoteScanLimited();
       if(entry.name.startsWith('.')||['node_modules','generated'].includes(entry.name)||(directory===root&&['users','family'].includes(entry.name)))continue;
       const full=path.join(directory,entry.name),relative=path.relative(workspace,full).split(path.sep).join('/');
       if(!workspaceIndexPathDecision(relative).included && !(entry.isDirectory() && selected.some(r=>r.startsWith(relative+'/'))))continue;

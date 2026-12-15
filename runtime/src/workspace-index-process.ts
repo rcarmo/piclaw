@@ -1,5 +1,7 @@
 import { spawn, type ChildProcess, type SpawnOptions } from "node:child_process";
 import { resolve } from "node:path";
+import { constants as osConstants, getPriority, setPriority } from "node:os";
+import { createWorkspaceIndexPacing } from "./core/workspace-index-pacing.js";
 
 import { closeDatabase, openWorkspaceIndexDatabase, getDb } from "./db/connection.js";
 import {
@@ -187,8 +189,21 @@ export async function runWorkspaceIndexProcessFromArgs(args = process.argv.slice
   const noteBindingIndices=args.flatMap((arg,index)=>arg==='--note-binding-fd'?[index]:[]);
   const notePhase = isWorkerEntrypoint && access.mode === "single-user" && params.scope !== "skills" && noteBindingIndices.length===1 && args[noteBindingIndices[0]+1]==='3';
   if(args.some(arg=>arg.startsWith('--note-binding-fd='))||noteBindingIndices.some(index=>index+1>=args.length||args[index+1]!=='3'))throw new WorkspaceIndexAccessDenied();
+  // Both source and compiled entrypoints run in a dedicated process. Never
+  // renice the caller of the in-process helper, or boost an already-niced child.
+  const pacing = isWorkerEntrypoint ? createWorkspaceIndexPacing() : undefined;
+  if (isWorkerEntrypoint) {
+    try {
+      const priority = osConstants.priority.PRIORITY_BELOW_NORMAL;
+      if (getPriority(0) < priority) setPriority(0, priority);
+    } catch (error) {
+      debugSuppressedError(log, "Could not lower workspace index worker priority; keeping scan pacing.", error, {
+        operation: "workspace_index_process.priority",
+      });
+    }
+  }
   if (notePhase) {
-    try { await runNoteIndexPhase({ reconcile: true }); }
+    try { await runNoteIndexPhase({ reconcile: true, pacing }); }
     catch (error) {
       if (error instanceof WorkspaceIndexAccessDenied || error instanceof NoteIndexDenied) throw error;
       log.warn("Note chunk indexing failed; preserving the existing file index refresh.", { operation: "note_index_process.phase", err: error });
@@ -198,7 +213,7 @@ export async function runWorkspaceIndexProcessFromArgs(args = process.argv.slice
   openWorkspaceIndexDatabase(undefined, access.validate);
   try {
     access.validate();
-    await refreshWorkspaceIndex({ scope: params.scope, max_kb: params.max_kb });
+    await refreshWorkspaceIndex({ scope: params.scope, max_kb: params.max_kb }, pacing?.pause);
   } finally {
     await finalizeWorkspaceIndexProcessImpl();
   }
