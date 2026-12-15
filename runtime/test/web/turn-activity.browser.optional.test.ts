@@ -263,6 +263,50 @@ browserTest('live turn shows elapsed work and streamed text, discloses running t
   }
 }, 20000);
 
+browserTest('the reloading activity note stays inset inside the Working card', async () => {
+  const page = await browser.newPage();
+  page.setDefaultTimeout(5000);
+  const base = `http://127.0.0.1:${server.port}`;
+  const response = Promise.withResolvers<void>();
+  await page.route('**/*', async (route) => {
+    const url = new URL(route.request().url());
+    if (url.origin !== base) return route.abort();
+    if (url.pathname !== '/agent/turn-activity' || url.searchParams.get('live') !== '1') return route.continue();
+    await response.promise;
+    await route.fulfill({ json: liveActivity });
+  });
+  try {
+    await page.goto(base);
+    await page.waitForFunction(() => Boolean((window as any).turnActivityFixture));
+    await page.evaluate(() => (window as any).turnActivityFixture.live({
+      status: { type: 'tool_call', title: 'bash: long scan', tool_call_id: 'call-live', status: 'running' },
+      turnId: 'restored-turn', withStatusPane: true,
+    }));
+    const card = page.locator('.turn-activity.is-live');
+    const header = card.locator('.turn-activity-header');
+    await header.waitFor();
+    if (await header.getAttribute('aria-expanded') === 'false') await header.press('Enter');
+    const note = card.getByText('Loading…', { exact: true });
+    await note.waitFor();
+    for (const width of [390, 1000]) {
+      await page.setViewportSize({ width, height: 700 });
+      const [loading, label, panel] = await Promise.all([
+        note.boundingBox(), header.locator('.turn-activity-label').boundingBox(), card.boundingBox(),
+      ]);
+      expect(loading).not.toBeNull();
+      expect(Math.abs(loading!.x - label!.x)).toBeLessThanOrEqual(1);
+      expect(loading!.x + loading!.width).toBeLessThan(panel!.x + panel!.width);
+      expect(loading!.y + loading!.height).toBeLessThan(panel!.y + panel!.height);
+    }
+    response.resolve();
+    await card.locator('.turn-activity-tool-title', { hasText: 'bash: long scan' }).waitFor();
+    expect(await note.count()).toBe(0);
+  } finally {
+    response.resolve();
+    await page.close();
+  }
+}, 20000);
+
 browserTest('committed reasoning and the current native preview each appear once in Working', async () => {
   using database = new Database(':memory:');
   database.exec(`CREATE TABLE piclaw_durable_bindings_v1(operation_id,source_id,chat_jid,conversation_id,submission_id);
