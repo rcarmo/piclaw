@@ -83,6 +83,36 @@ test('staging commits bounded source batches rather than one durable commit per 
  const p=spawn(process.execPath,['-e',code],{cwd:resolve(import.meta.dir,'../..'),env:process.env,stdio:['ignore','pipe','pipe','pipe']});let output='',errors='';p.stdout!.on('data',b=>output+=b);p.stderr!.on('data',b=>errors+=b);(p.stdio[3] as any).end(JSON.stringify(binding()));const [exit]=await once(p,'exit');
  expect(exit,errors).toBe(0);expect(JSON.parse(/SOURCE_BATCHES=(\[[^\n]+\])/.exec(output)![1])).toEqual([16,16,1]);expect(chunks()).toHaveLength(33);expect(snapshot().state).toBe('ready');
 });
+test('paced note staging leaves the prior generation readable and the WAL writer available', async () => {
+ for (let i=0;i<33;i++) put(`paced-${i}.md`, `# Note ${i}\nold body`);
+ expect((await run()).code).toBe(0);const previous=snapshot().published;
+ put('paced-0.md','# Updated note\nnew body');
+ const code=`
+ const { Database } = await import('bun:sqlite');
+ const { getDb } = await import('./src/db/connection.ts');
+ const { runNoteIndexPhase } = await import('./src/note-retrieval/coordinator.ts');
+ let checked = false;
+ await runNoteIndexPhase({ pacing: { pausedMs: () => 0, pause: () => {
+   const db = getDb();
+   if (db.inTransaction) throw Error('pause held a transaction');
+   const row = db.query('SELECT published,staging FROM note_retrieval_state').get();
+   if (checked || row.staging === null || !db.query('SELECT 1 FROM note_retrieval_sources WHERE generation=? LIMIT 1').get(row.staging)) return;
+   return Bun.sleep(5).then(() => {
+     const writer = new Database(${JSON.stringify(join(ws.store,'messages.db'))});
+     try {
+       writer.exec('BEGIN IMMEDIATE');
+       if (writer.query('SELECT published FROM note_retrieval_state').get().published !== ${previous}) throw Error('staging exposed');
+       writer.exec('COMMIT');
+       checked = true;
+     } finally { writer.close(); }
+   });
+ } } });
+ if (!checked) throw Error('no pause between staging commits');`;
+ const p=spawn(process.execPath,['-e',code],{cwd:resolve(import.meta.dir,'../..'),env:process.env,stdio:['ignore','ignore','pipe','pipe']});
+ let errors='';p.stderr!.on('data',b=>errors+=b);(p.stdio[3] as any).end(JSON.stringify(binding()));const [exit]=await once(p,'close');
+ expect(exit,errors).toBe(0);expect(snapshot().published).not.toBe(previous);expect(snapshot().state).toBe('ready');
+ expect(chunks().find(c=>c.path==='notes/paced-0.md')?.content).toContain('new body');
+});
 test('a source changed during a later batched insert rolls back the whole batch and keeps publication',async()=>{
  put('a.md','original a');put('b.md','original b');expect((await run()).code).toBe(0);const previous=chunks(),published=snapshot().published;
  put('a.md','updated a');put('b.md','updated b');
@@ -167,7 +197,8 @@ for (const limit of ['sourceBytes','files'] as const) test(`excluded notes do no
  expect(refreshed.code,refreshed.errors).toBe(0);
  const current=snapshot();expect(current.last_complete).toBeGreaterThan(expired);
  expect(current).toEqual({...previous,last_complete:current.last_complete});expect(chunks()).toEqual(before);
-});
+ // The test runs an initial scan and then a separate paced reconciliation.
+}, 3 * NOTE_LIMITS.elapsedMs + 5_000);
 for (const interruption of ['dirty','cancel','limit','claim-limit'] as const) test(`revalidation cannot renew freshness after ${interruption}`,async()=>{
  put('good.md','unchanged');put('large.md','x'.repeat(512*1024+1));expect((await run()).code).toBe(0);
  const expired=Date.now()-300_001;
@@ -214,6 +245,28 @@ for (const interruption of ['dirty','cancel','limit','claim-limit'] as const) te
   expect(refreshed.code,refreshed.errors).toBe(0);
   expect(snapshot()).toMatchObject({state:'limited',reason:'excluded_sources',sequence:previous.sequence+1});
   expect(chunks().map(c=>c.content)).toEqual(['changed']);
+ }
+});
+test('a paced refresh credits deliberate sleeps but still stops at the wall-time cap', async () => {
+ put('clock.md','original');expect((await run()).code).toBe(0);
+ for (const overCap of [false,true]) {
+  const previous=snapshot();put('clock.md',overCap?'must not publish':'updated');
+  const code=`
+  const {runNoteIndexPhase}=await import('./src/note-retrieval/coordinator.ts');
+  const now=performance.now.bind(performance);let credit=0;
+  Object.defineProperty(performance,'now',{value:()=>now()+credit});
+  try {
+    await runNoteIndexPhase({pacing:{pausedMs:()=>credit,pause:()=>{
+      if(!credit) return Promise.resolve().then(()=>{credit=${overCap?2:1}*${NOTE_LIMITS.elapsedMs};});
+    }}});
+    if(${overCap})throw Error('wall cap was not applied');
+  } catch(error) {if(!${overCap}||error.message!=='limit_exceeded')throw error;}`;
+  const p=spawn(process.execPath,['-e',code],{cwd:resolve(import.meta.dir,'../..'),env:process.env,stdio:['ignore','ignore','pipe','pipe']});
+  let errors='';p.stderr!.on('data',b=>errors+=b);(p.stdio[3] as any).end(JSON.stringify(binding()));const [exit]=await once(p,'close');
+  expect(exit,errors).toBe(0);
+  if(overCap)expect(snapshot().published).toBe(previous.published);
+  else expect(snapshot().published).not.toBe(previous.published);
+  expect(chunks().map(c=>c.content)).toEqual(['updated']);
  }
 });
 test('refresh near the source-byte limit charges valid notes, not rejected Markdown',async()=>{
