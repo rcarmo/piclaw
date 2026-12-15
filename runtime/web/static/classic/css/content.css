@@ -378,6 +378,11 @@
     border: 1px solid color-mix(in srgb, var(--accent-color) 32%, transparent);
 }
 
+a.post-chat-agent-tag:hover,
+a.post-chat-agent-tag:focus-visible {
+    text-decoration: underline;
+}
+
 .post-control-intent {
     justify-content: center;
     min-height: 24px;

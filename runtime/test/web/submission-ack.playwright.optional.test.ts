@@ -23,13 +23,20 @@ beforeAll(() => {
 afterAll(() => server?.stop(true));
 
 for (const [engineName, engine] of Object.entries({ chromium, webkit })) {
-  for (const skin of ["classic"]) browserTest(`${engineName}: ${skin} acknowledges submissions without SSE delay and deduplicates event order`, async () => {
+  for (const skin of ["classic"]) browserTest(`${engineName}: ${skin} acknowledges submissions and links authorised peer origins`, async () => {
     const browser = await engine.launch({ headless: true, ...(engineName === 'chromium' && process.env.PICLAW_TEST_CHROMIUM_PATH ? {executablePath:process.env.PICLAW_TEST_CHROMIUM_PATH} : {}) });
     const context = await browser.newContext({ viewport: { width: 1024, height: 768 }, hasTouch: true, reducedMotion: "reduce", serviceWorkers: "block" });
     const page = await context.newPage();
     const errors: string[] = [], unhandled = new Set<string>(), requests: string[] = [];
     page.on("pageerror", error => errors.push(error.message));
     const chatJid = "web:default:branch:cold-start";
+    const sourceChatJid = 'web:source:renamed';
+    const branches = [
+      { chat_jid: chatJid, root_chat_jid: 'web:default', branch_id: 'cold-start', agent_name: 'fixture' },
+      { chat_jid: sourceChatJid, agent_name: 'new-name' },
+      { chat_jid: 'web:not-the-source', agent_name: 'old-name' },
+      { chat_jid: 'web:denied-source', agent_name: 'unavailable', capabilities: { open: false } },
+    ];
     let model = "fixture/first", thinking = "high", tokens = 1000;
     let accepted = 0;
     let sseFirst = false;
@@ -143,7 +150,7 @@ for (const [engineName, engine] of Object.entries({ chromium, webkit })) {
       else if (url.pathname === "/timeline") body = { posts: durablePosts, has_more: false, chat_jid: chatJid, user: { name: "Fixture User" }, agent: { name: "Fixture" } };
       else if (url.pathname === "/agent/addons/web-entries") body = { entries: [] };
       else if (url.pathname === "/agent/roster") body = { agents: [], default_agent: "fixture" };
-      else if (url.pathname === "/agent/branches") body = { chats: [{ chat_jid: chatJid, root_chat_jid: "web:default", branch_id: "cold-start", agent_name: "fixture" }] };
+      else if (url.pathname === "/agent/branches") body = { chats: branches };
       else if (url.pathname === "/agent/active-chats") body = { chats: [{ chat_jid: chatJid, root_chat_jid: "web:default", agent_name: "fixture", is_active: false }] };
       else if (["/agent/queue", "/agent/queue-state"].includes(url.pathname)) body = { count: queued.length, items: queued };
       else if (url.pathname === "/workspace/tree") body = { root: { name: "fixture", path: "", type: "directory", children: [] }, entries: [], tree: [] };
@@ -336,6 +343,27 @@ for (const [engineName, engine] of Object.entries({ chromium, webkit })) {
       await page.waitForTimeout(200);expect(uncertainPosts).toBe(1);
       expect(new URL(page.url()).searchParams.get('chat_jid')).toBe(chatJid);
       expect(await page.getByText('Queue could not be refreshed. Reconnect or try again.',{exact:false}).count()).toBe(0);
+
+      // Use the real session inventory and timeline event path, not injected link callbacks.
+      const peerPosts = [sourceChatJid, 'web:denied-source', 'web:missing-source', 'remote:other-instance'].map((source, i) => ({
+        id: 780001 + i, chat_jid: chatJid, type: 'user', timestamp: new Date().toISOString(),
+        data: { type: 'user_message', content: `from: @old-name <jid:${source}>\n\nPeer hand-off ${i}.`, content_blocks: [{
+          type: 'peer_message', source_chat_jid: source, source_agent_name: 'old-name', target_chat_jid: chatJid, body: `Peer hand-off ${i}.`,
+        }] },
+      }));
+      durablePosts.push(...peerPosts);
+      await page.evaluate(posts => posts.forEach(post => (window as any).emitShellEvent('new_post', post)), peerPosts);
+      const sourceLink = page.locator('#post-780001').getByRole('link', { name: '@old-name', exact: true });
+      await sourceLink.waitFor({ timeout: 5000 });
+      expect(new URL((await sourceLink.getAttribute('href'))!).searchParams.get('chat_jid')).toBe(sourceChatJid);
+      for (const post of peerPosts.slice(1)) {
+        const pill = page.locator(`#post-${post.id} .post-chat-agent-tag`);
+        expect(await pill.textContent()).toBe('@old-name');
+        expect(await pill.evaluate(el => [el.tagName, el.getAttribute('title'), el.getAttribute('href')])).toEqual(['SPAN', null, null]);
+      }
+      if (engineName === 'webkit') await sourceLink.tap();
+      else await sourceLink.press('Enter');
+      await page.waitForURL(url => url.searchParams.get('chat_jid') === sourceChatJid);
       expect(errors).toEqual([]);
       expect([...unhandled]).toEqual([]);
     } catch (error) {

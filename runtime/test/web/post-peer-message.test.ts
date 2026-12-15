@@ -5,6 +5,12 @@ import { describe, expect, test } from "bun:test";
 import { getPeerMessageDisplayContent, getPeerMessageMeta } from "../../web/src/components/post.js";
 
 describe("peer-message post helpers", () => {
+  test("never uses an undisclosed source ID as a fallback display name", () => {
+    const blocks = [{ type: 'peer_message', source_chat_jid: 'web:unavailable-id' }];
+    expect(getPeerMessageMeta(blocks)?.sourceAgentName).toBe('agent');
+    expect(getPeerMessageDisplayContent('from: @old-name <jid:web:unavailable-id>\n\nHello.', blocks)).toBe('Hello.');
+  });
+
   test("extracts source metadata and hides the internal relay header from timeline rendering", () => {
     const blocks = [{
       type: "peer_message",
