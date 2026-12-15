@@ -22,8 +22,14 @@ for(const transition of ['stop','pause','replace','clear'] as const)applicationT
     else expect(f.state()).toMatchObject({status:transition==='stop'?'stopped':'paused',lifecycle_generation:2});
     f.held.release();await f.until(()=>f.status(queued.row_id)==='unanswered');
     expect(f.status(primary.submission_id)).toBe('done');
-    if(transition==='replace'){await f.until(()=>f.state()?.status==='complete');expect(f.state()).toMatchObject({objective:'Fresh replacement objective',status:'complete'});expect(f.calls()).toBe(3);}
-    else expect(f.calls()).toBe(1); // Revoked Goal never entered a provider.
+    if(transition==='replace'){
+      // goal_complete persists during the tool round. The replacement turn
+      // still has to enter the provider again and publish its own reply.
+      const replies=f.root.query<{n:number},[]>("SELECT count(*) n FROM messages WHERE is_bot_message=1 AND content='Ordinary native reply'");
+      await f.until(()=>replies.get()?.n===2);
+      expect(f.state()).toMatchObject({objective:'Fresh replacement objective',status:'complete'});
+      expect(f.calls()).toBe(3);
+    } else expect(f.calls()).toBe(1); // Revoked Goal never entered a provider.
     expect(f.root.query('SELECT rowid,id,content FROM messages WHERE is_bot_message=0 ORDER BY rowid').all().slice(0,2)).toEqual(userRows);
     expect(f.root.query("SELECT state FROM service_effect_s01_sources WHERE source_id IN (SELECT id FROM messages WHERE is_bot_message=0 ORDER BY rowid LIMIT 2)").all()).toEqual([{state:'consumed'},{state:'consumed'}]);
     expect(f.root.query('SELECT * FROM service_effect_s01_operations').all()).toEqual([]);expect(f.root.query('SELECT * FROM service_effect_s02_commits').all()).toEqual([]);
