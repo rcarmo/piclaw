@@ -409,6 +409,8 @@ export function renderMainShell(options: MainShellRenderOptions): any {
         <${ChatSurface}
           currentChatJid=${currentChatJid}
           posts=${posts}
+          peerOriginChats=${sessionInventoryStatus === 'ready' && !stateAccessFailed ? activeChatAgents : undefined}
+          onOpenPeerOrigin=${handleBranchPickerChange}
           hasMore=${isMainTimelineView ? hasMore : false}
           onLoadMore=${isMainTimelineView ? loadMore : undefined}
           timelineRef=${timelineRef}

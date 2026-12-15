@@ -1,4 +1,6 @@
-import { html, useEffect, useRef, useState } from '../vendor/preact-htm.js';
+import { html, useEffect, useMemo, useRef, useState } from '../vendor/preact-htm.js';
+import { canOpenPeerOrigin } from '../ui/app-chat-agents.js';
+import { buildChatWindowUrl } from '../ui/chat-window.js';
 import { bindTimelineLatest, jumpTimelineToLatest } from '../ui/timeline-latest.js';
 import { AttachmentPreviewModal } from './attachment-preview-modal.js';
 import { BtwPanel } from './btw-panel.js';
@@ -59,6 +61,8 @@ export function ChatSurface(props: ChatSurfaceProps) {
     onSubmitA2uiAction,
     renderPostAccessory,
     postCapabilities,
+    peerOriginChats,
+    onOpenPeerOrigin,
     emptyMessage,
     agents,
     user,
@@ -93,6 +97,14 @@ export function ChatSurface(props: ChatSurfaceProps) {
     onPendingRequestRespond,
     loadStatusWorkspaceBranch,
   } = props;
+
+  const timelineCapabilities = useMemo(() => peerOriginChats ? {
+    ...postCapabilities,
+    resolvePeerOriginHref: (chatJid: string) => canOpenPeerOrigin(chatJid, peerOriginChats)
+      ? buildChatWindowUrl(window.location.href, chatJid)
+      : null,
+    onOpenPeerOrigin,
+  } : postCapabilities, [onOpenPeerOrigin, peerOriginChats, postCapabilities]);
 
   // The running turn lives in the timeline (Kintsugi-style), posted as the
   // agent: the status line with its tool icons and git indicators sits under
@@ -144,7 +156,7 @@ export function ChatSurface(props: ChatSurfaceProps) {
       onSaveAnnotations=${onSaveAnnotations}
       onSubmitA2uiAction=${onSubmitA2uiAction}
       renderPostAccessory=${renderPostAccessory}
-      postCapabilities=${postCapabilities}
+      postCapabilities=${timelineCapabilities}
       emptyMessage=${emptyMessage}
       agents=${agents}
       user=${user}

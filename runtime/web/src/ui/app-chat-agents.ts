@@ -5,7 +5,14 @@ export interface ChatAgentRowLike {
   created_at?: unknown;
   updated_at?: unknown;
   archived_at?: unknown;
+  capabilities?: { open?: boolean };
   [key: string]: unknown;
+}
+
+/** Peer metadata is only a hint; the viewer's session inventory decides what can open. */
+export function canOpenPeerOrigin(chatJid: string, knownChats: readonly ChatAgentRowLike[]): boolean {
+  return chatJid.startsWith('web:') && knownChats.some(row =>
+    row.chat_jid === chatJid && !row.archived_at && row.capabilities?.open !== false);
 }
 
 function hasString(value: unknown): value is string {

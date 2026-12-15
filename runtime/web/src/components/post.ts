@@ -228,20 +228,13 @@ export function extractPeerMessageBlocks(contentBlocks) {
     return contentBlocks.filter((block) => block && typeof block === 'object' && block.type === 'peer_message');
 }
 
-function fallbackPeerAgentHandle(chatJid) {
-    return String(chatJid || '')
-        .split(/[:/]/)
-        .filter(Boolean)
-        .pop() || 'agent';
-}
-
 export function getPeerMessageMeta(contentBlocks) {
     const block = extractPeerMessageBlocks(contentBlocks)[0] || null;
     if (!block) return null;
     const sourceChatJid = typeof block.source_chat_jid === 'string' ? block.source_chat_jid.trim() : '';
     const sourceAgentName = typeof block.source_agent_name === 'string' && block.source_agent_name.trim()
         ? block.source_agent_name.trim()
-        : fallbackPeerAgentHandle(sourceChatJid);
+        : 'agent';
     const sourceAgentDisplayName = typeof block.source_agent_display_name === 'string' && block.source_agent_display_name.trim()
         ? block.source_agent_display_name.trim()
         : sourceAgentName;
@@ -266,8 +259,9 @@ export function getPeerMessageDisplayContent(content, contentBlocks) {
     const original = typeof content === 'string' ? content : '';
     if (!peer) return original;
     if (peer.body && peer.body.trim()) return peer.body;
-    const sourceAgentPattern = peer.sourceAgentName
-        ? peer.sourceAgentName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const storedHandle = typeof peer.block.source_agent_name === 'string' ? peer.block.source_agent_name.trim() : '';
+    const sourceAgentPattern = storedHandle
+        ? storedHandle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
         : '[^\\s>]+';
     const sourceChatPattern = peer.sourceChatJid
         ? peer.sourceChatJid.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -1447,7 +1441,16 @@ export function Post({ post, onClick, onHashtagClick, onMessageRef, onScrollToMe
         }
         : null;
 
-    const showPeerAgentTag = Boolean(peerMessageMeta?.sourceAgentName && isPeerAgentMessage);
+    const peerOriginHref = isPeerAgentMessage && peerMessageMeta.sourceChatJid
+        ? postCapabilities.resolvePeerOriginHref?.(peerMessageMeta.sourceChatJid)
+        : null;
+    const openPeerOrigin = (event: MouseEvent) => {
+        event.stopPropagation();
+        if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey
+            || typeof postCapabilities.onOpenPeerOrigin !== 'function') return;
+        event.preventDefault();
+        postCapabilities.onOpenPeerOrigin(peerMessageMeta.sourceChatJid);
+    };
 
     // Keep original message text even when link previews are available.
     let displayContent = protectedRecoveryControl
@@ -1983,14 +1986,9 @@ export function Post({ post, onClick, onHashtagClick, onMessageRef, onScrollToMe
                 </div>
                 <div class="post-meta">
                     <span class="post-author">${displayName}</span>
-                    ${showPeerAgentTag && html`
-                        <span
-                            class="post-chat-agent-tag"
-                            title=${`From ${peerMessageMeta?.sourceChatJid || ''}`.trim()}
-                        >
-                            @${peerMessageMeta?.sourceAgentName}
-                        </span>
-                    `}
+                    ${isPeerAgentMessage && (peerOriginHref ? html`
+                        <a class="post-chat-agent-tag" href=${peerOriginHref} onClick=${openPeerOrigin}>@${peerMessageMeta.sourceAgentName}</a>
+                    ` : html`<span class="post-chat-agent-tag">@${peerMessageMeta.sourceAgentName}</span>`)}
                     ${showSearchChatAgentTag && html`
                         <span
                             class="post-chat-agent-tag"

@@ -1,10 +1,25 @@
 import { expect, test } from 'bun:test';
 
 import {
+  canOpenPeerOrigin,
   mergeActiveAndBranchChats,
   normalizeActiveChatRows,
   normalizeCurrentRootBranchRows,
 } from '../../web/src/ui/app-chat-agents.js';
+
+test('peer origins must be exact local sessions the viewer can open', () => {
+  const inventory = [
+    { chat_jid: 'web:source', agent_name: 'renamed' },
+    { chat_jid: 'web:other', agent_name: 'old-name' },
+    { chat_jid: 'web:archived', archived_at: '2026-01-01' },
+    { chat_jid: 'web:denied', capabilities: { open: false } },
+    { chat_jid: 'remote:peer' },
+  ];
+  expect(canOpenPeerOrigin('web:source', inventory)).toBe(true);
+  for (const jid of ['web:archived', 'web:denied', 'web:missing', 'remote:peer', 'old-name', '']) {
+    expect(canOpenPeerOrigin(jid, inventory)).toBe(false);
+  }
+});
 
 test('normalizeActiveChatRows keeps only rows with non-empty chat and agent handles', () => {
   const valid = { chat_jid: 'chat:1', agent_name: '@alpha', extra: true };
