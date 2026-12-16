@@ -265,7 +265,7 @@
   "web/src/ui/use-notifications.ts(288,85): error TS2339: Property 'sourceLabel' does not exist on type '{}'.",
   "web/src/ui/use-notifications.ts(92,33): error TS2339: Property 'runtimeWindow' does not exist on type '{}'.",
   "web/src/ui/use-notifications.ts(98,32): error TS2339: Property 'keepalive' does not exist on type '{}'.",
-  "web/src/ui/use-timeline.ts(245,13): error TS2339: Property 'preserveScroll' does not exist on type '{}'.",
-  "web/src/ui/use-timeline.ts(245,36): error TS2339: Property 'preserveMode' does not exist on type '{}'.",
-  "web/src/ui/use-timeline.ts(245,58): error TS2339: Property 'allowRepeat' does not exist on type '{}'."
+  "web/src/ui/use-timeline.ts(259,13): error TS2339: Property 'preserveScroll' does not exist on type '{}'.",
+  "web/src/ui/use-timeline.ts(259,36): error TS2339: Property 'preserveMode' does not exist on type '{}'.",
+  "web/src/ui/use-timeline.ts(259,58): error TS2339: Property 'allowRepeat' does not exist on type '{}'."
 ]

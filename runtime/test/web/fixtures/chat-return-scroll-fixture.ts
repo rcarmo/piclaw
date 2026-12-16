@@ -18,7 +18,7 @@ const capabilities = { speech: false, media: false, location: false, notificatio
 const queue = [];
 const noOp = () => {};
 function Fixture() {
-  const [chat, setChat] = useState('a');
+  const [chat, setChat] = useState(new URLSearchParams(location.search).has('cold') ? 'c' : 'a');
   const [search, setSearch] = useState(false);
   const timelineRef = useRef(null);
   const viewStateRef = useRef({});

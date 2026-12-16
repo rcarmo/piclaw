@@ -145,28 +145,33 @@ export function useTimeline({ preserveTimelineScroll, preserveTimelineScrollTop,
       }
 
       const applyFreshPayload = (result) => {
-        if (!ownsView() || mutationVersion !== mutationVersionRef.current) return;
         const nextPosts = Array.isArray(result?.posts) ? result.posts : [];
         const nextHasMore = Boolean(result?.has_more);
         contiguousThroughIdRef.current = Math.max(0, ...nextPosts.map(post => Number(post.id) || 0));
-        setTimelineState(nextPosts, nextHasMore);
+        // A fresh server page cannot contain a still-unacknowledged local draft.
+        const saving = (postsRef.current || []).filter(post => post?.data?.local_submission_state === 'saving');
+        setTimelineState(dedupePosts([...nextPosts, ...saving]), nextHasMore);
       };
 
+      let prefetchRaced = false;
       if (typeof window !== 'undefined' && (window as any).__PICLAW_INITIAL_TIMELINE__) {
         const early = (window as any).__PICLAW_INITIAL_TIMELINE__;
         delete (window as any).__PICLAW_INITIAL_TIMELINE__;
         const targetJid = String(chatJid || 'web:default').trim() || 'web:default';
         if (early.chatJid === targetJid) {
           const prefetched = early.settled ? early.data : await early.promise;
-          if (!ownsView() || mutationVersion !== mutationVersionRef.current) return;
-          if (prefetched && Array.isArray(prefetched.posts)) {
+          if (!ownsView()) return;
+          prefetchRaced = mutationVersion !== mutationVersionRef.current;
+          if (!prefetchRaced && prefetched && Array.isArray(prefetched.posts)) {
             applyFreshPayload(prefetched);
             return;
           }
         }
       }
 
-      const cached = getCachedTimelineSnapshot(chatJid);
+      // An SSE row received during the prefetch may have filled the cache
+      // without history. Read a fresh page instead of treating it as complete.
+      const cached = prefetchRaced ? null : getCachedTimelineSnapshot(chatJid);
       if (cached) {
         contiguousThroughIdRef.current = cached.contiguousThroughId;
         setTimelineState(cached.posts, cached.has_more);
@@ -193,8 +198,17 @@ export function useTimeline({ preserveTimelineScroll, preserveTimelineScrollTop,
         return;
       }
 
-      const result = await getTimeline(50, null, chatJid);
-      applyFreshPayload(result);
+      // A late first page must not overwrite SSE edits/deletes, but just
+      // discarding it can leave an uncached chat showing only the arrival.
+      // Retry the read once; view switches still cancel both attempts.
+      for (let attempt = 0; attempt < (prefetchRaced ? 1 : 2) && ownsView(); attempt++) {
+        const version = mutationVersionRef.current;
+        const result = await getTimeline(50, null, chatJid);
+        if (!ownsView()) return;
+        if (version !== mutationVersionRef.current) continue;
+        applyFreshPayload(result);
+        return;
+      }
     } catch (error) {
       if (!ownsView()) return;
       console.error('Failed to load posts:', error);
