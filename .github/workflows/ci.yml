@@ -138,6 +138,8 @@ jobs:
           bun run test:local --cwd runtime --env PICLAW_DB_IN_MEMORY=1 -- bun test --isolate --max-concurrency=1 --timeout=30000 \
             test/web/submission-ack.playwright.optional.test.ts \
             test/web/session-picker-alignment.playwright.optional.test.ts
+          bun run test:local --cwd runtime -- bun test --timeout=30000 \
+            test/web/timeline-viewport-return.playwright.optional.test.ts -t 'does not strand history'
 
       - name: Verify CDP pane Chromium and Safari-engine clients
         env:
