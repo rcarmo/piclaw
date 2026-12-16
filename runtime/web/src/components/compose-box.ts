@@ -38,6 +38,7 @@ import {
     toModelCatalogueNormalisePreferences,
     togglePinnedModelKey,
 } from '../ui/model-catalogue-preferences.ts';
+import { filterModelPickerEntries, latestModelPickerScope, MODEL_PICKER_SCOPE_EVENT, type EnabledModelSelection } from '../ui/model-picker-scope.js';
 import {
     describeSpeechRecognitionError,
     extractSpeechRecognitionText,
@@ -566,9 +567,7 @@ export function formatModelPickerPricing(pricing) {
 
 function normaliseComposeModelCatalogue(payload, preferenceRuntime) {
     const preferences = readModelCataloguePreferences(preferenceRuntime);
-    return normaliseModelCatalogue(payload, {
-        ...toModelCatalogueNormalisePreferences(preferences),
-    });
+    return normaliseModelCatalogue(payload, toModelCatalogueNormalisePreferences(preferences));
 }
 
 export function normalizeModelPickerOptions(payload) {
@@ -1275,6 +1274,14 @@ export function ComposeBox({
     currentChatJidRef.current = currentChatJid || 'web:default';
     agentModelsPayloadRef.current = agentModelsPayload;
     const [modelOptions, setModelOptions] = useState([]);
+    const [pickerScope, setPickerScope] = useState<EnabledModelSelection | null>(null);
+    const visibleModelOptions = useMemo(() => filterModelPickerEntries(modelOptions,
+        latestModelPickerScope(pickerScope, agentModelsPayload?.model_picker)), [modelOptions, pickerScope, agentModelsPayload]);
+    useEffect(() => {
+        const onScopeChanged = (event: Event) => setPickerScope(current => latestModelPickerScope(current, (event as CustomEvent<EnabledModelSelection>).detail));
+        window.addEventListener(MODEL_PICKER_SCOPE_EVENT, onScopeChanged);
+        return () => window.removeEventListener(MODEL_PICKER_SCOPE_EVENT, onScopeChanged);
+    }, []);
     useEffect(() => {
         const applyPreferences = () => {
             const preferences = readModelCataloguePreferences(modelPreferenceRuntime);
@@ -2512,10 +2519,11 @@ export function ComposeBox({
         if (!allowModelPicker || searchMode || switchingModel) return false;
         popupTypeaheadRef.current = { value: '', updatedAt: 0 };
         setShowSessionPopup(false);
-        setModelOptions(normaliseComposeModelCatalogue(agentModelsPayloadRef.current, modelPreferenceRuntime));
+        setLoadingModels(true);
+        setModelOptions([]);
         setShowModelPopup(true);
         return true;
-    }, [allowModelPicker, searchMode, switchingModel, modelPreferenceRuntime]);
+    }, [allowModelPicker, searchMode, switchingModel]);
 
     const toggleModelPopup = (event) => {
         event.preventDefault();
@@ -3194,8 +3202,13 @@ export function ComposeBox({
         Promise.resolve(loadModels(targetChatJid))
             .then((payload) => {
                 if (generation !== modelListGenerationRef.current || targetChatJid !== currentChatJidRef.current) return;
-                // A model change arrived while this read was in flight; keep the newer state.
-                if (agentModelsPayloadRef.current !== stateAtRequest) return;
+                setPickerScope(current => latestModelPickerScope(current, payload?.model_picker));
+                // A model change arrived while this read was in flight; keep its session state.
+                if (agentModelsPayloadRef.current !== stateAtRequest) {
+                    const entries = normaliseComposeModelCatalogue(agentModelsPayloadRef.current ?? payload, modelPreferenceRuntime);
+                    setModelOptions(entries.length ? entries : normaliseComposeModelCatalogue(payload, modelPreferenceRuntime));
+                    return;
+                }
                 setModelOptions(normaliseComposeModelCatalogue(payload, modelPreferenceRuntime));
                 emitModelState(payload);
             })
@@ -3753,7 +3766,7 @@ export function ComposeBox({
                     ${showModelPopup && !searchMode && html`
                         <${ClassicModelPicker}
                             anchor=${modelPopupAnchor}
-                            entries=${modelOptions}
+                            entries=${visibleModelOptions}
                             loading=${loadingModels}
                             switching=${switchingModel}
                             onSelect=${(entry) => { void handleSelectModel(entry); }}

@@ -23,6 +23,7 @@ export interface ModelCatalogueEntry {
   displayName: string;
   contextWindow: number | null;
   reasoning: boolean;
+  supportsImages?: true;
   thinkingLevels: ModelThinkingLevel[];
   pricing: ModelCataloguePricing | null;
   variants: ModelVariant[];
@@ -72,6 +73,7 @@ interface RawModelOption {
   context_window?: unknown;
   contextWindow?: unknown;
   reasoning?: unknown;
+  supports_images?: unknown;
   pricing?: unknown;
   thinking_levels?: unknown;
   thinkingLevels?: unknown;
@@ -291,6 +293,7 @@ export function normaliseModelCatalogue(
         displayName,
         contextWindow,
         reasoning: option.reasoning === true,
+        ...(option.supports_images === true ? { supportsImages: true as const } : {}),
         thinkingLevels: normalizeThinkingLevels(option),
         pricing: normalizePricing(option.pricing),
         variants: classifyModelVariants({ id: identity.id, displayName }),

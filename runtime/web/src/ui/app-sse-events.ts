@@ -15,6 +15,7 @@ import {
   shouldIgnoreAgentStatus,
 } from './app-agent-turn-events.js';
 import { parseStatusLastEventAt } from './status-duration.js';
+import { publishModelPickerScope } from './model-picker-scope.js';
 import { invalidateAgentUiSnapshot } from './agent-ui-snapshot.js';
 import { resolveLiveGeneratedWidgetEvent } from './app-generated-widget-events.js';
 import {
@@ -312,6 +313,11 @@ export function handleAppSseEvent(
 
   if (eventType === 'ui_meters') {
     applyMetersFromEvent(data);
+    return;
+  }
+
+  if (eventType === 'model_picker_scope_changed') {
+    publishModelPickerScope(data);
     return;
   }
 

@@ -34,6 +34,7 @@ import {
   handleUninstallAddon,
 } from "../handlers/addons.js";
 import { handleModelCatalogRefresh } from "../handlers/model-catalog-refresh.js";
+import { handleModelPickerSettings } from "../handlers/model-picker-settings.js";
 import { getCompactionSettingsData, saveCompactionSettings } from "../handlers/compaction-settings.js";
 import {
   buildGeneralSettingsProfileUpdate,
@@ -260,6 +261,7 @@ const EXACT_AGENT_ROUTES: ExactAgentRoute[] = [
     path: "/agent/models",
     handle: (channel, req) => channel.handleAgentModels(req),
   },
+  { method: 'POST', path: '/agent/settings/model-picker', handle: handleModelPickerSettings },
   {
     method: "GET",
     path: "/agent/active-chats",

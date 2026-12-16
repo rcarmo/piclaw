@@ -160,6 +160,7 @@ export interface AvailableModelOption {
     cache_write_per_million: number | null;
   } | null;
   reasoning: boolean;
+  supports_images?: true;
   thinking_levels: string[];
   thinking_level_labels: string[];
 }
@@ -630,6 +631,7 @@ export class AgentRuntimeFacade {
           }
           : null,
         reasoning: Boolean(model.reasoning),
+        ...(model.input?.includes('image') ? { supports_images: true as const } : {}),
         thinking_levels: thinkingLevels,
         thinking_level_labels: thinkingLevels,
       };

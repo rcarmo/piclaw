@@ -23,6 +23,8 @@ import {
     moveModelSettingsActiveKey,
 } from '../../ui/model-settings-catalogue.ts';
 import { requestOpenSettingsDialog } from '../settings-dialog-events.js';
+import { EnabledModelsSettings } from './enabled-models.js';
+import { latestModelPickerScope, MODEL_PICKER_SCOPE_EVENT, publishModelPickerScope, type EnabledModelSelection } from '../../ui/model-picker-scope.js';
 
 export function resolveModelsSettingsChatJid(runtimeWindow: ((Window & typeof globalThis) & { __piclawCurrentChatJid?: string }) | null = typeof window !== 'undefined' ? window : null) {
     const globalValue = typeof runtimeWindow?.__piclawCurrentChatJid === 'string'
@@ -93,6 +95,7 @@ export function ModelsSection({ filter = '', onFilterChange = null }) {
     const [busyAction, setBusyAction] = useState('');
     const [actionStatus, setActionStatus] = useState(null);
     const [scopedBusy, setScopedBusy] = useState(false);
+    const [showEnabledModels, setShowEnabledModels] = useState(false);
     const listRef = useRef(null);
     const requestGeneration = useRef(0);
     const actionGeneration = useRef(0);
@@ -111,7 +114,8 @@ export function ModelsSection({ filter = '', onFilterChange = null }) {
             const catalogue = normaliseModelCatalogue(nextPayload, {
                 ...toModelCatalogueNormalisePreferences(nextPreferences),
             });
-            setPayload(nextPayload);
+            setPayload(previous => (previous?.model_picker?.revision ?? 0) > (nextPayload?.model_picker?.revision ?? 0)
+                ? { ...nextPayload, model_picker: previous.model_picker } : nextPayload);
             setPreferences(nextPreferences);
             setSelectedKey((current) => catalogue.some((entry) => entry.key === current)
                 ? current
@@ -325,6 +329,27 @@ export function ModelsSection({ filter = '', onFilterChange = null }) {
         }
     };
 
+    useEffect(() => {
+        const onScopeChanged = (event: Event) => {
+            const scope = (event as CustomEvent<EnabledModelSelection>).detail;
+            setPayload(previous => {
+                if (!previous?.model_picker) return previous;
+                const next = latestModelPickerScope(previous.model_picker, scope);
+                return next === previous.model_picker ? previous : { ...previous, model_picker: next };
+            });
+        };
+        window.addEventListener(MODEL_PICKER_SCOPE_EVENT, onScopeChanged);
+        return () => window.removeEventListener(MODEL_PICKER_SCOPE_EVENT, onScopeChanged);
+    }, []);
+
+    const saveEnabledModels = async (value: EnabledModelSelection): Promise<EnabledModelSelection> => {
+        const result = await fetchJsonWithTimeout('/agent/settings/model-picker', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(value),
+        });
+        publishModelPickerScope(result.model_picker);
+        return result.model_picker;
+    };
+
     const togglePin = (key = selected?.key) => {
         if (!key) return;
         setPreferences(togglePinnedModelKey(key));
@@ -381,7 +406,15 @@ export function ModelsSection({ filter = '', onFilterChange = null }) {
     if (loading && !payload) return html`<div class="settings-loading" role="status">Loading model catalogue…</div>`;
 
     return html`
-        <div class="model-catalogue-settings">
+        <div class="settings-model-selection__navigation" role="group" aria-label="Models views">
+            <button type="button" class="settings-btn" aria-pressed=${!showEnabledModels} onClick=${() => setShowEnabledModels(false)}>Catalogue</button>
+            ${payload?.model_picker && html`<button type="button" class="settings-btn" aria-pressed=${showEnabledModels} onClick=${() => setShowEnabledModels(true)}>Enabled models</button>`}
+        </div>
+        ${payload?.model_picker && html`<div hidden=${!showEnabledModels}>
+            <${EnabledModelsSettings} entries=${entries} current=${entries.find(entry => entry.current)?.key ?? payload.current}
+                selection=${payload.model_picker} onSave=${saveEnabledModels} onReload=${() => loadModels({ quiet: true })} legacyScope=${Boolean(payload.scoped_model_filter_active)} />
+        </div>`}
+        <div class="model-catalogue-settings" hidden=${showEnabledModels}>
             <div class="model-catalogue-settings__header">
                 <div>
                     <strong>Models for ${chatJid}</strong>
@@ -397,7 +430,7 @@ export function ModelsSection({ filter = '', onFilterChange = null }) {
             ${actionStatus && html`<div class=${`model-catalogue-settings__notice ${actionStatus.type}`} role=${actionStatus.type === 'error' ? 'alert' : 'status'}>${actionStatus.text}</div>`}
 
             <div class="model-catalogue-settings__scope">
-                <label><input type="checkbox" checked=${Boolean(payload?.scoped_models_only)} disabled=${scopedBusy} onChange=${(event) => setScopedModels(event.currentTarget.checked)} /> Use <code>enabledModels</code> to scope the catalogue and picker</label>
+                <label><input type="checkbox" checked=${Boolean(payload?.scoped_models_only)} disabled=${scopedBusy} onChange=${(event) => setScopedModels(event.currentTarget.checked)} /> Honour Pi’s <code>enabledModels</code> for model selection</label>
                 <span>${payload?.scoped_models_only ? (payload?.scoped_model_filter_active ? 'enabledModels filter active' : 'Scope enabled, but no enabledModels patterns are available') : 'Showing the full provider catalogue'}</span>
             </div>
             <div class=${`model-catalogue-settings__enabled-models${payload?.scoped_model_filter_active ? ' active' : ''}`}>

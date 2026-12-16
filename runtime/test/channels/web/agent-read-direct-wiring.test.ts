@@ -35,7 +35,9 @@ test("model reads bypass retired forwarding stages and preserve the backend cata
   f.ctx.getProviderReadyCompletedForInstance = () => true;
   const response = await f.channel.handleRequest(new Request("https://fixture.invalid/agent/models?chat_jid=%20web%3Abranch%20"));
   expectHttp(response, "agent_models");
-  expect(await response.json()).toEqual({ ...payload, oobe: { custom: "kept", provider_ready_completed_instance: true } });
+  expect(await response.json()).toEqual({ ...payload,
+    model_picker: { revision: 0, enabled: false, model_ids: [] },
+    oobe: { custom: "kept", provider_ready_completed_instance: true } });
   expect(calls).toEqual(["web:branch"]);
 });
 
@@ -46,7 +48,9 @@ test("model query defaults and an authoritative empty catalogue never revive a l
   for (const query of ["", "?chat_jid=%20%20", "?chat_jid=%E0%A4%A"]) {
     const response = await f.channel.handleRequest(new Request("https://fixture.invalid/agent/models" + query));
     expectHttp(response, "agent_models");
-    expect(await response.json()).toEqual({ models: [], current_model: null, oobe: { provider_ready_completed_instance: false } });
+    expect(await response.json()).toEqual({ models: [], current_model: null,
+      model_picker: { revision: 0, enabled: false, model_ids: [] },
+      oobe: { provider_ready_completed_instance: false } });
   }
   expect(calls.slice(0, 2)).toEqual(["web:default", "web:default"]);
   expect(calls[2]).toBe(new URL("https://fixture.invalid/?chat_jid=%E0%A4%A").searchParams.get("chat_jid")!);

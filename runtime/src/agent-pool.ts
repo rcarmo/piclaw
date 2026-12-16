@@ -21,6 +21,7 @@ import type { AssistantMessageEventStream, Context, Model, Provider, SimpleStrea
 
 import type { AgentControlCommand, AgentControlResult } from "./agent-control/index.js";
 import { getNativeCommandCatalogue } from "./agent-control/native-control-capabilities.js";
+import { resolveModelScope } from './utils/scoped-models.js';
 import { getPiclawAgentDir } from "./core/agent-dir.js";
 import { WORKSPACE_DIR } from "./core/config.js";
 import { readAccessConfig } from "./core/config-access.js";
@@ -452,6 +453,12 @@ export class AgentPool {
 
   getModelRegistry(): ModelRegistry {
     return this.modelRegistry;
+  }
+
+  /** The existing Pi scope remains the outer bound on choices in Classic. */
+  getAvailableModelPickerIds(): string[] {
+    return resolveModelScope(this.modelRegistry.getAvailable(), this.settingsManager).models
+      .map(model => `${model.provider}/${model.id}`);
   }
 
   resolveModelInput(input: string): { model?: string; error?: string } {

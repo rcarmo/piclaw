@@ -15,7 +15,8 @@ export function createDelegateSettings(options: {
     const addable = new Set(available.map(model => model.id));
     return {
       ok: true, source: 'native', config,
-      models: models.map(({ fullId, name }) => ({ id: fullId, name,
+      models: models.map(({ fullId, name, provider, contextWindow, reasoning, supportsImages }) => ({
+        id: fullId, name, provider, contextWindow, reasoning, supportsImages,
         ...(addable.has(fullId) ? {} : { reason: 'Unavailable for Delegate' }) })),
       available, candidates: available.filter(model => approved.has(model.id)),
       runtime_catalog: { captured_at: Date.now(), current_model: options.defaultModel(), model_count: models.length },

@@ -68,6 +68,8 @@ Both model pickers and Models settings send the selection to the backend. Catalo
 
 Backend refusals leave the current selection unchanged. Successful selections require confirmation from `/agent/models` and apply to the next model request. Selecting a model never implicitly compacts or replays conversation input. Use the existing explicit compaction control when needed.
 
+In **Settings → Models → Enabled models**, the instance owner can choose exact `provider/model` IDs for the Classic composer picker. **Apply** saves one list for all sessions. Turning the filter off shows the full available list without clearing the selection. Models that later become unavailable stay in the saved list until removed; they do not appear in the picker. This filter does not switch any session’s model, override Pi’s existing `enabledModels` scope, or change Delegate approvals.
+
 ### Fork a chat
 
 In single-user mode, **Fork** creates a child of the current, idle chat. The child starts with the parent’s committed conversation history and model selection. It starts its own timeline for new posts; existing posts and attachments stay in the source chat. Later turns and queued work are not shared. For a chat without inherited context, use **New session**.
