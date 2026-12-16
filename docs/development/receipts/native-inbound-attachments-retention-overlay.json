@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "sourceParent": "f0f30cce05300088523b06ae877a0f530acc75fe",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/native-entry-reader-retention-overlay.json",
+  "previousOverlaySha256": "333d1efecdc4309ef4b720946b47287797c65062f386eb0f8dd8dbfafdfe50cd",
+  "scope": "Restore native Classic inbound attachment read and export (#2305). Historical retention and expense accounting are unchanged.",
+  "rows": [
+    {
+      "path": "runtime/durable-engine/src/default-application-runtime.ts",
+      "beforeSha256": "4a8e5d09c1e878b6dd7f68422fca31331fa2e57d4e7cd6ed0cc159ba336d7813",
+      "afterSha256": "5f6552164031f0c01b015c79e3c557de36c7cb8d0f793aeda23337f375313a87",
+      "purpose": "Register foreground attachment read and explicit unsafe export beside the existing outbound attachment tool."
+    }
+  ]
+}
