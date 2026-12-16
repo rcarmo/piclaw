@@ -34,6 +34,55 @@ for(const[name,engine]of Object.entries({chromium,webkit}))browserTest(`${name}:
  try{await page.goto(`${server.url}?count=160`);await page.waitForFunction(()=>document.body.dataset.ready==='a');await page.waitForTimeout(200);await page.locator('#fixture-timeline').evaluate((root:HTMLElement)=>{root.scrollTop=-900;});await page.waitForTimeout(150);await expectDividerChevrons(page,'.compose-resize-handle');const handle=page.locator('.compose-resize-handle'),box=await handle.boundingBox();expect(box).not.toBeNull();await page.mouse.move(box!.x+box!.width/2,box!.y+box!.height/2);await page.mouse.down();await page.mouse.move(box!.x+box!.width/2,box!.y-60,{steps:4});await page.mouse.up();expect(await page.locator('#fixture-timeline').evaluate((root:HTMLElement)=>root.scrollTop)).toBeLessThan(-100);await page.getByRole('button',{name:'Jump to latest message',exact:true}).click();await page.waitForTimeout(150);expect(Math.abs(await page.locator('#fixture-timeline').evaluate((root:HTMLElement)=>root.scrollTop))).toBeLessThan(2);
  }finally{await browser.close();}
 },15000);
+for (const [name, engine] of Object.entries({ chromium, webkit })) for (const prefetched of [false, true]) {
+  browserTest(`${name}: a realtime arrival during a cold timeline load does not strand history (${prefetched ? 'prefetch' : 'direct'})`, async () => {
+    const browser = await engine.launch({ headless: true });
+    const page = await browser.newPage({ viewport: { width: 820, height: 900 } });
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const history = { id: 3001, data: { content: 'Committed history before the arrival' } };
+    const arrival = { id: 3002, data: { content: 'New committed reply' } };
+    const removed = { id: 3000, data: { content: 'Only in the initial response' } };
+    const saving = { id: 3003, data: { type: 'user_message', content: 'Still saving', local_submission_state: 'saving' } };
+    let loads = 0;
+    await page.route('**/*', async route => {
+      const url = new URL(route.request().url());
+      if (url.origin !== server.url.origin) return route.abort();
+      if (url.pathname !== '/timeline' || url.searchParams.get('chat_jid') !== 'c') return route.continue();
+      const first = ++loads === 1;
+      if (first) {
+        started.resolve();
+        await release.promise;
+      }
+      return route.fulfill({ json: { posts: first ? [removed, history] : [history, arrival], has_more: false } });
+    });
+    try {
+      if (prefetched) {
+        await page.addInitScript(() => {
+          (window as any).__PICLAW_INITIAL_TIMELINE__ = {
+            chatJid: 'c', promise: fetch('/timeline?limit=50&chat_jid=c').then(res => res.json()),
+          };
+        });
+        await page.goto(`${server.url}?cold`);
+        await page.waitForFunction(() => Boolean((window as any).timelineFixture));
+      } else {
+        await page.goto(`${server.url}?count=30`);
+        await page.waitForFunction(() => document.body.dataset.ready === 'a', null, { timeout: 4000 });
+        await page.locator('#switch-c').click();
+      }
+      await Promise.race([started.promise, page.waitForTimeout(3000).then(() => { throw Error('Cold request did not start'); })]);
+      await page.evaluate(rows => rows.forEach(row => (window as any).timelineFixture.arrive(row)), [arrival, saving]);
+      await page.locator('#post-3003').waitFor({ timeout: 4000 });
+      release.resolve();
+      await page.waitForFunction(() => document.body.dataset.ready === 'c', null, { timeout: 4000 });
+      expect(await page.locator('#post-3001').count()).toBe(1);
+      expect(await page.locator('#post-3002').count()).toBe(1);
+      expect(await page.locator('#post-3003').count()).toBe(1);
+      expect(await page.locator('#post-3000').count()).toBe(0);
+      expect(loads).toBe(2);
+    } finally { release.resolve(); await browser.close(); }
+  }, 20000);
+}
 browserTest('failed older-page admission retries the same cursor rather than permanently suppressing it',async()=>{
  latestCount=160;const browser=await chromium.launch({headless:true}),page=await browser.newPage({viewport:{width:820,height:1180}});let failures=0,attempts=0;
  await page.route('**/*',async route=>{const url=new URL(route.request().url());if(url.origin!==server.url.origin)return route.abort();if(url.pathname==='/timeline'&&url.searchParams.has('before')){attempts++;if(failures++===0)return route.fulfill({status:503,json:{error:'synthetic failure'}});}return route.continue();});
