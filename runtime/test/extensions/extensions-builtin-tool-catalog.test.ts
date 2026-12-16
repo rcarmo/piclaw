@@ -38,10 +38,7 @@ const EXPECTED_BUILTIN_TOOL_NAMES = [
   // messages-crud
   "messages",
   // model-control
-  "get_model_state",
   "list_models",
-  "switch_model",
-  "switch_thinking",
   "set_model",
   "provider_quota",
   // internal-tools (discovery)

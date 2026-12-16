@@ -8,7 +8,7 @@ import{t,o,n,i,r,e}from"./app-j4bb33ff.js";import{w,Rt,Y}from"./app-m8yqfdw1.js"
       aria-label=${l.label} title=${l.label} onClick=${(p)=>{if(!l.disabled)l.action?.(p)}}>${l.glyph}</button>`}
   </li>`}function Be({entries:a,current:m,selection:l,onSave:_,onReload:d,legacyScope:C}){let[p,F]=t(l),[f,z]=t(l.model_ids),[k,D]=t(l.enabled),[I,H]=t(""),[le,$e]=t(""),[N,de]=t(!1),[me,ce]=t(""),[q,R]=t(""),Q=n(null),T=n(null),ue=new Set(f),ve=f.filter((u)=>!p.model_ids.includes(u)).length,X=p.model_ids.filter((u)=>!ue.has(u)).length,O=ve>0||X>0||k!==p.enabled,he=(u)=>{F(u),z(u.model_ids),D(u.enabled)};o(()=>{if(!O&&!N&&l.revision>p.revision)he(l)},[l,O,N,p.revision]);let B=a.map((u)=>({id:u.key,name:u.displayName,provider:u.provider,contextWindow:u.contextWindow,reasoning:u.reasoning,supportsImages:u.supportsImages,note:u.current?"Current session":""})),A=new Map(B.map((u)=>[u.id,u])),V=[...new Set(B.map(we))].sort(),S=B.filter((u)=>qe(u,I,le)),Z=f.filter((u)=>A.has(u)).length,J=f.length-Z,W=k&&Z===0,x=l.revision>p.revision,h=W?"Enable at least one available model or turn off the picker filter.":k&&m&&!ue.has(m)?"The current session keeps its model. It will not be a choice in the filtered picker.":"",G=async()=>{if(!O||N||W||x)return;de(!0),ce(""),R("");try{he(await _({revision:p.revision,enabled:k,model_ids:f})),R("Enabled models saved."),T.current?.focus()}catch(u){ce(u instanceof Error?u.message:"Could not save enabled models.")}finally{de(!1)}},_e=()=>{he(l.revision>=p.revision?l:p),ce(""),R("Changes discarded."),T.current?.focus()};return e`<section class="settings-model-selection" aria-labelledby="enabled-models-title" aria-busy=${N}>
     <h3 id="enabled-models-title">Enabled models</h3>
-    <p class="settings-hint">Choose which models appear in Classic’s model picker in every session on this instance. This does not switch any session’s model, change provider connections, or change Delegate approvals.</p>
+    <p class="settings-hint">Choose which models appear in Classic’s model picker in every session on this instance. Model tools, /model and model cycling use the same enabled list. This does not switch any session’s model, change provider connections, or change Delegate approvals.</p>
     <label class="settings-model-selection__scope"><input ref=${T} type="checkbox" checked=${k} disabled=${N}
       onChange=${(u)=>D(u.currentTarget.checked)} /> Show only enabled models in the picker</label>
     <p class="settings-hint">Turn this off to show all available models without losing your selection.${C?" Your Pi enabledModels patterns still determine which models are available.":""}</p>
@@ -204,5 +204,5 @@ import{t,o,n,i,r,e}from"./app-j4bb33ff.js";import{w,Rt,Y}from"./app-m8yqfdw1.js"
         </div>
     `}export{ut as ModelsSection};
 
-//# debugId=E3A683263322CCB664756E2164756E21
-//# sourceMappingURL=models-a74xyd91.js.map
+//# debugId=AE92A455E7796EFE64756E2164756E21
+//# sourceMappingURL=models-59b4yxq0.js.map

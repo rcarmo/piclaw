@@ -1,13 +1,14 @@
+import { filterModelPickerModels } from "../../src/utils/model-picker-scope.js";
 import { assertModelContextFits, modelSelectionFrame, type ModelContextAdmission } from "./host-model-context.js";
 import { resolveLiveModelSelection } from "../../src/runtime/model-catalog-refresh.js";
 import { Type } from "typebox";
 import { getSupportedThinkingLevels, type Api, type Model } from "@earendil-works/pi-ai";
 import { AgentDoc, configure, defineTool, type ConversationId, type TaskId } from "@earendil-works/pi-durable";
 
-export const hostModelToolNames = ["list_models", "get_model_state", "set_model", "switch_model", "switch_thinking"] as const;
+export const hostModelToolNames = ["list_models", "set_model"] as const;
 export const nativeToolInstructions = `## Native tools and model controls
 Use read, bash, edit and write for files and shell commands. The host preserves their native schemas; do not substitute exec_command, write_stdin or apply_patch.
-Use list_tools to inspect the exact tools installed for this turn. Use list_models to inspect authenticated models, get_model_state for this conversation's persisted selection, and set_model to change model and/or thinking_level. An empty set_model call only inspects state. Changes affect the next model request; they do not replay input or change global defaults.
+Use list_tools to inspect the exact tools installed for this turn. Use list_models to inspect authenticated models, set_model to inspect this conversation's persisted selection or change model and/or thinking_level. An empty set_model call only inspects state. Changes affect the next model request; they do not replay input or change global defaults.
 Codemode is available as the codemode tool with {code: "raw JavaScript"}. It runs durable JavaScript, not Bun or Node. Discover its callable tools with searchTools(\"query\"), inspect schemas with describeTool(name), then invoke tools.<name>(arguments). Use console.log or return to expose results. It has no direct filesystem, network, shell, timers or model API. Call bash or another exposed tool through tools instead. Do not claim codemode is unavailable without checking its declarations. History mentioning missing tools is not a current tool inventory.`;
 
 interface Options {
@@ -27,23 +28,19 @@ const text = (value: unknown) => ({ output: [{ type: "text" as const, text: JSON
 export function createHostModelTools(options: Options) {
   return hostModelToolNames.map(name => defineTool({
     name, description: name === "list_models" ? "List currently authenticated/approved models; optional query, limit, offset and refresh. refresh=true updates the shared live provider catalogue."
-      : name === "get_model_state" ? "Read this conversation's persisted model and thinking level."
-      : name === "switch_model" ? "Select a model for this conversation's next model request. Use provider/modelId or a unique model ID."
-      : name === "switch_thinking" ? "Select a supported thinking level for this conversation's next request."
       : "Inspect or set this conversation's model and/or thinking_level. Empty arguments inspect only. Changes apply on the next request; no turn replay.",
     parameters: name === "list_models" ? Type.Object({ query: Type.Optional(Type.String()), limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 200 })), offset: Type.Optional(Type.Integer({ minimum: 0 })), refresh: Type.Optional(Type.Boolean()) })
-      : name === "get_model_state" ? Type.Object({})
-      : name === "switch_model" ? Type.Object({ model: Type.String() })
-      : name === "switch_thinking" ? Type.Object({ level: Type.String() }) : selection,
+      : selection,
     callers: ["model"], replay: "unsafe",
     async execute(raw: any, api, context) {
       options.assertCurrent();
       const guard = await options.captureSourceGuard({ conversationId: api.conversationId, taskId: api.taskId, toolCallId: api.callId });
+      const selectable = () => filterModelPickerModels(options.available());
       let expected: { provider: string; id: string; frame: string } | undefined;
       const check = () => {
         context.abortSignal?.throwIfAborted(); options.assertCurrent(); guard();
         if (expected) {
-          const current = options.available().find(model => model.provider === expected!.provider && model.id === expected!.id);
+          const current = (raw.model !== undefined ? selectable() : options.available()).find(model => model.provider === expected!.provider && model.id === expected!.id);
           if (!current || modelSelectionFrame(current) !== expected.frame) throw Error("Model catalogue changed; retry the command.");
         }
       };
@@ -53,7 +50,7 @@ export function createHostModelTools(options: Options) {
       let catalog = options.available();
       if (name === "list_models") {
         const query = (raw.query ?? "").toLowerCase();
-        const filtered = catalog.filter(model => `${model.provider}/${model.id} ${model.name}`.toLowerCase().includes(query));
+        const filtered = selectable().filter(model => `${model.provider}/${model.id} ${model.name}`.toLowerCase().includes(query));
         const offset = raw.offset ?? 0, limit = raw.limit ?? 50;
         check();
         return text({ models: filtered.slice(offset, offset + limit).map(model => ({ provider: model.provider, id: model.id, name: model.name,
@@ -61,14 +58,14 @@ export function createHostModelTools(options: Options) {
       }
       let choice: { provider: string; modelId: string } | undefined;
       if (raw.model !== undefined) {
-        const matches = await resolveLiveModelSelection(raw.model, options.available, refresh);
+        const matches = await resolveLiveModelSelection(raw.model, selectable, refresh);
         check(); catalog = options.available();
         if (matches.length !== 1) return text({ error: matches.length ? "Model ID is ambiguous; use provider/modelId." : "Model is not available; use list_models." });
         choice = { provider: matches[0]!.provider, modelId: matches[0]!.id };
         expected = { provider: matches[0]!.provider, id: matches[0]!.id, frame: modelSelectionFrame(matches[0]!) };
         options.assertModel(choice); check();
       }
-      const requestedLevel = name === "switch_thinking" ? raw.level : raw.thinking_level;
+      const requestedLevel = raw.thinking_level;
       const changing = !!choice || requestedLevel !== undefined;
       const resolved = choice ? await api.agent(context) : undefined;
       check();

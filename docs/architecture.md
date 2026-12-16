@@ -157,7 +157,7 @@ These are compiled into the package and registered via `extensionFactories` on t
 |---------|-----------------|
 | `fileAttachments` | `attach_file` |
 | `messagesCrud` | `messages` |
-| `modelControl` | `get_model_state`, `list_models`, `switch_model`, `switch_thinking` |
+| `modelControl` | `list_models`, `set_model` |
 | `internalTools` | `list_tools` with capability metadata + intent-based shortlisting |
 | `runtimeScripts` | `list_scripts` for packaged/workspace script discovery and script-JDoc-powered recommendations |
 | `toolActivation` | `activate_tools`, `reset_active_tools` |

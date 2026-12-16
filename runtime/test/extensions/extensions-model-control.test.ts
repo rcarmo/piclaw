@@ -1,7 +1,7 @@
 /**
  * test/extensions/extensions-model-control.test.ts – Tests for the model-control extension.
  *
- * Verifies get_model_state, list_models, switch_model, and switch_thinking
+ * Verifies list_models and set_model
  * tools against mock sessions and model registries.
  */
 
@@ -162,10 +162,8 @@ describe("model-control extension", () => {
   });
 
   test("registers all tools and before_agent_start handler", () => {
-    expect(fake.tools.has("get_model_state")).toBe(true);
+    expect([...fake.tools.keys()]).toEqual(["list_models", "set_model"]);
     expect(fake.tools.has("list_models")).toBe(true);
-    expect(fake.tools.has("switch_model")).toBe(true);
-    expect(fake.tools.has("switch_thinking")).toBe(true);
     expect(fake.handlers.some((h) => h.event === "before_agent_start")).toBe(true);
   });
 
@@ -173,67 +171,8 @@ describe("model-control extension", () => {
     const handler = fake.handlers.find((h) => h.event === "before_agent_start")!;
     const result = await handler.handler({ systemPrompt: "base prompt" }, {} as any);
     expect(result.systemPrompt).toContain("base prompt");
-    expect(result.systemPrompt).toContain("get_model_state");
-    expect(result.systemPrompt).toContain("switch_model");
-  });
-
-  // -- get_model_state -------------------------------------------------------
-
-  test("get_model_state with no model", async () => {
-    fake.setCurrentModel(undefined);
-    const ctx = fake.makeCtx({ getContextUsage: () => undefined } as any);
-    const result = await callTool(fake.tools, "get_model_state", {}, ctx);
-    expect(result.content[0].text).toContain("(none)");
-    expect(result.content[0].text).toContain("Context: unknown");
-    expect(result.details.model).toBeNull();
-  });
-
-  test("get_model_state with non-reasoning model", async () => {
-    fake.setCurrentModel(makeModel());
-    const ctx = fake.makeCtx();
-    const result = await callTool(fake.tools, "get_model_state", {}, ctx);
-    expect(result.content[0].text).toContain("test-provider/test-model");
-    expect(result.content[0].text).toContain("Thinking is off");
-    expect(result.content[0].text).toContain("3.9%");
-    expect(result.details.supports_thinking).toBe(false);
-    expect(result.details.available_thinking_levels).toEqual(["off"]);
-  });
-
-  test("get_model_state handles missing context usage", async () => {
-    fake.setCurrentModel(makeModel());
-    const ctx = fake.makeCtx({ getContextUsage: () => undefined } as any);
-    const result = await callTool(fake.tools, "get_model_state", {}, ctx);
-    expect(result.content[0].text).toContain("Context: unknown");
-    expect(result.details.context_tokens).toBeNull();
-  });
-
-  test("get_model_state with reasoning model", async () => {
-    fake.setCurrentModel(makeReasoningModel());
-    fake.setThinkingLevel("high");
-    const ctx = fake.makeCtx();
-    const result = await callTool(fake.tools, "get_model_state", {}, ctx);
-    expect(result.content[0].text).toContain("Thinking level: high");
-    expect(result.details.supports_thinking).toBe(true);
-    expect(result.details.available_thinking_levels).toContain("high");
-  });
-
-  test("get_model_state exposes native max for Opus 4.6 variants", async () => {
-    fake.setCurrentModel(makeOpus46Model());
-    fake.setThinkingLevel("max");
-    const ctx = fake.makeCtx();
-    const result = await callTool(fake.tools, "get_model_state", {}, ctx);
-    expect(result.content[0].text).toContain("Thinking level: max");
-    expect(result.details.available_thinking_levels).toContain("max");
-  });
-
-  test("get_model_state presents legacy xhigh-as-max metadata as max", async () => {
-    fake.setCurrentModel(makeLegacyMaxModel());
-    fake.setThinkingLevel("xhigh");
-    const ctx = fake.makeCtx();
-    const result = await callTool(fake.tools, "get_model_state", {}, ctx);
-    expect(result.details.thinking_level).toBe("max");
-    expect(result.details.available_thinking_levels).toContain("max");
-    expect(result.details.available_thinking_levels).not.toContain("xhigh");
+    expect(result.systemPrompt).toContain("set_model");
+    expect(result.systemPrompt).not.toContain("switch_model");
   });
 
   // -- list_models -----------------------------------------------------------
@@ -322,19 +261,20 @@ describe("model-control extension", () => {
     ]);
   });
 
-  test("list_models respects scopedModelsOnly enabledModels patterns", async () => {
+  test("list_models respects the public scopedModels snapshot", async () => {
     const previous = process.env.PICLAW_SCOPED_MODELS_ONLY;
     process.env.PICLAW_SCOPED_MODELS_ONLY = "1";
     try {
       const ctx = fake.makeCtx({
-        settingsManager: {
-          getEnabledModels: () => ["other/*", "reasoning-model:high"],
-        },
+        scopedModels: [
+          { model: makeModel({ provider: "other", id: "other-model" }) },
+          { model: makeReasoningModel() },
+        ],
       } as any);
       const result = await callTool(fake.tools, "list_models", {}, ctx);
       expect(result.details.scoped_models_only).toBe(true);
       expect(result.details.scoped_model_filter_active).toBe(true);
-      expect(result.details.enabled_model_patterns).toEqual(["other/*", "reasoning-model:high"]);
+      expect(result.details.enabled_model_patterns).toEqual(["other/other-model", "test-provider/reasoning-model"]);
       expect(result.details.models.map((m: any) => m.label)).toEqual([
         "other/other-model",
         "test-provider/reasoning-model",
@@ -460,155 +400,49 @@ describe("model-control extension", () => {
     } finally { if (previous === undefined) delete process.env.PICLAW_SCOPED_MODELS_ONLY; else process.env.PICLAW_SCOPED_MODELS_ONLY = previous; }
   });
 
-  // -- switch_model ----------------------------------------------------------
-
-  test("switch_model awaits refresh and selects the refreshed canonical model", async () => {
-    const fresh = makeModel({ provider: "fresh", id: "fresh-model" });
-    let models: Model<any>[] = [];
-    const ctx = fake.makeCtx({
-      modelRegistry: {
-        refresh: async () => { models = [fresh]; },
-        getAvailable: () => models,
-        getAll: () => models,
-      } as any,
-    } as any);
-
-    const result = await callTool(fake.tools, "switch_model", { model: "fresh/fresh-model" }, ctx);
-    expect(result.details.current_model).toBe("fresh/fresh-model");
-  });
-
-  test("switch_model with provider/id", async () => {
-    fake.setCurrentModel(makeModel());
-    const ctx = fake.makeCtx();
-    const result = await callTool(fake.tools, "switch_model", { model: "other/other-model" }, ctx);
-    expect(result.content[0].text).toContain("Model set to other/other-model");
-    expect(result.details.current_model).toBe("other/other-model");
-  });
-
-  test("switch_model with id only (unique)", async () => {
-    fake.setCurrentModel(makeModel());
-    const ctx = fake.makeCtx();
-    const result = await callTool(fake.tools, "switch_model", { model: "other-model" }, ctx);
-    expect(result.content[0].text).toContain("Model set to other/other-model");
-  });
-
-  test("switch_model with empty input", async () => {
-    const ctx = fake.makeCtx();
-    const result = await callTool(fake.tools, "switch_model", { model: "  " }, ctx);
-    expect(result.content[0].text).toContain("Provide a model identifier");
-  });
-
-  test("switch_model not found", async () => {
-    const ctx = fake.makeCtx();
-    const result = await callTool(fake.tools, "switch_model", { model: "nope/nope" }, ctx);
-    expect(result.content[0].text).toContain("Model not found");
-  });
-
-  test("switch_model ambiguous id", async () => {
-    const ctx = fake.makeCtx();
-    const result = await callTool(fake.tools, "switch_model", { model: "shared-id" }, ctx);
-    expect(result.content[0].text).toContain("matches multiple providers");
-  });
-
-  test("switch_model reports missing provider config", async () => {
-    fake.setSetModelResult(false);
-    const ctx = fake.makeCtx();
-    const result = await callTool(fake.tools, "switch_model", { model: "other/other-model" }, ctx);
-    expect(result.content[0].text).toContain("not configured in Pi Agent settings");
-  });
-
-  test("switch_model to reasoning model shows thinking level", async () => {
-    fake.setCurrentModel(makeModel());
-    fake.setThinkingLevel("high");
-    // Make the reasoning model findable and set result to true
-    fake.setSetModelResult(true);
-    const ctx = fake.makeCtx();
-    const result = await callTool(fake.tools, "switch_model", { model: "test-provider/reasoning-model" }, ctx);
-    expect(result.content[0].text).toContain("Thinking level: high");
-  });
-
-  test("switch_model to non-reasoning model says thinking off", async () => {
-    fake.setCurrentModel(makeReasoningModel());
-    fake.setSetModelResult(true);
-    const ctx = fake.makeCtx();
-    const result = await callTool(fake.tools, "switch_model", { model: "other/other-model" }, ctx);
-    expect(result.content[0].text).toContain("Thinking is off");
-  });
-
-  // -- switch_thinking -------------------------------------------------------
-
-  test("switch_thinking with no model", async () => {
-    fake.setCurrentModel(undefined);
-    const ctx = fake.makeCtx();
-    const result = await callTool(fake.tools, "switch_thinking", {}, ctx);
-    expect(result.content[0].text).toContain("No model selected");
-  });
-
-  test("switch_thinking omit level shows current", async () => {
-    fake.setCurrentModel(makeReasoningModel());
-    fake.setThinkingLevel("medium");
-    const ctx = fake.makeCtx();
-    const result = await callTool(fake.tools, "switch_thinking", {}, ctx);
-    expect(result.content[0].text).toContain("Current thinking level: medium");
-    expect(result.content[0].text).toContain("Available thinking levels:");
-  });
-
-  test("switch_thinking sets valid level", async () => {
-    fake.setCurrentModel(makeReasoningModel());
-    fake.setThinkingLevel("low");
-    const ctx = fake.makeCtx();
-    const result = await callTool(fake.tools, "switch_thinking", { level: "high" }, ctx);
-    expect(result.content[0].text).toContain("Thinking level set to high");
-    expect(result.details.supports_thinking).toBe(true);
-  });
-
-  test("switch_thinking accepts native max for Opus 4.6 variants", async () => {
-    fake.setCurrentModel(makeOpus46Model());
-    fake.setThinkingLevel("high");
-    const ctx = fake.makeCtx();
-    const result = await callTool(fake.tools, "switch_thinking", { level: "max" }, ctx);
-    expect(result.content[0].text).toContain("Thinking level set to max");
-    expect(result.details.available_levels).toContain("max");
-    expect(fake.getThinkingLevel()).toBe("max");
-  });
-
-  test("switch_thinking resolves legacy max requests to xhigh internally", async () => {
-    fake.setCurrentModel(makeLegacyMaxModel());
-    fake.setThinkingLevel("high");
-    const ctx = fake.makeCtx();
-    const result = await callTool(fake.tools, "switch_thinking", { level: "max" }, ctx);
-    expect(result.content[0].text).toContain("Thinking level set to max");
-    expect(result.details.available_levels).toContain("max");
-    expect(result.details.available_levels).not.toContain("xhigh");
-    expect(fake.getThinkingLevel()).toBe("xhigh");
-  });
-
-  test("switch_thinking unknown level", async () => {
-    fake.setCurrentModel(makeReasoningModel());
-    const ctx = fake.makeCtx();
-    const result = await callTool(fake.tools, "switch_thinking", { level: "turbo" }, ctx);
-    expect(result.content[0].text).toContain("Unknown thinking level");
-  });
-
-  test("switch_thinking on non-reasoning model", async () => {
-    fake.setCurrentModel(makeModel());
-    const ctx = fake.makeCtx();
-    const result = await callTool(fake.tools, "switch_thinking", { level: "high" }, ctx);
-    expect(result.content[0].text).toContain("does not support thinking");
-    expect(result.details.supports_thinking).toBe(false);
-  });
-
-  test("switch_thinking off on non-reasoning model", async () => {
-    fake.setCurrentModel(makeModel());
-    const ctx = fake.makeCtx();
-    const result = await callTool(fake.tools, "switch_thinking", { level: "off" }, ctx);
-    expect(result.content[0].text).toContain("Thinking is off");
-  });
-
-  test("switch_thinking shows info for non-reasoning model (no level arg)", async () => {
-    fake.setCurrentModel(makeModel());
-    const ctx = fake.makeCtx();
-    const result = await callTool(fake.tools, "switch_thinking", {}, ctx);
-    expect(result.content[0].text).toContain("Thinking is off for this model");
-  });
 });
+
+import { initDatabase, closeDatabase, getDb } from '../../src/db/connection.js';
+import { extensionKvSet } from '../../src/db/extension-kv.js';
+
+test('extension model controls use the saved enabled-model selection and cannot promote an unavailable model', async () => {
+  initDatabase();
+  const fake = createFakeApi(); modelControl(fake.api); fake.setCurrentModel(makeReasoningModel());
+  const save = (enabled: boolean, model_ids: string[]) => getDb().transaction(() =>
+    extensionKvSet('piclaw-ui', 'model-picker', { revision: 1, enabled, model_ids }, 'global')).immediate();
+  try {
+    save(true, ['other/other-model', 'missing/model']);
+    expect((await callTool(fake.tools, 'list_models', {}, fake.makeCtx())).details.models.map((m: any) => m.label)).toEqual(['other/other-model']);
+    for (const model of ['test-provider/reasoning-model', 'reasoning-model', 'missing/model']) {
+      expect((await callTool(fake.tools, 'set_model', { model, thinking_level: 'high' }, fake.makeCtx())).details.ok).toBe(false);
+      expect(fake.modelChanges).toEqual([]); expect(fake.getThinkingLevel()).toBe('medium');
+    }
+    expect((await callTool(fake.tools, 'set_model', {}, fake.makeCtx())).details.current_model).toBe('test-provider/reasoning-model');
+    expect((await callTool(fake.tools, 'set_model', { thinking_level: 'high' }, fake.makeCtx())).details.ok).toBe(true);
+    expect((await callTool(fake.tools, 'set_model', { model: 'other-model' }, fake.makeCtx())).details.ok).toBe(true);
+    save(false, []);
+    expect((await callTool(fake.tools, 'list_models', {}, fake.makeCtx())).details.total).toBe(5);
+  } finally { await closeDatabase(); }
+});
+
+for (const scopedOnly of [false, true]) for (const emptyScope of [false, true]) {
+  test('model tools intersect saved IDs with authenticated/public Pi scope (scopedOnly=' + scopedOnly + ', emptyScope=' + emptyScope + ')', async () => {
+    const previous = process.env.PICLAW_SCOPED_MODELS_ONLY;
+    process.env.PICLAW_SCOPED_MODELS_ONLY = scopedOnly ? '1' : '0';
+    initDatabase();
+    const fake = createFakeApi(); modelControl(fake.api);
+    const ctx = fake.makeCtx({ scopedModels: emptyScope ? [] : [{ model: makeModel() }] });
+    try {
+      getDb().transaction(() => extensionKvSet('piclaw-ui', 'model-picker', {
+        revision: 1, enabled: true, model_ids: ['other/other-model', 'missing/model'],
+      }, 'global')).immediate();
+      const permitted = !scopedOnly || emptyScope;
+      expect((await callTool(fake.tools, 'list_models', {}, ctx)).details.total).toBe(permitted ? 1 : 0);
+      expect((await callTool(fake.tools, 'set_model', { model: 'other-model' }, ctx)).details.ok).toBe(permitted);
+      expect((await callTool(fake.tools, 'set_model', { model: 'missing/model' }, ctx)).details.ok).toBe(false);
+    } finally {
+      await closeDatabase();
+      if (previous === undefined) delete process.env.PICLAW_SCOPED_MODELS_ONLY; else process.env.PICLAW_SCOPED_MODELS_ONLY = previous;
+    }
+  });
+}

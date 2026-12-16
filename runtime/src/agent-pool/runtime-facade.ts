@@ -20,6 +20,7 @@ import type { getSessionThinkingPolicy } from './thinking-policy.js';
 import { detectChannel } from "../router.js";
 import { peekProviderUsage, peekProviderUsageForRuntime, warmProviderUsage, type ProviderUsageSnapshot } from "./provider-usage.js";
 import { resolveModelLabel } from "../utils/model-utils.js";
+import { filterModelPickerModels } from "../utils/model-picker-scope.js";
 import { resolveModelScope } from "../utils/scoped-models.js";
 import { withChatContext } from "../core/chat-context.js";
 import type { PoolEntry } from "./contracts.js";
@@ -449,7 +450,7 @@ export class AgentRuntimeFacade {
           "Storage: pi-durable SQLite (no legacy session file)"].join("\n") };
       }
       if (command.type === "cycle_model") {
-        const models = (await this.getAvailableModels(chatJid, { includeProviderUsage: false, includeProviderDiagnostics: false })).model_options;
+        const models = filterModelPickerModels((await this.getAvailableModels(chatJid, { includeProviderUsage: false, includeProviderDiagnostics: false })).model_options);
         if (!models.length) return { status: "error", message: "No available native models." };
         const current = await port.readModel?.();
         const index = models.findIndex(model => model.label === current);
@@ -519,7 +520,7 @@ export class AgentRuntimeFacade {
           if (command.provider) return { status: "error", message: "Invalid model format. Use /model <provider>/<modelId>." };
           if (!port.readModel) throw new Error("Durable session model unavailable");
           const current = await port.readModel();
-          const available = resolveModelScope(this.options.modelRegistry.getAvailable(), this.options.settingsManager).models;
+          const available = filterModelPickerModels(resolveModelScope(this.options.modelRegistry.getAvailable(), this.options.settingsManager).models);
           const models = Array.from(new Set(available.map(model => `${model.provider}/${model.id}`))).sort();
           return { status: "success", message: `Available models:\n${models.map(model => `  ${model}${model === current ? " (current)" : ""}`).join("\n")}` };
         }
@@ -529,7 +530,7 @@ export class AgentRuntimeFacade {
         let matches: readonly Model<Api>[];
         try {
           matches = await resolveLiveModelSelection({ provider: command.provider, modelId: command.modelId },
-            () => resolveModelScope(this.options.modelRegistry.getAvailable(), this.options.settingsManager).models,
+            () => filterModelPickerModels(resolveModelScope(this.options.modelRegistry.getAvailable(), this.options.settingsManager).models),
             () => refreshModelCatalogForSelection(this.options.modelRuntime));
           requireSingleUserDirectExecution("Direct model commands");
         } catch {

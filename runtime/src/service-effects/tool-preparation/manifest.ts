@@ -166,15 +166,6 @@ export const TOOL_PREPARATION_MANIFEST: readonly ToolPreparationSpec[] = Object.
     abortExpectation: "may_finish_late",
     protectedFields: ["params.chat_jid", "params.target_chat_jid", "params.row_ids", "params.sender", "params.content", "params.content_blocks", "params.content_grep", "params.media_ids", "params.pattern", "params.query", "result.content", "result.details"],
   }),
-  ...rows(["get_model_state"], {
-    currentSource: source.models,
-    effectClass: "query",
-    replay: "safe",
-    contextFields: [],
-    serviceEffector: null,
-    abortExpectation: "may_finish_late",
-    protectedFields: [],
-  }),
   ...rows(["list_models"], {
     currentSource: source.models,
     effectClass: "query",
@@ -195,15 +186,6 @@ export const TOOL_PREPARATION_MANIFEST: readonly ToolPreparationSpec[] = Object.
     effectClass: "mixed", replay: "never", contextFields: [], serviceEffector: null,
     abortExpectation: "may_finish_late",
     protectedFields: ["params.provider", "params.refresh", "result.content", "result.details"],
-  }),
-  ...rows(["switch_model", "switch_thinking"], {
-    currentSource: source.models,
-    effectClass: "mutation",
-    replay: "never",
-    contextFields: [],
-    serviceEffector: null,
-    abortExpectation: "may_finish_late",
-    protectedFields: [],
   }),
   ...rows(["schedule_task"], {
     currentSource: source.scheduling,

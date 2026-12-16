@@ -57,7 +57,7 @@ export function EnabledModelsSettings({ entries, current, selection, onSave, onR
   const discard = () => { reset(selection.revision >= base.revision ? selection : base); setError(''); setStatus('Changes discarded.'); scope.current?.focus(); };
   return html`<section class="settings-model-selection" aria-labelledby="enabled-models-title" aria-busy=${busy}>
     <h3 id="enabled-models-title">Enabled models</h3>
-    <p class="settings-hint">Choose which models appear in Classic’s model picker in every session on this instance. This does not switch any session’s model, change provider connections, or change Delegate approvals.</p>
+    <p class="settings-hint">Choose which models appear in Classic’s model picker in every session on this instance. Model tools, /model and model cycling use the same enabled list. This does not switch any session’s model, change provider connections, or change Delegate approvals.</p>
     <label class="settings-model-selection__scope"><input ref=${scope} type="checkbox" checked=${enabled} disabled=${busy}
       onChange=${(event: Event) => setEnabled((event.currentTarget as HTMLInputElement).checked)} /> Show only enabled models in the picker</label>
     <p class="settings-hint">Turn this off to show all available models without losing your selection.${legacyScope ? ' Your Pi enabledModels patterns still determine which models are available.' : ''}</p>

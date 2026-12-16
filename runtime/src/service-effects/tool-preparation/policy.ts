@@ -160,7 +160,7 @@ const entries = Object.freeze([
     certainty: "A dirty marker or background refresh request may persist after cancellation; automatic replay is forbidden.",
     activationPrerequisites: ["separate admitted query and fenced dirty/refresh service authority before direct-tool migration"],
   }),
-  ...policy(["list_tools", "list_scripts", "get_model_state", "list_models", "context_tree_query"], {
+  ...policy(["list_tools", "list_scripts", "list_models", "context_tree_query"], {
     effectClass: "query", replay: "safe", contextFields: [], abortExpectation: "may_finish_late", ...DIRECT_QUERY,
     safeProof: "Deterministic bounded catalogue or selected-state snapshot with no mutation path.",
     authorityRationale: "Harness/catalogue query; no Piclaw service-operation authority is mutated.",
@@ -211,13 +211,6 @@ const entries = Object.freeze([
     authorityRationale: "Selected model and thinking state belong to the model runtime, not Piclaw service-operation authority.",
     idempotencyIdentity: null, certainty: "The selected model or effort may change before cancellation is observed; no replay.",
     activationPrerequisites: ["complete model/effort validation before mutation", "public scoped model snapshot"],
-  }),
-  ...policy(["switch_model", "switch_thinking"], {
-    effectClass: "mutation", replay: "never", contextFields: [], serviceEffector: null,
-    abortExpectation: "may_finish_late", safeProof: null, nullAuthorityKind: "model",
-    authorityRationale: "Selected model/runtime state is not Piclaw service-operation authority.",
-    idempotencyIdentity: null, certainty: "The selected lane may change before cancellation is observed; no replay.",
-    activationPrerequisites: ["selected tagged Harness v3 model runtime", "lane owner/version fence"],
   }),
   ...policy(["env", "image_process"], {
     effectClass: "mixed", replay: "never", contextFields: ["localEnv"], serviceEffector: null,

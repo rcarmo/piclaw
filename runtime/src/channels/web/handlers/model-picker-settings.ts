@@ -1,5 +1,5 @@
 import { captureHostDatabaseBinding, getDb } from '../../../db/connection.js';
-import { extensionKvGet, extensionKvSet } from '../../../db/extension-kv.js';
+import { extensionKvSet } from '../../../db/extension-kv.js';
 import { admitSqliteWrite, isSqliteContention } from '../../../db/sqlite-async-admission.js';
 import { captureWebRequestAuthority } from '../auth/auth-gateway.js';
 import { canPrincipalAct } from '../auth/principal.js';
@@ -9,6 +9,9 @@ import { checkCsrfOrigin } from '../http/security.js';
 import { isJsonObjectRecord } from '../json-body.js';
 import { createLogger } from '../../../utils/logger.js';
 
+import { readModelPickerPreferences } from '../../../utils/model-picker-scope.js';
+export { readModelPickerPreferences } from '../../../utils/model-picker-scope.js';
+
 const log = createLogger('web.model-picker');
 const isExactModelId = (value: unknown): value is string => typeof value === 'string'
   && value.length <= 512 && /^[^/\s\x00-\x1f\x7f]+\/[^\s\x00-\x1f\x7f]+$/.test(value);
@@ -16,17 +19,6 @@ const isExactModelId = (value: unknown): value is string => typeof value === 'st
 const namespace = 'piclaw-ui';
 const key = 'model-picker';
 const maxModels = 1000;
-type PickerPreferences = { revision: number; enabled: boolean; model_ids: string[] };
-
-/** Presentation preference only. Does not grant model access or change session/default models. */
-export function readModelPickerPreferences(): PickerPreferences {
-  const defaults = { revision: 0, enabled: false, model_ids: [] };
-  try { return extensionKvGet<PickerPreferences>(namespace, key, 'global') ?? defaults; }
-  catch (error) {
-    if (error instanceof Error && error.message === 'Database not initialized') return defaults;
-    throw error;
-  }
-}
 
 class StalePickerPreferences extends Error {}
 class InvalidPickerSelection extends Error {}

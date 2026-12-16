@@ -25,7 +25,7 @@ test('real builtin factories retain observation tools without a budget command, 
   expect(fake.tools.has('budget_status')).toBe(false);
   expect(commands).not.toContain('budget');
   expect(fake.handlers.filter(row => row.event === 'tool_call')).toEqual([]);
-  for (const name of ['list_models', 'get_model_state', 'provider_quota', 'schedule_task', 'scheduled_tasks']) expect(fake.tools.has(name), name).toBe(true);
+  for (const name of ['list_models', 'set_model', 'provider_quota', 'schedule_task', 'scheduled_tasks']) expect(fake.tools.has(name), name).toBe(true);
   expect(TOOL_PREPARATION_MANIFEST.some(row => row.toolName === 'budget_status')).toBe(false);
   expect(getToolPreparationPolicy('budget_status')).toBeUndefined();
 });
