@@ -1,6 +1,7 @@
 import { resolveDelegateProgressRows } from '../ui/delegate-progress.js';
 import { html, useCallback, useEffect, useMemo, useRef, useState } from '../vendor/preact-htm.js';
 import { renderToolIcon } from '../ui/tool-icon.js';
+import { renderClockIcon } from '../ui/clock-icon.js';
 import { useTranslation } from '../utils/i18n.js';
 import { addToWhitelist, getWorkspaceBranch, respondToAgentRequest } from '../api.js';
 import { renderThinkingMarkdown } from '../markdown.js';
@@ -30,12 +31,7 @@ const GIT_BRANCH_ICON_SVG = html`
 // Reuse the Tools/settings wrench glyph for retained tool activity.
 const TOOL_ICON_SVG = renderToolIcon();
 
-const CLOCK_ICON_SVG = html`
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-        <circle cx="12" cy="12" r="9"></circle>
-        <path d="M12 7v5l3 2"></path>
-    </svg>
-`;
+const CLOCK_ICON_SVG = renderClockIcon();
 
 const STATUS_TIME_HINT_THRESHOLD_MS = 10_000;
 export const TOOL_OUTPUT_COLLAPSED_MAX_CHARS_PER_LINE = 132;
