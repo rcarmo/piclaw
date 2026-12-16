@@ -264,6 +264,38 @@ browserTest('live turn shows elapsed work and streamed text, discloses running t
   }
 }, 20000);
 
+browserTest('tool history uses the full live clock for calls with no result', async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 700 } });
+  page.setDefaultTimeout(4000);
+  const base = `http://127.0.0.1:${server.port}`;
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    if (url.origin !== base) return route.abort();
+    if (url.pathname === '/agent/turn-activity' && url.searchParams.get('message_id') === '41') {
+      const missing = { ...liveActivity.steps[1]!, id: 'tool:missing' };
+      return route.fulfill({ json: { ...activity, steps: [...activity.steps, missing], tools: activity.tools + 1 } });
+    }
+    return route.continue();
+  });
+  try {
+    await page.goto(base);
+    await page.waitForFunction(() => Boolean((window as any).turnActivityFixture));
+    const status = { type: 'tool_call', title: 'bash: long scan', tool_call_id: 'call-live', status: 'running', started_at: new Date(Date.now() - 15000).toISOString() };
+    await page.evaluate(value => (window as any).turnActivityFixture.live(value), { status, turnId: 'clock', withStatusPane: true });
+    const liveClock = page.locator('.agent-status-elapsed-row svg');
+    await liveClock.waitFor();
+    const history = page.locator('#post-41');
+    await history.scrollIntoViewIfNeeded();
+    await history.locator('.turn-activity-header').press('Enter');
+    const historyClock = history.getByRole('img', { name: 'No result', exact: true }).locator('svg');
+    await historyClock.waitFor();
+    const shapes = (svg: Element) => [...svg.children].map(node => node.outerHTML);
+    expect(await liveClock.locator('circle').count()).toBe(1);
+    expect(await historyClock.evaluate(shapes)).toEqual(await liveClock.evaluate(shapes));
+    expect(await history.getByRole('img', { name: 'Succeeded', exact: true }).first().locator('svg circle').count()).toBe(0);
+  } finally { await page.close(); }
+}, 20000);
+
 browserTest('the reloading activity note stays inset inside the Working card', async () => {
   const page = await browser.newPage();
   page.setDefaultTimeout(5000);

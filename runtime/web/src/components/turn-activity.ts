@@ -14,6 +14,7 @@ import { html, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { abortAgentTool, getTurnActivity, turnActivityImageUrl } from '../api.js';
 import { renderMarkdown, renderThinkingMarkdown } from '../markdown.js';
 import { renderDisclosureTriangle } from '../ui/disclosure-triangle.js';
+import { renderClockIcon } from '../ui/clock-icon.js';
 import { attachHeaderAnchor } from '../ui/scroll-anchor.js';
 import { copyTextToClipboard } from './post-runtime-safety.js';
 import { highlightCodeToHtml } from '../utils/code-highlighting.js';
@@ -95,10 +96,10 @@ function StatusIcon({ status }) {
     const path = status === 'ok' ? 'M20 6L9 17l-5-5'
         : status === 'error' ? 'M18 6L6 18M6 6l12 12'
             : status === 'aborted' ? 'M7 7h10v10H7z'
-                : 'M12 8v4l3 2';
+                : null;
     return html`
         <span class=${`turn-activity-status is-${status}`} role="img" aria-label=${STATUS_LABEL[status] || status} title=${STATUS_LABEL[status] || status}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d=${path}></path></svg>
+            ${path ? html`<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d=${path}></path></svg>` : renderClockIcon(14)}
         </span>
     `;
 }
