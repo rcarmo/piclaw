@@ -73,6 +73,7 @@ import { createHostA2uiTool } from "./host-a2ui-tool.js";
 import { createHostScheduledTaskTools } from "./host-scheduled-tasks-tool.js";
 import { createHostChatTool, nativeChatInstructions } from "./host-chat-tool.js";
 import { createHostAttachFileTool, hasNativeAnswerAttachments, takeNativeAnswerAttachments } from "./host-attach-file-tool.js";
+import { createHostInboundAttachmentTools } from "./host-inbound-attachment-tools.js";
 import { readForegroundMessages, searchForegroundWorkspace } from "./host-workspace-search-tool.js";
 import { createHostListToolsTool } from "./host-list-tools-tool.js";
 import { createHostA2uiRendererTool } from './host-a2ui-renderer-tool.js';
@@ -1152,10 +1153,11 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
   tools.push(createHostA2uiRendererTool({ root, runtime, assertOwner:assertA2uiOwner, renderer:a2uiRendererRpc }));
   tools.push(createHostChatTool({ root, runtime, assertOwner: assert }));
   tools.push(...createHostScheduledTaskTools({ root, runtime, assertOwner: assert }));
-  tools.push(createHostAttachFileTool({ root, cwd: WORKSPACE_DIR, runtime, assertOwner() {
+  const attachmentAuthority = { root, cwd: WORKSPACE_DIR, runtime, assertOwner() {
     assert(); lifetime.signal.throwIfAborted();
     if (getDb() !== root) throw Error("Native attachment database binding changed");
-  } }));
+  } };
+  tools.push(createHostAttachFileTool(attachmentAuthority), ...createHostInboundAttachmentTools(attachmentAuthority));
   processControls = createHostProcessControls({ root, runtime,
     assertOwner() { assert(); if (readAccessConfig().mode !== "single-user") throw Error("Native process control requires single-user policy"); },
     assertHostIdle(input) {
