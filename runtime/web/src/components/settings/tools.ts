@@ -25,7 +25,7 @@ const TOOL_EXTENSION = {
     list_tools: 'internal-tools',
     list_scripts: 'runtime-scripts',
     attach_file: 'file-attachments', read_attachment: 'file-attachments', export_attachment: 'file-attachments',
-    get_model_state: 'model-control', list_models: 'model-control', switch_model: 'model-control', switch_thinking: 'model-control',
+    list_models: 'model-control', set_model: 'model-control',
     messages: 'messages-crud', introspect_sql: 'sql-introspect', keychain: 'keychain-tools',
     search_workspace: 'workspace-search', refresh_workspace_index: 'workspace-search',
     open_office_viewer: 'office-viewer', office_read: 'office-viewer', office_write: 'office-viewer',

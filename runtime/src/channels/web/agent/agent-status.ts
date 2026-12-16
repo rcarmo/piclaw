@@ -7,7 +7,7 @@ export type { AgentStatusContext, TokenUsageCounterSummary, LatestTokenUsageCoun
 import { getAddonApiHealthSnapshot } from "../../../addons/addon-api-health.js";
 import { appendServerTiming, measureAsync, measureSync } from "../http/server-timing.js";
 import { publicContextUsage } from "../context-usage.js";
-import { readModelPickerPreferences } from "../handlers/model-picker-settings.js";
+import { readModelPickerPreferences } from "../../../utils/model-picker-scope.js";
 import { isSingleUserAccess } from '../../../core/config-access.js';
 import { createHash } from "node:crypto";
 

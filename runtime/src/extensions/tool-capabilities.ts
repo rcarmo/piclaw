@@ -33,7 +33,7 @@ export const TOOLSETS: ToolsetDefinition[] = [
   {
     name: "model-control",
     description: "Inspect and switch the current model and thinking level.",
-    toolNames: ["get_model_state", "list_models", "set_model", "switch_model", "switch_thinking", "provider_quota"],
+    toolNames: ["list_models", "set_model", "provider_quota"],
   },
   {
     name: "data",
@@ -248,15 +248,6 @@ const TOOL_CAPABILITIES: Record<string, ToolCapability> = {
   },
 
   // model control
-  get_model_state: {
-    kind: "read-only",
-    weight: "lightweight",
-    recommend: rec({
-      domains: ["models", "provider", "thinking"],
-      verbs: ["inspect", "show", "check"],
-      nouns: ["model", "provider", "thinking", "effort", "context"],
-    }),
-  },
   list_models: {
     kind: "read-only",
     weight: "lightweight",
@@ -276,25 +267,6 @@ const TOOL_CAPABILITIES: Record<string, ToolCapability> = {
     summary: "Set model and/or thinking_level together; omit both for current state and valid thinking options.",
     recommend: rec({ domains: ["models", "thinking", "reasoning"], verbs: ["set", "switch", "change"], nouns: ["model", "thinking", "effort", "level"] }),
   },
-  switch_model: {
-    kind: "mutating",
-    weight: "lightweight",
-    recommend: rec({
-      domains: ["models", "provider"],
-      verbs: ["switch", "change", "select", "set"],
-      nouns: ["model", "provider"],
-    }),
-  },
-  switch_thinking: {
-    kind: "mutating",
-    weight: "lightweight",
-    recommend: rec({
-      domains: ["models", "thinking"],
-      verbs: ["switch", "change", "set"],
-      nouns: ["thinking", "effort", "reasoning"],
-    }),
-  },
-
   // Exact note reads may enqueue refresh/invalidate derived metadata; explicitly activated.
   memory_query: {
     kind: "mixed",

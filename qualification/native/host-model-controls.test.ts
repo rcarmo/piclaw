@@ -42,22 +42,22 @@ function fixture(sections: any[] = [], messages: any[] = [], prepareContext?: Pa
     catalog };
 }
 test("native model controls are registered, model-only and nonreplayable, with native discovery guidance", () => {
-  const f = fixture(); expect(f.tools.map(t => t.name)).toEqual([...hostModelToolNames]);
+  const f = fixture(); expect(f.tools.map(t => t.name)).toEqual(["list_models", "set_model"]); expect(hostModelToolNames).toEqual(["list_models", "set_model"]);
   for (const tool of f.tools) { expect(tool.callers).toEqual(["model"]); expect(tool.replay).toBe("unsafe"); }
   expect(nativeToolInstructions).toContain("searchTools"); expect(nativeToolInstructions).toContain("describeTool"); expect(nativeToolInstructions).toContain("bash");
 });
 test("list and empty controls inspect current persisted state without changing it", async () => {
   const f = fixture(), before = structuredClone(f.state());
   expect((await f.run("list_models", { query: "second", limit: 1, offset: 1 })).models[0].id).toBe("tiny");
-  for (const name of ["get_model_state", "set_model"]) { const result = await f.run(name); expect(result.model).toBe("first/one"); expect(result.thinking_level).toBe("off"); expect(result.changed).toBe(false); }
+  { const result = await f.run("set_model"); expect(result.model).toBe("first/one"); expect(result.thinking_level).toBe("off"); expect(result.changed).toBe(false); }
   expect(f.state()).toEqual(before); expect(f.stats().reads).toBe(0);
 });
 test("owned model and thinking selection persists only the conversation and preserves explicit off", async () => {
   const f = fixture(); const changed = await f.run("set_model", { model: "second/two", thinking_level: "off" });
   expect(changed.model).toBe("second/two"); expect(changed.applies_to).toBe("next model request");
   expect(f.state()).toEqual({ model: { provider: "second", modelId: "two" }, thinkingLevel: "off", tools: ["bash"] });
-  await f.run("switch_model", { model: "one" }); expect(f.state().model.provider).toBe("first");
-  await f.run("switch_thinking", { level: "medium" }); expect(f.state().thinkingLevel).toBe("medium");
+  await f.run("set_model", { model: "one" }); expect(f.state().model.provider).toBe("first");
+  await f.run("set_model", { thinking_level: "medium" }); expect(f.state().thinkingLevel).toBe("medium");
   expect(f.stats().reads).toBe(2);
 });
 test("invalid model/thinking leaves state unchanged and small-context targets retain the producer admission bound", async () => {
@@ -131,7 +131,7 @@ for (const sameModel of [false, true]) test(`thinking-only controls skip model-f
   const result = await f.run("set_model", { ...(sameModel ? { model: "first/one" } : {}), thinking_level: "high" });
   expect(result.thinking_level).toBe("high"); expect(f.state().model).toEqual({ provider: "first", modelId: "one" });
   expect(f.stats().reads).toBe(0);
-  await f.run("switch_thinking", { level: "off" }); expect(f.state().thinkingLevel).toBe("off");
+  await f.run("set_model", { thinking_level: "off" }); expect(f.state().thinkingLevel).toBe("off");
   expect((await f.run("set_model", {thinking_level:"invalid"})).error).toContain("Unsupported");
   expect(f.state().thinkingLevel).toBe("off");
   await expect(f.run("set_model", {model:"second/two"})).rejects.toThrow("must not render");
@@ -139,7 +139,7 @@ for (const sameModel of [false, true]) test(`thinking-only controls skip model-f
 });
 test("large existing context permits a thinking-only change but still rejects a different-model fit", async () => {
   const f = fixture([], [{role:"user", content:"x".repeat(2100000),timestamp:0}]);
-  expect((await f.run("switch_thinking",{level:"high"})).thinking_level).toBe("high");
+  expect((await f.run("set_model",{thinking_level:"high"})).thinking_level).toBe("high");
   expect(f.stats().reads).toBe(0);
   await expect(f.run("set_model",{model:"second/two"})).rejects.toThrow("compact first");
   expect(f.state().model).toEqual({provider:"first",modelId:"one"});
@@ -194,10 +194,10 @@ test("set_model succeeds after viewed images and persists only the requested mod
   expect(f.state()).toEqual(before);
 });
 
-for (const name of ["set_model", "switch_model"]) test(`${name} refreshes and selects a newly published authenticated model in the same owned call`, async () => {
+test(`set_model refreshes and selects a newly published authenticated model in the same owned call`, async () => {
   const f = fixture();
   f.onRefresh(async () => { f.publish("second", "new-sol"); });
-  expect((await f.run(name, { model: "second/new-sol" })).model).toBe("second/new-sol");
+  expect((await f.run("set_model", { model: "second/new-sol" })).model).toBe("second/new-sol");
   expect(f.state().model).toEqual({ provider: "second", modelId: "new-sol" });
   expect(f.stats().refreshes).toBe(1);
   expect(f.stats().reads).toBe(1);
@@ -231,4 +231,59 @@ test("model capability changes during context admission reject stale tool select
   f.duringDoc(() => { f.catalog.find(m => m.id === "two")!.contextWindow = 200; });
   await expect(f.run("set_model", { model: "second/two" })).rejects.toThrow("catalogue changed");
   expect(f.state()).toEqual(before);
+});
+
+// Exercise the real durable settings source; no alternate tool-only whitelist.
+import { initDatabase, closeDatabase, getDb } from '../../runtime/src/db/connection.js';
+import { extensionKvSet } from '../../runtime/src/db/extension-kv.js';
+
+async function withPicker(body: (save: (enabled: boolean, ids: string[]) => void) => Promise<void>) {
+  initDatabase();
+  const save = (enabled: boolean, model_ids: string[]) => getDb().transaction(() =>
+    extensionKvSet('piclaw-ui', 'model-picker', { revision: 1, enabled, model_ids }, 'global')).immediate();
+  try { await body(save); } finally { await closeDatabase(); }
+}
+
+test('native model discovery and selection intersect the instance enabled-model list; inspection preserves an excluded current model', async () => {
+  await withPicker(async save => {
+    const f = fixture(), before = structuredClone(f.state());
+    save(true, ['second/two', 'missing/model']);
+    expect((await f.run('list_models')).models.map((m: any) => m.id)).toEqual(['two']);
+    for (const model of ['first/one', 'one', 'second/tiny', 'tiny', 'second', 'missing/model']) {
+      expect((await f.run('set_model', { model, thinking_level: 'high' })).error).toContain('not available');
+      expect(f.state()).toEqual(before);
+    }
+    expect((await f.run('set_model')).model).toBe('first/one');
+    expect((await f.run('set_model', { thinking_level: 'high' })).thinking_level).toBe('high');
+    expect((await f.run('set_model', { model: 'two' })).model).toBe('second/two');
+    save(false, []);
+    expect((await f.run('list_models')).total).toBe(3);
+    expect((await f.run('set_model', { model: 'one' })).model).toBe('first/one');
+    for (const ids of [[], ['missing/model']]) {
+      save(true, ids);
+      expect((await f.run('list_models')).total).toBe(0);
+      expect((await f.run('set_model', { model: 'two' })).error).toContain('not available');
+    }
+  });
+});
+
+test('enabled-model revocation during admission cannot commit model or effort changes', async () => {
+  await withPicker(async save => {
+    save(true, ['second/two']);
+    const f = fixture(), before = structuredClone(f.state());
+    f.duringDoc(() => save(true, ['first/one']));
+    await expect(f.run('set_model', { model: 'second/two', thinking_level: 'high' })).rejects.toThrow('catalogue changed');
+    expect(f.state()).toEqual(before);
+  });
+});
+
+test('refresh never promotes an authenticated model omitted from enabled models', async () => {
+  await withPicker(async save => {
+    save(true, ['first/one']);
+    const f = fixture(), before = structuredClone(f.state());
+    f.onRefresh(async () => { f.publish('new', 'fresh'); });
+    expect((await f.run('set_model', { model: 'new/fresh' })).error).toContain('not available');
+    expect((await f.run('list_models')).models.map((m: any) => m.id)).toEqual(['one']);
+    expect(f.state()).toEqual(before);
+  });
 });

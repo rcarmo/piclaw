@@ -8,7 +8,7 @@
  * Extensions registered here:
  *   - fileAttachments: attach_file tool for delivering workspace files.
  *   - messages: unified messages tool for searching, retrieving, adding, and deleting chat messages.
- *   - modelControl: get_model_state, list_models, switch_model, switch_thinking.
+ *   - modelControl: list_models, set_model.
  *   - internalTools: list_tools for tool discovery.
  *   - runtimeScripts: list_scripts for packaged/workspace script discovery.
  *   - scheduledTasks: /tasks and /scheduled commands for task listing.

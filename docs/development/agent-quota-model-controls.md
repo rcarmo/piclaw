@@ -1,6 +1,6 @@
 # Agent quota and model controls
 
-Agents can inspect provider quota with `provider_quota` and set their model and thinking effort with `set_model`. Both tools are active in the default tool baseline, including after reset. Existing `switch_model`, `switch_thinking`, `get_model_state`, `list_models` and `/quota` remain available.
+Agents can inspect provider quota with `provider_quota` and set their model and thinking effort with `set_model`. Both tools are active in the default tool baseline, including after reset. `list_models` discovers selectable models; `set_model({})` inspects current state. These are the only model-control tools. `/quota` remains available.
 
 ## Quota
 
@@ -34,7 +34,7 @@ Missing credentials or failed requests from existing adapters can yield no data 
 
 Omit either field to keep it; omit both to read the current state and valid thinking choices. `list_models` also reports each model's supported thinking levels in its text and structured details.
 
-The tool resolves the selected model, respects enabled-model scoping, and validates the requested effort before changing session settings. Missing/ambiguous model IDs, unsupported thinking levels, failed catalogue refresh and missing model authentication leave thinking unchanged. Thinking-only calls do not refresh the catalogue. Native `max` and legacy `xhigh`-as-`max` aliases follow the existing metadata helpers. A model-only change can clamp the retained effort; the result reports the applied level. Model/effort changes use Pi's session APIs and do not modify provider credentials or startup defaults.
+The tool resolves the selected model, intersects authenticated Pi-scoped models with Settings → Models → Enabled models when its filter is enabled, and validates the requested effort before changing session settings. Missing/ambiguous model IDs, unsupported thinking levels, failed catalogue refresh and missing model authentication leave thinking unchanged. An enabled but empty or unavailable-only list permits no new selection. Disabling the filter restores the authenticated Pi-scoped catalogue. The same selection rule applies to `/model`; Delegate keeps its separate policy. Existing conversation models are not changed by editing the list: inspection and thinking-only changes remain available. Thinking-only calls do not refresh the catalogue. Native `max` and legacy `xhigh`-as-`max` aliases follow the existing metadata helpers. A model-only change can clamp the retained effort; the result reports the applied level. Model/effort changes use Pi's session APIs and do not modify provider credentials or startup defaults.
 
 ## Qualification
 

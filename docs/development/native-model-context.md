@@ -121,7 +121,7 @@ The hosted PR run also exposed an Observability test dependency-resolution gap: 
 
 ## Live catalogue refresh and model selection
 
-The Settings Models refresh, `/model`, `set_model` and `switch_model` use the same authenticated catalogue and bounded, coalesced provider refresh. A missing exact model is looked up again after one refresh; ambiguous names still require `provider/modelId`. `list_models({refresh:true})` explicitly refreshes that same catalogue. Passive reads do not perform network refreshes.
+The Settings Models refresh, `/model`, `set_model` use the same authenticated catalogue and bounded, coalesced provider refresh. A missing exact model is looked up again after one refresh; ambiguous names still require `provider/modelId`. `list_models({refresh:true})` explicitly refreshes that same catalogue. Passive reads do not perform network refreshes.
 
 The native backend reads current Root catalogue publications through Pi-durable's public `HarnessOptions.models` callback and uses `configure()` to persist selections. The callback reuses the existing host bridge and caches physically validated, scoped approvals by model capabilities and pricing. Changed publications create immutable private Models factories; prepared requests retain their factory/model. Catalogue activation requires no restart, global-default change, input replay or credential transfer.
 

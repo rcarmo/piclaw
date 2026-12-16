@@ -1284,3 +1284,34 @@ test("native model command refreshes the shared authenticated catalogue before s
   expect((await facade.applyControlCommand("web:live-model", { type: "model", provider: "synthetic", modelId: "new-sol", raw: "/model synthetic/new-sol" })).status).toBe("success");
   expect(refreshes).toBe(1);
 });
+
+// The catalogue remains complete for Settings; selection uses the same saved list as Classic.
+import { getDb } from '../../src/db/connection.js';
+import { extensionKvSet } from '../../src/db/extension-kv.js';
+
+test('native /model and cycling honour the instance enabled-model selection without hiding Settings choices', async () => {
+  const models = ['one', 'two'].map(id => ({ provider: 'fixture', id, name: id, api: 'openai-responses', reasoning: true }));
+  let current = 'fixture/one', writes = 0;
+  const save = (enabled: boolean, model_ids: string[]) => getDb().transaction(() =>
+    extensionKvSet('piclaw-ui', 'model-picker', { revision: 1, enabled, model_ids }, 'global')).immediate();
+  const { facade } = createFacade({
+    getDurableSession: () => createNativePositionPort({
+      readModel: async () => current,
+      async setModel(choice: { provider: string; modelId: string }) { writes++; current = choice.provider + '/' + choice.modelId; },
+    }),
+    modelRegistry: { getAll: () => models, getAvailable: () => models } as any,
+    modelRuntime: { async refresh() { return { aborted: false, errors: new Map() }; } } as any,
+  });
+  try {
+    save(true, ['fixture/two', 'missing/model']);
+    expect((await facade.getAvailableModels('web:picker')).models).toEqual(['fixture/one', 'fixture/two']);
+    const listed = await facade.applyControlCommand('web:picker', { type: 'model', raw: '/model' });
+    expect(listed.message).toContain('fixture/two'); expect(listed.message).not.toContain('fixture/one');
+    expect((await facade.applyControlCommand('web:picker', { type: 'model', provider: 'fixture', modelId: 'one', raw: '/model fixture/one' })).status).toBe('error');
+    expect(writes).toBe(0);
+    expect((await facade.applyControlCommand('web:picker', { type: 'cycle_model', direction: 'forward', raw: '/cycle-model' })).status).toBe('success');
+    expect(current).toBe('fixture/two');
+    save(false, []);
+    expect((await facade.applyControlCommand('web:picker', { type: 'model', provider: 'fixture', modelId: 'one', raw: '/model fixture/one' })).status).toBe('success');
+  } finally { save(false, []); }
+});

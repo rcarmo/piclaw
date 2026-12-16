@@ -134,8 +134,8 @@ describe("WP-3C retained latent registry coverage oracle", () => {
     expect(inventory.compositionRoots).toHaveLength(Object.values(compositionCategories).flat().length);
 
     const manifestByName = new Map(TOOL_PREPARATION_MANIFEST.map((row) => [row.toolName, row]));
-    expect(Object.keys(inventory.registrationSites)).toHaveLength(40);
-    for (const name of ['activate_tools','reset_active_tools','send_adaptive_card']) expect(inventory.names).not.toContain(name);
+    expect(Object.keys(inventory.registrationSites)).toHaveLength(37);
+    for (const name of ['activate_tools','reset_active_tools','send_adaptive_card','get_model_state','switch_model','switch_thinking']) expect(inventory.names).not.toContain(name);
     expect(inventory.names).not.toContain('introspect_sql');
     expect(inventory.registrationSites.introspect_sql).toBeUndefined();
     for (const [toolName, sites] of Object.entries(inventory.registrationSites)) {
@@ -258,7 +258,7 @@ describe("WP-3C closed manifest policy and hostile-safe normalization", () => {
       rejectUnexpectedExactTools: true,
     });
     expect(result.issues).toEqual([]);
-    expect(result.specs).toHaveLength(46);
+    expect(result.specs).toHaveLength(43);
     expect(Object.isFrozen(result.specs)).toBeTrue();
     for (const row of result.specs) {
       expect(Object.keys(row).sort()).toEqual(SPEC_FIELDS);
@@ -268,10 +268,10 @@ describe("WP-3C closed manifest policy and hostile-safe normalization", () => {
     }
   });
 
-  test("has closed rationale evidence for all 44 retained repository rows", () => {
+  test("has closed rationale evidence for all 41 retained repository rows", () => {
     const policies = listToolPreparationPolicies();
-    expect(policies).toHaveLength(44);
-    for (const name of ['activate_tools','reset_active_tools','send_adaptive_card']) expect(getToolPreparationPolicy(name)).toBeUndefined();
+    expect(policies).toHaveLength(41);
+    for (const name of ['activate_tools','reset_active_tools','send_adaptive_card','get_model_state','switch_model','switch_thinking']) expect(getToolPreparationPolicy(name)).toBeUndefined();
     expect(policies.map((policy) => policy.toolName).sort()).toEqual(TOOL_PREPARATION_MANIFEST.map((row) => row.toolName).sort());
     for (const row of TOOL_PREPARATION_MANIFEST) {
       const policy = getToolPreparationPolicy(row.toolName)!;

@@ -236,10 +236,8 @@ Image-editing example:
   - `delete` (thread-cascade delete, optional `dry_run`, optional `force`)
 - `search_workspace` — full‑text search across configured workspace FTS roots (notes + skills by default, with aggressive cleanup and size limits)
 - `refresh_workspace_index` — rebuild workspace FTS indexing for the configured roots (the same index state surfaced in the workspace explorer status chip)
-- `get_model_state` — show current model, thinking level, and context usage
-- `list_models` — list available models/providers
-- `switch_model` — switch to a different model
-- `switch_thinking` — change thinking level (off → xhigh)
+- `list_models` — list authenticated, Pi-scoped models allowed by Settings → Models → Enabled models
+- `set_model` — inspect current model/thinking with `{}`, or set `model`, `thinking_level`, or both for the next request
 - `keychain` — [list local credential references and eligible shell variables](keychain.md#agent-tool); use Settings → Keychain to manage secrets
 - `env` — get, set, or clear persistent workspace-scoped environment variables (managed block in `/workspace/.env.sh`, with immediate `process.env` updates for later tool calls; `set` also accepts `$NAME`/`${NAME}` copies)
 - `scheduled_tasks` — create, list, inspect, pause, resume, mute or delete tasks in the current single-user session. Use `include_run_logs` with `get` for recent runs. Cron accepts an IANA `timezone` and saves the server zone if omitted.

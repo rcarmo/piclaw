@@ -350,7 +350,7 @@ describe("feature: tool catalog", () => {
     const registered = new Set(fake.tools.keys());
     const required = [
       "attach_file", "read_attachment", "export_attachment", "messages",
-      "get_model_state", "list_models", "switch_model", "switch_thinking",
+      "list_models", "set_model",
       "list_tools", "list_scripts",
       "search_workspace", "refresh_workspace_index",
       "send_dashboard_widget", "session_control",

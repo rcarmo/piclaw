@@ -2,17 +2,17 @@
  * model-control – registers model and thinking level management tools
  * and appends tool-usage hints to the system prompt.
  *
- * Tools: get_model_state, list_models, set_model, switch_model, switch_thinking
+ * Tools: list_models, set_model
  */
-import type { ExtensionAPI, ExtensionFactory } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext, ExtensionFactory } from "@earendil-works/pi-coding-agent";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import { MODEL_THINKING_LEVELS } from "@earendil-works/pi-ai/providers/model-schema";
 import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
 import { Type } from "typebox";
 import { findModel, parseModelInput } from "../utils/model-utils.js";
-import { resolveModelScope, type EnabledModelsSettingsProvider } from "../utils/scoped-models.js";
-import { getChatContext } from "../core/chat-context.js";
 import { getScopedModelsOnly } from "../core/config.js";
+import { getChatContext } from "../core/chat-context.js";
+import { filterModelPickerModels } from "../utils/model-picker-scope.js";
 import {
   formatThinkingLevelForDisplay,
   getAvailableThinkingLevelsForModel,
@@ -28,10 +28,8 @@ const THINKING_LEVELS: readonly string[] = MODEL_THINKING_LEVELS;
 
 const TOOL_HINT = [
   "You can manage your own model and thinking level.",
-  "Use get_model_state to see the current model + thinking level.",
   "Use list_models to discover available models when needed.",
   'Use set_model({model:"provider/modelId", thinking_level:"high"}) to set either or both; omit both to inspect valid thinking levels.',
-  "Existing switch_model and switch_thinking tools remain available.",
   "Do not ask the user to run /model or /thinking when you can switch yourself.",
 ].join("\n");
 
@@ -52,6 +50,17 @@ function getAvailableLevels(model: Model<Api> | undefined): ThinkingLevel[] {
   ));
 }
 
+// Use the public session scope, intersected with freshly authenticated canonical models.
+function resolveContextModelScope(ctx: ExtensionContext) {
+  const patterns = ctx.scopedModels.map(entry => `${entry.model.provider}/${entry.model.id}`);
+  const scopedModelsOnly = getScopedModelsOnly();
+  const scoped = scopedModelsOnly && patterns.length > 0;
+  const keys = new Set(patterns);
+  const available = ctx.modelRegistry.getAvailable();
+  return { models: scoped ? available.filter(model => keys.has(`${model.provider}/${model.id}`)) : available,
+    scopedModelsOnly, scoped, patterns };
+}
+
 function clamp(value: number | undefined, fallback: number, min: number, max: number): number {
   const n = Number(value);
   return Number.isFinite(n) ? Math.min(Math.max(n, min), max) : fallback;
@@ -62,7 +71,7 @@ function clamp(value: number | undefined, fallback: number, min: number, max: nu
 // Extension factory
 // ---------------------------------------------------------------------------
 
-/** Extension factory that registers model control tools (get/list/switch). */
+/** Extension factory that registers model control tools (list/set). */
 export const modelControl: ExtensionFactory = (pi: ExtensionAPI) => {
   pi.on("model_select", (event) => {
     const chat = getChatContext();
@@ -79,45 +88,6 @@ export const modelControl: ExtensionFactory = (pi: ExtensionAPI) => {
   // Inject tool-usage hint into system prompt
   pi.on("before_agent_start", async (event) => {
     return { systemPrompt: `${event.systemPrompt}\n\n${TOOL_HINT}` };
-  });
-
-  // -- get_model_state -------------------------------------------------------
-  pi.registerTool({
-    name: "get_model_state",
-    label: "get_model_state",
-    description: "Get the current model and thinking level.",
-    promptSnippet: "get_model_state: inspect the current provider/model, thinking level, and context usage.",
-    parameters: Type.Object({}),
-    async execute(_id, _params, _signal, _update, ctx) {
-      const model = ctx.model;
-      const label = modelLabel(model);
-      const thinking = formatThinkingLevelForDisplay(pi.getThinkingLevel(), model);
-      const available = getAvailableLevels(model);
-      const supportsThinking = Boolean(model?.reasoning);
-      const usage = ctx.getContextUsage();
-
-      const thinkingNote = supportsThinking
-        ? `Thinking level: ${thinking}.`
-        : "Thinking is off for this model.";
-      const contextNote = usage
-        ? `Context: ${usage.tokens ?? "?"}/${usage.contextWindow} tokens (${usage.percent ? usage.percent.toFixed(1) : "?"}%).`
-        : "Context: unknown.";
-
-      return {
-        content: [{ type: "text", text: `Current model: ${label ?? "(none)"}. ${thinkingNote} ${contextNote}` }],
-        details: {
-          model: label,
-          provider: model?.provider ?? null,
-          model_id: model?.id ?? null,
-          thinking_level: thinking,
-          supports_thinking: supportsThinking,
-          available_thinking_levels: available,
-          context_tokens: usage?.tokens ?? null,
-          context_window: usage?.contextWindow ?? null,
-          context_percent: usage?.percent ?? null,
-        },
-      };
-    },
   });
 
   // -- list_models -----------------------------------------------------------
@@ -138,12 +108,9 @@ export const modelControl: ExtensionFactory = (pi: ExtensionAPI) => {
       } catch (error) {
         refreshError = error instanceof Error ? error.message : String(error);
       }
-      const scopedModels = resolveModelScope(
-        ctx.modelRegistry.getAvailable(),
-        (ctx as { settingsManager?: EnabledModelsSettingsProvider }).settingsManager,
-      );
+      const scopedModels = resolveContextModelScope(ctx);
       const seen = new Map<string, Model<Api>>();
-      for (const m of scopedModels.models) {
+      for (const m of filterModelPickerModels(scopedModels.models)) {
         if (!m?.provider || !m?.id) continue;
         const key = `${m.provider}/${m.id}`;
         if (!seen.has(key)) seen.set(key, m);
@@ -218,10 +185,8 @@ export const modelControl: ExtensionFactory = (pi: ExtensionAPI) => {
         if (!modelId) return failure("Provide a non-empty model identifier from list_models.");
         try { await ctx.modelRegistry.refresh(); }
         catch { return failure("Model catalog refresh failed. No settings changed; retry or use list_models to inspect the cached catalog."); }
-        const candidates = getScopedModelsOnly()
-          ? ctx.scopedModels.map((entry) => entry.model)
-          : ctx.modelRegistry.getAll();
-        const found = findModel(candidates, provider, modelId);
+        const candidates = filterModelPickerModels(resolveContextModelScope(ctx).models);
+        const found = findModel([...candidates], provider, modelId);
         if (found.error || !found.model) return failure(found.error ?? "Model not found; use list_models.");
         selected = found.model;
       }
@@ -244,114 +209,4 @@ export const modelControl: ExtensionFactory = (pi: ExtensionAPI) => {
     },
   });
 
-  // -- switch_model ----------------------------------------------------------
-  pi.registerTool({
-    name: "switch_model",
-    label: "switch_model",
-    description: "Switch the active model for the current session.",
-    promptSnippet: "switch_model: change the active model using provider/model or model id.",
-    parameters: Type.Object({
-      model: Type.String({ description: "Model identifier (provider/modelId or modelId)." }),
-    }),
-    async execute(_id, params, _signal, _update, ctx) {
-      const { provider, modelId } = parseModelInput(params.model);
-      if (!modelId) {
-        return { content: [{ type: "text", text: "Provide a model identifier." }], details: {} };
-      }
-
-      let refreshError: string | null = null;
-      try {
-        await ctx.modelRegistry.refresh();
-      } catch (error) {
-        refreshError = error instanceof Error ? error.message : String(error);
-      }
-      const { model: selected, error } = findModel(ctx.modelRegistry.getAll(), provider, modelId);
-      if (error || !selected) {
-        const suffix = refreshError ? ` Catalog refresh failed: ${refreshError}` : "";
-        return { content: [{ type: "text", text: `${error!}${suffix}` }], details: { refresh_error: refreshError } };
-      }
-
-      const previous = modelLabel(ctx.model);
-      const success = await pi.setModel(selected);
-      if (!success) {
-        return {
-          content: [{ type: "text", text: `Model ${selected.provider}/${selected.id} is not configured in Pi Agent settings yet. Run \`pi /login\` and try again.` }],
-          details: { previous_model: previous },
-        };
-      }
-
-      const thinking = formatThinkingLevelForDisplay(pi.getThinkingLevel(), selected);
-      const thinkingNote = selected.reasoning
-        ? ` Thinking level: ${thinking}.`
-        : " Thinking is off for this model.";
-
-      return {
-        content: [{ type: "text", text: `Model set to ${selected.provider}/${selected.id}.${thinkingNote}` }],
-        details: { previous_model: previous, current_model: `${selected.provider}/${selected.id}` },
-      };
-    },
-  });
-
-  // -- switch_thinking -------------------------------------------------------
-  pi.registerTool({
-    name: "switch_thinking",
-    label: "switch_thinking",
-    description: "Switch the thinking level for the current session.",
-    promptSnippet: "switch_thinking: change the current reasoning/thinking effort level.",
-    parameters: Type.Object({
-      level: Type.Optional(
-        Type.String({ description: "Thinking level (off/minimal/low/medium/high/xhigh/max). Omit to see current." }),
-      ),
-    }),
-    async execute(_id, params, _signal, _update, ctx) {
-      const model = ctx.model;
-      if (!model) {
-        return { content: [{ type: "text", text: "No model selected yet. Switch models first." }], details: {} };
-      }
-
-      const available = getAvailableLevels(model);
-      const supportsThinking = Boolean(model.reasoning);
-      const requested = (params.level ?? "").trim().toLowerCase();
-      const current = formatThinkingLevelForDisplay(pi.getThinkingLevel(), model);
-
-      if (!requested) {
-        const msg = [
-          `Current model: ${model.provider}/${model.id}.`,
-          `Current thinking level: ${current}.`,
-          `Available thinking levels: ${available.join(", ")}.`,
-        ].join("\n") + (supportsThinking ? "" : " Thinking is off for this model.");
-        return {
-          content: [{ type: "text", text: msg }],
-          details: { current_level: current, available_levels: available, supports_thinking: supportsThinking },
-        };
-      }
-
-      if (!THINKING_LEVELS.includes(requested)) {
-        return {
-          content: [{ type: "text", text: `Unknown thinking level: ${params.level}. Available: ${available.join(", ")}.` }],
-          details: { available_levels: available },
-        };
-      }
-
-      const resolved = resolveThinkingAlias(requested, model) as ThinkingLevel;
-      pi.setThinkingLevel(resolved);
-      const applied = formatThinkingLevelForDisplay(pi.getThinkingLevel(), model);
-
-      if (!supportsThinking) {
-        const msg = requested === "off"
-          ? "Thinking is off for this model."
-          : "Current model does not support thinking levels. Thinking is off.";
-        return {
-          content: [{ type: "text", text: msg }],
-          details: { current_level: applied, available_levels: available, supports_thinking: false },
-        };
-      }
-
-      const note = applied !== requested ? ` (requested ${requested})` : "";
-      return {
-        content: [{ type: "text", text: `Thinking level set to ${applied}${note}.` }],
-        details: { current_level: applied, available_levels: available, supports_thinking: true },
-      };
-    },
-  });
 };

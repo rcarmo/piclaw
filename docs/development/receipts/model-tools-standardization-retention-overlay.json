@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "sourceParent": "be9d04829d8f0ea4769730f17c798d48b3b9f40c",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/classic-model-picker-retention-overlay.json",
+  "previousOverlaySha256": "02e6f1c560f3a79666bbaad53a7c50e4dec1a1d4ae87d3431057ada66bf7bcb1",
+  "scope": "Consolidate model-control tools and align new selections with the instance enabled-model list. Historical retention dispositions and expense accounting are unchanged.",
+  "rows": [
+    {
+      "path": "docs/architecture.md",
+      "beforeSha256": "699c69ec6ec85eec895a88c6b0a5dbcb8527a10bca91942e4f82c1d892ef04f1",
+      "afterSha256": "f1d600222dce8c296335e3593fc59647c31c4330418a4037bc3b34e2e2e0446d",
+      "purpose": "Remove redundant model-control paths and apply the shared enabled-model selection without changing historical retention or expense accounting."
+    },
+    {
+      "path": "docs/tools-and-skills.md",
+      "beforeSha256": "39fa30508637842af80b4983a181e31a1b3b13c125f517d77836e2af4f28570a",
+      "afterSha256": "3502d17017e2c4b08754b3931cd44c71ffd0915db5ab723e3fb53b5b15ef1f39",
+      "purpose": "Remove redundant model-control paths and apply the shared enabled-model selection without changing historical retention or expense accounting."
+    },
+    {
+      "path": "runtime/src/agent-pool/runtime-facade.ts",
+      "beforeSha256": "e4be49df855c7a0711fa5dc809a09082e061f7e51af6d3069fca42562c14d371",
+      "afterSha256": "97d5eb9e71e2d8b0ad34afb1a4e8ec5b4140cb440c76812741c97ce70d39fb50",
+      "purpose": "Intersect explicit model selection and cycling with saved enabled models while retaining the complete authenticated Settings catalogue and existing session state."
+    },
+    {
+      "path": "runtime/src/channels/web/agent/agent-status.ts",
+      "beforeSha256": "c2c2ec95079b23ca0dc78e0f2c41674c545a60d17d6b200a99c9d66d432178b8",
+      "afterSha256": "d4960b22d481b7fcc42cfe902e5bf6e193c5372e7938d6307128ab8c76847410",
+      "purpose": "Read the unchanged durable picker selection from a shared utility so native and web model selection use one preference source."
+    },
+    {
+      "path": "runtime/src/extensions/index.ts",
+      "beforeSha256": "610b3eeba948ec0d5c7de6c676a0459de52de48a5ceae882675e8047e0dda535",
+      "afterSha256": "ee0faa93858bafdb7958896c1d3d61b3815390faf3da1bedc7acc1e6bccb1109",
+      "purpose": "Remove redundant model-control paths and apply the shared enabled-model selection without changing historical retention or expense accounting."
+    },
+    {
+      "path": "runtime/src/extensions/tool-capabilities.ts",
+      "beforeSha256": "fe8c72057ff2278b2c84194f2b03f3af1f07d18b243fd53ae9781d55529a95c9",
+      "afterSha256": "fd6f6f9c7f49f9558c7ac58d8c63125a792f2bc4887d98f4205feccd9da19f1c",
+      "purpose": "Remove redundant model-control aliases from discovery and retain list_models plus set_model for inspection and selection."
+    },
+    {
+      "path": "runtime/src/service-effects/tool-preparation/manifest.ts",
+      "beforeSha256": "f79a6396a3d11ea67b901d29493c9fdf15d8d33280c0357357165edbe0960925",
+      "afterSha256": "b5cce8d3556eef7420062d8a10cb467b33958a7973fcb70b05bcd255103fe115",
+      "purpose": "Remove redundant model-control paths and apply the shared enabled-model selection without changing historical retention or expense accounting."
+    },
+    {
+      "path": "runtime/src/service-effects/tool-preparation/policy.ts",
+      "beforeSha256": "b8cf71357463da7259edfecd8db2a2ef500536b6f5fe666db7bbd623921763a5",
+      "afterSha256": "584234f172ee1f8ea99c3824e134bdf3d02ae742f2dcb01fada6b4a338bc56bb",
+      "purpose": "Remove redundant model-control paths and apply the shared enabled-model selection without changing historical retention or expense accounting."
+    }
+  ]
+}
