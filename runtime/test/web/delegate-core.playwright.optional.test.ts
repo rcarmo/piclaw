@@ -21,6 +21,7 @@ afterAll(async () => { for (const browser of Object.values(browsers)) await brow
 for (const engine of ['chromium', 'webkit']) for (const width of [390, 1280]) for (const scheme of ['light', 'dark']) {
   browserTest(`${engine}/${width}/${scheme}: Core Delegate pane filters and changes exact model approvals`, async () => {
     const page = await browsers[engine].newPage({ viewport: { width, height: 900 }, colorScheme: scheme as 'light' | 'dark', hasTouch: width < 600 });
+    page.setDefaultTimeout(5000);
     const requests: { path: string; body: any }[] = [], errors: string[] = [];
     let config = { approved_models: ['retired/model'] };
     const available = [
@@ -88,12 +89,14 @@ for (const engine of ['chromium', 'webkit']) for (const width of [390, 1280]) fo
       await page.getByText('Added fixture/gpt-6.1-terra.',{exact:true}).waitFor();
       expect(requests.find(request => request.path.endsWith('/config'))?.body).toEqual({add_model:'fixture/gpt-6.1-terra'});
       expect(await results.getByRole('button',{name:'fixture/gpt-6.1-terra is on the whitelist'}).getAttribute('aria-disabled')).toBe('true');
-      await search.fill('zed');
+      await search.fill('');
+      await page.getByLabel('Provider', { exact: true }).selectOption('zed');
+      expect(await results.locator('code').allTextContents()).toEqual(['zed/gpt-5.4-mini']);
       await results.getByRole('button',{name:'Add zed/gpt-5.4-mini to whitelist'}).click();
       await page.getByText('Added zed/gpt-5.4-mini.',{exact:true}).waitFor();
       expect(await whitelist.locator('code').allTextContents()).toEqual(['fixture/gpt-6.1-terra', 'retired/model', 'zed/gpt-5.4-mini']);
       expect(await whitelist.getByText('Rank 3', {exact:true}).isVisible()).toBe(true);
-      expect(await whitelist.getByText('GPT Terra', {exact:true}).count()).toBe(0);
+      expect(await whitelist.getByText('GPT Terra', {exact:true}).count()).toBe(1);
       const writes = requests.filter(r => r.path.endsWith('/config')).length;
       const sort = page.getByLabel('Sort whitelist');
       await sort.selectOption('rank');
@@ -121,5 +124,111 @@ for (const engine of ['chromium', 'webkit']) for (const width of [390, 1280]) fo
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       expect(errors).toEqual([]);
     } finally { await page.close(); }
+  }, 30000);
+}
+
+for (const engine of ['chromium', 'webkit']) for (const width of [390, 820, 1280]) {
+  browserTest(`${engine}/${width}: Enabled models is staged and applies across Classic sessions without switching them`, async () => {
+    const context = await browsers[engine].newContext({ viewport: { width, height: 900 }, colorScheme: width === 820 ? 'dark' : 'light', hasTouch: width < 1000 });
+    const settings = await context.newPage(), other = await context.newPage();
+    settings.setDefaultTimeout(5000); other.setDefaultTimeout(5000);
+    const errors: string[] = [];
+    for (const page of [settings, other]) page.on('pageerror', error => errors.push(error.message));
+    const a = 'fixture-a/vendor/Model', b = 'fixture-b/vendor/Model', retired = 'retired/Model';
+    let selection = { revision: 1, enabled: false, model_ids: [retired] };
+    const writes: unknown[] = [];
+    let rejectSave = false;
+    const entries = [a, b].map(key => ({ label: key, name: 'Same display name', provider: key.split('/')[0], id: 'vendor/Model', context_window: 128000, reasoning: true, supports_images: true }));
+    await context.route('**/*', async route => {
+      const request = route.request(), url = new URL(request.url());
+      if (url.origin !== server.url.origin) return route.abort();
+      if (!url.pathname.startsWith('/agent/')) return route.continue();
+      if (url.pathname === '/agent/models') return route.fulfill({ json: {
+        current: url.searchParams.get('chat_jid') === 'web:two' ? b : a, model_options: entries,
+        model_picker: selection, scoped_model_filter_active: true, enabled_model_patterns: ['fixture-*/vendor/*'],
+      } });
+      if (url.pathname === '/agent/settings/model-picker') {
+        const body = request.postDataJSON(); writes.push(body);
+        if (rejectSave) return route.fulfill({ status: 503, json: { error: 'Fixture busy' } });
+        selection = { ...body, revision: body.revision + 1 };
+        return route.fulfill({ json: { ok: true, model_picker: selection } });
+      }
+      if (url.pathname === '/agent/addons/api/delegate/models') return route.fulfill({ json: {
+        ok: true, config: { approved_models: [a] }, models: [{ id: a, name: 'Same display name', contextWindow: 128000, reasoning: true, supportsImages: true }],
+        available: [{ id: a, tier: 3 }], candidates: [{ id: a, tier: 3 }],
+      } });
+      return route.fulfill({ json: {} });
+    });
+    const goto = (page: typeof settings, path: string) => page.goto(`${server.url.href}${path}`);
+    try {
+      await goto(settings, '?section=models');
+      const view = settings.getByRole('button', { name: 'Enabled models', exact: true });
+      await view.click();
+      const results = settings.getByRole('region', { name: /Available models/ });
+      const enabled = settings.getByRole('region', { name: /^Enabled models.*selected$/ });
+      const scope = settings.getByLabel('Show only enabled models in the picker');
+      const apply = settings.getByRole('button', { name: 'Apply', exact: true });
+      const search = settings.getByRole('searchbox', { name: 'Search models' });
+      await scope.check();
+      expect(await apply.isDisabled()).toBe(true);
+      await settings.getByText('Enable at least one available model or turn off the picker filter.').waitFor();
+      await settings.getByRole('button', { name: 'Discard changes' }).click();
+      expect(await scope.isChecked()).toBe(false);
+      expect(writes).toEqual([]);
+      await scope.check();
+      await search.fill('same display');
+      await settings.getByRole('region', { name: 'Enabled models', exact: true }).getByLabel('Provider', { exact: true }).selectOption('fixture-b');
+      expect(await results.locator('code').allTextContents()).toEqual([b]);
+      const add = results.getByRole('button', { name: `Add ${b}` });
+      if (width < 1000) await add.tap(); else { await add.focus(); await settings.keyboard.press('Space'); }
+      expect(await enabled.locator('code').allTextContents()).toEqual([b, retired]);
+      await enabled.getByText('128K context · Reasoning · Image input').waitFor();
+      await settings.getByText(/The current session keeps its model/).waitFor();
+      expect(writes).toEqual([]);
+      rejectSave = true;
+      await apply.click();
+      await settings.getByRole('alert').filter({ hasText: 'Fixture busy' }).waitFor();
+      expect(await enabled.locator('code').allTextContents()).toEqual([b, retired]);
+      rejectSave = false;
+      await apply.click();
+      await settings.getByText('Enabled models saved.', { exact: true }).waitFor();
+      expect(writes.at(-1)).toEqual({ revision: 1, enabled: true, model_ids: [retired, b] });
+      const modelSizes = await settings.locator('.settings-model-selection :is(input[type=search],select,button.settings-model-selection__icon)').evaluateAll(nodes => {
+        const dialog = getComputedStyle(document.querySelector('.settings-dialog')!);
+        return nodes.map(node => ({ height: node.getBoundingClientRect().height, expected: parseInt(dialog.getPropertyValue(node.tagName === 'BUTTON' ? '--settings-button-height' : '--settings-control-height')) }));
+      });
+      expect(modelSizes.length).toBeGreaterThan(2);
+      for (const size of modelSizes) expect(size.height).toBe(size.expected);
+      await settings.getByRole('button', { name: 'Delegate', exact: true }).click();
+      await settings.getByRole('region', { name: 'Delegate whitelist' }).getByRole('button', { name: `Remove ${a} from whitelist` }).waitFor();
+      const delegateSizes = await settings.locator('.delegate-settings :is(input[type=search],select,button.settings-model-selection__icon)').evaluateAll(nodes => {
+        const dialog = getComputedStyle(document.querySelector('.settings-dialog')!);
+        return nodes.map(node => ({ height: node.getBoundingClientRect().height, expected: parseInt(dialog.getPropertyValue(node.tagName === 'BUTTON' ? '--settings-button-height' : '--settings-control-height')) }));
+      });
+      for (const size of delegateSizes) expect(size.height).toBe(size.expected);
+      expect(await settings.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await goto(settings, '?section=models');
+      await view.click();
+      expect(await scope.isChecked()).toBe(true);
+      expect(await enabled.locator('code').allTextContents()).toEqual([b, retired]);
+      for (const [page, chat, current] of [[settings, 'web:one', a], [other, 'web:two', b]] as const) {
+        await goto(page, `?compose&chat=${chat}&current=${current}`);
+        await page.getByRole('button', { name: 'Open model picker' }).click();
+        const options = page.locator('[data-compose-model-catalogue]').getByRole('option');
+        await options.first().waitFor();
+        expect(await options.count()).toBe(1);
+        expect(await options.first().innerText()).toContain(b);
+        await page.evaluate(value => (window as any).publishModelPickerScope(value), { ...selection, revision: 3, enabled: false });
+        await options.nth(1).waitFor();
+        expect(await options.count()).toBe(2);
+        await page.keyboard.press('Escape');
+        await page.locator('[data-compose-model-catalogue]').waitFor({ state: 'detached' });
+        await page.waitForFunction(() => document.activeElement?.classList.contains('compose-model-hint-btn'));
+        await page.locator('textarea').pressSequentially('Continue on the selected model');
+        await page.getByTestId('send-button').click();
+        await page.waitForFunction(value => document.body.dataset.sent === value, current);
+      }
+      expect(errors).toEqual([]);
+    } finally { await context.close(); }
   }, 30000);
 }

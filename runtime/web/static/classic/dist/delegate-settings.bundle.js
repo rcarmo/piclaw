@@ -1,127 +1,45 @@
-function q(A){let{html:s,useState:i,useEffect:D,useCallback:P,registerSettingsPane:R,notifySettingsPanesChanged:I}=A,B="/agent/addons/api/delegate",O=`
-@layer delegate-settings-fallback {
-  .delegate-settings { padding: .5rem 0; min-width: 0; }
-  .delegate-settings .settings-addon-section { margin-bottom: 20px; min-width: 0; }
-  .delegate-settings h4 { margin: 1.2rem 0 .45rem; font-size: .9rem; color: var(--text-primary); border-bottom: 1px solid var(--border-color); padding-bottom: .3rem; }
-  .delegate-settings .settings-addon-field { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; margin-bottom: 12px; }
-  .delegate-settings .settings-addon-label { font-size: .84rem; font-weight: 500; color: var(--text-secondary); }
-  .delegate-settings .settings-addon-control { box-sizing: border-box; width: 280px; min-width: 0; max-width: 100%; padding: 6px 10px; background: var(--bg-secondary); color: var(--text-primary); border: 1px solid var(--border-color); border-radius: 6px; font-size: .84rem; }
-  .delegate-settings .settings-addon-help { font-size: .78rem; color: var(--text-secondary); line-height: 1.45; overflow-wrap: anywhere; }
-  .delegate-settings .settings-addon-control-group, .delegate-settings .settings-addon-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
-  .delegate-settings .settings-addon-control-group > .settings-addon-control { flex: 1 1 160px; }
-  .delegate-settings .settings-addon-error { color: var(--danger-color); overflow-wrap: anywhere; }
-  .delegate-settings .settings-addon-status { color: var(--text-secondary); overflow-wrap: anywhere; }
-  .delegate-settings button { padding: 4px 10px; border: 1px solid var(--border-color); border-radius: 6px; background: var(--bg-secondary); color: var(--text-primary); cursor: pointer; font-size: .82rem; }
-  .delegate-settings :is(button, input, textarea):focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
-  .delegate-settings :is(button, input, textarea):disabled { opacity: .5; }
-  @media (max-width: 640px) {
-    .delegate-settings .settings-addon-field { align-items: stretch; }
-    .delegate-settings .settings-addon-control { width: 100%; }
-  }
-}
-/* Pane-owned layout and list limits remain separate from host control styling. */
-.delegate-settings .delegate-scroll { overflow: auto; max-height: 18rem; border: 1px solid var(--border-color); border-radius: 6px; overflow-wrap: anywhere; }
-.delegate-settings .delegate-models { margin: 0; padding: 0; list-style: none; }
-.delegate-settings .delegate-model { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .5rem; padding: .4rem .5rem; border-bottom: 1px solid var(--border-color); }
-.delegate-settings .delegate-model button { min-height: 34px; min-width: 34px; }
-.delegate-settings .delegate-model button[aria-disabled=true] { opacity: .5; cursor: default; }
-`;function x(n,l){return n<l?-1:n===l?0:1}async function S(n,l={}){let r=await fetch(`/agent/addons/api/delegate/${n}`,l),g=await r.json().catch(()=>({}));if(!r.ok||g?.ok===!1)throw Error(g?.error||`HTTP ${r.status}`);return g}function N(){let[n,l]=i(null),[r,g]=i(""),[k,z]=i("name"),[c,p]=i(!1),[E,d]=i(""),[m,u]=i(!1),h=P(async(e=!1,a)=>{p(!0),d(""),u(!1);try{let t=await S("models",e?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({refresh:!0}),signal:a}:{signal:a});if(a?.aborted)return;if(l(t),e)d("Model list refreshed.")}catch(t){if(!a?.aborted)u(!0),d(t instanceof Error?t.message:"Could not load Delegate models.")}finally{if(!a?.aborted)p(!1)}},[]);D(()=>{let e=new AbortController;return h(!1,e.signal),()=>e.abort()},[h]);async function L(e,a,t){if(c)return;p(!0),d(""),u(!1);try{if(l(await S("config",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({[a?"add_model":"remove_model"]:e})})),!a&&t.ownerDocument.activeElement===t)t.closest(".delegate-settings")?.querySelector("#delegate-model-search")?.focus({preventScroll:!0});d(`${a?"Added":"Removed"} ${e}.`)}catch(o){u(!0),d(o instanceof Error?o.message:"Could not change the Delegate whitelist.")}finally{p(!1)}}if(!n)return s`<div class="delegate-settings"><style>${`
-@layer delegate-settings-fallback {
-  .delegate-settings { padding: .5rem 0; min-width: 0; }
-  .delegate-settings .settings-addon-section { margin-bottom: 20px; min-width: 0; }
-  .delegate-settings h4 { margin: 1.2rem 0 .45rem; font-size: .9rem; color: var(--text-primary); border-bottom: 1px solid var(--border-color); padding-bottom: .3rem; }
-  .delegate-settings .settings-addon-field { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; margin-bottom: 12px; }
-  .delegate-settings .settings-addon-label { font-size: .84rem; font-weight: 500; color: var(--text-secondary); }
-  .delegate-settings .settings-addon-control { box-sizing: border-box; width: 280px; min-width: 0; max-width: 100%; padding: 6px 10px; background: var(--bg-secondary); color: var(--text-primary); border: 1px solid var(--border-color); border-radius: 6px; font-size: .84rem; }
-  .delegate-settings .settings-addon-help { font-size: .78rem; color: var(--text-secondary); line-height: 1.45; overflow-wrap: anywhere; }
-  .delegate-settings .settings-addon-control-group, .delegate-settings .settings-addon-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
-  .delegate-settings .settings-addon-control-group > .settings-addon-control { flex: 1 1 160px; }
-  .delegate-settings .settings-addon-error { color: var(--danger-color); overflow-wrap: anywhere; }
-  .delegate-settings .settings-addon-status { color: var(--text-secondary); overflow-wrap: anywhere; }
-  .delegate-settings button { padding: 4px 10px; border: 1px solid var(--border-color); border-radius: 6px; background: var(--bg-secondary); color: var(--text-primary); cursor: pointer; font-size: .82rem; }
-  .delegate-settings :is(button, input, textarea):focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
-  .delegate-settings :is(button, input, textarea):disabled { opacity: .5; }
-  @media (max-width: 640px) {
-    .delegate-settings .settings-addon-field { align-items: stretch; }
-    .delegate-settings .settings-addon-control { width: 100%; }
-  }
-}
-/* Pane-owned layout and list limits remain separate from host control styling. */
-.delegate-settings .delegate-scroll { overflow: auto; max-height: 18rem; border: 1px solid var(--border-color); border-radius: 6px; overflow-wrap: anywhere; }
-.delegate-settings .delegate-models { margin: 0; padding: 0; list-style: none; }
-.delegate-settings .delegate-model { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .5rem; padding: .4rem .5rem; border-bottom: 1px solid var(--border-color); }
-.delegate-settings .delegate-model button { min-height: 34px; min-width: 34px; }
-.delegate-settings .delegate-model button[aria-disabled=true] { opacity: .5; cursor: default; }
-`}</style>
-    <p role=${m?"alert":"status"}>${E||"Loading Delegate models…"}</p>
-    ${m&&s`<button type="button" disabled=${c} onClick=${()=>h()}>Retry</button>`}
-  </div>`;let b=new Set(n.config.approved_models),y=new Map(n.available.map((e)=>[e.id,e.tier])),f=new Map(n.candidates.map((e)=>[e.id,e.tier])),_=new Map(n.models.map((e)=>[e.id,e])),w=r.trim().toLowerCase().split(/\s+/).filter(Boolean),v=[..._.values()].filter((e)=>{let a=`${e.id} ${e.name??""}`.toLowerCase();return w.every((t)=>a.includes(t))}).sort((e,a)=>x(e.id,a.id)),H=[...b].sort((e,a)=>{if(k==="rank"){let t=f.get(e)??Number.MAX_SAFE_INTEGER,o=f.get(a)??Number.MAX_SAFE_INTEGER;if(t!==o)return t-o}return x(e,a)}),M=(e)=>e===void 0?"Not currently available":`Rank ${e}`,C=(e,a,t=!1)=>{let o=b.has(e),T=c||!t&&(o||!y.has(e));return s`<li key=${e} class="delegate-model">
-      <span><code>${e}</code>${a&&s`<br /><span class="settings-addon-help">${a}</span>`}</span>
-      ${(t||y.has(e))&&s`<button type="button" aria-disabled=${T} onClick=${(j)=>{if(!T)L(e,!t,j.currentTarget)}}
-        aria-label=${t?`Remove ${e} from whitelist`:o?`${e} is on the whitelist`:`Add ${e} to whitelist`}
-        title=${t?"Remove from whitelist":o?"Already on the whitelist":"Add to whitelist"}>${t?"−":o?"✓":"+"}</button>`}
-    </li>`};return s`<div class="delegate-settings" aria-busy=${c}><style>${`
-@layer delegate-settings-fallback {
-  .delegate-settings { padding: .5rem 0; min-width: 0; }
-  .delegate-settings .settings-addon-section { margin-bottom: 20px; min-width: 0; }
-  .delegate-settings h4 { margin: 1.2rem 0 .45rem; font-size: .9rem; color: var(--text-primary); border-bottom: 1px solid var(--border-color); padding-bottom: .3rem; }
-  .delegate-settings .settings-addon-field { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; margin-bottom: 12px; }
-  .delegate-settings .settings-addon-label { font-size: .84rem; font-weight: 500; color: var(--text-secondary); }
-  .delegate-settings .settings-addon-control { box-sizing: border-box; width: 280px; min-width: 0; max-width: 100%; padding: 6px 10px; background: var(--bg-secondary); color: var(--text-primary); border: 1px solid var(--border-color); border-radius: 6px; font-size: .84rem; }
-  .delegate-settings .settings-addon-help { font-size: .78rem; color: var(--text-secondary); line-height: 1.45; overflow-wrap: anywhere; }
-  .delegate-settings .settings-addon-control-group, .delegate-settings .settings-addon-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
-  .delegate-settings .settings-addon-control-group > .settings-addon-control { flex: 1 1 160px; }
-  .delegate-settings .settings-addon-error { color: var(--danger-color); overflow-wrap: anywhere; }
-  .delegate-settings .settings-addon-status { color: var(--text-secondary); overflow-wrap: anywhere; }
-  .delegate-settings button { padding: 4px 10px; border: 1px solid var(--border-color); border-radius: 6px; background: var(--bg-secondary); color: var(--text-primary); cursor: pointer; font-size: .82rem; }
-  .delegate-settings :is(button, input, textarea):focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
-  .delegate-settings :is(button, input, textarea):disabled { opacity: .5; }
-  @media (max-width: 640px) {
-    .delegate-settings .settings-addon-field { align-items: stretch; }
-    .delegate-settings .settings-addon-control { width: 100%; }
-  }
-}
-/* Pane-owned layout and list limits remain separate from host control styling. */
-.delegate-settings .delegate-scroll { overflow: auto; max-height: 18rem; border: 1px solid var(--border-color); border-radius: 6px; overflow-wrap: anywhere; }
-.delegate-settings .delegate-models { margin: 0; padding: 0; list-style: none; }
-.delegate-settings .delegate-model { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .5rem; padding: .4rem .5rem; border-bottom: 1px solid var(--border-color); }
-.delegate-settings .delegate-model button { min-height: 34px; min-width: 34px; }
-.delegate-settings .delegate-model button[aria-disabled=true] { opacity: .5; cursor: default; }
-`}</style>
-    <section class="settings-addon-section">
-      <h4 id="delegate-available-label">Available models</h4>
-      <p class="settings-addon-help" id="delegate-search-help">Search by provider, model ID or display name. Use + to approve an exact model. New models are never approved automatically.</p>
-      <div class="settings-addon-field">
-        <label class="settings-addon-label" for="delegate-model-search">Search models</label>
-        <div class="settings-addon-control-group">
-          <input id="delegate-model-search" class="settings-addon-control" type="search" aria-controls="delegate-available"
-            aria-describedby="delegate-search-help" placeholder="Search models…" value=${r} onInput=${(e)=>g(e.currentTarget.value)} />
-          <button type="button" disabled=${c} onClick=${()=>h(!0)}>Refresh models</button>
+function C(o){return o.provider||o.id.split("/",1)[0]||"Unknown provider"}function L(o,t,n){let i=C(o);return(!n||n===i)&&t.trim().toLowerCase().split(/\s+/).every((u)=>`${i} ${o.id} ${o.name??""}`.toLowerCase().includes(u))}function H(o,t,n){let i=t.contextWindow,u=i&&Number.isFinite(i)&&i>0?`${new Intl.NumberFormat(void 0,{notation:"compact",maximumFractionDigits:1}).format(i)} context`:"",b=[t.note,u,t.reasoning===!0?"Reasoning":"",t.supportsImages===!0?"Image input":""].filter(Boolean).join(" · ");return o`<li key=${t.id} class="settings-model-selection__row">
+    <div class="settings-model-selection__identity">
+      ${t.name&&t.name!==t.id?o`<strong>${t.name}</strong>`:null}
+      <code>${t.id}</code>
+      ${b&&o`<small>${b}</small>`}
+    </div>
+    ${n.action&&o`<button type="button" class="settings-model-selection__icon" aria-disabled=${Boolean(n.disabled)}
+      aria-label=${n.label} title=${n.label} onClick=${(S)=>{if(!n.disabled)n.action?.(S)}}>${n.glyph}</button>`}
+  </li>`}function Q(o){let{html:t,useState:n,useEffect:i,useCallback:u,registerSettingsPane:b,notifySettingsPanesChanged:S}=o,G="/agent/addons/api/delegate";function M(l,d){return l<d?-1:l===d?0:1}async function P(l,d={}){let c=await fetch(`/agent/addons/api/delegate/${l}`,d),p=await c.json().catch(()=>({}));if(!c.ok||p?.ok===!1)throw Error(p?.error||`HTTP ${c.status}`);return p}function j(){let[l,d]=n(null),[c,p]=n(""),[_,B]=n(""),[T,F]=n("name"),[m,v]=n(!1),[D,g]=n(""),[h,f]=n(!1),y=u(async(e=!1,a)=>{v(!0),g(""),f(!1);try{let s=await P("models",e?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({refresh:!0}),signal:a}:{signal:a});if(a?.aborted)return;if(d(s),e)g("Model list refreshed.")}catch(s){if(!a?.aborted)f(!0),g(s instanceof Error?s.message:"Could not load Delegate models.")}finally{if(!a?.aborted)v(!1)}},[]);i(()=>{let e=new AbortController;return y(!1,e.signal),()=>e.abort()},[y]);async function O(e,a,s){if(m)return;v(!0),g(""),f(!1);try{if(d(await P("config",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({[a?"add_model":"remove_model"]:e})})),!a&&s.ownerDocument.activeElement===s)s.closest(".delegate-settings")?.querySelector("#delegate-model-search")?.focus({preventScroll:!0});g(`${a?"Added":"Removed"} ${e}.`)}catch(r){f(!0),g(r instanceof Error?r.message:"Could not change the Delegate whitelist.")}finally{v(!1)}}if(!l)return t`<div class="delegate-settings settings-model-selection">
+    <p role=${h?"alert":"status"}>${D||"Loading Delegate models…"}</p>
+    ${h&&t`<button type="button" disabled=${m} onClick=${()=>y()}>Retry</button>`}
+  </div>`;let k=new Set(l.config.approved_models),E=new Map(l.available.map((e)=>[e.id,e.tier])),w=new Map(l.candidates.map((e)=>[e.id,e.tier])),I=new Map(l.models.map((e)=>[e.id,e])),q=Boolean(c.trim()||_),U=[...new Set(l.models.map(C))].sort(M),R=[...I.values()].filter((e)=>L(e,c,_)).sort((e,a)=>M(e.id,a.id)),x=[...k].sort((e,a)=>{if(T==="rank"){let s=w.get(e)??Number.MAX_SAFE_INTEGER,r=w.get(a)??Number.MAX_SAFE_INTEGER;if(s!==r)return s-r}return M(e,a)}),A=(e)=>e===void 0?"Not currently available":`Rank ${e}`,N=(e,a,s=!1)=>{let r=k.has(e),z=m||!s&&(r||!E.has(e));return H(t,{id:e,...I.get(e),note:a},{label:s?`Remove ${e} from whitelist`:r?`${e} is on the whitelist`:`Add ${e} to whitelist`,glyph:s?"−":r?"✓":"+",disabled:z,action:s||E.has(e)?(J)=>void O(e,!s,J.currentTarget):void 0})};return t`<div class="delegate-settings settings-model-selection" aria-busy=${m}>
+    <p class="settings-hint">Use + to approve a model for Delegate. Changes save immediately and do not change Classic’s model picker.</p>
+    <button type="button" disabled=${m} onClick=${()=>y(!0)}>Refresh models</button>
+    <div class="settings-model-selection__columns">
+      <section>
+        <h4 id="delegate-available-label">Available models</h4>
+        <div class="settings-model-selection__controls">
+          <label>Search models<input id="delegate-model-search" type="search" aria-controls="delegate-available"
+            placeholder="Name or model ID" value=${c} onInput=${(e)=>p(e.currentTarget.value)} /></label>
+          <label>Provider<select aria-label="Provider" value=${_} aria-controls="delegate-available" onChange=${(e)=>B(e.currentTarget.value)}>
+            <option value="">All providers</option>${U.map((e)=>t`<option value=${e}>${e}</option>`)}</select></label>
         </div>
-      </div>
-      <p class="settings-addon-help" role="status">${v.length} ${v.length===1?"model":"models"}${w.length?" found":" available"}.</p>
-      <div class="delegate-scroll" id="delegate-available" role="region" aria-labelledby="delegate-available-label" tabIndex=${0}>
-        ${v.length?s`<ul class="delegate-models">${v.map((e)=>C(e.id,e.reason??M(y.get(e.id))))}</ul>`:s`<p class="settings-addon-help">${w.length?"No models match your search.":"No models are currently available."}</p>`}
-      </div>
-    </section>
-    <section class="settings-addon-section">
-      <h4 id="delegate-whitelist-label">Delegate whitelist</h4>
-      <p class="settings-addon-help">${b.size} approved · ${f.size} ready. Only available models can run.</p>
-      ${b.size?s`
-        <div class="settings-addon-field">
-          <label class="settings-addon-label" for="delegate-whitelist-sort">Sort whitelist</label>
-          <select id="delegate-whitelist-sort" class="settings-addon-control" value=${k}
-            onChange=${(e)=>z(e.currentTarget.value==="rank"?"rank":"name")}>
-            <option value="name">Model name (A–Z)</option>
-            <option value="rank">Rank (low to high)</option>
-          </select>
+        <p class="settings-hint">${R.length} shown</p>
+        <div class="settings-model-selection__scroll" id="delegate-available" role="region" aria-labelledby="delegate-available-label" tabIndex=${0}>
+          ${R.length?t`<ul>${R.map((e)=>N(e.id,e.reason??A(E.get(e.id))))}</ul>`:t`<p class="settings-model-selection__empty">${q?"No models match your search.":"No models are currently available."}</p>`}
         </div>
-        <div class="delegate-scroll" role="region" aria-labelledby="delegate-whitelist-label" tabIndex=${0}>
-          <ul class="delegate-models">${H.map((e)=>C(e,M(f.get(e)),!0))}</ul>
-        </div>`:s`<p class="settings-addon-help">No models are approved.</p>`}
-    </section>
-    <div class=${m?"settings-addon-error":"settings-addon-status"} role=${m?"alert":"status"}>${E}</div>
-  </div>`}R({id:"delegate",label:"Delegate",icon:s`<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 7h10v10H7z"/><path d="M4 4h4m8 0h4M4 20h4m8 0h4"/></svg>`,component:N,order:30.25}),I()}export{q as registerDelegateSettings};
+      </section>
+      <section>
+        <h4 id="delegate-whitelist-label">Delegate whitelist</h4>
+        <div class="settings-model-selection__controls"><label>Sort whitelist<select aria-label="Sort whitelist" value=${T}
+          onChange=${(e)=>F(e.currentTarget.value==="rank"?"rank":"name")}>
+          <option value="name">Model ID (A–Z)</option><option value="rank">Rank (low to high)</option>
+        </select></label></div>
+        <p class="settings-hint">${k.size} approved · ${w.size} ready. Only available models can run.</p>
+        <div class="settings-model-selection__scroll" role="region" aria-labelledby="delegate-whitelist-label" tabIndex=${0}>
+          ${x.length?t`<ul>${x.map((e)=>N(e,A(w.get(e)),!0))}</ul>`:t`<p class="settings-model-selection__empty">No models are approved.</p>`}
+        </div>
+      </section>
+    </div>
+    <p class=${h?"settings-model-selection__notice":"settings-hint"} role=${h?"alert":"status"}>${D}</p>
+  </div>`}b({id:"delegate",label:"Delegate",icon:t`<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 7h10v10H7z"/><path d="M4 4h4m8 0h4M4 20h4m8 0h4"/></svg>`,component:j,order:30.25}),S()}export{Q as registerDelegateSettings};
 
-//# debugId=D60649EB3A94234264756E2164756E21
+//# debugId=3C0C233CF709768164756E2164756E21
 //# sourceMappingURL=delegate-settings.bundle.js.map

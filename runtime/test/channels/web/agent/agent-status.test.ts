@@ -341,6 +341,7 @@ describe("web agent status helpers", () => {
     expect(res.headers.get("Server-Timing")).toContain("agent_models;dur=");
     expect(await res.json()).toEqual({
       ...payload,
+      model_picker: { revision: 0, enabled: false, model_ids: [] },
       oobe: {
         provider_ready_completed_instance: true,
       },

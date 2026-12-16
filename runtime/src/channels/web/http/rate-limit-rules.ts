@@ -92,6 +92,9 @@ export function getDataRateLimitRule(method: string, pathname: string): DataRate
   if ((method === "GET" && ["/agent/settings/mcp", '/agent/settings/mcp/servers'].includes(pathname)) || (method === "POST" && ["/agent/settings/mcp/preview", "/agent/settings/mcp/apply", '/agent/settings/mcp/servers/preview', '/agent/settings/mcp/servers/apply'].includes(pathname))) {
     return { bucket: "data/mcp_settings", limit: DATA_AGENT_UI_LIMIT, message: "Too many MCP settings requests. Slow down." };
   }
+  if (method === 'POST' && pathname === '/agent/settings/model-picker') {
+    return { bucket: 'data/model_picker_settings', limit: DATA_AGENT_UI_LIMIT, message: 'Too many enabled-model changes. Slow down.' };
+  }
   // Each request forces every provider catalogue to refetch from the network.
   if (method === "POST" && pathname === "/agent/models/refresh") {
     return { bucket: "data/model_catalog_refresh", limit: DATA_MODEL_CATALOG_REFRESH_LIMIT, message: "Too many model catalogue updates. Slow down." };

@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "sourceParent": "20744738e694a31750689fcf8f54892ac850923b",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/native-inbound-attachments-retention-overlay.json",
+  "previousOverlaySha256": "f0214a89dc1eccb5756ca56097496870bad042fcbdd0ea76f9d44c4c36e2d89c",
+  "scope": "Persist exact instance-wide choices for the Classic model picker and share model facts and Settings controls with Delegate. Historical retention and expense accounting are unchanged.",
+  "rows": [
+    {
+      "path": "runtime/src/agent-pool.ts",
+      "beforeSha256": "48cd039476c8e27a54ad15480c41f3702e35c99e822b8cd1131f0515541d3a77",
+      "afterSha256": "7569cc047e51be774d3b6a1dad2fb109220c200c63bac7dc4044e70d74416f7f",
+      "purpose": "Expose the identities admitted by the unchanged Pi model scope for optional Classic presentation preferences."
+    },
+    {
+      "path": "runtime/src/channels/web/agent/agent-status.ts",
+      "beforeSha256": "585deb886eb67dcabce730db8c1b63909b2f54529a7aa4c57760e196eef51a68",
+      "afterSha256": "c2c2ec95079b23ca0dc78e0f2c41674c545a60d17d6b200a99c9d66d432178b8",
+      "purpose": "Read one instance-wide picker preference while keeping the chat-specific model and existing Pi scope untouched."
+    },
+    {
+      "path": "runtime/src/channels/web/http/dispatch-agent.ts",
+      "beforeSha256": "eef1f77eedfe4d8cfc74b3e94c4da6c0710f4e6555649a9d66b47909d581e92c",
+      "afterSha256": "a7af73b5ee9487e4fc48013a6f9cb7b428dbb0fef5e6926bff777bd5235219e0",
+      "purpose": "Dispatch the owner-only model picker preference write through guarded web settings."
+    },
+    {
+      "path": "runtime/web/src/api.ts",
+      "beforeSha256": "1c2904266c7c49f4625cf2f6dc5c7da8871b95edd71ea67800fcd81724a68100",
+      "afterSha256": "cbadc7a65b7e6e876cc75f6ffac5101791b6d34468856e827b915250bf0b8057",
+      "purpose": "Subscribe to instance-wide model picker preference changes alongside the existing stream events."
+    },
+    {
+      "path": "runtime/web/static/classic/css/settings.css",
+      "beforeSha256": "8092dc8244e7cb6ae6d677a5836d5e06823c3919a6657a5014be977201f9827a",
+      "afterSha256": "3df8208e0bc0e47421ca3a10fa489dd1c83abe45f966f53ef6546e5d4793435e",
+      "purpose": "Use shared Settings control sizes and row styling for picker selection and Delegate approvals."
+    },
+    {
+      "path": "runtime/src/agent-pool/runtime-facade.ts",
+      "beforeSha256": "10a8b92a432401d344c4d5bf754251e76a5564308ffb95b2c6e2cae126d0cff7",
+      "afterSha256": "e4be49df855c7a0711fa5dc809a09082e061f7e51af6d3069fca42562c14d371",
+      "purpose": "Advertise model image input alongside existing catalogue facts without changing selection or execution."
+    },
+    {
+      "path": "runtime/web/src/ui/model-catalogue.ts",
+      "beforeSha256": "cbcaf5b2f8c554315e6f22b5fb2c74fd6d14664359dec998df3c27bed6aa51be",
+      "afterSha256": "ab075befa0b9120271b471b17e582c11513b5e7ed19221be4755cc17077ec763",
+      "purpose": "Preserve an advertised image input capability in the normalised model catalogue used by Classic."
+    }
+  ]
+}

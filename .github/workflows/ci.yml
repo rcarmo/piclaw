@@ -130,14 +130,15 @@ jobs:
             test/web/provider-auth-ui-matrix.playwright.optional.test.ts \
             test/web/provider-auth-surfaces.playwright.optional.test.ts
 
-      - name: Verify Classic compose admission and session switching in Chromium and WebKit
+      - name: Verify Classic compose admission, session switching and model settings in Chromium and WebKit
         env:
           PICLAW_RUN_OPTIONAL_BROWSER_TESTS: '1'
           PLAYWRIGHT_BROWSERS_PATH: /home/runner/.cache/ms-playwright
         run: |
           bun run test:local --cwd runtime --env PICLAW_DB_IN_MEMORY=1 -- bun test --isolate --max-concurrency=1 --timeout=30000 \
             test/web/submission-ack.playwright.optional.test.ts \
-            test/web/session-picker-alignment.playwright.optional.test.ts
+            test/web/session-picker-alignment.playwright.optional.test.ts \
+            test/web/delegate-core.playwright.optional.test.ts
           bun run test:local --cwd runtime -- bun test --timeout=30000 \
             test/web/timeline-viewport-return.playwright.optional.test.ts -t 'does not strand history'
 

@@ -7,6 +7,8 @@ export type { AgentStatusContext, TokenUsageCounterSummary, LatestTokenUsageCoun
 import { getAddonApiHealthSnapshot } from "../../../addons/addon-api-health.js";
 import { appendServerTiming, measureAsync, measureSync } from "../http/server-timing.js";
 import { publicContextUsage } from "../context-usage.js";
+import { readModelPickerPreferences } from "../handlers/model-picker-settings.js";
+import { isSingleUserAccess } from '../../../core/config-access.js';
 import { createHash } from "node:crypto";
 
 
@@ -322,6 +324,7 @@ export async function handleAgentModelsRequest(req: Request, ctx: AgentStatusCon
     if (payload && typeof payload === "object") {
       return ctx.json({
         ...payload as Record<string, unknown>,
+        ...(isSingleUserAccess() ? { model_picker: readModelPickerPreferences() } : {}),
         oobe: {
           ...((payload as { oobe?: Record<string, unknown> }).oobe ?? {}),
           provider_ready_completed_instance: completed,

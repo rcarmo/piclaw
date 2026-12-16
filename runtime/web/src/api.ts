@@ -1182,6 +1182,7 @@ export class SSEClient {
         bindJsonEvent('ui_theme');
         bindJsonEvent('ui_meters');
         bindJsonEvent('models_refreshed');
+        bindJsonEvent('model_picker_scope_changed');
 
         [
             'extension_ui_request',
