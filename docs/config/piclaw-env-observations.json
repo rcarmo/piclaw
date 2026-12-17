@@ -87,7 +87,7 @@
       "semanticReaderOccurrences": 59
     },
     "docsDeploy": {
-      "referencedNames": 155,
+      "referencedNames": 156,
       "directReaderNames": 18,
       "directReaderOccurrences": 42,
       "helperReaderNames": 0,
@@ -4503,6 +4503,21 @@
           "semanticReaders": 0,
           "files": [
             "runtime/src/channels/web/state-api.ts"
+          ],
+          "readerFiles": []
+        }
+      }
+    },
+    {
+      "name": "PICLAW_STATUS_BROWSER",
+      "scopes": {
+        "docsDeploy": {
+          "referenced": true,
+          "directReaders": 0,
+          "helperReaders": 0,
+          "semanticReaders": 0,
+          "files": [
+            ".github/workflows/ci.yml"
           ],
           "readerFiles": []
         }
