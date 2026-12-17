@@ -106,9 +106,10 @@ The hamburger menu button uses `position: fixed` and appears:
 - Shows version, description, tags, bundled skills
 - **Install** / **Upgrade** / **Remove** buttons with spinner progress in status bar
 - Fetches catalog from `rcarmo/piclaw-addons` (5-minute cache)
-- Compatibility comes from the add-on, not from Core. Each add-on declares the Core releases it supports in `piclaw.compatibleVersions` (a semver range), and the catalogue republishes that range. Core offers an add-on when its running version satisfies the range. Before replacing files in the workspace, it checks the same declaration in the downloaded `package.json`. Core does not pin add-on versions or source digests.
-- An add-on is loaded only if Core has a native binding for it, its declared range includes the running Core version, and its package passes the structural checks (manifest name, `type: module`, `pi.extensions` entry, required native files and no source symlinks). A missing or malformed range counts as incompatible.
-- An incompatible installed add-on stays on disk but is not loaded. Core logs why; if the add-on is still in the catalogue, its Settings card shows that it is inactive and keeps **Remove** available.
+- Settings shows whether an add-on is installed and whether it is active in this process. A blocked add-on stays on disk and its card shows the reason.
+- Provider extensions do not need a Core binding or a catalogue entry. Add them as direct dependencies of `<workspace>/.pi/extensions` (for example, run `bun add <package>` in that directory), or install a tarball through Settings. Restart PiClaw after installing or updating. Packages found only as transitive dependencies do not run as extensions.
+- A provider extension declares its entry files in `pi.extensions` and exports a default factory that calls `registerProvider()` with a new provider ID. Configure credentials as the provider requires, then select an available model in Classic. Only install extensions you trust: their code runs with PiClaw's OS permissions. The API does not expose session hooks, tools, or privileged host services to provider factories.
+- Add-ons that need privileged Core capabilities retain explicit native bindings and declare a supported Core range in `piclaw.compatibleVersions`. For standalone provider extensions that field is optional; when present it must match the running Core.
 
 ## Add-on Web Settings Pane API
 
@@ -269,7 +270,7 @@ Add-ons use a dual manifest compatible with piclaw and agentskills.io:
 }
 ```
 
-- **`piclaw`** field: extension type, compatible versions, tags, skill paths. `compatibleVersions` is required for native add-ons; Core loads the add-on only when its own version satisfies the range (the range must explicitly admit prereleases to match a Core prerelease).
+- **`piclaw`** field: extension type, compatible versions, tags, skill paths. Privileged native integrations require `compatibleVersions`. If specified, the range must explicitly admit prereleases to match a Core prerelease.
 - **`pi.extensions`**: runtime entry points loaded inside piclaw
 - **`pi.web.entries`**: optional browser-side add-on web modules (settings panes, lightweight web integrations)
 - **`agents`** field: [agentskills.io](https://agentskills.io) compatible, discovered by `npx skills` and 45+ coding agents

@@ -5,6 +5,7 @@ import { installedAddonProfiles, type InstalledAddonProfile } from "./host-insta
 import { DefaultResourceLoader, type LoadExtensionsResult, type SettingsManager, type ToolDefinition, type RegisteredCommand } from "../../src/durable-legacy-sdk.js";
 import { getInstalledAddonExtensionPaths, resolveAddonPackageEntries, resolveActiveAddonEntries, isRetiredCoreAddonPackage, listInstalledAddonPackageDirs, readInstalledAddonPackage } from "../../src/addons/package-entries.js";
 import { checkAddonCoreCompatibility, readDeclaredCompatibleVersions } from "../../src/addons/core-compatibility.js";
+import { inspectProviderExtension, isAddonPackageName, isDirectlyInstalledExtension } from "../../src/addons/provider-extension-manifest.js";
 import { basename, join, resolve, relative, isAbsolute, sep } from "node:path";
 import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -30,6 +31,8 @@ type Profile = keyof typeof profiles;
 export const applicationAddonSourceProfiles = { ...profiles, ...installedAddonProfiles };
 const sourceProfiles = applicationAddonSourceProfiles;
 type SourceProfile = keyof typeof sourceProfiles;
+export const hasPrivilegedAddonBinding = (name: string) => name === "piclaw-addon-eml-viewer" ||
+  Object.values(sourceProfiles).some(profile => profile.name === name) || isRetiredCoreAddonPackage({ name });
 type Extension = LoadExtensionsResult["extensions"][number];
 /** Snapshot of the installed source observed before evaluation. `files` is a
  * change-detection fingerprint (loader cache provenance), not an approval pin. */
@@ -141,7 +144,19 @@ export function inspectAddonInstall(name: string, version?: string, directory?: 
   if (name === "@rcarmo/piclaw-addon-delegate") return { supportedVersion: "built-in", problem: "Delegate is built into Core. The retired add-on is not loaded and need not be installed." };
   if (name === "@rcarmo/piclaw-addon-goal") return { supportedVersion: "built-in", problem: "Goal is built into Core. The retired Goal add-on is not loaded and need not be installed." };
   const match = Object.entries(sourceProfiles).find(([, profile]) => profile.name === name);
-  if (!match) return { supportedVersion: null, problem: "This Core release has no native binding for this add-on, so it cannot be loaded. The installed add-on has not been changed." };
+  if (!match) {
+    try {
+      if (!isAddonPackageName(name)) throw Error("Invalid extension package name");
+      if (directory) return { supportedVersion: inspectProviderExtension(name, directory, version).version };
+      if (compatibleVersions !== undefined) {
+        const compatibility = checkAddonCoreCompatibility(name, compatibleVersions);
+        if (!compatibility.compatible) throw Error(compatibility.problem);
+      }
+      return { supportedVersion: version ?? "unspecified" };
+    } catch (error) {
+      return { supportedVersion: null, problem: `${(error as Error).message}. The installed add-on has not been changed.` };
+    }
+  }
   const [key, profile] = match, kind = key as SourceProfile;
   const label = version ? `${profile.label} ${version}` : profile.label;
   const unchanged = " The installed add-on has not been changed.";
@@ -275,22 +290,34 @@ function captureApplicationSources(cwd: string) {
   });
   return {installedEntries,snapshots};
 }
-function unapprovedApplicationSources(cwd: string, {installedEntries,snapshots}: ReturnType<typeof captureApplicationSources>): string[] {
-  // Classification MUST precede loader.reload(): unknown factories can perform
-  // module-level I/O even when their eventual registrations are rejected.
+function unapprovedApplicationSources(cwd: string, {installedEntries,snapshots}: ReturnType<typeof captureApplicationSources>, auditProviders = false): string[] {
+  // Classification MUST precede loader.reload(): package code can run at
+  // import time. Direct provider installs have their own narrower loader.
+  const workspace = realpathSync(cwd);
+  const installedRoot = join(workspace, ".pi/extensions/node_modules");
+  const providerEntries = new Set<string>();
   const approvedPackages = new Set(snapshots.flatMap(snapshot => snapshot.before ? [snapshot.before.packageDir] : []));
   const reasons = new Map(snapshots.flatMap(snapshot => !snapshot.before && snapshot.problem ? [[snapshot.packageDir, snapshot.problem] as const] : []));
   const problems: string[] = [];
-  for (const packageDir of listInstalledAddonPackageDirs(join(realpathSync(cwd), ".pi/extensions/node_modules"))) {
+  for (const packageDir of listInstalledAddonPackageDirs(installedRoot)) {
     const manifest = readInstalledAddonPackage(packageDir)?.manifest;
-    if (manifest && isRetiredCoreAddonPackage(manifest)) continue;
-    if ((basename(packageDir).startsWith("piclaw-addon-") ||
-         (typeof manifest?.name === "string" && manifest.name.includes("piclaw-addon-")) || manifest?.pi) && !approvedPackages.has(packageDir))
-      problems.push(`Unqualified installed add-on package before evaluation: ${packageDir} (${reasons.get(packageDir) ?? "this Core release has no native binding for it"})`);
+    if (approvedPackages.has(packageDir) || (manifest && isRetiredCoreAddonPackage(manifest))) continue;
+    const name = relative(installedRoot, packageDir).split(sep).join("/");
+    let reason = reasons.get(packageDir);
+    if (!hasPrivilegedAddonBinding(name) && !(manifest?.name && hasPrivilegedAddonBinding(manifest.name)) && manifest?.pi?.extensions) {
+      try {
+        if (auditProviders && !isDirectlyInstalledExtension(workspace, name)) throw Error("extension was not installed directly in this workspace");
+        const entries = auditProviders ? inspectProviderExtension(name, packageDir).entries : resolveActiveAddonEntries(packageDir, manifest, manifest.pi.extensions);
+        for (const entry of entries) providerEntries.add(entry);
+        continue;
+      } catch (error) { reason = (error as Error).message; }
+    }
+    if (basename(packageDir).startsWith("piclaw-addon-") || (typeof manifest?.name === "string" && manifest.name.includes("piclaw-addon-")) || manifest?.pi)
+      problems.push(`Unqualified installed add-on package before evaluation: ${packageDir} (${reason ?? "no supported native extension declaration"})`);
   }
   const approvedEntries = new Set(snapshots.filter(snapshot => snapshot.before).map(snapshot => snapshot.entry));
   for (const entry of installedEntries) {
-    if (!approvedEntries.has(resolve(entry))) problems.push(`Unqualified installed extension source before evaluation: ${entry}`);
+    if (!approvedEntries.has(resolve(entry)) && !providerEntries.has(resolve(entry))) problems.push(`Unqualified installed extension source before evaluation: ${entry}`);
   }
   return problems;
 }
@@ -299,7 +326,7 @@ function unapprovedApplicationSources(cwd: string, {installedEntries,snapshots}:
  * factories, donates qualification receipts, or mutates loader cache provenance. */
 export function auditInstalledApplicationAddonSources(cwd: string) {
   const captured=captureApplicationSources(cwd);
-  const problems = unapprovedApplicationSources(cwd, captured);
+  const problems = unapprovedApplicationSources(cwd, captured, true);
   if (problems.length) throw Error(problems[0]);
   return {expectedProfiles:Object.values(sourceProfiles).map(({name})=>({name})),profiles:captured.snapshots.flatMap(({kind,before,entry})=>before?[{kind,name:sourceProfiles[kind].name,version:before.version,compatibleVersions:before.compatibleVersions,sourceSha256:createHash("sha256").update(before.files).digest("hex"),packageDir:before.packageDir,entry}]:[])};
 }

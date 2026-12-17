@@ -87,7 +87,8 @@ import { keychainInstructions } from "../../src/secure/keychain-inventory.js";
 import { createHostCommandPolicy } from "./host-command-policy.js";
 import { createHostProcessControls, nativeProcessInstructions } from "./host-process-controls.js";
 import { bindInstalledAddonDiscovery } from "../../src/addons/package-entries.js";
-import { applicationAddonDiscovery, inspectAddonInstall, loadApplicationExtensionCatalog, qualifyInstalledAddon, bindInstalledAddon, qualifyInstalledCodeReview, qualifyInstalledEditableTable, qualifyInstalledOfficeViewer, qualifyInstalledDrawio, qualifyInstalledObservability, qualifyInstalledRestic, assertApplicationExtensionCatalogSupported } from "./host-extension-catalog.js";
+import { createProviderExtensionActivation } from "./host-provider-extensions.js";
+import { applicationAddonDiscovery, hasPrivilegedAddonBinding, inspectAddonInstall, loadApplicationExtensionCatalog, qualifyInstalledAddon, bindInstalledAddon, qualifyInstalledCodeReview, qualifyInstalledEditableTable, qualifyInstalledOfficeViewer, qualifyInstalledDrawio, qualifyInstalledObservability, qualifyInstalledRestic, assertApplicationExtensionCatalogSupported } from "./host-extension-catalog.js";
 import * as coreGoal from "./host-goal-service.js";
 import { createHostDelegateTool } from "./host-delegate-tool.js";
 import { buildModelCandidates, isDelegateModelId, migrateLegacyDelegateConfig, type DelegateConfig } from "../../src/delegate/policy.js";
@@ -308,7 +309,8 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
   // Public registration happens before model construction, AgentPool, or SDK
   // writes. Unsupported optional packages stay installed but inactive.
   const catalog = await loadApplicationExtensionCatalog({ cwd: WORKSPACE_DIR, agentDir: getPiclawAgentDir(), settingsManager: settings });
-  // Loading retains the static source gate before any extension evaluation.
+  const providerExtensions = createProviderExtensionActivation(WORKSPACE_DIR, hasPrivilegedAddonBinding, assert);
+  // Privileged integrations retain pre-evaluation source checks.
   // Source qualification alone is never a native binding/provider receipt.
   const codex = await qualifyInstalledAddon(catalog, WORKSPACE_DIR, "codex-conversion");
   const codexHost = codex ? await getModels() : undefined;
@@ -829,6 +831,7 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
     assertObservability();
   }
   const host = codexHost ?? await getModels(); assert();
+  if (!offlineMaintenance) await providerExtensions.activate(host.modelRegistry);
   const provider = settings.getDefaultProvider(), modelId = settings.getDefaultModel();
   // Only the host's authenticated/approved catalog grants admission, never getAll().
   let scopeKey = "", approved: ReturnType<typeof host.modelRegistry.getAvailable> = [];
@@ -1864,7 +1867,13 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
     dispatchHostCommand: async () => { throw Error("Offline maintenance cannot admit conversations"); } } : {...bundle.sessionOptions,dispatchDreamOperation},
     bind(options) {
       assertAdmission(); nativeQueue=options.queue; // Resource-idle check for process controls only.
-      return Object.freeze({ ...bundle.bind(options), inspectAddonInstall,
+      return Object.freeze({ ...bundle.bind(options), inspectAddonInstall(name: string, version?: string, directory?: string, compatibleVersions?: string, installed?: boolean) {
+        const result = inspectAddonInstall(name, version, directory, compatibleVersions);
+        if (!installed || !directory || result.problem) return result;
+        if (!hasPrivilegedAddonBinding(name)) return { ...result, ...providerExtensions.status(directory) };
+        const active = addonDiscovery.check(directory);
+        return { ...result, active, ...(!active ? { activationProblem: "Restart PiClaw to load this add-on." } : {}) };
+      },
         handlePlanRequest(request: Request, chat: string, check: () => void) {
           assertAdmission(); return runtime().handlePlanRequest(request, chat, check, () => readLegacyPlan(root, chat),
             (plan, action) => notifyPlan(plan, "api", action));
@@ -1919,7 +1928,7 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
       await bundle.close();
       await Promise.allSettled([...usageReports]);
       const producerResults = await Promise.allSettled([closeRemote(), closeCodex(), features?.close(), observability?.addon.shutdownObservabilityRuntime()]);
-      terminalLifetime.abort(); lifetime.abort(); closeResources(); releaseAdminKv?.(); closeInfrastructure(); releaseReviewSource?.(); releaseObservabilityConfiguration?.();
+      terminalLifetime.abort(); lifetime.abort(); providerExtensions.close(); closeResources(); releaseAdminKv?.(); closeInfrastructure(); releaseReviewSource?.(); releaseObservabilityConfiguration?.();
       const results = [...producerResults, ...await Promise.allSettled([closeSandbox(), drawioHost?.close()])];
       const failures: unknown[] = results.filter((result): result is PromiseRejectedResult => result.status === "rejected").map(result => result.reason);
       if (failures.length) throw new AggregateError(failures, "Native tool cleanup uncertain");
@@ -1936,7 +1945,7 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
     }
     const cleanupFailures: unknown[] = [];
     try { await features?.close(); } catch (cleanup) { cleanupFailures.push(cleanup); }
-    for (const release of [() => terminalLifetime.abort(), () => lifetime.abort(), autoresearchHost?.dispose, closeResources, releaseAdminKv,
+    for (const release of [() => terminalLifetime.abort(), () => lifetime.abort(), providerExtensions.close, autoresearchHost?.dispose, closeResources, releaseAdminKv,
       closeInfrastructure, releaseReviewSource, releaseObservabilityConfiguration]) {
       try { release?.(); } catch (cleanup) { cleanupFailures.push(cleanup); }
     }

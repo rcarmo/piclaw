@@ -140,6 +140,8 @@ jobs:
             test/web/session-picker-alignment.playwright.optional.test.ts \
             test/web/delegate-core.playwright.optional.test.ts
           bun run test:local --cwd runtime -- bun test --timeout=30000 \
+            test/web/addon-install-errors.playwright.optional.test.ts -t 'installed extensions show whether they are active'
+          bun run test:local --cwd runtime -- bun test --timeout=30000 \
             test/web/timeline-viewport-return.playwright.optional.test.ts -t 'does not strand history'
           for browser in chromium webkit; do
             PLAYWRIGHT_BROWSER="$browser" bun run test:local --cwd runtime -- bun test --timeout=30000 \
@@ -191,4 +193,4 @@ jobs:
           bun run test:local --cwd runtime -- bun test --isolate --timeout=15000 \
             test/runtime-single-instance.test.ts test/runtime-single-instance-ownership.test.ts
           bun run test:local --cwd qualification/native -- bun test --isolate --max-concurrency=1 \
-            ./native-new-session-model-controls.test.ts
+            ./native-new-session-model-controls.test.ts ./manifest-provider-extension.test.ts
