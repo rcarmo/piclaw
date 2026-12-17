@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { spawn } from 'child_process';
+import { spawn, execFileSync } from 'child_process';
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { WORKSPACE_DIR } from '../src/core/config.js';
@@ -256,13 +256,16 @@ test('SIGSTOP remains owned; only managed recovery archives the exact dead owner
     const raw = readFileSync(f.lockPath, 'utf8');
     expect(JSON.parse(raw).workspace).toBe(WORKSPACE_DIR);
     child.kill('SIGSTOP');
-    for (let attempt = 0; attempt < 100; attempt++) {
-      if (/^State:\s+T/m.test(readFileSync(`/proc/${child.pid}/status`, 'utf8'))) break;
-      await Bun.sleep(5);
-    }
-    expect(readFileSync(`/proc/${child.pid}/status`, 'utf8')).toMatch(/^State:\s+T/m);
+    const stopped = () => process.platform === 'darwin'
+      ? execFileSync('/bin/ps', ['-o', 'state=', '-p', String(child.pid)], { encoding: 'utf8' }).trim().startsWith('T')
+      : /^State:\s+T/m.test(readFileSync(`/proc/${child.pid}/status`, 'utf8'));
+    for (let attempt = 0; attempt < 100 && !stopped(); attempt++) await Bun.sleep(5);
+    expect(stopped()).toBe(true);
     const inspector = createDefaultRuntimeProcessInspector();
     expect(inspector.isAlive(child.pid!)).toBe(true);
+    expect(inspector.bootId!()).toBe(JSON.parse(raw).bootId);
+    expect(inspector.processStart!(child.pid!)).toBe(JSON.parse(raw).processStart);
+    expect(inspector.processStart!(process.pid)).not.toBe(JSON.parse(raw).processStart);
     expect(() => acquireRuntimeLock({ lockPath: f.lockPath, disabled: false, strictOwnership: true, recoverStaleOwnership: true })).toThrow(/refuses existing/);
     expect(() => acquireRuntimeLock({ lockPath: f.lockPath, disabled: false, strictOwnership: true })).toThrow(/refuses existing/);
     expect(() => acquireRuntimeLock({ lockPath: f.lockPath, disabled: false })).toThrow(/already running/);
@@ -308,6 +311,45 @@ test('two managed crash-recovery publishers cannot both acquire kernel ownership
     try{recovered.assertCurrentOwner();expect(readdirSync(f.dir).filter(p=>p.startsWith('runtime.lock.stale-'))).toHaveLength(2);}finally{recovered.release();}
   }finally{for(const c of children)c.child.kill('SIGKILL');await Promise.all(children.map(c=>c.exited));f.cleanup();}
 },5000);
+
+test.skipIf(process.platform !== 'darwin')('macOS inspector matches the kernel boot session UUID', () => {
+  const inspector = createDefaultRuntimeProcessInspector();
+  const uuid = execFileSync('/usr/sbin/sysctl', ['-n', 'kern.bootsessionuuid'], { encoding: 'utf8' }).trim().toLowerCase();
+  expect(uuid).toMatch(/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/);
+  expect(inspector.bootId!()).toBe(uuid);
+  expect(inspector.processStart!(process.pid)).toMatch(/^darwin:[1-9]\d*$/);
+  expect(inspector.processStart!(process.pid)).toBe(inspector.processStart!(process.pid));
+});
+
+test('macOS recovery compares kernel process IDs and refuses legacy or malformed macOS records', () => withFixture(f => {
+  const bootId = 'c0d0e0f0-1234-4321-9999-0123456789ab';
+  const inspector = { ...f.inspector, bootId: () => bootId, isAlive: () => true,
+    processStart: (pid: number) => pid === f.inspector.pid ? 'darwin:123' : 'darwin:456' };
+  const options = { ...f, inspector, disabled: false, strictOwnership: true, recoverStaleOwnership: true };
+  const seed = acquireRuntimeLock(options);
+  const previous = { ...seed.record, pid: 4321 };
+  seed.release();
+  for (const [fields, error] of [
+    [{ processStart: 'darwin:456' }, /still alive/],
+    [{ processStart: '456' }, /Cannot verify stale/],
+    [{ processStart: 'darwin:18446744073709551616' }, /Cannot verify stale/],
+    [{ processStart: 'darwin:456', bootId: 'clock timestamp' }, /Cannot verify stale/],
+  ] as const) {
+    const raw = JSON.stringify({ ...previous, ...fields });
+    writeFileSync(f.lockPath, raw);
+    expect(() => acquireRuntimeLock(options)).toThrow(error);
+    expect(readFileSync(f.lockPath, 'utf8')).toBe(raw);
+  }
+  const raw = JSON.stringify({ ...previous, processStart: 'darwin:455' });
+  writeFileSync(f.lockPath, raw);
+  const recovered = acquireRuntimeLock(options);
+  try {
+    recovered.assertCurrentOwner();
+    const archives = readdirSync(f.dir).filter(name => name.startsWith('runtime.lock.stale-'));
+    expect(archives).toHaveLength(1);
+    expect(readFileSync(join(f.dir, archives[0]!), 'utf8')).toBe(raw);
+  } finally { recovered.release(); }
+}));
 
 for(const raw of ['', 'broken', '{}', JSON.stringify({pid:999999999})])test(`managed crash recovery preserves unverifiable owner: ${raw}`,()=>withFixture(f=>{
   writeFileSync(f.lockPath,raw);
