@@ -3,10 +3,10 @@ import { html, useEffect, useMemo, useRef, useState } from '../vendor/preact-htm
 import { getSystemMetrics } from '../api.js';
 import { METERS_COLLAPSED_EVENT_NAME, applyMetersCollapsed, readStoredMetersCollapsed } from '../ui/meters.js';
 import { renderDisclosureTriangle } from '../ui/disclosure-triangle.js';
-import { buildGpuCompactSummaryParts, GpuDetailsPopover, GpuMeterRows, GpuMeterHistory, getGpuMeterRows } from './intel-gpu-meters.js';
+import { buildGpuCompactSummaryParts, buildNullableSparklinePath, GpuDetailsPopover, GpuMeterRows, GpuMeterHistory, getGpuMeterRows } from './intel-gpu-meters.js';
 
 export const SYSTEM_METERS_COMPACT_BREAKPOINT_PX = 600;
-// Match the demand-driven GPU sampler's cadence.
+// Bootstrap value for older servers or before the first metrics response.
 export const SYSTEM_METERS_POLL_MS = 2000;
 
 function sanitizeSeries(input, maxPoints = 30) {
@@ -229,7 +229,6 @@ export function SystemMetersHud({ mode = 'overlay' }) {
         },
         swap_total_bytes: 0,
         swap_used_bytes: 0,
-        sample_interval_ms: 2000,
         platform: '',
     });
     const [loading, setLoading] = useState(false);
@@ -272,6 +271,8 @@ export function SystemMetersHud({ mode = 'overlay' }) {
         if (!isActiveInstance) return undefined;
         let cancelled = false;
         let inFlight = false;
+        let intervalMs = SYSTEM_METERS_POLL_MS;
+        let stopVisibleInterval;
 
         const refresh = async () => {
             if (cancelled || inFlight) return;
@@ -281,6 +282,11 @@ export function SystemMetersHud({ mode = 'overlay' }) {
             try {
                 const next = await getSystemMetrics();
                 if (!current()) return;
+                const reported = next?.sample_interval_ms;
+                if (Number.isSafeInteger(reported) && reported > 0 && reported <= 2_147_483_647 && reported !== intervalMs) {
+                    intervalMs = reported;
+                    startPolling();
+                }
                 setMetrics({
                     cpu_percent: optionalPercent(next?.cpu_percent),
                     ram_percent: optionalPercent(next?.ram_percent),
@@ -293,7 +299,7 @@ export function SystemMetersHud({ mode = 'overlay' }) {
                     gpu_sampling_state: next?.gpu_sampling_state ?? null,
                     gpu_busy_series: Array.isArray(next?.gpu_busy_series) ? next.gpu_busy_series.slice(-30).map(optionalPercent) : [],
                     vram_percent: next?.vram_percent !== null && next?.vram_percent !== undefined && Number.isFinite(Number(next.vram_percent)) ? Number(next.vram_percent) : null,
-                    cpu_series: clampPercentSeries(next?.cpu_series),
+                    cpu_series: Array.isArray(next?.cpu_series) ? next.cpu_series.slice(-30).map(optionalPercent) : [],
                     ram_series: clampPercentSeries(next?.ram_series),
                     swap_series: clampPercentSeries(next?.swap_series),
                     workspace_storage_available_bytes: optionalBytes(next?.workspace_storage_available_bytes),
@@ -315,7 +321,6 @@ export function SystemMetersHud({ mode = 'overlay' }) {
                     },
                     swap_total_bytes: Number(next?.swap_total_bytes) || 0,
                     swap_used_bytes: Number(next?.swap_used_bytes) || 0,
-                    sample_interval_ms: Number(next?.sample_interval_ms) || 2000,
                     platform: String(next?.platform || ''),
                 });
                 setGpuPollId(value => value + 1);
@@ -332,11 +337,13 @@ export function SystemMetersHud({ mode = 'overlay' }) {
             }
         };
 
-        let stopVisibleInterval;
+        const startPolling = () => {
+            stopVisibleInterval?.();
+            stopVisibleInterval = createVisibleInterval(() => { void refresh(); }, intervalMs);
+        };
         const initRefreshTimer = setTimeout(() => {
-            // Keep the first fetch and subsequent ticks on the same cadence.
+            startPolling();
             if (document.visibilityState !== 'hidden') void refresh();
-            stopVisibleInterval = createVisibleInterval(() => { void refresh(); }, SYSTEM_METERS_POLL_MS);
         }, 140);
 
         return () => {
@@ -348,7 +355,10 @@ export function SystemMetersHud({ mode = 'overlay' }) {
 
     const ioPressure = useMemo(() => resolveIoPressureMeter(metrics), [metrics]);
     const workspaceStorage = useMemo(() => resolveWorkspaceStorageMeter(metrics), [metrics]);
-    const cpuPath = useMemo(() => buildSparklinePath(metrics.cpu_series, 56, 16, { min: 0, max: 100 }), [metrics.cpu_series]);
+    const cpuPath = useMemo(() => buildNullableSparklinePath(
+        metrics.cpu_series.length === 1 ? [null, ...metrics.cpu_series] : metrics.cpu_series,
+        56, 16, { min: 0, max: 100 },
+    ), [metrics.cpu_series]);
     const ramPath = useMemo(() => buildSparklinePath(metrics.ram_series, 56, 16, { min: 0, max: 100 }), [metrics.ram_series]);
     const swapPath = useMemo(() => buildSparklinePath(metrics.swap_series, 56, 16, { min: 0, max: 100 }), [metrics.swap_series]);
     const bufferCachePath = useMemo(() => buildSparklinePath(metrics.buffer_cache_series_bytes), [metrics.buffer_cache_series_bytes]);
@@ -417,12 +427,12 @@ export function SystemMetersHud({ mode = 'overlay' }) {
                             <${GpuMeterRows} meters=${gpuMeters} compact=${true} openGpuId=${openGpuId} onOpen=${handleGpuOpen} />
                         </div>`
                         : html`
-                            ${metrics.cpu_percent !== null && html`<${Row} class="system-meters-meter-button system-meters-row cpu" ...${rowProps}>
+                            ${(metrics.cpu_percent !== null || cpuPath) && html`<${Row} class="system-meters-meter-button system-meters-row cpu" ...${rowProps}>
                                 <span class="system-meters-label">CPU</span>
                                 <svg class="system-meters-spark" viewBox="0 0 56 16" preserveAspectRatio="none" aria-hidden="true">
                                     <path vector-effect="non-scaling-stroke" d=${cpuPath}></path>
                                 </svg>
-                                <span class="system-meters-value">${formatPercent(metrics.cpu_percent)}</span>
+                                <span class="system-meters-value">${metrics.cpu_percent === null ? '—' : formatPercent(metrics.cpu_percent)}</span>
                             </${Row}>`}
                             ${metrics.ram_percent !== null && html`<${Row} class="system-meters-meter-button system-meters-row ram" ...${rowProps}>
                                 <span class="system-meters-label">RAM</span>

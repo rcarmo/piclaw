@@ -195,3 +195,49 @@ run('Classic tab return after 15 seconds keeps one continuous GPU sparkline', as
   cache.dispose();
  }
 }, 15_000);
+
+for (const [name, engine] of Object.entries({ chromium, webkit })) {
+ run(`${name}: CPU HUD matches the advertised sampling interval and keeps history through a late poll`, async () => {
+  const interval = 600;
+  const browser = await engine.launch({ headless: true, timeout: 15_000 });
+  const page = await browser.newPage({ viewport: { width: 1024, height: 768 } });
+  page.setDefaultTimeout(5000);
+  const release = Promise.withResolvers<void>();
+  const delayed = Promise.withResolvers<void>();
+  let requests = 0;
+  await page.addInitScript(() => {
+   const intervals: number[] = [];
+   Object.assign(window, { intervals });
+   const original = window.setInterval;
+   window.setInterval = (callback, timeout, ...args) => {
+    if (typeof timeout === 'number') intervals.push(timeout);
+    return original(callback, timeout, ...args);
+   };
+  });
+  await page.route('**/agent/system-metrics', async route => {
+   requests++;
+   if (requests === 1) return route.fulfill({ json: { ...base, sample_interval_ms: interval } });
+   if (requests === 2) return route.fulfill({ status: 503, json: { error: 'Fixture poll failed' } });
+   if (requests === 3) { delayed.resolve(); await release.promise; }
+   return route.fulfill({ json: { ...base, cpu_percent: null, cpu_series: [20, 24, 0, null, 46, 60, null], sample_interval_ms: interval } });
+  });
+  try {
+   await page.goto(server.url.href);
+   const cpu = page.locator('.system-meters-row.cpu'), spark = cpu.locator('svg path');
+   await cpu.waitFor();
+   await page.waitForFunction(value => (window as any).intervals.includes(value), interval, { timeout: 5000 });
+   const first = await spark.getAttribute('d');
+   expect(first).toContain('L');
+   await Promise.race([delayed.promise, Bun.sleep(5000).then(() => { throw Error('Expected the third HUD poll.'); })]);
+   await page.waitForTimeout(interval + 150);
+   expect(requests).toBe(3);
+   expect(await spark.getAttribute('d')).toBe(first);
+   release.resolve();
+   await cpu.getByText('—', { exact: true }).waitFor();
+   const path = await spark.getAttribute('d');
+   expect(path?.match(/\bM\b/g)).toHaveLength(2);
+   expect(path).toContain('L 18.67 15.00'); // Valid 0%, unlike either missing sample.
+   expect(path).not.toContain('NaN');
+  } finally { release.resolve(); await browser.close(); }
+ }, 35000);
+}

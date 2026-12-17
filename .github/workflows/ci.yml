@@ -145,6 +145,8 @@ jobs:
             PLAYWRIGHT_BROWSER="$browser" bun run test:local --cwd runtime -- bun test --timeout=30000 \
               test/web/turn-activity.browser.optional.test.ts -t 'tool history uses the full live clock'
           done
+          bun run test:local --cwd runtime --env PICLAW_E2E_DISPOSABLE=1 -- bun test --timeout=30000 \
+            test/web/gpu-meters.playwright.optional.test.ts -t 'CPU HUD matches the advertised sampling interval'
 
       - name: Verify CDP pane Chromium and Safari-engine clients
         env:
