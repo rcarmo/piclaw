@@ -69,7 +69,6 @@ if (view === "lightbox") {
         currentChatJid="web:default"
         activeChatAgents=${[]}
         contextUsage=${{ tokens: 32000, contextWindow: 128000, percent: 25 }}
-        onContextCompact=${() => {}}
         capabilities=${{ speech: false, attachmentButton: false, cameraButton: false, locationButton: false, notifications: false, modelPicker: false, commandReference: false }}
         onSubmit=${async () => true}
       />

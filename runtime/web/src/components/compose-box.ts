@@ -356,16 +356,17 @@ export function resolveComposeExtensionWorkingDisplay(workingState, frameIndex =
  * Tiny SVG pie chart showing context window usage.
  * Green through 75%, amber through 90%, red above 90%. Unknown usage is neutral.
  */
-function ContextPie({ usage, onCompact, compactionLabel = '', compactionTitle = '' }) {
+function ContextPie({ usage, onCompact, compactDisabled = false, compactionLabel = '', compactionTitle = '' }) {
     const pct = Number.isFinite(usage.percent) ? Math.min(100, Math.max(0, usage.percent)) : null;
     const tokens = Number.isFinite(usage.tokens) && usage.tokens >= 0 ? usage.tokens : null;
     const window = Number.isFinite(usage.contextWindow) && usage.contextWindow > 0 ? usage.contextWindow : null;
-    const canCompact = typeof onCompact === 'function';
-    const compactLabel = canCompact ? 'Compact context' : 'Context usage';
+    const hasCompactAction = typeof onCompact === 'function';
+    const compactLabel = hasCompactAction ? 'Compact context' : 'Context usage';
     const percentLabel = pct == null ? 'unavailable' : `${pct.toFixed(0)}%`;
     const label = `Context: ${formatK(tokens)} / ${formatK(window)} tokens (${percentLabel})`;
     const activeCompactionLabel = typeof compactionLabel === 'string' ? compactionLabel.trim() : '';
     const activeCompactionTitle = typeof compactionTitle === 'string' ? compactionTitle.trim() : '';
+    const canCompact = hasCompactAction && !compactDisabled && !activeCompactionLabel;
     const title = activeCompactionLabel
         ? `${label}\n${activeCompactionTitle || 'Smart compaction'} · ${activeCompactionLabel}`
         : `${label}\n${compactLabel}`;
@@ -1156,7 +1157,6 @@ export function ComposeBox({
     thinkingLevel = null,
     supportsThinking = false,
     contextUsage = null,
-    onContextCompact,
     notificationsEnabled = false,
     notificationPermission = 'default',
     onToggleNotifications,
@@ -1538,6 +1538,7 @@ export function ComposeBox({
     const notificationsAvailable = allowNotifications && notificationsSupported && notificationsSecure && !notificationDenied;
     const notificationActive = notificationPermission === 'granted' && notificationsEnabled;
     const statusNoticeIsCompaction = isCompactionStatus(statusNotice);
+    const contextCompactDisabled = disabled || isSubmitting || statusNoticeIsCompaction;
     const statusNoticeTitle = resolveStatusPanelTitle(statusNotice);
     const statusNoticeDetail = typeof statusNotice?.detail === 'string' && statusNotice.detail.trim()
         ? statusNotice.detail.trim()
@@ -2533,8 +2534,8 @@ export function ComposeBox({
     };
 
     const handleContextCompact = async () => {
-        if (searchMode) return;
-        onContextCompact?.();
+        // Use the existing submit fence before the disabled UI has re-rendered.
+        if (searchMode || contextCompactDisabled || submittingRef.current) return;
         await handleSubmit('/compact', null, {
             includeMedia: false,
             includeFileRefs: false,
@@ -3527,6 +3528,7 @@ export function ComposeBox({
                             <${ContextPie}
                                 usage=${contextUsage}
                                 onCompact=${allowModelCompaction ? handleContextCompact : undefined}
+                                compactDisabled=${contextCompactDisabled}
                                 compactionLabel=${statusNoticeIsCompaction ? statusNoticeElapsedLabel || '0:00' : ''}
                                 compactionTitle=${statusNoticeIsCompaction ? (statusNoticeTitle || 'Smart compaction') : ''}
                             />
@@ -3772,7 +3774,7 @@ export function ComposeBox({
                             onSelect=${(entry) => { void handleSelectModel(entry); }}
                             onTogglePin=${(entry) => togglePinnedModelKey(entry.key, modelPreferenceRuntime)}
                             onClose=${closeModelPopup}
-                            onCompact=${allowModelCompaction ? () => {
+                            onCompact=${allowModelCompaction && !contextCompactDisabled ? () => {
                                 closeModelPopup();
                                 void handleContextCompact();
                             } : undefined}

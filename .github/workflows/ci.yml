@@ -144,6 +144,8 @@ jobs:
           for browser in chromium webkit; do
             PLAYWRIGHT_BROWSER="$browser" bun run test:local --cwd runtime -- bun test --timeout=30000 \
               test/web/turn-activity.browser.optional.test.ts -t 'tool history uses the full live clock'
+            PICLAW_STATUS_BROWSER="$browser" bun run test:local --cwd runtime -- bun test --timeout=30000 \
+              test/web/agent-status-lifecycle.browser.optional.test.ts -t 'context circle sends one compaction request'
           done
           bun run test:local --cwd runtime --env PICLAW_E2E_DISPOSABLE=1 -- bun test --timeout=30000 \
             test/web/gpu-meters.playwright.optional.test.ts -t 'CPU HUD matches the advertised sampling interval'
