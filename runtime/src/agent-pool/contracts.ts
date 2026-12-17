@@ -165,6 +165,7 @@ export interface AgentPoolOptions {
   dispatchSidePrompt?: (chatJid: string, prompt: string, options: SidePromptOptions) => Promise<SidePromptResult>;
   getDurableSession?: (chatJid: string) => import("./durable-runtime-adapter.js").DurableSessionPositionPort | undefined;
   purgeArchivedSession?: (chatJid: string, context: BranchMutationContext) => Promise<SessionErasureReceipt>;
+  createDurableRootSession?: (agentName: string, context: BranchMutationContext) => Promise<import('../db/types.js').ChatBranchRecord>;
   forkDurableSession?: (chatJid: string, options: BranchMutationContext & { agentName?: string | null }) => Promise<import('../db/types.js').ChatBranchRecord>;
   createSession?: (chatJid: string, sessionDir: string) => Promise<AgentSessionRuntime>;
   credentialStore?: PiclawCredentialStore;

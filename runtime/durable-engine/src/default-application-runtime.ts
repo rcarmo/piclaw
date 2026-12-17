@@ -42,6 +42,7 @@ import { createHostCodemodeSandbox } from "./mcp/host-codemode-sandbox.js";
 import { accessSync, constants } from "node:fs";
 import { createReadToolDefinition, SettingsManager, normalizeContext } from "../../src/durable-legacy-sdk.js";
 import { assertModelContextFits, modelSelectionFrame } from "./host-model-context.js";
+import { filterModelPickerModels } from "../../src/utils/model-picker-scope.js";
 import type { RuntimeModelServices } from "../../src/agent-pool/model-services.js";
 import type { RuntimeLockHandle } from "../../src/runtime/single-instance.js";
 import type { RuntimeBackend } from "../../src/runtime/bootstrap.js";
@@ -853,9 +854,21 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
         supportsImages: physical.input?.includes("image"), reasoning: physical.reasoning, contextWindow: physical.contextWindow, maxOutputTokens: physical.maxTokens }];
     });
   };
-  const selectDefaultModel = () => {
-    const catalogue = available();
-    return provider && modelId ? catalogue.find(model => model.provider === provider && model.id === modelId) : catalogue[0];
+  const selectDefaultModel = (choices: readonly ReturnType<typeof available>[number][] = available(),
+    defaultProvider = provider, defaultModelId = modelId) => defaultProvider && defaultModelId
+    ? choices.find(model => model.provider === defaultProvider && model.id === defaultModelId) : choices[0];
+  const selectableSessionModels = () => filterModelPickerModels(available()).filter(model =>
+    Number.isFinite(model.contextWindow) && model.contextWindow > 0 && Number.isFinite(model.maxTokens) && model.maxTokens >= 0);
+  const assertNewSessionModel = (model: ReturnType<typeof available>[number]) => {
+    check(model, lifetime.signal);
+    if (!selectableSessionModels().some(candidate => candidate.provider === model.provider && candidate.id === model.id &&
+      modelSelectionFrame(candidate) === modelSelectionFrame(model))) throw Error('Model changed during session creation');
+  };
+  const newSessionDefault = (choices = selectableSessionModels()) => {
+    // Read the current saved default without changing the execution settings
+    // used by already-bound sessions or waiting on their settings writer.
+    const current = SettingsManager.create(WORKSPACE_DIR, getPiclawAgentDir());
+    return selectDefaultModel(choices, current.getDefaultProvider() ?? '', current.getDefaultModel() ?? '');
   };
   // An unconfigured workspace still needs its authenticated web control plane.
   const selected = selectDefaultModel();
@@ -1318,7 +1331,7 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
   let backgroundPayloads=new Map<string,NativeBackgroundPayload>();
   // Bootstrap publishes metadata even in explicit offline maintenance. Runtime
   // creation checks execution admission separately, before and after publication.
-  async function publishApplicationBinding(tx: import("@earendil-works/pi-durable").Tx, domain: string, chatJid: string, branchId: string, existingId?: number, model = selected, preserveAgent = false) {
+  async function publishApplicationBinding(tx: import("@earendil-works/pi-durable").Tx, domain: string, chatJid: string, branchId: string, existingId?: number, model: typeof selected | null = selected, preserveAgent = false) {
     assert(); lifetime.signal.throwIfAborted();
     const doc = await tx.doc(ApplicationConversations, 1 as ConversationId);
     if (doc.domain !== domain || doc.bindings.some(b => b.chatJid === chatJid || b.branchId === branchId)) throw Error("Application mapping conflict");
@@ -1336,6 +1349,12 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
     doc.bindings.push(binding);
     assert(); lifetime.signal.throwIfAborted();
     return Object.freeze(binding);
+  }
+  async function publishNewRoot(tx: import("@earendil-works/pi-durable").Tx, domain: string, chat: string, branchId: string) {
+    const model = newSessionDefault() ?? null;
+    const binding = await publishApplicationBinding(tx, domain, chat, branchId, undefined, model);
+    if (model) assertNewSessionModel(model);
+    return binding;
   }
   let failed = false;
   try {
@@ -1379,8 +1398,34 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
       for (const branch of initialBranches) await publishApplicationBinding(tx, doc.domain, branch.jid, branch.branch_id, importedChats.get(branch.jid));
       assertInitial();
     } }));
-    const persisted = await harness.snapshot(ApplicationConversations, app.id, context);
+    let persisted = await harness.snapshot(ApplicationConversations, app.id, context);
     validateApplicationMapping(root, persisted);
+    if (!initial && !offlineMaintenance) {
+      // Earlier Classic root creation could commit just host metadata. Bind
+      // these existing roots before exposing any web controls. Never allocate
+      // a replacement for a known, private, archived, or non-Classic route.
+      const { domain } = persisted;
+      const known = new Set(persisted.bindings.map(binding => binding.chatJid));
+      const controlRoots = () => root.query<{ chat_jid: string; branch_id: string }, []>(`SELECT b.chat_jid,b.branch_id FROM chat_branches b
+        WHERE b.chat_jid GLOB 'web:*' AND b.chat_jid=b.root_chat_jid AND b.parent_branch_id IS NULL
+          AND b.archived_at IS NULL AND b.handle_owner_id='' AND NOT EXISTS (SELECT 1 FROM session_roots s WHERE s.root_branch_id=b.branch_id)
+        ORDER BY b.chat_jid`).all().filter(row => /^web:[a-z0-9_-]+$/.test(row.chat_jid) && !known.has(row.chat_jid));
+      const missing = controlRoots();
+      if (missing.length) {
+        const checkRoots = () => {
+          assert(); lifetime.signal.throwIfAborted();
+          if (readAccessConfig().mode !== 'single-user' || JSON.stringify(controlRoots()) !== JSON.stringify(missing))
+            throw Error('Registered Classic roots changed during startup');
+        };
+        await storage.withAdmissionGuard(checkRoots, () => app.commit(async tx => {
+          checkRoots();
+          for (const row of missing) await publishNewRoot(tx, domain, row.chat_jid, row.branch_id);
+          checkRoots();
+        }, context));
+        persisted = await harness.snapshot(ApplicationConversations, app.id, context);
+        validateApplicationMapping(root, persisted);
+      }
+    }
     mapping = JSON.parse(JSON.stringify(persisted));
     backgroundContexts=readNativeBackgroundContexts(root,mapping.domain);
     backgroundPayloads=readNativeBackgroundPayloads(root,backgroundContexts,readBackgroundPayloadText);
@@ -1679,7 +1724,6 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
     },
     manifest: mapping.bindings.map(({ chatJid, branchId, conversationId }) => ({ chatJid, branchId, conversationId: conversationId as ConversationId })),
     sessions: new Map(mapping.bindings.map(binding => [binding.chatJid, binding.sessionId])),
-    assertConversationAvailable() { assertAdmission(); requireDefaultModel(); },
     resolveScheduledModel(label) {
       const slash = label.indexOf("/");
       const choice = { provider: label.slice(0, slash), id: label.slice(slash + 1) };
@@ -1690,14 +1734,18 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
       return { provider: choice.provider, modelId: choice.id };
     },
     historicalBindings: true,
-    publishForkBinding: offlineMaintenance ? undefined : (tx, binding) =>
-      publishApplicationBinding(tx, mapping.domain, binding.chatJid, binding.branchId, binding.conversationId, undefined, true),
-    async createConversation(tx, chatJid, branchId) {
-      const model = requireDefaultModel();
-      const binding = await publishApplicationBinding(tx, mapping.domain, chatJid, branchId, undefined, model);
-      check(model, lifetime.signal);
-      return binding;
+    publishForkBinding: offlineMaintenance ? undefined : async (tx, binding) => {
+      const inherited = (await tx.doc(AgentDoc, binding.conversationId)).model;
+      const choices = selectableSessionModels();
+      const permitted = choices.find(model => model.provider === inherited?.provider && model.id === inherited.modelId);
+      const model = permitted ?? newSessionDefault(choices);
+      if (!permitted) await configure(tx, binding.conversationId, { model: model ? { provider: model.provider, modelId: model.id } : null,
+        thinkingLevel: model ? defaultThinking(model) : null });
+      const created = await publishApplicationBinding(tx, mapping.domain, binding.chatJid, binding.branchId, binding.conversationId, null, true);
+      if (model) assertNewSessionModel(model);
+      return created;
     },
+    createConversation: offlineMaintenance ? undefined : (tx, chat, branchId) => publishNewRoot(tx, mapping.domain, chat, branchId),
     runtime: { onStorageFailure: notifyStorageFailure, incarnation: mapping.domain, sessionId: mapping.domain, now: () => new Date().toISOString(), harnessOptions,
       codemodeExecute: tools.find(tool => tool.name === "codemode")!.execute } }, context);
   if(!offlineMaintenance){

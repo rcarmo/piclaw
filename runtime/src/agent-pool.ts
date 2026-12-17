@@ -9,7 +9,6 @@ import { admitSqliteWrite } from "./db/sqlite-async-admission.js";
 
 import { existsSync, readFileSync, statSync } from "fs";
 import { join } from "path";
-import { hasNativeRouting } from "./db/native-routing-policy.js";
 import {
   type AgentSession,
   type AgentSessionRuntime,
@@ -252,6 +251,7 @@ export class AgentPool {
   private readonly durableApplication: boolean;
   private readonly durableSessionLookup?: AgentPoolOptions["getDurableSession"];
   private readonly durableSessionPurge?: AgentPoolOptions["purgeArchivedSession"];
+  private readonly durableRootCreation?: AgentPoolOptions["createDurableRootSession"];
   private readonly durableSessionFork?: AgentPoolOptions["forkDurableSession"];
   private readonly hostCommandDispatch?: AgentPoolOptions["dispatchHostCommand"];
   dispatchScheduledAgent(lease: import("./service-effects/contracts/scheduled-run-store.js").ScheduledRunLease, options?: { signal?: AbortSignal }): Promise<AgentOutput> {
@@ -275,6 +275,7 @@ export class AgentPool {
     this.durableApplication = true;
     this.durableSessionLookup = options.getDurableSession?.bind(options);
     this.durableSessionPurge = options.purgeArchivedSession?.bind(options);
+    this.durableRootCreation = options.createDurableRootSession?.bind(options);
     this.durableSessionFork = options.forkDurableSession?.bind(options);
     if (!options.credentialStore || !options.modelRuntime) {
       throw new Error("AgentPool requires shared credentialStore and modelRuntime services");
@@ -556,8 +557,9 @@ export class AgentPool {
   }
 
   async createRootChatSession(agentName: string, context: BranchMutationContext = {}): Promise<ChatBranchRecord> {
-    if (this.durableApplication && !hasNativeRouting(getDb())) throw new Error("Durable root session creation unavailable");
-    return this.branchManager.createRootChatSession(agentName, context);
+    if (!this.durableRootCreation) throw new Error("Durable root session creation unavailable");
+    const assertBinding = captureHostDatabaseBinding(getDb());
+    return this.durableRootCreation(agentName, { ...context, authorise() { assertBinding(); context.authorise?.(); } });
   }
 
   listActiveChats(): ActiveChatAgent[] {
