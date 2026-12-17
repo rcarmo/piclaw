@@ -86,7 +86,10 @@ test("Classic remains a native button and compacts only when enabled", () => {
   expect(calls).toBe(1);
   const disabled = ContextPie({ usage });
   expect(disabled.props.disabled).toBe(true); disabled.props.onClick(event()); expect(calls).toBe(1);
-  const compacting = ContextPie({ usage, onCompact() {}, compactionLabel: "0:12", compactionTitle: "Smart compaction" });
+  const pending = ContextPie({ usage, onCompact: () => calls++, compactDisabled: true });
+  expect(pending.props.disabled).toBe(true); pending.props.onClick(event()); expect(calls).toBe(1);
+  const compacting = ContextPie({ usage, onCompact: () => calls++, compactionLabel: "0:12", compactionTitle: "Smart compaction" });
   expect(compacting.props.title).toContain("Smart compaction · 0:12");
   expect(compacting.props.class).toContain("is-compacting");
+  expect(compacting.props.disabled).toBe(true); compacting.props.onClick(event()); expect(calls).toBe(1);
 });

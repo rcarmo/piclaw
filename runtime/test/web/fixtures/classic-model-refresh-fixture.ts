@@ -117,7 +117,6 @@ function Fixture() {
       supportsThinking=${supports}
       agentModelsPayload=${payload}
       contextUsage=${ctx}
-      onContextCompact=${noop}
       activeChatAgents=${[]}
       capabilities=${{ speech: false, attachmentButton: false, cameraButton: false, locationButton: false, notifications: false, modelPicker: true, commandReference: false }}
       onSubmit=${async () => true}

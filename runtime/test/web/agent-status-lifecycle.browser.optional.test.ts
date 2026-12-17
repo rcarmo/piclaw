@@ -172,6 +172,68 @@ for (const { compose, terminal, lateCompletion } of heldScenarios) {
   }, 15000);
 }
 
+browserTest('context circle sends one compaction request and blocks activation during native compaction', async () => {
+  backend.cleanup(); backend = manualCompactionBackend();
+  const page = await browser.newPage({ viewport: { width: 820, height: 900 }, hasTouch: true });
+  const origin = server.url.origin;
+  const requests: string[] = [];
+  let eligible = false;
+  await page.route('**/*', route => {
+    const request = route.request(), url = new URL(request.url());
+    if (url.origin !== origin) return route.abort();
+    if (url.pathname !== '/agent/default/message' || request.method() !== 'POST') return route.continue();
+    const { content } = request.postDataJSON();
+    requests.push(content);
+    // Don't start a second held backend operation when testing the unfixed UI.
+    return eligible && requests.length === 1 ? route.continue() : route.fulfill({ status: 409, json: { error: 'Unexpected duplicate compaction request' } });
+  });
+  const deliver = async () => {
+    const events = backend.events.splice(0);
+    if (events.length) await page.request.post(`${origin}/fixture-events`, { data: events });
+  };
+  const waitForEvent = async (type: string) => {
+    for (let i = 0; i < 200 && !backend.events.some(event => event.type === type); i++) await Bun.sleep(10);
+    expect(backend.events.some(event => event.type === type)).toBe(true);
+  };
+  const circle = page.locator('.compose-context-pie');
+  try {
+    await page.goto(`${origin}/?compose=1`);
+    await page.waitForFunction(() => (window as any).fixtureSseReady);
+    await circle.waitFor();
+    await page.locator('textarea').fill('Keep this draft');
+
+    // A compaction already running in the chat (e.g. started in another tab).
+    await page.evaluate(() => { void (window as any).statusLifecycleFixture.manual(); });
+    await waitForEvent('agent_status'); await deliver();
+    await page.locator('.compose-context-pie.is-compacting').waitFor();
+    await circle.dispatchEvent('click');
+    // Let Compose's async submit path reach fetch before checking the count.
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    expect(requests).toEqual([]);
+    expect(await circle.isDisabled()).toBe(true);
+    backend.finish('success'); await waitForEvent('agent_response'); await deliver();
+    backend.publish(); await deliver();
+    await page.waitForFunction(() => !document.querySelector('.compose-context-pie[disabled], .compose-context-pie.is-compacting'));
+
+    // One ordinary tap submits exactly once. Keep the HTTP response held and
+    // exercise an extra activation both before and after the native event.
+    eligible = true;
+    await circle.tap();
+    await waitForEvent('agent_status');
+    expect(requests).toEqual(['/compact']);
+    expect(await circle.isDisabled()).toBe(true);
+    await circle.dispatchEvent('click');
+    await deliver();
+    await page.locator('.compose-context-pie.is-compacting').waitFor();
+    await circle.dispatchEvent('click');
+    backend.finish('success'); await waitForEvent('agent_response'); await deliver();
+    backend.publish(); await deliver();
+    await page.waitForFunction(() => (window as any).manualDone && !document.querySelector('.compose-context-pie[disabled], .compose-context-pie.is-compacting'));
+    expect(requests).toEqual(['/compact']);
+    expect(await page.locator('textarea').inputValue()).toBe('Keep this draft');
+  } finally { await page.close(); }
+}, 20000);
+
 browserTest('return snapshot restores missing thought while current-turn draft keeps streaming', async () => {
   const page = await browser.newPage();
   try {
