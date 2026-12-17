@@ -6,6 +6,7 @@ import {initDatabase,getDb,closeDatabase} from '../../../runtime/src/db/connecti
 import {acquireRuntimeLock} from '../../../runtime/src/runtime/single-instance.js';
 import {createDefaultApplicationRuntime} from '../../../runtime/durable-engine/src/default-application-runtime.js';
 import {createRuntimeBaseServices} from '../../../runtime/src/runtime/composition.js';
+import {createRecoverableRuntimeBackend} from '../../../runtime/src/runtime/bootstrap.js';
 import {createTestCredentialStore} from '../../../runtime/test/model-services-fixture.js';
 import {AgentPool} from '../../../runtime/src/agent-pool.js';
 import {WebChannel} from '../../../runtime/src/channels/web.js';
@@ -15,7 +16,7 @@ import {ModelRuntime} from '../../../node_modules/@earendil-works/pi-coding-agen
 import {createAssistantMessageEventStream} from '../../../node_modules/@earendil-works/pi-ai';
 
 const barrier=()=>{let release!:()=>void;const promise=new Promise<void>(resolve=>{release=resolve;});return {promise,release};};
-export async function nativeGoalFixture(completeReplacement=false,holdGoalAuth=false,program?:(attempt:number,transcript:any)=>any[],beforeAttach?:(channel:WebChannel)=>void,onAuth?:()=>void|Promise<void>,autoRetry?:boolean){
+export async function nativeGoalFixture(completeReplacement=false,holdGoalAuth=false,program?:(attempt:number,transcript:any,physicalModel:string)=>any[],beforeAttach?:(channel:WebChannel)=>void,onAuth?:()=>void|Promise<void>,autoRetry?:boolean, recoverable=false){
   const workspace=process.env.PICLAW_WORKSPACE!;
   process.env.PICLAW_DB_IN_MEMORY='0';initDatabase();const root=getDb();
   if(autoRetry!==undefined)root.query('INSERT OR REPLACE INTO router_state(key,value) VALUES (?,?)').run('native.auto-retry.v1',autoRetry?'on':'off');
@@ -29,7 +30,7 @@ export async function nativeGoalFixture(completeReplacement=false,holdGoalAuth=f
     void(async()=>{
       if(attempt===1){entered.release();await held.promise;}
       const completed=transcript.messages.some((message:any)=>message.role==='toolResult'&&message.toolName==='goal_complete'&&!message.isError);
-      const content=program?program(attempt,transcript):completeReplacement&&attempt>1&&!completed?[{type:'toolCall',id:'complete-new-goal',name:'goal_complete',arguments:{summary:'The replacement goal reached its own accepted input',evidence:['Actual SDK request after stale predecessor was denied']}}]:[{type:'text',text:'Ordinary native reply'}];
+      const content=program?program(attempt,transcript,`${physical.provider}/${physical.id}`):completeReplacement&&attempt>1&&!completed?[{type:'toolCall',id:'complete-new-goal',name:'goal_complete',arguments:{summary:'The replacement goal reached its own accepted input',evidence:['Actual SDK request after stale predecessor was denied']}}]:[{type:'text',text:'Ordinary native reply'}];
       const message:any={role:'assistant',api:physical.api,provider:physical.provider,model:physical.id,timestamp:Date.now(),content,stopReason:content[0].type==='toolCall'?'toolUse':'stop',usage:{input:1,output:1,cacheRead:0,cacheWrite:0,totalTokens:2,cost:{input:0,output:0,cacheRead:0,cacheWrite:0,total:0}}};
       out.push({type:'done',reason:message.stopReason,message});out.end(message);
     })();return out;
@@ -38,7 +39,9 @@ export async function nativeGoalFixture(completeReplacement=false,holdGoalAuth=f
   host.registerNativeProvider({id:model.provider,name:'Fixture',getModels:()=>catalog,auth:{apiKey:{name:'Keyless fixture',resolve:async()=>{if(onAuth)await onAuth();if(holdGoalAuth&&calls===1&&!authHeld){authHeld=true;authEntered.release();await authReleased.promise;}return {auth:{},source:'fixture'};}}},stream:run as any,streamSimple:run as any});
   await host.refresh({allowNetwork:false});
   const services:any={modelRuntime:host,modelRegistry:{getAvailable:()=>catalog}};
-  let backend=await createDefaultApplicationRuntime(owner,async()=>services),base=createRuntimeBaseServices({dataDir:workspace});
+  const prepare=()=>createDefaultApplicationRuntime(owner,async()=>services);
+  const open=()=>recoverable?createRecoverableRuntimeBackend(prepare):prepare();
+  let backend=await open(),base=createRuntimeBaseServices({dataDir:workspace});
   let pool:AgentPool,channel:WebChannel;
   const bind=()=>{
     pool=new AgentPool({credentialStore:credentials,modelRuntime:host,modelRegistry:services.modelRegistry,...backend.sessionOptions} as any);
@@ -56,7 +59,7 @@ export async function nativeGoalFixture(completeReplacement=false,holdGoalAuth=f
   const stop=async()=>{const tool=addon.createGoalTools(()=> 'web:default',{async run<T>(_name:string,_args:unknown,_ctx:unknown,body:()=>Promise<T>):Promise<T>{return scope(body);}}).find((tool:any)=>tool.name==='goal_stop')!;return tool.execute('operator-stop',{reason:'user_needed',summary:'Stop the queued autonomous control'},undefined,undefined,{} as never);};
   return {root,owner,modelRuntime:host,model,get backend(){return backend;},get channel(){return channel;},get pool(){return pool;},entered,held,authEntered,authReleased,scope,state,command,send,queue,until,status,stop,calls:()=>calls,
     async addAlternateModel(){catalog.push({...model,id:'alternate',name:'Alternate'});await host.refresh({allowNetwork:false});},
-    async reopen(){await backend.close();await channel.stop();await base.queue.shutdown();await pool.shutdown();backend=await createDefaultApplicationRuntime(owner,async()=>services);base=createRuntimeBaseServices({dataDir:workspace});bind();},
+    async reopen(){await backend.close();await channel.stop();await base.queue.shutdown();await pool.shutdown();backend=await open();base=createRuntimeBaseServices({dataDir:workspace});bind();},
     async close(){held.release();authReleased.release();await backend.close();await channel.stop();await base.queue.shutdown();await pool.shutdown();await closeDatabase();owner.release();},
   };
 }

@@ -142,6 +142,7 @@
     "native-media-independence.test.ts",
     "native-model-choice.test.ts",
     "native-model-expense-independence.test.ts",
+    "native-new-session-model-controls.test.ts",
     "native-optimizer-cutover.test.ts",
     "native-passive-usage-fault.test.ts",
     "native-peer-input.test.ts",

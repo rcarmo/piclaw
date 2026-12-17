@@ -41,12 +41,15 @@ for(const when of ['before-startup','after-startup'] as const)applicationTest(`n
     const catalogue=await pool.getAvailableModels('web:default',{includeProviderUsage:false,includeProviderDiagnostics:false});
     expect(catalogue.model_options?.find(entry=>entry.provider===model.provider&&entry.id===model.id)?.pricing).toMatchObject({input_per_million:0.25,output_per_million:1.25});
     await first.setModel!({provider:other.provider,modelId:other.id});expect(await first.readModel!()).toBe(`${other.provider}/${other.id}`);
-    const created=await pool.createRootChatSession('expense-independent-model-metadata');await bound.prepareInputSourceAdmission!(created.chat_jid);
+    const created=await pool.createRootChatSession('expense-independent-model-metadata');
     expect(await backend.sessionOptions.getDurableSession!(created.chat_jid)!.readModel!()).toBe(`${model.provider}/${model.id}`);
-    storeChatMetadata('web:expense-model-revoked',new Date().toISOString());const conversations=root.query('SELECT * FROM conversations ORDER BY id').all();
+    storeChatMetadata('web:expense-model-revoked',new Date().toISOString());
     const revoked=spyOn(modelRegistry,'getAvailable').mockReturnValue([]);
-    try{await expect(bound.prepareInputSourceAdmission!('web:expense-model-revoked')).rejects.toThrow('Host model no longer available');}finally{revoked.mockRestore();}
-    expect(root.query('SELECT * FROM conversations ORDER BY id').all()).toEqual(conversations);expect(root.query('SELECT * FROM tasks').all()).toEqual([]);expect(calls).toBe(0);expect(financial()).toEqual(before);
+    try{
+      await bound.prepareInputSourceAdmission!('web:expense-model-revoked');
+      expect(await backend.sessionOptions.getDurableSession!('web:expense-model-revoked')?.readModel?.()).toBeNull();
+    }finally{revoked.mockRestore();}
+    expect(root.query('SELECT * FROM tasks').all()).toEqual([]);expect(calls).toBe(0);expect(financial()).toEqual(before);
     await backend.close();backend=await createDefaultApplicationRuntime(owner,async()=>services);
     const reopened=backend.sessionOptions.getDurableSession!('web:default')!;
     expect(reopened.sessionId).toBe(identity);expect(await reopened.readModel!()).toBe(`${other.provider}/${other.id}`);expect(backend.sessionOptions.getDurableSession!(created.chat_jid)).toBeDefined();

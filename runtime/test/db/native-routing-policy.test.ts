@@ -11,8 +11,7 @@ import { ensureChatBranch, getChatBranchByChatJid, renameChatBranchIdentity, arc
 import { registerNativeBranchControlGuard } from "../../src/db/native-routing-policy.js";
 import { ChatAccessDenied } from "../../src/db/session-ownership.js";
 import * as branchStore from "../../src/db/chat-branches.js";
-import { AgentPool } from "../../src/agent-pool.js";
-import { createAgentPoolModelOptions } from "../model-services-fixture.js";
+import { AgentBranchManager } from "../../src/agent-pool/branch-manager.js";
 beforeEach(() => initDatabase()); afterEach(() => closeDatabase());
 const chat = "web:routing", at = "2026-10-25T00:00:00.000Z";
 function fixture(native = true, liveOwner = true) {
@@ -53,30 +52,28 @@ test("native routing policy: archive requires the live native control owner", ()
 });
 test("native root metadata requires a live owner and rolls back failed registration", async () => {
   fixture(true, false);
-  const db = getDb(), pool = new AgentPool({ ...createAgentPoolModelOptions(), getDurableSession: () => undefined });
+  const db = getDb(), manager = new AgentBranchManager({ pool: new Map(), isActive: () => false });
   const snapshot = () => [db.query("SELECT * FROM chats").all(), db.query("SELECT * FROM chat_branches").all()];
   const before = snapshot();
+  await expect(manager.createRootChatSession("new-native")).rejects.toThrow("Native routing owner unavailable");
+  expect(snapshot()).toEqual(before);
+  const denied = registerNativeBranchControlGuard(db, chats => {
+    expect(db.inTransaction).toBe(true); expect(chats).toEqual([]); throw Error("Native owner revoked");
+  });
+  await expect(manager.createRootChatSession("new-native")).rejects.toThrow("Native owner revoked");
+  expect(snapshot()).toEqual(before); denied();
+  const release = registerNativeBranchControlGuard(db, () => undefined);
   try {
-    await expect(pool.createRootChatSession("new-native")).rejects.toThrow("Native routing owner unavailable");
-    expect(snapshot()).toEqual(before);
-    const denied = registerNativeBranchControlGuard(db, chats => {
-      expect(db.inTransaction).toBe(true); expect(chats).toEqual([]); throw Error("Native owner revoked");
-    });
-    await expect(pool.createRootChatSession("new-native")).rejects.toThrow("Native owner revoked");
-    expect(snapshot()).toEqual(before); denied();
-    const release = registerNativeBranchControlGuard(db, () => undefined);
-    try {
-      db.exec("CREATE TRIGGER refuse_new_root BEFORE INSERT ON chat_branches WHEN new.chat_jid='web:new-native' BEGIN SELECT RAISE(ABORT,'root registration refused'); END");
-      await expect(pool.createRootChatSession("new-native")).rejects.toThrow("root registration refused");
-      expect(snapshot()).toEqual(before); db.exec("DROP TRIGGER refuse_new_root");
-      const created = await pool.createRootChatSession("new-native");
-      expect(created).toMatchObject({ chat_jid: "web:new-native", root_chat_jid: "web:new-native", parent_branch_id: null });
-      expect(db.query("SELECT count(*) AS n FROM conversations").get()).toEqual({ n: 2 });
-    } finally { release(); }
-    const after = snapshot();
-    await expect(pool.createRootChatSession("closed-owner-root")).rejects.toThrow("Native routing owner unavailable");
-    expect(snapshot()).toEqual(after);
-  } finally { await pool.shutdown(); }
+    db.exec("CREATE TRIGGER refuse_new_root BEFORE INSERT ON chat_branches WHEN new.chat_jid='web:new-native' BEGIN SELECT RAISE(ABORT,'root registration refused'); END");
+    await expect(manager.createRootChatSession("new-native")).rejects.toThrow("root registration refused");
+    expect(snapshot()).toEqual(before); db.exec("DROP TRIGGER refuse_new_root");
+    const created = await manager.createRootChatSession("new-native");
+    expect(created).toMatchObject({ chat_jid: "web:new-native", root_chat_jid: "web:new-native", parent_branch_id: null });
+    expect(db.query("SELECT count(*) AS n FROM conversations").get()).toEqual({ n: 2 });
+  } finally { release(); }
+  const after = snapshot();
+  await expect(manager.createRootChatSession("closed-owner-root")).rejects.toThrow("Native routing owner unavailable");
+  expect(snapshot()).toEqual(after);
 });
 
 test("native routing policy: metadata registration cannot undo archive", () => {

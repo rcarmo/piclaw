@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "sourceParent": "c8aa24597099fcdab2cf174509f45164132ead60",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/model-tools-standardization-retention-overlay.json",
+  "previousOverlaySha256": "f5721345ab4efae5d6e84e3856043dfb327644140a7f5304d7bfa683be68aa56",
+  "scope": "Provision native model controls for new Classic sessions (#2311); no change to historical accounting.",
+  "rows": [
+    {
+      "path": "runtime/durable-engine/src/application-bootstrap.ts",
+      "beforeSha256": "e56be6c71148b33f2e95971598cb7252f501c43667ac6d360e74c61e367f795e",
+      "afterSha256": "ebe9254aa57c50edd532c72a1337de7cb04fbf43634918b2bbc63db3f71c3f45",
+      "purpose": "Publish native root and Classic metadata together before exposing controls."
+    },
+    {
+      "path": "runtime/durable-engine/src/default-application-runtime.ts",
+      "beforeSha256": "5f6552164031f0c01b015c79e3c557de36c7cb8d0f793aeda23337f375313a87",
+      "afterSha256": "c3fef7178d09dc990ff1ca61d3e2daccbe4534c13bf733ef31b132e17cc2756f",
+      "purpose": "Initialise permitted models or leave new sessions unset and bind older registered roots."
+    },
+    {
+      "path": "runtime/src/agent-pool.ts",
+      "beforeSha256": "7569cc047e51be774d3b6a1dad2fb109220c200c63bac7dc4044e70d74416f7f",
+      "afterSha256": "49d8e925fb1153fc2698d7b11866f4dc40ca2733da6969b60b4e2fa2cac5af01",
+      "purpose": "Route root creation to the native owner without a metadata-only fallback."
+    },
+    {
+      "path": "runtime/src/agent-pool/contracts.ts",
+      "beforeSha256": "887456df7a0cf57a729a8d0e43eaec50276005e8642bfc53b5c2f431d4c8b938",
+      "afterSha256": "66a9bf6119e10e475b7a4f1ffb199e1dd61c31a1517b427026d31dc363351791",
+      "purpose": "Carry the native root publication port alongside native branch controls."
+    }
+  ]
+}

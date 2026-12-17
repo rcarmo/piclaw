@@ -16,7 +16,7 @@ import type { WebChannelOpts } from "../channels/web.js";
 export interface RuntimeBackend {
   /** Resolves only after a failed public SDK session has closed its storage. */
   readonly storageFailure?: Promise<unknown>;
-  readonly sessionOptions: Readonly<Pick<AgentPoolOptions, "getDurableSession" | "purgeArchivedSession" | "prepareInterruptedScheduledHarness" | "dispatchScheduledAgent" | "dispatchSidePrompt" | "dispatchHostCommand" | "dispatchDreamOperation">>;
+  readonly sessionOptions: Readonly<Pick<AgentPoolOptions, "getDurableSession" | "createDurableRootSession" | "forkDurableSession" | "purgeArchivedSession" | "prepareInterruptedScheduledHarness" | "dispatchScheduledAgent" | "dispatchSidePrompt" | "dispatchHostCommand" | "dispatchDreamOperation">>;
   readonly bind: (options: Pick<WebChannelOpts, "queue" | "agentPool">) => Readonly<WebChannelOpts>;
   /** Attach the actual constructed channel, never a global channel lookup. */
   attachChannel?(channel: NativeTurnViewChannel & { resumePendingChats?(chatJid?: string): void; requestWorkspaceFileOpen?(chatJid: string, path: string, label: string): Promise<unknown> }, origin?: "cold-start"): void;
@@ -138,6 +138,18 @@ export async function createRecoverableRuntimeBackend(prepare: () => Promise<Run
   };
   const sessionOptions: RuntimeBackend["sessionOptions"] = Object.freeze({
     getDurableSession,
+    createDurableRootSession: current.sessionOptions.createDurableRootSession ? (...args) => {
+      assertAvailable();
+      const create = current.sessionOptions.createDurableRootSession;
+      if (!create) throw Error("Native root session creation unavailable");
+      return create(...args); // Do not retry an uncertain creation after recovery.
+    } : undefined,
+    forkDurableSession: current.sessionOptions.forkDurableSession ? (...args) => {
+      assertAvailable();
+      const fork = current.sessionOptions.forkDurableSession;
+      if (!fork) throw Error("Native branch fork unavailable");
+      return fork(...args);
+    } : undefined,
     purgeArchivedSession: current.sessionOptions.purgeArchivedSession ? (...args) => {
       assertAvailable();
       const purge = current.sessionOptions.purgeArchivedSession;

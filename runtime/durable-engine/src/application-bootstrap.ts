@@ -41,6 +41,8 @@ import type { ScheduledRunLease } from "../../src/service-effects/contracts/sche
 import { isNativeMessageInput, type NativeMessagePublication, type AcceptedInput, type RuntimeOptions } from "./host-runtime.js";
 import { AgentDoc, InboxDoc, LiveDoc, type ConversationId, type Tx } from "@earendil-works/pi-durable";
 import { insertNativeFork, readNativeForkSource } from './native-chat-fork.js';
+import { normalizeBranchAgentName } from '../../src/db/chat-branches.js';
+import { getRootOwnership } from '../../src/db/session-ownership.js';
 import { nativeBackgroundIdentity,readNativeBackgroundPayload,assertNativeBackgroundRetry,type NativeBackgroundPayload } from "../../src/agent-pool/background-operation-contract.js";
 import { backgroundPolicyProvenance,type NativeBackgroundContext } from "./host-background-context.js";
 
@@ -124,7 +126,6 @@ export interface ApplicationBootstrapOptions {
   onRuntime?: (runtime: import("./host-runtime.js").HostConversationRuntime) => void | Promise<void>;
   a2uiAgentFunctions?: readonly A2uiAgentFunction[];
   a2uiRendererRpc?: RendererRpcBroker;
-  assertConversationAvailable?: () => void;
   assertAdmission?: RuntimeOptions["assertAdmission"];
   /** Host-owned physical catalog approval; no credentials or provider execution. */
   resolveScheduledModel?: (label: string) => { provider: string; modelId: string };
@@ -648,14 +649,15 @@ export async function createApplicationBootstrapBundle(config: ApplicationBootst
       const pending = preparing.get(chat); if (pending) return pending;
       let committedPossible = false;
       const promise = (async () => {
-        config.assertConversationAvailable?.();
         if (!createConversation) throw Error("Unbound application conversation");
-        const row = root.query("SELECT branch_id FROM chat_branches WHERE chat_jid=? AND root_chat_jid=? AND parent_branch_id IS NULL AND archived_at IS NULL").get(chat, chat) as { branch_id: string } | null;
+        const existingRoot = () => root.query<{ branch_id: string }, [string]>(`SELECT branch_id FROM chat_branches
+          WHERE chat_jid=?1 AND root_chat_jid=?1 AND parent_branch_id IS NULL AND archived_at IS NULL AND handle_owner_id=''`).get(chat);
+        const row = existingRoot();
         if (!row || !canonical(chat)) throw Error("Existing root branch required");
         const assertRoot = () => {
           assertLive(); config.assertAdmission?.();
-          const current = root.query("SELECT branch_id FROM chat_branches WHERE chat_jid=? AND root_chat_jid=? AND parent_branch_id IS NULL AND archived_at IS NULL").get(chat, chat) as { branch_id: string } | null;
-          if (current?.branch_id !== row.branch_id) throw Error("Root branch changed");
+          if (readAccessConfig().mode !== 'single-user' || existingRoot()?.branch_id !== row.branch_id || getRootOwnership(root, chat))
+            throw Error("Root branch changed");
         };
         const checkWrite = () => { assertRoot(); authorise?.(); };
         const binding = await candidateDatabase.withAdmissionGuard(checkWrite,
@@ -678,7 +680,54 @@ export async function createApplicationBootstrapBundle(config: ApplicationBootst
       // Uncertain failures require reopening from the canonical SDK mapping.
       preparing.set(chat, promise); return promise;
     }
-    const forking = new Set<Promise<ChatBranchRecord>>();
+    const branchPublications = new Set<Promise<ChatBranchRecord>>();
+    function trackBranchPublication(operation: Promise<ChatBranchRecord>) {
+      branchPublications.add(operation);
+      void operation.then(() => branchPublications.delete(operation), () => branchPublications.delete(operation));
+      return operation;
+    }
+    function createDurableRootSession(raw: string, { signal, authorise }: BranchMutationContext): Promise<ChatBranchRecord> {
+      return trackBranchPublication((async () => {
+        const name = normalizeBranchAgentName(raw);
+        if (!name) throw Error('Root session handle must contain at least one letter or number.');
+        if (name === 'branch') throw Error("Root session handle cannot be 'branch'.");
+        const chatJid = `web:${name}`, branchId = `branch:${crypto.randomUUID()}`, at = r.now();
+        const branch = { branch_id: branchId, chat_jid: chatJid, root_chat_jid: chatJid, parent_branch_id: null,
+          agent_name: name, display_name: null, archived_at: null, created_at: at, updated_at: at };
+        let staged = false, inserted = false;
+        const check = () => {
+          assertLive(); config.assertAdmission?.(); signal?.throwIfAborted(); authorise?.();
+          if (readAccessConfig().mode !== 'single-user' || root.inTransaction) throw Error('Native root creation authority unavailable');
+          if (routeIndex.has(chatJid) || root.query('SELECT 1 FROM chats WHERE jid=?').get(chatJid)) {
+            if (inserted && root.query('SELECT 1 FROM chat_branches WHERE chat_jid=? AND branch_id=?').get(chatJid, branchId)) return;
+            throw Error(`Root session already exists: ${chatJid}`);
+          }
+          if (root.query("SELECT 1 FROM chat_branches WHERE agent_name=? AND archived_at IS NULL AND handle_owner_id=''").get(name))
+            throw Error(`Session handle already exists: @${name}`);
+        };
+        check();
+        if (!createConversation) throw Error('Native root session creation unavailable');
+        // Publish the Classic row and the SDK context through one writer; a
+        // failed creation cannot leave a visible session with no controls.
+        const binding = await candidateDatabase.withHostSourceGuard(check, async sql => {
+          if (!staged || inserted) return;
+          check();
+          await sql.run('INSERT INTO chats(jid,name,last_message_time) VALUES (?,?,?)', chatJid, name, at);
+          await sql.run(`INSERT INTO chat_branches(branch_id,chat_jid,root_chat_jid,parent_branch_id,agent_name,created_at,updated_at,archived_at,handle_owner_id)
+            VALUES (?,?,?,NULL,?,?,?,NULL,'')`, branchId, chatJid, chatJid, name, at, at);
+          inserted = true;
+        }, () => activeController.addConversation(async tx => {
+          check();
+          const created = await createConversation(tx, chatJid, branchId);
+          if (created.chatJid !== chatJid || created.branchId !== branchId || !canonical(created.sessionId)) throw Error('Native root binding changed');
+          staged = true;
+          return created;
+        }, check));
+        if (!inserted) throw Error('Native root metadata was not published');
+        routeIndex.set(chatJid, Object.freeze({ ...binding }));
+        return branch;
+      })());
+    }
     function forkDurableSession(chat: string, options: BranchMutationContext & { agentName?: string | null }): Promise<ChatBranchRecord> {
       const { signal, authorise, agentName } = options;
       const checkAuthority = () => {
@@ -689,7 +738,7 @@ export async function createApplicationBootstrapBundle(config: ApplicationBootst
         checkAuthority();
         if (!publishForkBinding) throw Error('Durable branch fork unavailable');
         const source = readNativeForkSource(root, chat);
-        // A newly registered root may not have an SDK route until first use.
+        // Older metadata-only roots can still be claimed through native admission.
         if (!routeIndex.has(chat)) await prepareInputSourceAdmission(chat, () => {
           checkAuthority();
           if (readNativeForkSource(root, chat).branch_id !== source.branch_id) throw Error('Native fork source changed');
@@ -740,9 +789,7 @@ export async function createApplicationBootstrapBundle(config: ApplicationBootst
         routeIndex.set(binding.chatJid, Object.freeze({ ...binding }));
         return branch;
       })();
-      forking.add(operation);
-      void operation.then(() => forking.delete(operation), () => forking.delete(operation));
-      return operation;
+      return trackBranchPublication(operation);
     }
     let bound = false, closing: Promise<void> | undefined;
     releaseBranchControlGuard = registerNativeBranchControlGuard(root, chats => {
@@ -1111,7 +1158,7 @@ export async function createApplicationBootstrapBundle(config: ApplicationBootst
       // fence, including its final check after the borrowed SDK lease closes.
       assertProcessControlIdle(input?:AcceptedInput) {
         const otherControl=[...hostControls.values()].some(control=>!input||control.chatJid!==input.chatJid||control.sourceId!==input.sourceId);
-        if (preparing.size || forking.size || otherControl || dreamInvocations.size) throw Error("Host admission or credential/control work is active or uncertain");
+        if (preparing.size || branchPublications.size || otherControl || dreamInvocations.size) throw Error("Host admission or credential/control work is active or uncertain");
       },
       bindInputProjection(projection: Parameters<typeof admitWebMessage>[0] | undefined) {
         if (projection) { assertLive(); if (inputProjection) throw Error("Application input projection already bound"); }
@@ -1138,7 +1185,7 @@ export async function createApplicationBootstrapBundle(config: ApplicationBootst
         }).immediate();
       },
       dispatchDreamPayload,dreamSourceFor,
-      sessionOptions: Object.freeze({ getDurableSession, purgeArchivedSession, forkDurableSession: publishForkBinding ? forkDurableSession : undefined, dispatchScheduledAgent, dispatchSidePrompt,
+      sessionOptions: Object.freeze({ getDurableSession, purgeArchivedSession, createDurableRootSession: createConversation ? createDurableRootSession : undefined, forkDurableSession: publishForkBinding ? forkDurableSession : undefined, dispatchScheduledAgent, dispatchSidePrompt,
         prepareInterruptedScheduledHarness: config.prepareInterruptedScheduledHarness ? async identity => { assertLive(); const fence = await config.prepareInterruptedScheduledHarness!(identity); assertLive(); return fence ? () => { assertLive(); fence(); } : undefined; } : undefined,
         dispatchHostCommand: config.dispatchHostCommand ? (chat: string, text: string) => { assertLive(); if (!routeIndex.has(chat)) throw Error("Unbound command chat"); return config.dispatchHostCommand!(chat, text); } : undefined }),
       allocateScheduledConversation, allocateSidePromptConversation, dispatchSidePrompt, reconcileSidePrompt,
@@ -1160,7 +1207,7 @@ export async function createApplicationBootstrapBundle(config: ApplicationBootst
       stop() { inputProjection = undefined; shutdown.abort(); },
       close() { inputProjection = undefined; return closing ??= (async () => {
         shutdown.abort();
-        await Promise.allSettled([...hostControls.keys(), ...messageObservers.keys(), ...forking]);
+        await Promise.allSettled([...hostControls.keys(), ...messageObservers.keys(), ...branchPublications]);
         await activeController.close();
         await Promise.allSettled([...dreamInvocations]);
         releaseBranchControlGuard?.();
