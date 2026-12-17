@@ -69,7 +69,7 @@ test("HUD includes the imminent NVML observation instead of trailing CPU and RAM
   h.advance(2000);
   expect(h.worker.requests).toHaveLength(2);
   h.advance(2008); h.worker.reply({ ...sample, usedBytes: 200, percent: 20, busyPercent: 70 });
-  expect(await response).toMatchObject({ cpu_series: [0], gpu_busy_percent: 70, vram_used_bytes: 200,
+  expect(await response).toMatchObject({ cpu_percent: null, cpu_series: [], gpu_busy_percent: 70, vram_used_bytes: 200,
     gpu_sample_times: [1000016, 1002008], gpu_busy_series: [0, 70], vram_series: [10, 20] });
   expect((await concurrent).current?.usedBytes).toBe(200);
   expect(h.timers.size).toBe(1);

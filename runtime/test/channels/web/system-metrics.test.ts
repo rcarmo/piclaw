@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { parseLinuxRamMeminfo, parseLinuxSwapMeminfo, readSystemMetricsSnapshot, readWorkspaceStorage, SystemMetricsSampler } from "../../../src/channels/web/agent/system-metrics.js";
 import { WORKSPACE_DIR } from "../../../src/core/config.js";
+import { CpuMetricsHistory, type CpuTotals } from '../../../src/channels/web/agent/cpu-metrics-history.js';
 
 import type { GpuObservation, GpuVramUsageSnapshot } from "../../../src/channels/web/agent/gpu-metrics-cache.js";
 
@@ -71,7 +72,58 @@ test("parseLinuxSwapMeminfo parses swap totals and usage from /proc/meminfo text
   expect(parseLinuxSwapMeminfo("SwapTotal:             0 kB\nSwapFree:              0 kB")).toBeNull();
 });
 
-test("SystemMetricsSampler returns bounded CPU/RAM payloads with rolling series", () => {
+test('CPU follows server ticks through interleaved status reads, GPU waits and late HUD polls', async () => {
+  const interval = 1000;
+  let now = 0, totals: CpuTotals | null = { idle: 20, total: 40 };
+  const reads: number[] = [];
+  let tick: { at: number; run: () => void } | undefined;
+  const cpu = new CpuMetricsHistory(interval, 5, () => { reads.push(now); return totals; }, {
+    now: () => now,
+    schedule(run, delay) { expect(tick).toBeUndefined(); tick = { at: now + delay, run }; },
+  });
+  const advance = (at: number, counters = totals) => {
+    now = at;
+    totals = counters;
+    if (tick && now >= tick.at) { const scheduled = tick; tick = undefined; scheduled.run(); }
+  };
+  const sampler = new SystemMetricsSampler(5, interval, () => null, () => null, () => null, cpu);
+  const status = () => readSystemMetricsSnapshot(sampler, null);
+  const hud = () => sampler.readHudSnapshot([], async () => null);
+  expect(status()).toMatchObject({ cpu_percent: null, cpu_series: [], sample_interval_ms: interval });
+  expect(reads).toEqual([]);
+  expect(await hud()).toMatchObject({ cpu_percent: null, cpu_series: [] });
+  advance(300);
+  expect(status().cpu_series).toEqual([]);
+  const gpu = Promise.withResolvers<null>();
+  const waiting = sampler.readHudSnapshot([], () => gpu.promise);
+  advance(1000, { idle: 95, total: 140 });
+  expect(status()).toMatchObject({ cpu_percent: 25, cpu_series: [25] });
+  gpu.resolve(null);
+  expect((await waiting).cpu_series).toEqual([25]);
+  advance(1350);
+  expect((await hud()).cpu_series).toEqual([25]);
+  advance(2000, { idle: 195, total: 240 });
+  advance(3000, { idle: 245, total: 340 });
+  advance(3400);
+  expect((await hud()).cpu_series).toEqual([25, 0, 50]);
+  expect(reads).toEqual([0, 1000, 2000, 3000]);
+
+  // A delayed server timer can't attribute the aggregate delta to either slot.
+  advance(5100, { idle: 350, total: 540 });
+  expect(status()).toMatchObject({ cpu_percent: null, cpu_series: [25, 0, 50, null, null] });
+  advance(6000, { idle: 385, total: 640 });
+  expect(status()).toMatchObject({ cpu_percent: 65, cpu_series: [0, 50, null, null, 65] });
+  advance(7000, { idle: 385, total: 640 });
+  expect(status()).toMatchObject({ cpu_percent: null, cpu_series: [50, null, null, 65, null] });
+  advance(8500);
+  expect(status().cpu_series).toEqual([]);
+  expect(tick).toBeUndefined();
+  expect((await hud()).cpu_series).toEqual([]);
+  advance(9500, { idle: 460, total: 740 });
+  expect(status()).toMatchObject({ cpu_percent: 25, cpu_series: [25] });
+});
+
+test("SystemMetricsSampler returns bounded memory payloads without sampling CPU on status reads", () => {
   const sampler = new SystemMetricsSampler(3, 1500, () => null);
 
   const first = sampler.readSnapshot();
@@ -93,8 +145,7 @@ test("SystemMetricsSampler returns bounded CPU/RAM payloads with rolling series"
     expect(sample.process_heap_used_series_bytes.length).toBeLessThanOrEqual(3);
     expect(sample.buffer_cache_series_bytes.length).toBeLessThanOrEqual(3);
     expect(sample.runtime_memory).toBeNull();
-    expect(sample.cpu_percent).toBeGreaterThanOrEqual(0);
-    expect(sample.cpu_percent).toBeLessThanOrEqual(100);
+    expect(sample.cpu_percent).toBeNull();
     expect(sample.ram_percent).toBeGreaterThanOrEqual(0);
     expect(sample.ram_percent).toBeLessThanOrEqual(100);
     expect(sample.sample_interval_ms).toBe(1500);
@@ -117,7 +168,7 @@ test("SystemMetricsSampler returns bounded CPU/RAM payloads with rolling series"
     }
   }
 
-  expect(fourth.cpu_series.length).toBe(3);
+  expect(fourth.cpu_series).toEqual([]);
   expect(fourth.ram_series.length).toBe(3);
   if (fourth.buffer_cache_bytes !== null) {
     expect(fourth.buffer_cache_series_bytes.length).toBe(3);

@@ -9,6 +9,7 @@ import { IntelGpuMetrics } from "./intel-gpu-metrics.js";
 import type { IntelGpuSnapshot } from "./intel-gpu-accounting.js";
 import { readGpuVramUsage, readGpuVramUsageForHud } from "./gpu-metrics.js";
 import type { GpuMetricsRead, GpuSamplingState } from "./gpu-metrics-cache.js";
+import { CpuMetricsHistory } from './cpu-metrics-history.js';
 
 import type { AgentPoolMemoryInstrumentationSnapshot } from "../../../agent-pool.js";
 import { createLogger, debugSuppressedError } from "../../../utils/logger.js";
@@ -52,14 +53,14 @@ export interface RuntimeMemorySnapshot {
 }
 
 export interface SystemMetricsSnapshot {
-  cpu_percent: number;
+  cpu_percent: number | null;
   ram_percent: number;
   swap_percent: number | null;
   io_pressure_some_percent: number | null;
   io_pressure_full_percent: number | null;
   io_pressure_some_series: number[];
   io_pressure_full_series: number[];
-  cpu_series: number[];
+  cpu_series: (number | null)[];
   ram_series: number[];
   swap_series: number[];
   workspace_storage_available_bytes: number | null;
@@ -87,11 +88,6 @@ export interface SystemMetricsSnapshot {
   gpu_provider: string | null;
   gpus: IntelGpuSnapshot[];
 }
-
-type CpuTotals = {
-  idle: number;
-  total: number;
-};
 
 interface MemoryUsageSnapshot {
   totalBytes: number;
@@ -147,18 +143,6 @@ interface ProcSmapsRollupSnapshot {
   privateDirtyBytes: number | null;
   sharedCleanBytes: number | null;
   sharedDirtyBytes: number | null;
-}
-
-function readCpuTotals(): CpuTotals {
-  let idle = 0;
-  let total = 0;
-  for (const cpu of os.cpus()) {
-    const times = cpu?.times;
-    if (!times) continue;
-    idle += times.idle;
-    total += times.user + times.nice + times.sys + times.idle + times.irq;
-  }
-  return { idle, total };
 }
 
 function roundPercent(value: number): number {
@@ -344,8 +328,6 @@ function readCgroupMemoryCurrent(): number | null {
 
 
 export class SystemMetricsSampler {
-  private lastCpuTotals: CpuTotals | null = null;
-  private cpuSeries: number[] = [];
   private ramSeries: number[] = [];
   private swapSeries: number[] = [];
   private workspaceStorageSeries: number[] = [];
@@ -362,6 +344,7 @@ export class SystemMetricsSampler {
     private readonly gpuVramReader: () => GpuMetricsRead | null = readGpuVramUsage,
     private readonly ioPressureReader: () => LinuxIoPressureSnapshot | null = readLinuxIoPressure,
     private readonly workspaceStorageReader: () => WorkspaceStorageSnapshot | null = readWorkspaceStorage,
+    private readonly cpu = new CpuMetricsHistory(sampleIntervalMs, maxSamples),
   ) {}
 
   readSnapshot(_runtimeMemorySnapshot?: AgentPoolMemoryInstrumentationSnapshot | null, gpus: IntelGpuSnapshot[] = [], collectGpu = true): SystemMetricsSnapshot {
@@ -369,20 +352,11 @@ export class SystemMetricsSampler {
   }
 
   async readHudSnapshot(gpus: IntelGpuSnapshot[], readGpu = readGpuVramUsageForHud): Promise<SystemMetricsSnapshot> {
-    // Take CPU and memory readings once the current GPU observation (or its deadline) arrives.
+    this.cpu.renew();
     return this.collect(gpus, await readGpu());
   }
 
   private collect(gpus: IntelGpuSnapshot[], gpu: GpuMetricsRead | null): SystemMetricsSnapshot {
-    const currentCpuTotals = readCpuTotals();
-    let cpuPercent = 0;
-    if (this.lastCpuTotals) {
-      const deltaIdle = currentCpuTotals.idle - this.lastCpuTotals.idle;
-      const deltaTotal = currentCpuTotals.total - this.lastCpuTotals.total;
-      cpuPercent = deltaTotal > 0 ? ((deltaTotal - deltaIdle) / deltaTotal) * 100 : 0;
-    }
-    this.lastCpuTotals = currentCpuTotals;
-
     const ramUsage = readRamUsage();
     const swapUsage = readSwapUsage();
     const workspaceStorage = this.workspaceStorageReader();
@@ -398,11 +372,9 @@ export class SystemMetricsSampler {
     this.ioPressureFullSeries = ioPressure?.fullPercent == null ? [] : pushSample(this.ioPressureFullSeries, ioPressure.fullPercent, this.maxSamples);
     const gpuVramUsage = gpu?.current;
     const gpuHistory = gpu?.history.slice(-this.maxSamples) ?? [];
-    const cpuValue = roundPercent(cpuPercent);
     const ramValue = ramUsage.percent;
     const swapValue = swapUsage ? roundPercent(swapUsage.percent) : null;
     const vramValue = gpuVramUsage ? roundPercent(gpuVramUsage.percent) : null;
-    this.cpuSeries = pushSample(this.cpuSeries, cpuValue, this.maxSamples);
     this.ramSeries = pushSample(this.ramSeries, ramValue, this.maxSamples);
     this.swapSeries = swapValue === null ? [] : pushSample(this.swapSeries, swapValue, this.maxSamples);
     this.bufferCacheSeriesBytes = ramUsage.bufferCacheBytes === null
@@ -417,14 +389,13 @@ export class SystemMetricsSampler {
     this.processHeapUsedSeriesBytes = pushSample(this.processHeapUsedSeriesBytes, processMemoryUsage.heapUsed, this.maxSamples);
 
     return {
-      cpu_percent: cpuValue,
+      ...this.cpu.peek(),
       ram_percent: ramValue,
       swap_percent: swapValue,
       io_pressure_some_percent: ioPressure?.somePercent ?? null,
       io_pressure_full_percent: ioPressure?.fullPercent ?? null,
       io_pressure_some_series: [...this.ioPressureSomeSeries],
       io_pressure_full_series: [...this.ioPressureFullSeries],
-      cpu_series: [...this.cpuSeries],
       ram_series: [...this.ramSeries],
       swap_series: [...this.swapSeries],
       workspace_storage_available_bytes: workspaceStorage?.availableBytes ?? null,
@@ -478,7 +449,7 @@ const defaultIntelGpuMetrics = new IntelGpuMetrics();
 let hudSnapshot: Promise<SystemMetricsSnapshot> | undefined;
 
 export function readSystemMetricsForHud(): Promise<SystemMetricsSnapshot> {
-  // Clients that join the same GPU wait also share one CPU delta and history entry.
+  // Clients that join the same GPU wait share one response and demand renewal.
   return hudSnapshot ??= defaultSampler.readHudSnapshot(defaultIntelGpuMetrics.read())
     .finally(() => { hudSnapshot = undefined; });
 }
