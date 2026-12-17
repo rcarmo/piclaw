@@ -146,11 +146,14 @@ export function inspectAddonInstall(name: string, version?: string, directory?: 
     if (directory) {
       const manifest = readInstalledAddonPackage(directory)?.manifest;
       const kind = (Object.keys(sourceProfiles) as SourceProfile[]).find(key => sourceProfiles[key].name === name);
+      if (!kind) return { supportedVersion: inspectInstalledExtension(name, directory, version).version };
+      // A replacement for a known privileged integration must preserve the
+      // native contract. Generic packages do not need a binding to install.
       const entries = resolveAddonPackageEntries(directory, manifest?.pi?.extensions);
-      const native = kind && inspectInstalledPackage(directory, resolve(directory), entries, kind).source;
-      const installedVersion = native ? native.version : inspectInstalledExtension(name, directory, version).version;
-      if (version && version !== installedVersion) throw Error("Extension package version does not match");
-      return { supportedVersion: installedVersion };
+      const native = inspectInstalledPackage(directory, resolve(directory), entries, kind);
+      if (!native.source) throw Error(native.problem);
+      if (version && version !== native.source.version) throw Error("Extension package version does not match");
+      return { supportedVersion: native.source.version };
     }
     if (compatibleVersions !== undefined) {
       const compatibility = checkAddonCoreCompatibility(name, compatibleVersions);

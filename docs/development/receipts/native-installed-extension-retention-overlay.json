@@ -16,7 +16,7 @@
     {
       "path": "runtime/durable-engine/src/host-extension-catalog.ts",
       "beforeSha256": "80993b6e7f4af028a88fbd848f9581fd3501b50d39a03f89082630a873ff68be",
-      "afterSha256": "931999fc48638b6d35a870c7e499f0f49fc61909a3b438fb133d35910346ca8b",
+      "afterSha256": "d195435b9cfcd1a55078fe0e210bd0cba21d39dddda3ac10b79c2b946ada9ce6",
       "purpose": "Load installed extensions without a Core package-name prerequisite (#2316)."
     },
     {

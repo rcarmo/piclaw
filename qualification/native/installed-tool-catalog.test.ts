@@ -149,7 +149,7 @@ applicationTest('catalog offer and direct install use the running release compat
   const fetchOriginal = globalThis.fetch;
   globalThis.fetch = Object.assign(async () => Response.json({ addons: [
     { slug: 'existing', name: '@rcarmo/piclaw-addon-unsupported-fixture', version: '0.2.0', install: tarball },
-    { slug: 'unapproved', name: '@rcarmo/piclaw-addon-unsupported-other', version: '1.0.0', install: tarball },
+    { slug: 'new-package', name: '@rcarmo/piclaw-addon-unsupported-other', version: '1.0.0', install: tarball },
     // The catalog republishes each package's declared Core range; Core pins no add-on version.
     { slug: 'old-drawio', name: '@rcarmo/piclaw-addon-drawio-editor', version: '0.1.0', compatibleVersions: '>=99.0.0', install: tarball },
     { slug: 'office', name: '@rcarmo/piclaw-addon-office-viewer', version: '0.1.4', compatibleVersions: '>=1.8.0', install: tarball },
@@ -170,10 +170,11 @@ applicationTest('catalog offer and direct install use the running release compat
     const listing = await request('/agent/addons');
     expect(listing?.status).toBe(200);
     const list = await listing!.json() as { addons: { slug: string }[] };
-    expect(list.addons.map(addon => addon.slug).sort()).toEqual(['existing', 'office']);
-    expect(list.addons.find(addon => addon.slug === 'existing')).toMatchObject({ installed: true, hasUpdate: false,
-      installProblem: expect.stringContaining('no native binding'), installedProblem: expect.stringContaining('inactive') });
-    for (const slug of ['existing', 'unapproved', 'old-drawio', 'editable', 'bad-url']) {
+    expect(list.addons.map(addon => addon.slug).sort()).toEqual(['existing', 'new-package', 'office']);
+    expect(list.addons.find(addon => addon.slug === 'existing')).toMatchObject({ installed: true, hasUpdate: true, active: false,
+      installedProblem: expect.stringContaining('does not declare Pi extension entries or resources') });
+    expect(list.addons.find(addon => addon.slug === 'new-package')).toMatchObject({ installed: false });
+    for (const slug of ['old-drawio', 'editable', 'bad-url']) {
       const result = await request('/agent/addons/install', { method: 'POST', body: JSON.stringify({ slug }) });
       expect(result?.status).toBe(409);
       expect(await result!.json()).toMatchObject({ code: 'addon_incompatible' });
