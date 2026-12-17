@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "sourceParent": "ba0564ebf131a5e7b676bd1ed3d020e824511f92",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/native-new-session-controls-retention-overlay.json",
+  "previousOverlaySha256": "988912ee336e325fb26693f25569450ad9b29c46074e34ec65425bec9618c326",
+  "scope": "Admit qualified macOS native ownership (#2309); no historical accounting changes.",
+  "rows": [
+    {
+      "path": "runtime/durable-engine/src/default-application-runtime.ts",
+      "beforeSha256": "c3fef7178d09dc990ff1ca61d3e2daccbe4534c13bf733ef31b132e17cc2756f",
+      "afterSha256": "da73603996eaed421b9fb295d007339f95e68edb7e4a6e4c094387564a87ab70",
+      "purpose": "Allow the native SDK runtime to assemble after macOS strict ownership succeeds."
+    }
+  ]
+}

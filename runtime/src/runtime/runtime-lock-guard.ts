@@ -6,8 +6,10 @@ let library: ReturnType<typeof dlopen<{ flock: { args: [FFIType.i32, FFIType.i32
 /** Stable sidecar inode: the kernel releases this exclusion after SIGKILL too.
  * Never unlink it; replacing a flock inode would create two lock domains. */
 export function acquireRuntimeLockGuard(path: string): { assertCurrent(): void; release(): void } | undefined {
-  if (process.platform !== "linux") return undefined;
-  library ??= dlopen("libc.so.6", { flock: { args: [FFIType.i32, FFIType.i32], returns: FFIType.i32 } });
+  const nativeLibrary = process.platform === "linux" ? "libc.so.6"
+    : process.platform === "darwin" ? "/usr/lib/libSystem.B.dylib" : undefined;
+  if (!nativeLibrary) return undefined;
+  library ??= dlopen(nativeLibrary, { flock: { args: [FFIType.i32, FFIType.i32], returns: FFIType.i32 } });
   const flock = library.symbols.flock;
   const guardPath = path + ".guard";
   const fd = openSync(guardPath, constants.O_RDWR | constants.O_CREAT | constants.O_NOFOLLOW | constants.O_NONBLOCK, 0o600);
@@ -15,7 +17,7 @@ export function acquireRuntimeLockGuard(path: string): { assertCurrent(): void; 
   const identity = fstatSync(fd);
   const assertCurrent = () => {
     const current = lstatSync(guardPath);
-    if (released || !identity.isFile() || !current.isFile() || current.dev !== identity.dev || current.ino !== identity.ino)
+    if (released || !identity.isFile() || identity.nlink !== 1 || !current.isFile() || current.nlink !== 1 || current.dev !== identity.dev || current.ino !== identity.ino)
       throw Error("Runtime kernel lock identity changed");
   };
   try {

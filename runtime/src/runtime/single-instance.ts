@@ -12,6 +12,7 @@ import { STORE_DIR, WORKSPACE_DIR } from "../core/config.js";
 import { createLogger, debugSuppressedError } from "../utils/logger.js";
 
 import { acquireRuntimeLockGuard } from "./runtime-lock-guard.js";
+import { isDarwinBootId, readDarwinBootId, readDarwinProcessStart } from "./darwin-process-identity.js";
 
 const log = createLogger('single-instance');
 
@@ -70,22 +71,28 @@ export function getDefaultRuntimeLockPath(): string {
   return resolve(STORE_DIR, DEFAULT_LOCK_FILE);
 }
 
+const isProcessStart = (value: unknown, current: string) => typeof value === "string" &&
+  (current.startsWith("darwin:") ? /^darwin:[1-9]\d{0,19}$/.test(value) && BigInt(value.slice(7)) <= 0xffffffffffffffffn : /^\d+$/.test(value));
+
 export function createDefaultRuntimeProcessInspector(): RuntimeProcessInspector {
+  const darwin = process.platform === 'darwin';
   return {
     pid: process.pid,
     now: () => new Date(),
     isAlive(pid: number): boolean {
-      if (!Number.isFinite(pid) || pid <= 0) return false;
+      if (!Number.isSafeInteger(pid) || pid <= 0 || pid > 0x7fffffff) throw Error('Cannot verify invalid runtime PID');
       try {
         process.kill(pid, 0);
         return true;
       } catch (error) {
         const code = (error as NodeJS.ErrnoException)?.code;
-        return code === "EPERM";
+        if (code === 'EPERM') return true;
+        if (code === 'ESRCH') return false;
+        throw new Error('Cannot verify runtime process liveness', { cause: error });
       }
     },
-    bootId: () => readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim(),
-    processStart: (pid: number) => {
+    bootId: darwin ? readDarwinBootId : () => readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim(),
+    processStart: darwin ? readDarwinProcessStart : (pid: number) => {
       const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
       const start = stat.slice(stat.lastIndexOf(')') + 2).split(/\s+/)[19];
       if (!start || !/^\d+$/.test(start)) throw new Error('Cannot verify runtime process start');
@@ -102,7 +109,7 @@ function createRuntimeLockRecord(inspector: RuntimeProcessInspector, strictOwner
     processStart = inspector.processStart?.(inspector.pid);
   } catch (cause) {
     if (strictOwnership) throw new Error('Cannot verify strict runtime process identity', { cause });
-    // Legacy exclusion must still work without Linux /proc identity support.
+    // Legacy exclusion can still refuse existing locks without process identity.
   }
   return {
     pid: inspector.pid,
@@ -137,11 +144,12 @@ export function acquireRuntimeLock(options: AcquireRuntimeLockOptions = {}): Run
   const inspector = options.inspector ?? createDefaultRuntimeProcessInspector();
   const strictOwnership = options.strictOwnership === true;
   if (strictOwnership && disabled) throw new Error('Strict runtime ownership requires an enabled lock');
+  if (strictOwnership && options.maintenance && options.recoverStaleOwnership) throw Error('Maintenance cannot recover stale runtime ownership');
   const record = createRuntimeLockRecord(inspector, strictOwnership && !disabled);
   if (options.maintenance) record.kind = 'maintenance';
   Object.freeze(record);
   const raw = `${JSON.stringify(record, null, 2)}\n`;
-  if (strictOwnership && (!record.bootId || !record.processStart || !record.nonce)) {
+  if (strictOwnership && (!record.bootId || !record.processStart || !isProcessStart(record.processStart, record.processStart) || !record.nonce)) {
     throw new Error('Strict runtime ownership requires boot and process-start identity');
   }
 
@@ -156,6 +164,7 @@ export function acquireRuntimeLock(options: AcquireRuntimeLockOptions = {}): Run
 
   mkdirSync(dirname(lockPath), { recursive: true });
   const guard = acquireRuntimeLockGuard(lockPath);
+  if (strictOwnership && !guard) throw Error('Strict runtime ownership requires a kernel lock guard');
   try {
     let identity: ReturnType<typeof writeNewLockFile>;
     try { identity = writeNewLockFile(lockPath, raw); }
@@ -165,15 +174,17 @@ export function acquireRuntimeLock(options: AcquireRuntimeLockOptions = {}): Run
       const fd = openSync(lockPath, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
       try {
         const stat = fstatSync(fd);
-        if (!stat.isFile() || stat.size > 16384) throw Error('Cannot verify stale runtime owner');
+        if (!stat.isFile() || stat.nlink !== 1 || stat.size > 16384) throw Error('Cannot verify stale runtime owner');
         const previous = JSON.parse(readFileSync(fd, 'utf8')) as RuntimeLockRecord;
-        if (!Number.isSafeInteger(previous.pid) || previous.pid <= 0 || previous.workspace !== record.workspace ||
-          !previous.bootId || !previous.processStart || !previous.nonce || !/^[a-f0-9-]{36}$/.test(previous.nonce))
+        if (!Number.isSafeInteger(previous.pid) || previous.pid <= 0 || previous.pid > 0x7fffffff || previous.workspace !== record.workspace ||
+          typeof previous.bootId !== 'string' || !previous.bootId || typeof previous.nonce !== 'string' ||
+          !/^[a-f0-9-]{36}$/.test(previous.nonce) || !isProcessStart(previous.processStart, record.processStart!) ||
+          (record.processStart!.startsWith('darwin:') && !isDarwinBootId(previous.bootId)))
           throw Error('Cannot verify stale runtime owner');
         let dead = previous.bootId !== record.bootId || !inspector.isAlive(previous.pid);
         if (!dead) {
           const start = inspector.processStart?.(previous.pid);
-          if (!start || !/^\d+$/.test(start)) throw Error('Cannot verify existing runtime process identity');
+          if (!isProcessStart(start, record.processStart!)) throw Error('Cannot verify existing runtime process identity');
           dead = start !== previous.processStart;
         }
         if (!dead) throw Error('Existing runtime process is still alive');

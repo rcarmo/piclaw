@@ -295,7 +295,8 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
     if (offlineMaintenance) throw Error("Offline maintenance cannot admit conversations");
     processControls?.assertAdmission();
   };
-  if (process.platform !== "linux") throw Error("Durable application ownership is qualified only on Linux");
+  if (process.platform !== "linux" && process.platform !== "darwin")
+    throw Error("Durable application ownership is qualified only on Linux and macOS");
   if (readAccessConfig().mode !== "single-user") throw Error("Durable host builtins require single-user policy; family effect ports are not qualified");
   const ownership = applicationOwnership(owner);
   const assert = () => owner.assertCurrentOwner();

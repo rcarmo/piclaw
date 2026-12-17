@@ -68,6 +68,8 @@ Installation does not configure a service or start PiClaw. Run the application a
 
 Extract the archive and use `bin/piclaw` on macOS or `bin\piclaw.cmd` on Windows. The macOS archive includes `install.sh`; Windows includes `install.ps1`. Read the bundled README before installing launchers. These are runtime bundles; the [desktop shell](desktop.md) is a separate experimental build.
 
+On Apple Silicon macOS, the native Durable runtime uses the kernel boot session UUID, process identity and an exclusive workspace lock. Keep the workspace store on a local disk and run only one PiClaw process against it. If PiClaw refuses an unverifiable lock, stop all workspace runtimes and verify there is no owner before following the offline cleanup instructions in the error. The Windows bundle remains experimental; native Durable ownership is unavailable on Windows.
+
 Windows shell commands run in attached child processes to keep stdout/stderr capturable. Unix-like hosts use detached process groups so abort and shutdown can terminate the process tree. Windows does not have identical process-tree termination behaviour, and the web terminal is disabled there by default.
 
 ### Start a native workspace
