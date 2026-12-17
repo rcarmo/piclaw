@@ -20,13 +20,15 @@ export function isDirectlyInstalledExtension(workspace: string, name: string): b
   } catch { return false; }
 }
 
-export type ProviderExtensionSource = Readonly<{
-  name: string; version: string; packageDir: string; entries: readonly string[]; manifest: string; files: string;
+export type InstalledExtensionSource = Readonly<{
+  name: string; version: string; packageDir: string; entries: readonly string[]; runtimeEntries: readonly string[];
+  webEntries: readonly string[]; skillPaths: readonly string[]; unavailableResources: readonly string[];
+  manifest: string; files: string;
 }>;
 
 /** Inspect data only. This fingerprint detects changed local package bytes; it
  * is not a signature, nor does the extension API sandbox trusted JS. */
-export function inspectProviderExtension(name: string, directory: string, version?: string): ProviderExtensionSource {
+export function inspectInstalledExtension(name: string, directory: string, version?: string): InstalledExtensionSource {
   const packageDir = resolve(directory);
   if (!isAddonPackageName(name) || realpathSync(packageDir) !== packageDir) throw Error("Invalid extension package directory");
   const path = join(packageDir, "package.json");
@@ -40,11 +42,34 @@ export function inspectProviderExtension(name: string, directory: string, versio
     const compatibility = checkAddonCoreCompatibility(name, range);
     if (!compatibility.compatible) throw Error(compatibility.problem);
   }
-  const declared = pkg.pi?.extensions;
-  const entries = resolveAddonPackageEntries(packageDir, declared);
-  if (!Array.isArray(declared) || entries.length === 0 || entries.length !== declared.length || new Set(entries).size !== entries.length ||
-    entries.some(entry => realpathSync(entry) !== entry || !/\.(?:[cm]?[jt]s|tsx)$/.test(entry)))
-    throw Error("Declare existing, distinct package files in pi.extensions");
+  const entryFiles = (label: string, declared: unknown, executable = true) => {
+    if (declared === undefined) return [];
+    const entries = resolveAddonPackageEntries(packageDir, declared);
+    if (!Array.isArray(declared) || entries.length !== declared.length || new Set(entries).size !== entries.length ||
+      entries.some(entry => realpathSync(entry) !== entry || (executable && !/\.(?:[cm]?[jt]s|tsx)$/.test(entry))))
+      throw Error(`Declare existing, distinct package files in ${label}`);
+    return entries;
+  };
+  const entries = entryFiles("pi.extensions", pkg.pi?.extensions);
+  const runtimeEntries = entryFiles("pi.runtime.entries", pkg.pi?.runtime?.entries);
+  const webEntries = entryFiles("pi.web.entries", pkg.pi?.web?.entries, false);
+  const skillPaths = (declared: unknown) => {
+    if (declared === undefined) return [];
+    if (!Array.isArray(declared)) throw Error("Declare package skill paths in pi.skills");
+    return declared.map((value: unknown) => {
+      if (typeof value !== "string") throw Error("Invalid package skill path");
+      const path = resolve(packageDir, value);
+      if (!path.startsWith(`${packageDir}${sep}`) || realpathSync(path) !== path) throw Error("Package skill path escapes its package");
+      const stat = lstatSync(path);
+      if (!stat.isDirectory() && !stat.isFile()) throw Error("Invalid package skill path");
+      return path;
+    });
+  };
+  const skills = [...new Set([...skillPaths(pkg.pi?.skills),
+    ...skillPaths(Array.isArray(pkg.agents?.skills) ? pkg.agents.skills.map((skill: { path?: unknown }) => skill?.path) : undefined)])];
+  const unavailableResources = ["prompts", "themes"].filter(kind => Array.isArray(pkg.pi?.[kind]) && pkg.pi[kind].length);
+  if (!entries.length && !runtimeEntries.length && !webEntries.length && !skills.length && !unavailableResources.length)
+    throw Error("Package does not declare Pi extension entries or resources");
   const hash = createHash("sha256");
   const walk = (dir: string) => {
     for (const item of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
@@ -58,5 +83,5 @@ export function inspectProviderExtension(name: string, directory: string, versio
     }
   };
   walk(packageDir);
-  return Object.freeze({ name, version: pkg.version, packageDir, entries: Object.freeze(entries), manifest, files: hash.digest("hex") });
+  return { name, version: pkg.version, packageDir, entries, runtimeEntries, webEntries, skillPaths: skills, unavailableResources, manifest, files: hash.digest("hex") };
 }

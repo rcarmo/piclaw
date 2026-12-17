@@ -107,9 +107,10 @@ The hamburger menu button uses `position: fixed` and appears:
 - **Install** / **Upgrade** / **Remove** buttons with spinner progress in status bar
 - Fetches catalog from `rcarmo/piclaw-addons` (5-minute cache)
 - Settings shows whether an add-on is installed and whether it is active in this process. A blocked add-on stays on disk and its card shows the reason.
-- Provider extensions do not need a Core binding or a catalogue entry. Add them as direct dependencies of `<workspace>/.pi/extensions` (for example, run `bun add <package>` in that directory), or install a tarball through Settings. Restart PiClaw after installing or updating. Packages found only as transitive dependencies do not run as extensions.
-- A provider extension declares its entry files in `pi.extensions` and exports a default factory that calls `registerProvider()` with a new provider ID. Configure credentials as the provider requires, then select an available model in Classic. Only install extensions you trust: their code runs with PiClaw's OS permissions. The API does not expose session hooks, tools, or privileged host services to provider factories.
-- Add-ons that need privileged Core capabilities retain explicit native bindings and declare a supported Core range in `piclaw.compatibleVersions`. For standalone provider extensions that field is optional; when present it must match the running Core.
+- No Core package-name list or catalogue entry is required. Add a package as a direct dependency of `<workspace>/.pi/extensions` (for example, run `bun add <package>` there), or install a tarball through Settings. Restart PiClaw after installing or updating. Transitive dependencies are not loaded as extensions in their own right.
+- PiClaw loads the factory files declared in `pi.extensions` and discovers declared skills, browser entries and runtime entries. Configure credentials for any new provider registered via `registerProvider()`, then select its model in Classic. Only install extensions you trust: their code runs with PiClaw's OS permissions.
+- Loading a factory does not grant its registrations access to Durable. For example, a legacy tool or session hook without an invocation-owned binding cannot execute in a Durable session. Settings identifies these unsupported capabilities separately from the resources that are active. Pi prompt templates and themes do not override the Classic equivalents.
+- Native integrations declare a supported Core range in `piclaw.compatibleVersions`. For standalone extensions the range is optional; if present it must match the running Core.
 
 ## Add-on Web Settings Pane API
 
@@ -273,6 +274,7 @@ Add-ons use a dual manifest compatible with piclaw and agentskills.io:
 - **`piclaw`** field: extension type, compatible versions, tags, skill paths. Privileged native integrations require `compatibleVersions`. If specified, the range must explicitly admit prereleases to match a Core prerelease.
 - **`pi.extensions`**: runtime entry points loaded inside piclaw
 - **`pi.web.entries`**: optional browser-side add-on web modules (settings panes, lightweight web integrations)
+- **`pi.runtime.entries`**: optional runtime modules. Set `pi.runtime.load` to `startup` for modules that register routes or sockets. Existing `piclaw-addon-<id>` packages keep their URL namespace; other packages use their name, with `@scope/package` mapped to `scope.package` (long names are shortened with a hash).
 - **`agents`** field: [agentskills.io](https://agentskills.io) compatible, discovered by `npx skills` and 45+ coding agents
 
 ### Catalog

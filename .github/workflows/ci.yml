@@ -193,4 +193,4 @@ jobs:
           bun run test:local --cwd runtime -- bun test --isolate --timeout=15000 \
             test/runtime-single-instance.test.ts test/runtime-single-instance-ownership.test.ts
           bun run test:local --cwd qualification/native -- bun test --isolate --max-concurrency=1 \
-            ./native-new-session-model-controls.test.ts ./manifest-provider-extension.test.ts
+            ./native-new-session-model-controls.test.ts ./manifest-installed-extension.test.ts

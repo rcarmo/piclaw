@@ -22,7 +22,7 @@ import type { WebChannelLike } from "../core/web-channel-contracts.js";
 import { getWorkspaceDir as getConfiguredWorkspaceDir } from "../../../core/config.js";
 import { requestGracefulShutdown } from "../../../runtime/shutdown-registry.js";
 import { isCompiledCore } from "../../../runtime/compiled-build-identity.js";
-import { isAddonPackageName } from "../../../addons/provider-extension-manifest.js";
+import { isAddonPackageName } from "../../../addons/installed-extension-manifest.js";
 import { createLogger } from "../../../utils/logger.js";
 import { handleRegisteredAddonConfigApiRequest } from "./addon-config-api.js";
 import {
@@ -687,7 +687,7 @@ export async function handleGetAddons(
   const known = new Set(catalogAddons.map(addon => addon.name));
   const localAddons = listInstalledAddonPackageDirs(join(getAddonsDir(), "node_modules")).flatMap(directory => {
     const pkg = readInstalledAddonPackage(directory)?.manifest;
-    if (!isAddonPackageName(pkg?.name) || !pkg?.pi?.extensions || known.has(pkg.name) || getInstalledAddonPackageDir(pkg.name) !== directory) return [];
+    if (!isAddonPackageName(pkg?.name) || (!pkg.pi && !pkg.agents) || known.has(pkg.name) || getInstalledAddonPackageDir(pkg.name) !== directory) return [];
     return [{ slug: pkg.name, name: pkg.name, type: "extension", description: "Installed in the workspace extensions project.", local: true }];
   });
   if (!catalog && !localAddons.length) return json({ error: "Failed to fetch add-on catalog" }, 502);
@@ -709,8 +709,8 @@ export async function handleGetAddons(
       if (directory) try {
         const result = readAddonInstallCompatibility(inspect, addon.name, installedVersion, directory, undefined, true);
         const problem = result?.problem ?? result?.activationProblem;
-        active = problem ? false : result?.active;
-        if (problem) installedProblem = `The installed add-on is inactive: ${problem}`;
+        active = result?.problem ? false : result?.active;
+        if (problem) installedProblem = active ? problem : `The installed add-on is inactive: ${problem}`;
       } catch (error) {
         if (!(error instanceof AddonInstallCompatibilityError)) throw error;
         installedProblem = "The installed add-on's compatibility could not be verified.";

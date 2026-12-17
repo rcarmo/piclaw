@@ -1,6 +1,8 @@
 /** Guarded unauthenticated HTTP routes for installed startup add-ons. */
 
+import { createHash } from "node:crypto";
 import { createLogger, debugSuppressedError } from "../utils/logger.js";
+import { isAddonPackageName } from "./installed-extension-manifest.js";
 import { isRateLimited } from "../channels/web/http/rate-limit.js";
 import { withAddonRegistrationOwner, getAddonRegistrationOwner } from "./registration-owner.js";
 
@@ -65,12 +67,12 @@ function normalizeAddonId(value: unknown): string {
 }
 
 export function deriveExternalAddonId(packageName: string): string {
-  const basename = String(packageName || "").trim().split("/").pop() || "";
-  const match = basename.match(/^piclaw-addon-([a-z0-9](?:[a-z0-9._-]{0,63})?)$/);
-  if (!match) {
-    throw new Error(`Package "${packageName}" must use the piclaw-addon-<id> naming convention to register external routes.`);
-  }
-  return normalizeAddonId(match[1]);
+  if (!isAddonPackageName(packageName)) throw new Error("External route requires a valid installed package name.");
+  const basename = packageName.split("/").at(-1)!;
+  const legacy = basename.match(/^piclaw-addon-([a-z0-9][a-z0-9._-]{0,63})$/);
+  if (legacy) return legacy[1]!;
+  const slug = packageName.replace(/^@/, "").replace("/", ".");
+  return slug.length <= 64 ? slug : `${slug.slice(0, 47)}-${createHash("sha256").update(packageName).digest("hex").slice(0, 16)}`;
 }
 
 function normalizePrefix(value: unknown, addonId: string): string {

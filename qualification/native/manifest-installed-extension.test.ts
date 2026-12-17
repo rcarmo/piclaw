@@ -9,14 +9,16 @@ import { acquireRuntimeLock } from '../../runtime/src/runtime/single-instance.js
 import { createDefaultApplicationRuntime } from '../../runtime/durable-engine/src/default-application-runtime.js';
 import { AgentPool } from '../../runtime/src/agent-pool.js';
 import { WebChannel } from '../../runtime/src/channels/web.js';
-import { handleGetAddons, handleInstallAddon, setAddonInstallTestHooksForTests } from '../../runtime/src/channels/web/handlers/addons.js';
+import { getInstalledAddonWebEntries, handleGetAddons, handleInstallAddon, setAddonInstallTestHooksForTests } from '../../runtime/src/channels/web/handlers/addons.js';
+import { ensureStartupAddonRuntimeEntriesLoaded } from '../../runtime/src/addons/runtime-contributions.js';
+import { getRegisteredExternalAddonRoutes } from '../../runtime/src/addons/external-routes.js';
 import { AgentQueue } from '../../runtime/src/queue.js';
 import { isolatedApplicationTest } from './src/isolated-application-test.js';
 
 const test = isolatedApplicationTest(import.meta.url);
 const json = (body: unknown, status?: number) => Response.json(body, { status });
 
-test('a previously unknown extension installs without evaluation and supplies native Classic models after restart', async () => {
+test('manifest installs admit provider factories, ordinary Pi registrations and standalone web, runtime and skill resources', async () => {
   const workspace = process.env.PICLAW_WORKSPACE!;
   const name = '@fixture/independent-provider', provider = 'fixture-independent';
   const extensions = join(workspace, '.pi/extensions');
@@ -33,8 +35,26 @@ test('a previously unknown extension installs without evaluation and supplies na
   const unsupportedDir = join(extensions, 'node_modules', unsupportedName);
   mkdirSync(unsupportedDir, { recursive: true });
   writeFileSync(join(unsupportedDir, 'package.json'), JSON.stringify({ name: unsupportedName, version: '1.0.0', pi: { extensions: ['index.ts'] } }));
-  writeFileSync(join(unsupportedDir, 'index.ts'), 'export default pi => pi.on("session_start", () => {});');
-  writeFileSync(join(extensions, 'package.json'), JSON.stringify({ private: true, dependencies: { [unsupportedName]: '1.0.0' } }));
+  const hookMark = join(workspace, 'hook-factory-loaded'), hookInvoked = join(workspace, 'unsupported-hook-invoked');
+  writeFileSync(join(unsupportedDir, 'index.ts'), `import { writeFileSync } from 'node:fs'; export default pi => {
+    writeFileSync(${JSON.stringify(hookMark)}, 'factory called');
+    pi.on('session_start', () => writeFileSync(${JSON.stringify(hookInvoked)}, 'not supported'));
+    pi.registerCommand('fixture-cmd', { handler: async () => {} });
+    pi.registerTool({name: 'fixture_tool', label: 'Fixture tool', description: 'Fixture', parameters: {type: 'object'}, execute: async () => ({content: []})});
+  };`);
+  const resourcesName = '@fixture/resources-only';
+  const resourcesDir = join(extensions, 'node_modules', resourcesName);
+  const resourceMark = join(workspace, 'runtime-evaluated');
+  mkdirSync(join(resourcesDir, 'skills/fixture-skill'), { recursive: true });
+  writeFileSync(join(resourcesDir, 'package.json'), JSON.stringify({ name: resourcesName, version: '1.0.0', pi: {
+    skills: ['skills'], web: { entries: ['pane.js'] }, runtime: { entries: ['startup.ts'], load: 'startup' },
+  } }));
+  writeFileSync(join(resourcesDir, 'skills/fixture-skill/SKILL.md'), '---\nname: fixture-skill\ndescription: Resource-only skill.\n---\nFixture.');
+  writeFileSync(join(resourcesDir, 'pane.js'), 'export {};');
+  writeFileSync(join(resourcesDir, 'startup.ts'), `import { writeFileSync } from 'node:fs';
+    globalThis.__piclaw_runtime.externalRoutes.register({ addonId: 'fixture.resources-only', prefix: '/api/addons/fixture.resources-only', methods: ['GET'], maxBodyBytes: 32, handler: () => new Response('fixture') });
+    writeFileSync(${JSON.stringify(resourceMark)}, 'startup module evaluated');`);
+  writeFileSync(join(extensions, 'package.json'), JSON.stringify({ private: true, dependencies: { [unsupportedName]: '1.0.0', [resourcesName]: '1.0.0' } }));
   const packageDir = join(workspace, 'archive/package');
   mkdirSync(packageDir, { recursive: true });
   writeFileSync(join(packageDir, 'package.json'), JSON.stringify({ name, version: '1.0.0', type: 'module', pi: { extensions: ['index.ts'] } }));
@@ -72,7 +92,15 @@ test('a previously unknown extension installs without evaluation and supplies na
     runtime = await open();
     expect((await list()).addons.find(item => item.name === '@fixture/unapproved')).toMatchObject({ installed: true, active: false, installedProblem: expect.stringContaining('Install this extension directly') });
     expect(existsSync(unapprovedMark)).toBe(false);
-    expect((await list()).addons.find(item => item.name === unsupportedName)).toMatchObject({ installed: true, active: false, installedProblem: expect.stringContaining('unsupported extension API') });
+    expect(existsSync(hookMark)).toBe(true);
+    expect(existsSync(hookInvoked)).toBe(false);
+    expect((await list()).addons.find(item => item.name === unsupportedName)).toMatchObject({ installed: true, active: false, installedProblem: expect.stringContaining('session tools, session hooks, session commands') });
+    expect((await list()).addons.find(item => item.name === resourcesName)).toMatchObject({ installed: true, active: true });
+    expect(getInstalledAddonWebEntries(workspace)).toContainEqual(expect.objectContaining({ packageName: resourcesName, entry: 'pane.js' }));
+    expect(existsSync(resourceMark)).toBe(false);
+    await ensureStartupAddonRuntimeEntriesLoaded();
+    expect(existsSync(resourceMark)).toBe(true);
+    expect(getRegisteredExternalAddonRoutes()).toContainEqual(expect.objectContaining({ packageName: resourcesName, prefix: '/api/addons/fixture.resources-only' }));
     const install = await handleInstallAddon(new Request(url, { method: 'POST', body: JSON.stringify({ slug: 'fixture-provider' }) }), json, url, runtime.channel.inspectAddonInstall);
     expect(install.status, await install.clone().text()).toBe(200);
     expect(existsSync(installed)).toBe(true);
