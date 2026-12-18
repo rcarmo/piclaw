@@ -21,6 +21,7 @@ import {
   installAddonWebApi,
   loadInstalledAddonWebEntries,
 } from './addon-web-extensions.js';
+import { mcpAppPaneExtension } from '../panes/mcp-app-pane.js';
 import { resolveOptionalApi } from './optional-api.js';
 
 interface AppApiSurface {
@@ -68,6 +69,7 @@ export function registerAppPaneExtensions(): void {
   paneRegistry.register(highlightPreviewerPaneExtension);
   paneRegistry.register(vncPaneExtension);
   paneRegistry.register(cdpPaneExtension);
+  paneRegistry.register(mcpAppPaneExtension);
   paneRegistry.register(planPaneExtension);
   paneRegistry.register(createSettingsPane(() => import('../components/settings-dialog.js').then((mod) => mod.SettingsDialogContent)));
   if (typeof window !== 'undefined') {

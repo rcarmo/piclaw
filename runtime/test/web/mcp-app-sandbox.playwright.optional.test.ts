@@ -1,11 +1,28 @@
 import { expect, test } from 'bun:test';
 import { chromium, webkit } from 'playwright';
-import { createMcpAppSandboxHandler } from '../../src/channels/web/http/mcp-app-sandbox.js';
+import { createMcpAppSandboxHandler, createProxiedMcpAppSandboxHandler } from '../../src/channels/web/http/mcp-app-sandbox.js';
 
 const run = process.env.PICLAW_RUN_OPTIONAL_BROWSER_TESTS === '1' ? test : test.skip;
 
 test('MCP Apps sandbox refuses a same-origin mount', () => {
   expect(() => createMcpAppSandboxHandler({ hostOrigin: 'https://classic.example.test', sandboxOrigin: 'https://classic.example.test' })).toThrow('separate origin');
+});
+
+test('dedicated sandbox proxy serves only its configured host and refuses credentials', async () => {
+  const hostOrigin = 'https://classic.example.test', sandboxOrigin = 'https://isolated.example.net';
+  const handler = createProxiedMcpAppSandboxHandler({ hostOrigin, sandboxOrigin });
+  const request = (path: string, headers: HeadersInit) => new Request(`http://127.0.0.1:8791${path}`, { headers });
+  const accepted = handler(request('/mcp-app-sandbox', { Host: 'isolated.example.net' }));
+  expect(accepted.status).toBe(200);
+  expect(accepted.headers.get('content-security-policy')).toContain(`frame-ancestors ${hostOrigin}`);
+  expect(accepted.headers.get('content-security-policy')).toContain("connect-src 'none'");
+  for (const [path, headers] of [
+    ['/mcp-app-sandbox', { Host: 'classic.example.test', 'X-Forwarded-Host': 'isolated.example.net' }],
+    ['/mcp-app-sandbox', { Host: 'isolated.example.net', Cookie: 'fixture=1' }],
+    ['/mcp-app-sandbox', { Host: 'isolated.example.net', Authorization: 'fixture' }],
+    ['/agent/mcp-app/open', { Host: 'isolated.example.net' }],
+    ['/mcp-app-sandbox?extra=1', { Host: 'isolated.example.net' }],
+  ] as const) expect(handler(request(path, headers)).status).toBe(404);
 });
 
 for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}: sandbox and display-only lifecycle deny undeclared network and effects`, async () => {
@@ -28,7 +45,7 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
     if (path === '/bridge.js') return new Response(script, { headers: { 'Content-Type': 'text/javascript' } });
     return new Response('<!doctype html><title>Host fixture</title><body>Classic host</body>', { headers: { 'Content-Type': 'text/html' } });
   } });
-  handleSandbox = createMcpAppSandboxHandler({ hostOrigin: host.url.origin, sandboxOrigin: sandbox.url.origin });
+  handleSandbox = createProxiedMcpAppSandboxHandler({ hostOrigin: host.url.origin, sandboxOrigin: sandbox.url.origin });
   let browser: Awaited<ReturnType<typeof engine.launch>> | undefined;
   try {
     browser = await engine.launch({ headless: true });
@@ -43,7 +60,12 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
         try { parentReadable = !!parent.document; } catch {}
         addEventListener('message', async event => {
           const rpc = event.data;
-          if (rpc.id === 1 && rpc.result?.protocolVersion === '2026-01-26') send({method:'ui/notifications/initialized'});
+          if (rpc.id === 1 && rpc.result?.protocolVersion === '2026-01-26') {
+            document.body.dataset.initialTheme = rpc.result.hostContext.theme;
+            document.body.dataset.initialWidth = String(rpc.result.hostContext.containerDimensions.width);
+            send({method:'ui/notifications/initialized'});
+          }
+          if (rpc.method === 'ui/notifications/host-context-changed') document.body.dataset.liveTheme = rpc.params.theme;
           if (rpc.method === 'ui/notifications/tool-input') args = rpc.params.arguments;
           if (rpc.method === 'ui/notifications/tool-result') {
             const reached = await fetch(${JSON.stringify(network)}).then(() => true, () => false);
@@ -60,6 +82,7 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
     await page.evaluate(async () => {
       const moduleUrl = new URL('/bridge.js', location.href).href;
       const { mcpAppTabPath, mcpAppPaneExtension } = await import(moduleUrl);
+      document.documentElement.dataset.theme = 'light';
       const view = mcpAppPaneExtension.mount(document.body, { path: mcpAppTabPath('web:fixture', 5, 'tool:fixture', 39), mode: 'view' });
       const button = document.createElement('button'); button.textContent = 'Close fixture'; button.onclick = view.dispose;
       document.body.append(button);
@@ -69,6 +92,10 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
     expect(await app.textContent()).toBe(JSON.stringify({ parentReadable: false, reached: false, args: { label: 'a' }, reply: 'result a' }));
     expect(net).toBe(0);
     expect(opens).toBe(1);
+    expect(await app.getAttribute('data-initial-theme')).toBe('light');
+    expect(Number(await app.getAttribute('data-initial-width'))).toBeGreaterThan(0);
+    await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+    await app.and(page.frameLocator('iframe[title="MCP App"]').frameLocator('iframe[title="MCP App"]').locator('[data-live-theme=dark]')).waitFor({ timeout: 5000 });
     await page.getByRole('button', { name: 'Close fixture' }).click();
     await page.locator('iframe').waitFor({ state: 'detached', timeout: 2000 });
   } finally { await browser?.close(); host.stop(true); sandbox.stop(true); }

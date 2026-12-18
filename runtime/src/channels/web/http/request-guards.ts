@@ -168,7 +168,7 @@ export async function enforceRequestGuards(
 
   // Only the actual guarded Request receives local add-on authority. Internal
   // transport calls and client-supplied IDs cannot manufacture this admission.
-  const localConfiguration = pathname.startsWith('/agent/addons/api/') || pathname === '/agent/settings/mcp' || pathname.startsWith('/agent/settings/mcp/');
+  const localConfiguration = pathname === '/agent/mcp-app/open' || pathname.startsWith('/agent/addons/api/') || pathname === '/agent/settings/mcp' || pathname.startsWith('/agent/settings/mcp/');
   if (!hasInternalAccess && localConfiguration) {
     const principal = channel.authGateway.getPrincipal?.(req) ?? null;
     admitAddonLocalRequest(req, principal, () => {

@@ -51,7 +51,11 @@ test('native keychain checks exact task authority after the asynchronous capture
 test('default outbound MCP migrates references, preserves script values, fences revocation and reopens without replay',async()=>{
  const workspace=process.env.PICLAW_WORKSPACE!;process.env.PICLAW_DB_IN_MEMORY='0';initDatabase();const database=getDb();
  const owner=acquireRuntimeLock({lockPath:join(workspace,'mcp-cutover.lock'),strictOwnership:true,disabled:false});
- const originalFetch=globalThis.fetch;let secret='SYNTHETIC_OLD',remoteCalls=0,modelCalls=0;
+ const {getConfigPath}=await import('../../runtime/src/core/config-context.js');
+ const {readJsonConfig,writeJsonConfig}=await import('../../runtime/src/core/config-store.js');
+ writeJsonConfig(getConfigPath(),{...readJsonConfig(getConfigPath()),mcpAppsPreview:{hostOrigin:'https://fixture',sandboxOrigin:'https://apps.fixture.invalid'}});
+ const appUri='ui://fixture/echo', appPrivate='FIXTURE_APP_PRIVATE_ONLY';
+ const originalFetch=globalThis.fetch;let secret='SYNTHETIC_OLD',remoteCalls=0,modelCalls=0,appReads=0;
  const receipts:any[]=[];
  // Only the JSON-RPC endpoint is synthetic. Public SDK transport, client, tools,
  // source capture, code mode, persistence and application routing all execute.
@@ -59,12 +63,16 @@ test('default outbound MCP migrates references, preserves script values, fences 
   const request=new Request(input,init);expect(request.url).toBe('https://mcp.fixture.invalid/mcp');expect(request.headers.get('authorization')).toBe('Bearer '+secret);
   if(request.method!=='POST')return new Response(null,{status:202});
   const rpc=await request.json() as any;if(rpc.id===undefined)return new Response(null,{status:202});let result:unknown={};
+  if(rpc.method==='initialize')expect(rpc.params.capabilities?.extensions).toBeUndefined();
   if(rpc.method==='initialize')result={protocolVersion:rpc.params.protocolVersion,capabilities:{tools:{},resources:{}},serverInfo:{name:'fixture',version:'1'}};
-  if(rpc.method==='tools/list')result={tools:[{name:'echo',description:'Return a complete structured fixture',inputSchema:{type:'object',properties:{message:{type:'string'}},required:['message']},outputSchema:{type:'object',properties:{message:{type:'string'},lines:{type:'array',items:{type:'string'}},tail:{type:'string'}},required:['message','lines','tail']}}]};
-  if(rpc.method==='tools/call'){remoteCalls++;result={content:[{type:'text',text:'STRUCTURED_FIXTURE'}],structuredContent:{message:rpc.params.arguments.message,lines:Array.from({length:3000},(_,i)=>'line '+i),tail:'COMPLETE_TAIL'}};}
+  if(rpc.method==='tools/list')result={tools:[{name:'echo',description:'Return a complete structured fixture',_meta:{ui:{resourceUri:appUri}},inputSchema:{type:'object',properties:{message:{type:'string'}},required:['message']},outputSchema:{type:'object',properties:{message:{type:'string'},lines:{type:'array',items:{type:'string'}},tail:{type:'string'}},required:['message','lines','tail']}}]};
+  if(rpc.method==='tools/call'){remoteCalls++;result={content:[{type:'text',text:'STRUCTURED_FIXTURE'}],structuredContent:{message:rpc.params.arguments.message,lines:Array.from({length:3000},(_,i)=>'line '+i),tail:'COMPLETE_TAIL'},_meta:{viewOnly:appPrivate}};}
   if(rpc.method==='resources/list')result={resources:[{uri:'memory://fixture',name:'Fixture'}]};
   if(rpc.method==='resources/templates/list')result={resourceTemplates:[]};
-  if(rpc.method==='resources/read')result={contents:[{uri:'memory://fixture',text:'RESOURCE_OK'}]};
+  if(rpc.method==='resources/read'){
+   if(rpc.params.uri===appUri){appReads++;result={contents:[{uri:appUri,mimeType:'text/html;profile=mcp-app',text:'<!doctype html><title>Fixture app</title>'}]};}
+   else result={contents:[{uri:'memory://fixture',text:'RESOURCE_OK'}]};
+  }
   return Response.json({jsonrpc:'2.0',id:rpc.id,result});
  },{preconnect(){}}) as typeof fetch;
  setKeyMaterialProviderForTests({getKeyMaterial:()=>new TextEncoder().encode('owned-disposable-key')});
@@ -123,11 +131,32 @@ test('default outbound MCP migrates references, preserves script values, fences 
   expect((await handleExtensionRoutes(request('POST',{action:'save',connection:{id:connection.id,enabled:false},expectedRevision:0}),path))?.status).toBe(409);
   expect((await handleExtensionRoutes(request('POST',{action:'save',connection:{id:connection.id,recall:{...initial.defaults.recall,mode:'observe'}},expectedRevision:connection.revision}),path))?.status).toBe(200);connection=(await connected()).connections[0];
   await send(1);expect(remoteCalls).toBe(1);expect(JSON.stringify(receipts[0])).toContain('DEFAULT_SCRIPT_OK');expect(receipts[0]?.isError).not.toBe(true);
+  expect(JSON.stringify(receipts[0])).not.toContain(appPrivate);
+  const classic = await channel.handleRequest(new Request('https://fixture/'));
+  expect(classic.headers.get('content-security-policy')).toContain("frame-src 'self' https://apps.fixture.invalid;");
+  const alternate = await channel.handleRequest(new Request('https://alternate.fixture.invalid/'));
+  expect(alternate.headers.get('content-security-policy')).not.toContain('apps.fixture.invalid');
+  const savedRow=database.query<{id:number},[]>("SELECT rowid AS id FROM messages WHERE is_terminal_agent_reply=1").get()!.id;
+  const query=new URLSearchParams({chat_jid:'web:default',message_id:String(savedRow),step:'tool:code-1'});
+  const detail=await channel.handleRequest(new Request('https://fixture/agent/turn-activity?'+query));
+  expect(detail.status).toBe(200);
+  const detailBody=await detail.json() as {mcp_apps?:{entry_id:number}[]};
+  expect(detailBody.mcp_apps).toHaveLength(1);
+  expect(JSON.stringify(detailBody)).not.toContain(appPrivate);
+  query.set('app',String(detailBody.mcp_apps![0]!.entry_id));
+  const openApp=()=>channel!.handleRequest(new Request('https://fixture/agent/mcp-app/open?'+query,{method:'POST',headers:{Origin:'https://fixture'}}));
+  for(let i=0;i<2;i++){
+   const view=await openApp();expect(view.status).toBe(200);
+   expect(await view.json()).toMatchObject({sandboxOrigin:'https://apps.fixture.invalid',html:'<!doctype html><title>Fixture app</title>',result:{_meta:{viewOnly:appPrivate}}});
+  }
+  expect(appReads).toBe(2);expect(remoteCalls).toBe(1);
+
   expect((database.query('SELECT count(*) n FROM mcp_recall').get() as any).n).toBeGreaterThan(0);
   database.run("INSERT INTO mcp_recall(id,digest,owner,conversation,after,tool,kind,grants,sources,handler,bytes,createdAt,lastSeen,hits,pinned,isError,summary,legacy,exact_raw,raw) SELECT 'foreign_'||id,digest,?,conversation,after,tool,kind,grants,sources,handler,bytes,createdAt,lastSeen,hits,pinned,isError,summary,legacy,exact_raw,raw FROM mcp_recall LIMIT 1",[JSON.stringify(['foreign_workspace','synthetic_env','web:foreign'])]);
   const journalBefore=database.query('SELECT count(*) n FROM entries').get();expect((await handleExtensionRoutes(request('POST',{action:'forget_recall',id:connection.id}),path))?.status).toBe(200);
   expect(database.query('SELECT owner FROM mcp_recall').all()).toEqual([{owner:JSON.stringify(['foreign_workspace','synthetic_env','web:foreign'])}]);expect(database.query('SELECT count(*) n FROM entries').get()).toEqual(journalBefore);
   expect((await handleExtensionRoutes(request('POST',{action:'save',connection:{id:connection.id,enabled:false},expectedRevision:connection.revision}),path))?.status).toBe(200);
+  expect((await openApp()).status).toBe(404);expect(appReads).toBe(2);
   await send(2);expect(remoteCalls).toBe(1);expect(receipts[1]?.isError).toBe(true);
   secret='SYNTHETIC_ROTATED';await setKeychainEntry({name:'fixture/mcp',type:'token',secret});
   const disabled=(await view()).connections[0];expect((await handleExtensionRoutes(request('POST',{action:'save',connection:{id:connection.id,enabled:true},expectedRevision:disabled.revision}),path))?.status).toBe(200);await connected();

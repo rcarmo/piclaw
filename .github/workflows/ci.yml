@@ -143,9 +143,11 @@ jobs:
             test/web/addon-install-errors.playwright.optional.test.ts -t 'installed extensions show whether they are active'
           bun run test:local --cwd runtime -- bun test --timeout=30000 \
             test/web/timeline-viewport-return.playwright.optional.test.ts -t 'does not strand history'
+          bun run test:local --cwd runtime -- bun test --timeout=30000 \
+            test/web/mcp-app-sandbox.playwright.optional.test.ts
           for browser in chromium webkit; do
             PLAYWRIGHT_BROWSER="$browser" bun run test:local --cwd runtime -- bun test --timeout=30000 \
-              test/web/turn-activity.browser.optional.test.ts -t 'tool history uses the full live clock'
+              test/web/turn-activity.browser.optional.test.ts -t 'tool history uses the full live clock|MCP App controls'
             PICLAW_STATUS_BROWSER="$browser" bun run test:local --cwd runtime -- bun test --timeout=30000 \
               test/web/agent-status-lifecycle.browser.optional.test.ts -t 'context circle sends one compaction request'
           done

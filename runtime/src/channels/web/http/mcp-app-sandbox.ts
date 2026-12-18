@@ -1,16 +1,11 @@
 // Served only by a dedicated sandbox origin, never through the Classic router.
 // This first policy admits self-contained HTML and grants no network or device access.
+import { parseMcpAppOrigins } from './mcp-app-origins.js';
+
 const MAX_HTML_BYTES = 512 * 1024;
 
-function webOrigin(value: string) {
-  const url = new URL(value);
-  if (!['https:', 'http:'].includes(url.protocol) || url.origin !== value) throw Error('Expected an exact HTTP(S) origin');
-  return url.origin;
-}
-
 export function createMcpAppSandboxHandler(config: { hostOrigin: string; sandboxOrigin: string }) {
-  const host = webOrigin(config.hostOrigin), sandbox = webOrigin(config.sandboxOrigin);
-  if (host === sandbox) throw Error('The MCP Apps sandbox must use a separate origin');
+  const { hostOrigin: host, sandboxOrigin: sandbox } = parseMcpAppOrigins(config.hostOrigin, config.sandboxOrigin);
   const page = `<!doctype html><meta charset="utf-8"><title>MCP App sandbox</title>
 <style>html,body,iframe{width:100%;height:100%;margin:0;border:0;display:block}</style>
 <body><script>
@@ -54,8 +49,21 @@ export function createMcpAppSandboxHandler(config: { hostOrigin: string; sandbox
   };
   return (req: Request): Response => {
     const url = new URL(req.url);
-    if (url.origin !== sandbox || url.pathname !== '/mcp-app-sandbox' || url.search) return new Response('Not Found', { status: 404 });
+    if (url.origin !== sandbox || url.pathname !== '/mcp-app-sandbox' || url.search || req.headers.has('cookie') || req.headers.has('authorization'))
+      return new Response('Not Found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
     if (req.method !== 'GET' && req.method !== 'HEAD') return new Response('Method Not Allowed', { status: 405 });
     return new Response(req.method === 'HEAD' ? null : page, { headers });
+  };
+}
+
+/** For the dedicated loopback listener behind the sandbox TLS vhost. Never
+ * infer the public origin from untrusted forwarded headers. */
+export function createProxiedMcpAppSandboxHandler(config: { hostOrigin: string; sandboxOrigin: string }) {
+  const { host, origin } = new URL(config.sandboxOrigin);
+  const handle = createMcpAppSandboxHandler(config);
+  return (req: Request) => {
+    const url = new URL(req.url);
+    if (req.headers.get('host') !== host || url.pathname !== '/mcp-app-sandbox' || url.search) return new Response('Not found', { status: 404 });
+    return handle(new Request(`${origin}/mcp-app-sandbox`, { method: req.method, headers: req.headers }));
   };
 }

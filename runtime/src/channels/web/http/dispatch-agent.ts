@@ -74,6 +74,8 @@ import { readKeychainBootstrapKeyMaterial } from "../../../core/config.js";
 
 import { handleSubscriptionAllowances } from "../handlers/subscription-allowances.js";
 
+import { classicMcpAppOrigins } from './security.js';
+
 interface ExactAgentRoute {
   method: string;
   path: string;
@@ -126,7 +128,7 @@ const EXACT_AGENT_ROUTES: ExactAgentRoute[] = [
   {
     method: "GET",
     path: "/agent/turn-activity",
-    handle: (channel, _req, url) => handleTurnActivity(channel.agentPool, url),
+    handle: (channel, req, url) => handleTurnActivity(channel.agentPool, url, { mcpApps: !!classicMcpAppOrigins(req) }),
   },
   {
     method: "GET",
