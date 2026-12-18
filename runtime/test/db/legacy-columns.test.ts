@@ -3,6 +3,8 @@ import { Database } from "bun:sqlite";
 import { expect, test, spyOn } from "bun:test";
 import { ensureLegacyColumns } from "../../src/db/legacy-columns.js";
 import { initDatabase, initializeDatabaseSchema, getDb, closeDatabase } from "../../src/db/connection.js";
+import { assertSchemaInventory, readSchemaInventory, type SchemaContract } from "../../scripts/lib/schema-ownership.js";
+import schemaContract from "../../scripts/schema-ownership.json";
 
 const text = [{ name: "content_blocks", type: "TEXT" as const }];
 const notes = [{ name: "user_note", type: "TEXT" as const, notNull: true, defaultSql: "''" as const }];
@@ -29,14 +31,23 @@ for (const failure of ["io", "incompatible"]) test(`full schema boundary refuses
   }
 });
 
-test('existing messages gain nullable browser correlation without rewriting the row', () => {
+test('existing messages gain the fresh schema’s nullable browser correlation without rewriting the row', () => {
   const db = new Database(':memory:');
+  const messagesSchema = () => assertSchemaInventory(readSchemaInventory(db), schemaContract as SchemaContract, 'core')
+    .objects.find(object => object.kind === 'table' && object.name === 'messages');
   try {
     initializeDatabaseSchema(db);
+    const fresh = messagesSchema();
+    expect(fresh).toMatchObject({ owner: 'core:messages', presence: 'required' });
     db.exec(`ALTER TABLE messages DROP COLUMN client_submission_id;
       INSERT INTO chats(jid) VALUES ('web:old');
       INSERT INTO messages(rowid, id, chat_jid, content) VALUES (41, 'web-existing', 'web:old', 'old post');`);
+    // Read-only inventory still recognises the exact older shape before startup.
+    expect(messagesSchema()?.fingerprint).not.toBe(fresh?.fingerprint);
     initializeDatabaseSchema(db);
+    expect(messagesSchema()).toEqual(fresh);
+    expect(db.query(`SELECT type, "notnull", dflt_value, pk FROM pragma_table_info('messages') WHERE name = 'client_submission_id'`).get())
+      .toEqual({ type: 'TEXT', notnull: 0, dflt_value: null, pk: 0 });
     expect(db.query('SELECT rowid, id, content, client_submission_id FROM messages').get()).toEqual({
       rowid: 41, id: 'web-existing', content: 'old post', client_submission_id: null,
     });

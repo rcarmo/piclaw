@@ -8,6 +8,12 @@
   "scope": "Correlate Classic saving placeholders with committed timeline posts without changing historical retention or expense accounting.",
   "rows": [
     {
+      "path": "runtime/scripts/schema-ownership.json",
+      "beforeSha256": "6b3e21d7d86b69aba7187d863c89ac84ac477711c496b612596b02129790193b",
+      "afterSha256": "3a6436adbca5dd8be95ad6361d24636df31507e65eabae7ce747234d04bd8e9f",
+      "purpose": "Recognise exact pre- and post-US-17 message-table fingerprints for read-only retained-schema checks without relaxing required objects, ownership or drift detection."
+    },
+    {
       "path": "runtime/src/db/connection.ts",
       "beforeSha256": "b80696da9899181e17aade8f1d2abb2bb2ed383200f9b1dc440bac4dd5d7e6da",
       "afterSha256": "7912d6fc1f102ec0f1d361c3ed7db9781695e8414e954a3195605c083b9b5451",

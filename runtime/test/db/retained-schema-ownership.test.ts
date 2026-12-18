@@ -28,6 +28,7 @@ test('retained schemas have exact metadata/cache owners and preserve strict miss
    ['DROP INDEX idx_a2ui_surface_owners_sync','Missing required object index:idx_a2ui_surface_owners_sync'],
    ['DROP TRIGGER mcp_recall_insert','Missing required object trigger:mcp_recall_insert'],
    ['ALTER TABLE retained_tool_outputs ADD unreviewed TEXT','Unapproved schema drift table:retained_tool_outputs'],
+   ['ALTER TABLE messages DROP COLUMN client_submission_id; ALTER TABLE messages ADD client_submission_id INTEGER','Unapproved schema drift table:messages'],
    ['CREATE TABLE retained_tool_outputs_unowned(id INTEGER)','Unowned object table:retained_tool_outputs_unowned'],
   ]){database.exec('SAVEPOINT retained_schema_negative');try{database.exec(sql);expect(()=>assertSchemaInventory(readSchemaInventory(database),contract,'core')).toThrow(reason);}finally{database.exec('ROLLBACK TO retained_schema_negative; RELEASE retained_schema_negative');}}
   expect(database.query('SELECT * FROM sqlite_schema ORDER BY type,name').all()).toEqual(before);

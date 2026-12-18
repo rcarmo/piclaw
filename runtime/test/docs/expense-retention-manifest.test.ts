@@ -763,7 +763,7 @@ test('removal/retention witness binds every original Core path through explicit 
  expect(submitCorrelation.previousOverlay).toBe("docs/development/receipts/native-installed-extension-retention-overlay.json");
  expect(submitCorrelation.previousOverlaySha256).toBe(sha(readFileSync(resolve(root,submitCorrelation.previousOverlay))));
  const submitCorrelationRows=indexRows<Change>(submitCorrelation);
- expect([...submitCorrelationRows.keys()]).toEqual(["runtime/src/db/connection.ts","runtime/web/src/api.ts"]);
+ expect([...submitCorrelationRows.keys()]).toEqual(["runtime/scripts/schema-ownership.json","runtime/src/db/connection.ts","runtime/web/src/api.ts"]);
  expect([...installedExtensionRows.keys()]).toEqual(["runtime/durable-engine/src/default-application-runtime.ts","runtime/durable-engine/src/host-extension-catalog.ts","runtime/src/channels/web/core/web-channel-contracts.ts"]);
  expect([...darwinOwnershipRows.keys()]).toEqual(["runtime/durable-engine/src/default-application-runtime.ts"]);
  expect([...newSessionControlRows.keys()]).toEqual(["runtime/durable-engine/src/application-bootstrap.ts","runtime/durable-engine/src/default-application-runtime.ts","runtime/src/agent-pool.ts","runtime/src/agent-pool/contracts.ts"]);
