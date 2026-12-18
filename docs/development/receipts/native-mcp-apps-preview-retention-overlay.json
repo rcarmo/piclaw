@@ -10,7 +10,7 @@
     {
       "path": "runtime/durable-engine/src/default-application-runtime.ts",
       "beforeSha256": "dba2be462d2c1be22a60e484bce18535e1c41df6bb6e52368969d64df504cd4f",
-      "afterSha256": "16df566560c3f3f361c4d9771fd840cf7d5dc62ff39c053509f8ff0c543df902",
+      "afterSha256": "a4cc7dc7214f9b3d0b112537654342f0b20014e94c1062ea00c7ec076696a35b",
       "purpose": "Wire opt-in MCP Apps display without changing durable execution or historical accounting."
     },
     {

@@ -1777,10 +1777,10 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
               conversationId:target.conversationId as ConversationId},context,signal,assertSource:check});
           return app&&{sandboxOrigin:appOrigins.sandboxOrigin,html:app.resource.html,arguments:app.arguments,result:app.result};
         }});
-      if(registerExtensionRoute('/agent/mcp-app/open',async(request,path)=>{
+      if(registerExtensionRoute('/agent/mcp-app/open',(request,path)=>{
         const current=classicMcpAppOrigins(request);
-        if(current?.hostOrigin!==appOrigins.hostOrigin||current.sandboxOrigin!==appOrigins.sandboxOrigin)return null;
-        return await openApp(request,path) ?? new Response('Not found',{status:404});
+        if(path!=='/agent/mcp-app/open'||current?.hostOrigin!==appOrigins.hostOrigin||current.sandboxOrigin!==appOrigins.sandboxOrigin)return null;
+        return openApp(request,path).then(result=>result ?? new Response('Not found',{status:404}));
       },'core:mcp-app')==='rejected')throw Error('MCP App preview route unavailable');
     }
 
