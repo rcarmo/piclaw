@@ -81,7 +81,7 @@ export function createHostBuiltinTools(options: {
             const suffix = ` overlap in ${call[1].path}. Merge them into one edit or target disjoint regions.`;
             if (!error.message.endsWith(suffix) || !/^edits\[\d+\] and edits\[\d+\]$/.test(error.message.slice(0, -suffix.length))) throw error;
             assert();
-            return { isError: true, content: [{ type: "text", text: "Edit replacements overlap. Merge them into one edit or target disjoint regions." }] };
+            return { isError: true, details: undefined, content: [{ type: "text", text: "Edit replacements overlap. Merge them into one edit or target disjoint regions." }] };
           }
         };
         return { ...edit, execute } as unknown as Definition;
