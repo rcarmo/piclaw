@@ -47,6 +47,8 @@ export interface TrackedBashOperationsOptions {
    * Only literal true authorizes execution; throws and non-booleans fail closed.
    */
   validateSpawn?: () => boolean;
+  /** Optional bounded capture before the SDK delivery limit. */
+  captureOutput?: (chunk: Buffer, stream: "stdout" | "stderr") => void;
 }
 
 const POWERSHELL_ARGS = ["-NoProfile", "-Command"];
@@ -185,7 +187,7 @@ export function resolveShellCandidates(options: ResolveShellConfigOptions = {}):
   return candidates;
 }
 
-function createTrackedShellOperations(resolveCandidates: () => ShellConfig[], validateSpawn?: () => boolean): BashOperations {
+function createTrackedShellOperations(resolveCandidates: () => ShellConfig[], validateSpawn?: () => boolean, captureOutput?: TrackedBashOperationsOptions["captureOutput"]): BashOperations {
   return {
     exec: (command, cwd, { onData, signal, timeout, env }) => {
       return new Promise((resolve, reject) => {
@@ -370,8 +372,8 @@ function createTrackedShellOperations(resolveCandidates: () => ShellConfig[], va
 
             const cleanupSpawnedListeners = () => {
               clearPostExitTimer();
-              spawned.stdout?.removeListener("data", onData);
-              spawned.stderr?.removeListener("data", onData);
+              spawned.stdout?.removeListener("data", onStdout);
+              spawned.stderr?.removeListener("data", onStderr);
               spawned.stdout?.removeListener("end", onStdoutEnd);
               spawned.stderr?.removeListener("end", onStderrEnd);
               spawned.removeListener("error", onError);
@@ -408,9 +410,12 @@ function createTrackedShellOperations(resolveCandidates: () => ShellConfig[], va
               postExitTimer = setTimeout(() => finalizeExitedProcess(exitCode), TRACKED_BASH_POST_EXIT_STDIO_IDLE_GRACE_MS);
             };
 
-            function onData(chunk: Buffer) {
+            const onStdout = (chunk: Buffer) => onData(chunk, "stdout");
+            const onStderr = (chunk: Buffer) => onData(chunk, "stderr");
+            function onData(chunk: Buffer, stream: "stdout" | "stderr") {
               if (settled) return;
               try {
+                captureOutput?.(chunk, stream);
                 prepareBashSpoolTempDirForChunk(spoolCompatibility, chunk);
               } catch (error) {
                 cleanupSpawnedListeners();
@@ -457,8 +462,8 @@ function createTrackedShellOperations(resolveCandidates: () => ShellConfig[], va
               finalizeExitedProcess(code);
             }
 
-            spawned.stdout?.on("data", onData);
-            spawned.stderr?.on("data", onData);
+            spawned.stdout?.on("data", onStdout);
+            spawned.stderr?.on("data", onStderr);
             spawned.stdout?.once("end", onStdoutEnd);
             spawned.stderr?.once("end", onStderrEnd);
             spawned.once("error", onError);
@@ -478,7 +483,7 @@ export function createTrackedBashOperations(options: TrackedBashOperationsOption
   return createTrackedShellOperations(() => {
     const shellPath = typeof options.shellPath === "function" ? options.shellPath() : options.shellPath;
     return resolveShellCandidates({ shellPath });
-  }, options.validateSpawn);
+  }, options.validateSpawn, options.captureOutput);
 }
 
 /** Create Windows PowerShell-only tool operations. */

@@ -227,3 +227,40 @@ test("native scheduling rolls back if the accepted source is lost before commit"
     expect(root.query("SELECT id FROM scheduled_tasks").all()).toEqual([]);
   } finally { await closeDatabase(); }
 });
+
+test('edit receipts show a bounded diff and image reads label the requested path', async () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'host-builtin-receipts-'));
+  const tools = createHostBuiltinTools({ cwd, names: ['edit', 'read'], authority: { assertAllowed() {} } });
+  const run = (name: string, args: unknown) => tools.find(tool => tool.name === name)!.execute(args as never, api as never, context);
+  try {
+    writeFileSync(join(cwd, 'edit.txt'), 'original\n');
+    const replacement = Array.from({ length: 180 }, (_, i) => `replacement ${i}: ${'x'.repeat(48)}`).join('\n');
+    const edited = await run('edit', { path: 'edit.txt', edits: [{ oldText: 'original', newText: replacement }] });
+    expect(readFileSync(join(cwd, 'edit.txt'), 'utf8')).toBe(`${replacement}\n`);
+    expect(JSON.stringify(edited.output)).toContain('replacement 0:');
+    expect(JSON.stringify(edited.output)).toContain('Diff excerpt limited');
+    expect(JSON.stringify(edited.output)).not.toContain('replacement 179:');
+    expect(JSON.stringify(edited.details)).toContain('replacement 179:');
+    const png = 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAE0lEQVQImWP4z8DwnwGM/zMwAAAf7gP9qS/A4gAAAABJRU5ErkJggg==';
+    const filename = 'chart $&.png';
+    writeFileSync(join(cwd, filename), Buffer.from(png, 'base64'));
+    const image = await run('read', { path: filename });
+    expect(image.output).toContainEqual(expect.objectContaining({ type: 'text', text: expect.stringContaining(`Read image "${filename}" [image/png]`) }));
+    expect(image.output).toContainEqual(expect.objectContaining({ type: 'image', mimeType: 'image/png', data: png }));
+  } finally { rmSync(cwd, { recursive: true, force: true }); }
+});
+
+test('an edit with a very wide line still returns a changed fragment, not just an omission note', async () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'host-wide-edit-receipt-'));
+  const [tool] = createHostBuiltinTools({ cwd, names: ['edit'], authority: { assertAllowed() {} } });
+  try {
+    const end = 'x'.repeat(5000);
+    writeFileSync(join(cwd, 'wide.txt'), `CONTEXT ${end}\nORIGINAL ${end}\n`);
+    const result = await tool!.execute({ path: 'wide.txt', edits: [{ oldText: 'ORIGINAL', newText: 'CHANGED' }] } as never, api as never, context);
+    const excerpt = result.output?.filter(item => item.type === 'text').map(item => item.text).at(-1) ?? '';
+    expect(excerpt.length).toBeLessThan(3050);
+    expect(excerpt).toContain('ORIGINAL xxx');
+    expect(excerpt).toContain('Diff excerpt limited');
+    expect(result.details).toMatchObject({ diff: expect.stringContaining(`CHANGED ${end}`) });
+  } finally { rmSync(cwd, { recursive: true, force: true }); }
+});
