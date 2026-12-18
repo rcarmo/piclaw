@@ -4,7 +4,7 @@ import {retainBashOutputFile} from './saved-bash-output.ts';
 import {projectBashOutput} from './bash-output.ts';
 import { captureBashDiagnostics } from './bash-diagnostics.ts';
 import type { JsonValue } from "@earendil-works/chord/json";
-import { createTrackedBashOperations, type TrackedBashOperationsOptions } from "../../../runtime/src/tools/tracked-bash.ts";
+import { createTrackedBashOperations, TrackedBashTimeoutError, type TrackedBashOperationsOptions } from "../../../runtime/src/tools/tracked-bash.ts";
 
 /** Opt-in local tracked-bash port only. Does not qualify arbitrary tools, SSH,
  * context-output persistence or the untouched public SDK local backend.
@@ -23,9 +23,14 @@ export function createHostBashTool(options: {
     structuredOutputSchema: schema.outputSchema,
     callers: options.captureSourceGuard ? ["model", "tools"] : ["model"], replay: "unsafe",
     async execute(args, api, context) {
-      const sourceGuard = options.captureSourceGuard
-        ? await options.captureSourceGuard({ conversationId: api.conversationId, taskId: api.taskId, toolCallId: api.callId })
-        : undefined;
+      let sourceGuard: (() => void) | undefined;
+      try {
+        if (options.captureSourceGuard) {
+          sourceGuard = await options.captureSourceGuard({ conversationId: api.conversationId, taskId: api.taskId, toolCallId: api.callId });
+        }
+      } catch {
+        throw new Error("Bash execution no longer authorized");
+      }
       let active = true;
       let progressFailed = false;
       const controller = new AbortController();
@@ -40,13 +45,28 @@ export function createHostBashTool(options: {
         catch { throw new Error("Bash execution no longer authorized"); }
       };
       const diagnostics = captureBashDiagnostics();
+      const operations = createTrackedBashOperations({
+        shellPath: options.shellPath,
+        captureOutput: diagnostics.append,
+        validateSpawn: () => { assertAllowed(); return true; },
+      });
+      let timeoutFailure: Error | undefined;
       const tool = createBashTool(options.cwd, {
         ...options.toolOptions,
-        operations: createTrackedBashOperations({
-          shellPath: options.shellPath,
-          captureOutput: diagnostics.append,
-          validateSpawn: () => { assertAllowed(); return true; },
-        }),
+        operations: {
+          async exec(...args) {
+            try { return await operations.exec(...args); }
+            catch (error) {
+              // Identify the timeout before the legacy tool can flatten it into
+              // an error string containing command output. The Harness retains
+              // bounded streamed output separately from this diagnostic.
+              if (!(error instanceof TrackedBashTimeoutError) || !Number.isFinite(error.seconds)) throw error;
+              const unit = error.seconds === 1 ? 'second' : 'seconds';
+              timeoutFailure = new Error(`Command timed out after ${error.seconds} ${unit}`);
+              throw timeoutFailure;
+            }
+          },
+        },
       });
       let text = "";
       let updates = Promise.resolve();
@@ -85,10 +105,11 @@ export function createHostBashTool(options: {
         ].filter(Boolean).join('\n\n') }];
         return { output, details: execution?{...result.details,exitCode:execution.exitCode,truncated:!!(execution.truncated || result.details?.truncation?.truncated || preview?.omitted)}:result.details as JsonValue | undefined,
           structuredOutput: result.structuredContent as JsonValue | undefined, isError: result.isError };
-      } catch {
+      } catch (error) {
         await updates;
         if (progressFailed) throw new Error("Bash execution failed");
         assertAllowed();
+        if (timeoutFailure && error === timeoutFailure) throw timeoutFailure;
         throw new Error("Bash execution failed");
       } finally { active = false; }
     },

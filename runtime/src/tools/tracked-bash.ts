@@ -41,6 +41,14 @@ interface ResolveShellConfigOptions {
   shellPath?: string;
 }
 
+/** Created only when the tracked child reaches its deadline. Keep the error
+ * message compatible with the legacy SDK Bash operations protocol. */
+export class TrackedBashTimeoutError extends Error {
+  constructor(readonly seconds: number) {
+    super(`timeout:${seconds}`);
+  }
+}
+
 export interface TrackedBashOperationsOptions {
   shellPath?: string | (() => string | undefined);
   /** Synchronous, invocation-local admission after resolution, before every spawn.
@@ -219,7 +227,7 @@ function createTrackedShellOperations(resolveCandidates: () => ShellConfig[], va
             return;
           }
 
-          let timedOut = false;
+          let timedOutAfter: number | undefined;
           let aborted = false;
           let child: ReturnType<typeof spawn> | null = null;
           let settled = false;
@@ -243,7 +251,7 @@ function createTrackedShellOperations(resolveCandidates: () => ShellConfig[], va
 
           if (timeout !== undefined && timeout > 0) {
             timeoutHandle = setTimeout(() => {
-              timedOut = true;
+              timedOutAfter = timeout;
               if (child?.pid) {
                 killProcessTree(child.pid);
               }
@@ -391,8 +399,8 @@ function createTrackedShellOperations(resolveCandidates: () => ShellConfig[], va
                 return;
               }
 
-              if (timedOut) {
-                settleError(new Error(`timeout:${timeout}`));
+              if (timedOutAfter !== undefined) {
+                settleError(new TrackedBashTimeoutError(timedOutAfter));
                 return;
               }
 
