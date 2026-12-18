@@ -1,7 +1,10 @@
 // Public SDK Code Mode receipt adapter, adapted from Kintsugi b8469c29 (MIT; see UPSTREAM-LICENSE).
 import {createCodemodeTool} from '@earendil-works/pi-durable/codemode';
-import {StorageRequestError,defineDoc,defineEntry,type EntryRecord,type JsonObject,type ToolExecutionApi,type NestedToolExecutionResult} from '@earendil-works/pi-durable';
+import {defineDoc,defineEntry,type EntryRecord,type JsonObject,type ToolExecutionApi,type NestedToolExecutionResult} from '@earendil-works/pi-durable';
 import {CodemodeSandbox,type CodemodeResult} from '@earendil-works/pi-codemode';
+import {optionalMcpReceipt} from './receipt-commit.ts';
+import {publishMcpAppReceipt} from './app-receipt.ts';
+export {optionalMcpReceipt} from './receipt-commit.ts';
 import type {Context} from '@earendil-works/chord/context';
 
 type McpCallStart={phase:'start';name:string};
@@ -9,10 +12,6 @@ type McpCallEnd={phase:'end';isError:boolean;cancelled:boolean;details?:JsonObje
 type McpCallData={callId:string;key:string}&(McpCallStart|McpCallEnd);
 const McpCall=defineEntry<McpCallData>('piclaw.mcp-call');
 export function isMcpCallReceipt(entry:EntryRecord):entry is EntryRecord&{data:McpCallData}{return McpCall.is(entry);}
-/** Request-local SDK denials do not latch storage; owner, abort and storage failures still propagate. */
-export async function optionalMcpReceipt<T>(context:Context,body:()=>Promise<T>):Promise<T|undefined>{
- try{return await body();}catch(error){context.abortSignal?.throwIfAborted();if(!(error instanceof StorageRequestError))throw error;}
-}
 const CallReceipts=defineDoc({kind:'piclaw.mcp-call-receipts',version:1,scope:'task',checkpointWhen:()=>false,initial:():Record<string,boolean>=>({})});
 export const McpScriptOutputDoc=defineDoc({kind:'piclaw.mcp-script-output',version:1,scope:'task',checkpointWhen:()=>false,initial:():{calls:Record<string,boolean>;raw:string|null}=>({calls:{},raw:null})});
 
@@ -31,6 +30,7 @@ export function recordingMcpCalls(api:ToolExecutionApi):ToolExecutionApi{
    },ctx);
   });
   const finish=async(result:NestedToolExecutionResult,ctx:Context)=>{
+   await publishMcpAppReceipt(api,nested,result,ctx);
    const details=result.details, id=details!==null&&typeof details==='object'&&!Array.isArray(details)&&typeof details.mcpResultId==='string'?details.mcpResultId:undefined;
    await record({phase:'end',isError:result.isError,cancelled:result.diagnostics.some(d=>d.code==='aborted'),...(id?{details:{mcpResultId:id}}:{})},ctx);
    return result;

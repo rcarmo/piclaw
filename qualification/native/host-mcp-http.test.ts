@@ -166,6 +166,187 @@ test('SEP-1865 declaration preserves exact resource keys and keeps visibility in
   }
 });
 
+for (const stateless of [false, true]) test(`SEP-1865: decode an exact UI resource through guarded ${stateless ? 'stateless' : 'session'} HTTP`, async () => {
+  const { readMcpAppResource } = await import('../../runtime/durable-engine/src/mcp/app-resource.ts');
+  const uri = 'ui://fixture/%66oo', html = '<!doctype html><title>Fixture ✓</title>';
+  const authority = createMcpAuthority({ assertOwner() {}, assertConnection() {}, captureSource: async () => () => {} });
+  let reads = 0, calls = 0;
+  const connected = await connectMcpHttp(config, async (input, init) => {
+    const request = new Request(input, init);
+    expect(request.url).toBe(config.url);
+    if (request.method !== 'POST') return new Response(null, { status: 405 });
+    const rpc = await request.json() as { id?: number; method: string; params: { protocolVersion?: string; uri?: string } };
+    if (rpc.id === undefined) return new Response(null, { status: 202 });
+    if (rpc.method === 'initialize' && stateless) return Response.json({ jsonrpc: '2.0', id: rpc.id, error: { code: -32601, message: 'Method not found' } });
+    if (rpc.method === 'resources/read') { reads++; expect(rpc.params.uri).toBe(uri); }
+    if (rpc.method === 'tools/call') calls++;
+    const capabilities = { resources: {}, tools: {} };
+    const result = rpc.method === 'initialize'
+      ? { protocolVersion: rpc.params.protocolVersion, capabilities, serverInfo: { name: 'fixture', version: '1' } }
+      : rpc.method === 'server/discover' ? { supportedVersions: ['2026-07-28'], capabilities }
+      : rpc.method === 'tools/list' ? { tools: [{ name: 'mutate', inputSchema: { type: 'object' } }] }
+      : { contents: [{ uri, mimeType: 'text/html;profile=mcp-app', blob: Buffer.from(html).toString('base64'),
+        _meta: { ui: { csp: { resourceDomains: ['https://*.example.test'] }, permissions: { geolocation: {} }, prefersBorder: false } } }] };
+    return Response.json({ jsonrpc: '2.0', id: rpc.id, result });
+  }, undefined, undefined, authority);
+  try {
+    await expect(connected.client.readResource(uri)).rejects.toThrow();
+    expect(reads).toBe(0);
+    const signal = new AbortController().signal;
+    let permitted = true;
+    const check = () => { if (!permitted) throw Error('App receipt revoked'); };
+    const read = <T>(body: () => Promise<T>) => authority.readAppResource(uri, signal, check, body);
+    await expect(read(() => connected.client.readResource('ui://fixture/foo'))).rejects.toThrow();
+    await expect(read(() => connected.client.callTool('mutate', {}))).rejects.toThrow();
+    expect(reads).toBe(0);
+    const after = Promise.withResolvers<void>();
+    let late!: Promise<boolean>;
+    const raw = await read(() => {
+      late = after.promise.then(() => connected.client.readResource(uri)).then(() => true, () => false);
+      return connected.client.readResource(uri);
+    });
+    after.resolve();
+    expect(await late).toBe(false);
+    expect(reads).toBe(1);
+    await expect(read(async () => {
+      const answer = await connected.client.readResource(uri);
+      permitted = false;
+      return answer;
+    })).rejects.toThrow('App receipt revoked');
+    expect(reads).toBe(2);
+    expect(calls).toBe(0);
+    expect(readMcpAppResource(uri, raw)).toEqual({ html, origins: { connectDomains: [], resourceDomains: ['https://*.example.test'], frameDomains: [], baseUriDomains: [] },
+      requestedPermissions: ['geolocation'], requestedDomain: undefined, prefersBorder: false });
+  } finally { await authority.cleanup(() => connected.client.close()); }
+});
+
+test('SEP-1865: reject invalid or oversized HTML resource envelopes and non-origin CSP tokens', async () => {
+  const { readMcpAppResource } = await import('../../runtime/durable-engine/src/mcp/app-resource.ts');
+  const uri = 'ui://fixture/app', valid = { uri, mimeType: 'text/html;profile=mcp-app', text: '<!doctype html><title>App</title>' };
+  expect(readMcpAppResource(uri, { contents: [valid] }).html).toBe(valid.text);
+  for (const resource of [
+    { ...valid, uri: 'ui://fixture/other' }, { ...valid, mimeType: 'text/html' },
+    { ...valid, text: '✓'.repeat(200_000) }, { ...valid, text: undefined, blob: 'QQ== ' },
+    { ...valid, text: undefined, blob: '/w==' }, { ...valid, blob: 'QQ==' },
+    { ...valid, _meta: { ui: { csp: { resourceDomains: ['https://example.test/asset'] } } } },
+    { ...valid, _meta: { ui: { csp: { connectDomains: ['*'] } } } },
+  ]) expect(() => readMcpAppResource(uri, { contents: [resource] })).toThrow();
+  expect(() => readMcpAppResource(uri, { contents: [valid, valid] })).toThrow();
+});
+
+test('MCP App payload requires its exact committed nested SDK result', async () => {
+ const {Harness,defineExtension,defineTool}=await import('../../runtime/durable-engine/qualification/durable.ts');
+ const { SqliteStorage }=await import('../../runtime/durable-engine/qualification/sqlite.ts');
+ const { BunSqliteDatabase }=await import('../../runtime/durable-engine/src/index.ts');
+ const { mkdtempSync, rmSync }=await import('node:fs');
+ const { join }=await import('node:path');
+ const {Type,createModels,fauxProvider,fauxAssistantMessage,fauxToolCall}=await import('../../runtime/durable-engine/qualification/ai.ts');
+ const {stageMcpAppPayload,publishMcpAppReceipt,readCommittedMcpApp}=await import('../../runtime/durable-engine/src/mcp/app-receipt.ts');
+ const registry=createRegistry(), models=createModels(), faux=fauxProvider({tokensPerSecond:100000});models.setProvider(faux.provider);
+ const binding={connectionId:'fixture',revision:1,accessEpoch:'fixture-epoch',tool:'chart',uri:'ui://fixture/chart'};
+ const staged=Promise.withResolvers<void>(), finish=Promise.withResolvers<void>();
+ type ReadRequest = Parameters<typeof readCommittedMcpApp>[1];
+ const seen:ReadRequest[]=[];
+ let beforeCommit: Promise<unknown>|undefined;
+ const child=defineTool({name:'chart',description:'Synthetic chart',parameters:Type.Object({label:Type.String()}),callers:['tools'],replay:'unsafe',
+  async execute(args,api,ctx){
+   const id=await stageMcpAppPayload(api,ctx,binding,args,{content:[{type:'text',text:'model fallback'}],_meta:{viewOnly:`PRIVATE_${args.label}`}});
+   expect(id).toBe(api.taskId);
+   if(args.label==='first'){staged.resolve();await finish.promise;}
+   return {output:[{type:'text',text:'model fallback'}],details:{mcpAppTaskId:id!}};
+  }});
+ const parent=defineTool({name:'run_charts',description:'Synthetic two-call parent',parameters:Type.Object({}),replay:'unsafe',async execute(_args,api,ctx){
+  for(const key of ['first','second']){
+   const pending=await api.executeTool(child.name,{label:key},ctx,{key,wait:false});
+   if(key==='first')beforeCommit=publishMcpAppReceipt(api,key,{taskId:pending.taskId,isError:false,details:{mcpAppTaskId:pending.taskId},diagnostics:[]},ctx);
+   const result=await pending.result(ctx);expect(JSON.stringify(result)).not.toContain('PRIVATE_');
+   const entryId=await publishMcpAppReceipt(api,key,result,ctx);expect(entryId).toBeDefined();
+   expect(await publishMcpAppReceipt(api,key,result,ctx)).toBe(entryId!);
+   seen.push({conversationId:api.conversationId,parentTaskId:api.taskId,key,taskId:pending.taskId,binding,entryId:entryId!});
+  }
+  return {output:[{type:'text',text:'Done'}]};
+ }});
+ registry.install(defineExtension({name:'fixture.mcp-app-receipts',tools:[child,parent]}));
+ const directory=mkdtempSync(join(process.env.PICLAW_WORKSPACE!,'app-receipt-'));
+ const open=async()=>Harness.open(await SqliteStorage.open(new BunSqliteDatabase(join(directory,'receipt.sqlite'))),{models,registry},context);
+ let harness=await open();
+ try{
+  const root=await harness.root(context);await root.configure({model:{provider:'faux',modelId:'faux-1'}},context);
+  faux.setResponses([fauxAssistantMessage([fauxToolCall(parent.name,{})],{stopReason:'toolUse'}),fauxAssistantMessage('Done')]);
+  const submission=await root.submit({type:'input',content:'Show two charts'},context);
+  await staged.promise;
+  const read=(target:ReadRequest)=>readCommittedMcpApp(harness,target,context,()=>{});
+  expect(await beforeCommit).toBeUndefined();
+  finish.resolve();
+  expect((await submission.wait(context)).status).toBe('done');
+  const request=seen[0]!;
+  expect(seen).toHaveLength(2);
+  const history=await root.entries({},100,undefined,context);
+  expect(JSON.stringify(history.items)).not.toContain('PRIVATE_');
+  expect(history.items.filter(entry=>entry.kind==='piclaw.mcp-app-receipt')).toHaveLength(2);
+  expect(await read(seen[0]!)).toMatchObject({args:{label:'first'},result:{_meta:{viewOnly:'PRIVATE_first'}}});
+  expect(await read(seen[1]!)).toMatchObject({args:{label:'second'},result:{_meta:{viewOnly:'PRIVATE_second'}}});
+  expect(await read({...seen[1]!,key:'first'})).toBeUndefined();
+  expect(await read({...request,conversationId:999 as ReadRequest['conversationId']})).toBeUndefined();
+  expect(await read({...request,binding:{...binding,accessEpoch:'rotated'}})).toBeUndefined();
+  expect(await readCommittedMcpApp(harness,request,context,()=>{},()=>Date.now()+3_600_001)).toBeUndefined();
+  await harness.close(context);
+  harness=await open();
+  expect(await read(request)).toMatchObject({args:{label:'first'}});
+  const {openCommittedMcpApp}=await import('../../runtime/durable-engine/src/mcp/app-open.ts');
+  const {readMcpAppResource}=await import('../../runtime/durable-engine/src/mcp/app-resource.ts');
+  const resource=readMcpAppResource(binding.uri,{contents:[{uri:binding.uri,mimeType:'text/html;profile=mcp-app',text:'<!doctype html><title>Fixture</title>'}]});
+  let reads=0, allowed=true;
+  const openApp=(source:ReadRequest, revoke=false)=>openCommittedMcpApp({harness,source,context,signal:new AbortController().signal,
+   assertSource(){if(!allowed)throw Error('App source revoked');},
+   async readApp(current,_signal,check){expect(current).toEqual(binding);reads++;if(revoke)allowed=false;return{resource,assertCurrent:check};}});
+  expect(await openApp({...request,key:'wrong'})).toBeUndefined();expect(reads).toBe(0);
+  expect(await openApp(request)).toMatchObject({resource,arguments:{label:'first'}});
+  await expect(openApp(request,true)).rejects.toThrow('App source revoked');
+  expect(reads).toBe(2);
+  expect(seen).toHaveLength(2);
+ }finally{finish.resolve();try{await harness.close(context);}finally{rmSync(directory,{recursive:true,force:true});}}
+},10_000);
+
+test('current MCP App read requires the exact published declaration, with no tool dispatch', async () => {
+  const db = new Database(':memory:'), store = new McpConnectionStore(db, () => {});
+  await store.save({ id: config.id, name: config.name, url: config.url, workspaceId: 'fixture', enabled: true,
+    transport: 'http', auth: 'none', allowHttp: false, timeoutSeconds: 2 });
+  const row = store.credential(config.id)!;
+  const uri = 'ui://fixture/panel', html = '<!doctype html><title>Fixture</title>';
+  let reads = 0, calls = 0;
+  const runtime = createMcpRuntime({ registry: createRegistry(), store, assertOwner() {}, appReceipts: true,
+    resolveAgent: async () => ({ readOnly: false }), captureSource: async () => () => {},
+    async connect(_row, authority, signal) {
+      const connected = await connectMcpHttp({ ...config, auth: 'none' }, async (input, init) => {
+        const request = new Request(input, init);
+        if (request.method !== 'POST') return new Response(null, { status: 405 });
+        const rpc = await request.json() as { id?: number; method: string; params: { protocolVersion?: string; uri?: string } };
+        if (rpc.id === undefined) return new Response(null, { status: 202 });
+        if (rpc.method === 'resources/read') { reads++; expect(rpc.params.uri).toBe(uri); }
+        if (rpc.method === 'tools/call') calls++;
+        const result = rpc.method === 'initialize' ? { protocolVersion: rpc.params.protocolVersion, capabilities: { resources: {}, tools: {} }, serverInfo: { name: 'fixture', version: '1' } }
+          : rpc.method === 'tools/list' ? { tools: [{ name: 'panel', inputSchema: { type: 'object' }, _meta: { ui: { resourceUri: uri } } }] }
+          : { contents: [{ uri, mimeType: 'text/html;profile=mcp-app', text: html }] };
+        return Response.json({ jsonrpc: '2.0', id: rpc.id, result });
+      }, undefined, signal, authority);
+      return { ...connected, close: () => connected.client.close() };
+    } });
+  const binding = { connectionId: config.id, tool: 'panel', uri, revision: row.revision, accessEpoch: row.accessEpoch };
+  const signal = new AbortController().signal;
+  const read = (grant = binding) => runtime.readApp(grant, signal, () => {});
+  try {
+    await runtime.attach(); await runtime.ready();
+    for (const bad of [{ uri: 'ui://fixture/other' }, { tool: 'other' }, { accessEpoch: 'stale' }, { revision: row.revision + 1 }])
+      await expect(read({ ...binding, ...bad })).rejects.toThrow('changed');
+    expect(reads).toBe(0);
+    expect((await read()).resource.html).toBe(html);
+    await expect(runtime.readApp(binding, signal, () => { throw Error('App receipt expired'); })).rejects.toThrow('App receipt expired');
+    expect(reads).toBe(1);
+    expect(calls).toBe(0);
+  } finally { await runtime.close(); db.close(); }
+});
+
 test('a hidden app-only tool cannot mask another tool with an ambiguous server name', async () => {
   const { mcpToolsExtension } = await import('../../runtime/durable-engine/src/mcp/client.ts');
   const visible = { name: 'same-name', inputSchema: { type: 'object' } };

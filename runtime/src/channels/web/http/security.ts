@@ -3,6 +3,9 @@
  */
 
 import { getRequestOriginParts } from "./client.js";
+import { parseMcpAppOrigins } from './mcp-app-origins.js';
+import { getConfigPath } from '../../../core/config-context.js';
+import { readJsonConfig } from '../../../core/config-store.js';
 
 function normalizePort(proto: string, port: string): string {
   if (port) return port;
@@ -64,6 +67,25 @@ const SECURITY_HEADERS: Record<string, string> = {
 
 /** Only Classic reads agent-authored media; other documents retain the default policy. */
 export const CLASSIC_CONTENT_SECURITY_POLICY = `${SECURITY_HEADERS["Content-Security-Policy"]}; media-src 'self' https: http: data:`;
+
+/** Local, opt-in preview. The production capability handshake remains off. */
+export function readMcpAppOrigins(configPath = getConfigPath()) {
+  const config = readJsonConfig(configPath).mcpAppsPreview as { hostOrigin?: unknown; sandboxOrigin?: unknown } | undefined;
+  if (typeof config?.hostOrigin !== 'string' || typeof config.sandboxOrigin !== 'string') return;
+  try { return parseMcpAppOrigins(config.hostOrigin, config.sandboxOrigin); } catch { return undefined; }
+}
+
+export function classicMcpAppOrigins(request: Request) {
+  const origins = readMcpAppOrigins();
+  if (!origins) return;
+  const { proto, host } = getRequestOriginParts(request);
+  return `${proto}://${host}` === origins.hostOrigin ? origins : undefined;
+}
+
+export function classicContentSecurityPolicy(request?: Request): string {
+  const sandbox = request && classicMcpAppOrigins(request)?.sandboxOrigin;
+  return sandbox ? CLASSIC_CONTENT_SECURITY_POLICY.replace("frame-src 'self';", `frame-src 'self' ${sandbox};`) : CLASSIC_CONTENT_SECURITY_POLICY;
+}
 
 /**
  * Clone a response and append baseline security headers when absent.

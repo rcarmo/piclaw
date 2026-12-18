@@ -5,16 +5,21 @@ import {McpConnectionClosedError,type McpClient,type Tool as McpTool} from '@ear
 import {createMcpAuthority,type McpAuthority} from './authority.ts';
 import {mcpToolsExtension,mcpFailure,retryableMcpFailure,lostMcpSession} from './client.ts';
 import type {McpConnection,McpConnectionStore} from './connections.ts';
+import type {AppBinding} from './app-receipt.ts';
+import {readMcpAppDeclaration} from './app-declaration.ts';
+import {readMcpAppResource} from './app-resource.ts';
 export interface McpConnectionStatus {state:'connecting'|'retrying'|'connected'|'unavailable';tools:string[];message:string;nextRetryAt?:number}
 export interface ConnectedMcp {client:McpClient;tools:McpTool[];close():Promise<void>;assertCurrent?():void}
 export interface McpRuntimeOptions {
  registry:Registry;store:McpConnectionStore;assertOwner():void;assertCleanupOwner?():void;
  resolveAgent(id:ConversationId):Promise<{readOnly:boolean}|undefined>;
  captureSource(api:ToolExecutionApi):Promise<()=>void>;
+ /** Enable only when the application owns a qualified authenticated App surface. */
+ appReceipts?:boolean;
  connect(config:McpConnection,authority:McpAuthority,signal:AbortSignal):Promise<ConnectedMcp>;
 }
 const retryDelays=[1000,5000,15000];
-type Attempt={abort:AbortController;connection?:ConnectedMcp;dispose?:()=>Promise<boolean>;publication?:Extension;unlisten?:()=>void;healthy?:ReturnType<typeof setTimeout>};
+type Attempt={abort:AbortController;connection?:ConnectedMcp;dispose?:()=>Promise<boolean>;publication?:Extension;unlisten?:()=>void;healthy?:ReturnType<typeof setTimeout>;apps?:ReadonlyMap<string,string>;authority?:McpAuthority};
 type Slot={config:McpConnection;failures:number;attempt?:Attempt;timer?:ReturnType<typeof setTimeout>};
 /** The SDK owns calls. This pool retries setup only and never replays a remote invocation. */
 export function createMcpRuntime(options:McpRuntimeOptions){
@@ -77,8 +82,13 @@ export function createMcpRuntime(options:McpRuntimeOptions){
      if(!live(slot,attempt)||attempt.publication!==next||!identity||identity.readOnly)throw Error('MCP catalogue, connection or conversation changed; discover the tool again');
      if(connection.client.connectionState!=='connected')throw Error('MCP connection is recovering');
      connection.assertCurrent?.();return connection.client;
-    },error=>{if(lostMcpSession(error))failed(slot,attempt,error);},authority,assertPublication);
-    options.registry.install(next);attempt.publication=next;
+    },error=>{if(lostMcpSession(error))failed(slot,attempt,error);},authority,assertPublication,options.appReceipts?{accessEpoch:slot.config.accessEpoch}:undefined);
+    const apps=new Map<string,string>();
+    if(options.appReceipts) for(const tool of tools){
+     const declaration=readMcpAppDeclaration(tool._meta);
+     if(declaration.model&&declaration.resourceUri)apps.set(tool.name,declaration.resourceUri);
+    }
+    options.registry.install(next);attempt.publication=next;attempt.apps=apps;attempt.authority=authority;
     statuses.set(slot.config.id,{state:'connected',tools:tools.map(t=>t.name),message:'Connected'});
    };
    let refreshing:Promise<void>|undefined,again=false;
@@ -120,6 +130,22 @@ export function createMcpRuntime(options:McpRuntimeOptions){
   async attach(){options.assertOwner();if(unwatch||closed)throw Error('MCP runtime already attached or closed');unwatch=options.store.watch(async()=>refresh());refresh();},ready,
   reconnect(id:string){options.assertOwner();const slot=slots.get(id);if(slot){slots.delete(id);withdraw(slot);statuses.delete(id);}refresh();},
   status(id:string){options.assertOwner();return statuses.get(id)?structuredClone(statuses.get(id)!):undefined;},
+  /** Only called with a committed receipt and a current browser admission fence. */
+  async readApp(binding:AppBinding,signal:AbortSignal,assertReceipt:()=>void){
+   options.assertOwner();assertReceipt();signal.throwIfAborted();
+   const slot=slots.get(binding.connectionId),attempt=slot?.attempt,publication=attempt?.publication;
+   if(!slot||!attempt?.connection||!attempt.authority||!publication)throw Error('MCP App connection unavailable');
+   const {client}=attempt.connection;
+   const check=()=>{
+    signal.throwIfAborted();assertReceipt();
+    if(!live(slot,attempt)||attempt.publication!==publication||slot.config.revision!==binding.revision||slot.config.accessEpoch!==binding.accessEpoch||
+       attempt.apps?.get(binding.tool)!==binding.uri||client.connectionState!=='connected')throw Error('MCP App declaration or connection changed');
+   };
+   check();
+   const scoped=AbortSignal.any([signal,attempt.abort.signal,AbortSignal.timeout(slot.config.timeoutSeconds*1000)]);
+   const resource=await attempt.authority.readAppResource(binding.uri,scoped,check,async()=>readMcpAppResource(binding.uri,await client.readResource(binding.uri,{signal:scoped})));
+   return {resource,assertCurrent:check};
+  },
   async visibleAgent(id:ConversationId,agent:Agent,context:Context):Promise<Agent>{
    const identity=await options.resolveAgent(id);context.abortSignal?.throwIfAborted();options.assertOwner();
    const visible=new Set<Extension>();

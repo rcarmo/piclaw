@@ -96,6 +96,8 @@ beforeAll(async () => {
             next_offset: emittedOffset + Buffer.byteLength(emittedText), total: Buffer.byteLength(emittedPages.join('')),
             truncated: emittedOffset === 0, source: 'tool-output' } });
       }
+      if (step === 'tool:call-c') return Response.json({ id: step, kind: 'tool', mcp_apps: [{ entry_id: 39 }, { entry_id: 40 }],
+        output: 'Text fallback from Code Mode', output_offset: 0, output_chars: 28, truncated: false });
       if (step === 'thinking:2:0') return Response.json({ id: step, kind: 'thinking', text: activity.steps[0]!.text, truncated: false });
       return Response.json({ error: 'Not found' }, { status: 404 });
     }
@@ -629,3 +631,34 @@ browserTest('delegate entries show the task inline and a readable brief when ope
     if (process.env.PICLAW_TEST_SCREENSHOT_DIR) await tool.screenshot({ path: join(process.env.PICLAW_TEST_SCREENSHOT_DIR, 'delegate-entry.png') });
   } finally { await page.close(); }
 }, 20000);
+
+browserTest('MCP App controls launch only an opaque pane reference and preserve the original result', async () => {
+  const page = await browser.newPage();
+  try {
+    await page.goto(server.url.href);
+    await page.locator('#post-41').scrollIntoViewIfNeeded();
+    await page.locator('#post-41 .turn-activity-header').click();
+    await page.evaluate(() => {
+      document.addEventListener('pane:open-tab', event => {
+        document.body.dataset.appTab = JSON.stringify((event as CustomEvent).detail);
+      });
+    });
+    await page.getByRole('button', { name: /codemode/ }).click();
+    const open = page.getByRole('button', { name: 'Open app 2', exact: true });
+    await open.waitFor({ timeout: 5000 });
+    expect(await page.getByText('Text fallback from Code Mode').count()).toBe(1);
+    expect(await page.locator('iframe').count()).toBe(0);
+    expect(await page.locator('body').getAttribute('data-app-tab')).toBeNull();
+    await open.click();
+    const raw = await page.locator('body').getAttribute('data-app-tab');
+    expect(raw).toBeTruthy();
+    const tab = JSON.parse(raw!);
+    const reference = new URL(tab.path);
+    expect(reference.protocol).toBe('piclaw:');
+    expect(reference.hostname).toBe('mcp-app');
+    expect(reference.searchParams.get('app')).toBe('40');
+    expect(reference.searchParams.get('message_id')).toBe('41');
+    expect(reference.searchParams.get('step')).toBe('tool:call-c');
+    expect(raw).not.toContain('Text fallback');
+  } finally { await page.close(); }
+});

@@ -4,7 +4,7 @@ import "../helpers.js";
 import { beforeAll, describe, expect, test } from "bun:test";
 import { getDb, initDatabase } from "../../src/db/connection.js";
 import { getMessageByRowId } from "../../src/db/messages.js";
-import { projectTurnActivity, projectTurnStepDetail } from "../../src/channels/web/agent/turn-activity.js";
+import { mcpAppReferencesForTool, projectTurnActivity, projectTurnStepDetail } from "../../src/channels/web/agent/turn-activity.js";
 import { answerEntryIdFromMessageId, handleTurnActivity } from "../../src/channels/web/handlers/turn-activity.js";
 import type { DurableTurnEntries } from "../../src/agent-pool/durable-runtime-adapter.js";
 
@@ -210,4 +210,91 @@ describe("GET /agent/turn-activity", () => {
       expect(await response.json()).toEqual({ error: "Not found" });
     }
   });
+});
+
+test('MCP App references come only from the successful matching Code Mode task', () => {
+  const sample = sampleTurn();
+  const call = result(40, 32, 'call-c', 'codemode', []);
+  const entries = [
+    { id: 32, kind: 'piclaw.mcp-app-receipt', byTaskId: 31, data: { key: 'other', taskId: 92 } },
+    { id: 33, kind: 'piclaw.mcp-app-receipt', byTaskId: 32, data: { key: 'first', taskId: 93, private: 'do not project' } },
+    { id: 34, kind: 'piclaw.mcp-app-receipt', byTaskId: 32, data: { key: 'second', taskId: 94 } },
+    { id: 35, kind: 'piclaw.mcp-app-receipt', byTaskId: 32, data: { key: 'invalid', taskId: -1 } },
+    call,
+    { id: 41, kind: 'piclaw.mcp-app-receipt', byTaskId: 32, data: { key: 'too late', taskId: 95 } },
+  ];
+  const turn = { ...sample, entries };
+  expect(mcpAppReferencesForTool(turn, 'call-c')).toEqual([
+    { entryId: 33, parentTaskId: 32, key: 'first', taskId: 93 },
+    { entryId: 34, parentTaskId: 32, key: 'second', taskId: 94 },
+  ]);
+  expect(mcpAppReferencesForTool(turn, 'wrong-call')).toEqual([]);
+  expect(mcpAppReferencesForTool({ ...turn, tasks: {} }, 'call-c')).toEqual([]);
+  expect(mcpAppReferencesForTool({ ...turn, entries: [entries[1]!, result(40, 32, 'call-c', 'codemode', [], { isError: true })] }, 'call-c')).toEqual([]);
+});
+
+test('MCP App open grants no payload outside the exact saved reply, request and branch', async () => {
+  const { createMcpAppOpenHandler } = await import('../../src/channels/web/handlers/mcp-app-open.js');
+  const { admitAddonLocalRequest, withAddonLocalRequest } = await import('../../src/addons/local-context.js');
+  const chat = 'web:mcp-app-open-fixture';
+  const db = getDb();
+  db.prepare('INSERT OR IGNORE INTO chats(jid, name) VALUES (?, ?)').run(chat, chat);
+  const row = db.prepare(`INSERT INTO messages(id, chat_jid, sender, sender_name, content, timestamp, is_from_me, is_bot_message, is_terminal_agent_reply)
+    VALUES ('native-answer:fixture:7:41', ?, 'web-agent', 'agent', 'text', '2026-11-11T00:00:00.000Z', 0, 1, 1)`).run(chat).lastInsertRowid;
+  const principal = { kind: 'local', userId: 'default', username: 'local', displayName: 'Local', role: 'admin', mode: 'single-user',
+    homeChatJid: 'web:default', authentication: { method: 'none', sessionId: null, expiresAt: null } } as const;
+  const path = '/agent/mcp-app/open';
+  let valid = true, changeBranch = false, changeAuth = false, opens = 0;
+  let branch = 'original';
+  const request = (override = {}, authenticated = true) => {
+    const params = new URLSearchParams({ chat_jid: chat, message_id: String(row), step: 'tool:call-c', app: '39', ...override });
+    const req = new Request(`http://local${path}?${params}`, { method: 'POST' });
+    if (authenticated) admitAddonLocalRequest(req, principal, () => valid);
+    return req;
+  };
+  const workspaceId = await withAddonLocalRequest(request(), async context => context?.workspaceId);
+  expect(workspaceId).toBeDefined();
+  const sample = sampleTurn();
+  const turn = { ...sample, entries: [
+    ...sample.entries.slice(0, 6),
+    { id: 39, kind: 'piclaw.mcp-app-receipt', byTaskId: 32, data: { key: 'nested', taskId: 90 } },
+    result(40, 32, 'call-c', 'codemode', []),
+  ] };
+  const detail = request();
+  const detailUrl = new URL(detail.url);
+  const pool = { getTurnEntriesForChat: async () => turn };
+  expect(await (await handleTurnActivity(pool, detailUrl)).json()).not.toHaveProperty('mcp_apps');
+  expect(await (await handleTurnActivity(pool, detailUrl, { mcpApps: true })).json()).toMatchObject({ mcp_apps: [{ entry_id: 39 }] });
+  detailUrl.searchParams.set('live', '1');
+  expect(await (await handleTurnActivity(pool, detailUrl, { mcpApps: true })).json()).not.toHaveProperty('mcp_apps');
+
+  const handler = createMcpAppOpenHandler({ workspaceId: workspaceId!, assertOwner() {},
+    resolveActiveTarget: target => ({ chatJid: target, branchId: branch, conversationId: 7, incarnation: 'fixture' }),
+    async readTurn(target, answer) {
+      expect(target.chatJid).toBe(chat); expect(answer).toBe(41);
+      if (changeBranch) branch = 'different';
+      return turn;
+    },
+    async open(_target, ref, _signal, check) {
+      check(); opens++; expect(ref).toMatchObject({ entryId: 39, parentTaskId: 32, key: 'nested', taskId: 90 });
+      if (changeAuth) valid = false;
+      return { html: 'PRIVATE_FIXTURE_HTML' };
+    },
+  });
+  for (const denied of [request({}, false), request({ chat_jid: 'web:other' }), request({ step: 'tool:wrong' }), request({ app: '40' })]) {
+    expect((await handler(denied, path))?.status).toBe(404);
+  }
+  expect(opens).toBe(0);
+  const allowed = await handler(request(), path);
+  expect(allowed?.status).toBe(200);
+  expect(allowed?.headers.get('cache-control')).toBe('private, no-store');
+  expect(await allowed?.json()).toEqual({ html: 'PRIVATE_FIXTURE_HTML' });
+  changeBranch = true;
+  expect((await handler(request(), path))?.status).toBe(404);
+  expect(opens).toBe(1);
+  changeBranch = false; changeAuth = true;
+  const revoked = await handler(request(), path);
+  expect(revoked?.status).toBe(404);
+  expect(await revoked?.text()).not.toContain('PRIVATE_FIXTURE_HTML');
+  expect(opens).toBe(2);
 });

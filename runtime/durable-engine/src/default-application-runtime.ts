@@ -64,6 +64,9 @@ import { createHostDreamTools } from './host-dream-tools.js';
 import { buildDreamPrompt } from '../../src/agent-memory/dream-prompt.js';
 import type { NativeDreamRequest,AgentOutput } from '../../src/agent-pool/contracts.js';
 import { createApplicationMcp } from "./mcp/application.js";
+import { openCommittedMcpApp } from './mcp/app-open.ts';
+import { createMcpAppOpenHandler } from '../../src/channels/web/handlers/mcp-app-open.js';
+import { classicMcpAppOrigins, readMcpAppOrigins } from '../../src/channels/web/http/security.js';
 import { createMcpSettingsHandler } from "./mcp/settings.js";
 import { createMcpCodemodeTool } from "./mcp/codemode.js";
 import { applicationRetainedDatabase, conversationLineage } from "./mcp/retained-database.js";
@@ -1321,7 +1324,8 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
   if (observability) registry.install(createHostObservabilityPrompt(observability.addon, { root, runtime,
     assertOwner() { assert(); lifetime.signal.throwIfAborted(); observability.assertCurrent(); }, failClosed: failPromptClosed }));
   registry.install(createHostGoalTerminalFence(coreGoal, { root, runtime, assertOwner: assertGoal }));
-  features=createApplicationMcp({root,workspaceRoot:WORKSPACE_DIR,registry,harness:()=>runtime().coreExtensionHarness(),async bindings(harness){const mapping=await harness.snapshot(ApplicationConversations,1 as ConversationId,context);if(!mapping)throw Error("Application namespace is absent");return mapping.bindings;},assertOwner:assertCoreDelegate,assertCleanupOwner:assert,captureSource:api=>captureSource({conversationId:api.conversationId,taskId:api.taskId,toolCallId:api.callId}),offlineMaintenance});
+  const appOrigins = readMcpAppOrigins();
+  features=createApplicationMcp({root,workspaceRoot:WORKSPACE_DIR,registry,appReceipts:!!appOrigins,harness:()=>runtime().coreExtensionHarness(),async bindings(harness){const mapping=await harness.snapshot(ApplicationConversations,1 as ConversationId,context);if(!mapping)throw Error("Application namespace is absent");return mapping.bindings;},assertOwner:assertCoreDelegate,assertCleanupOwner:assert,captureSource:api=>captureSource({conversationId:api.conversationId,taskId:api.taskId,toolCallId:api.callId}),offlineMaintenance});
   await features.prepare();
   const commandPolicy = createHostCommandPolicy(root, () => { assert(); if (readAccessConfig().mode !== "single-user") throw Error("Native controls require single-user policy"); });
   // Preparation stays paused; the executing HostConversationRuntime installs
@@ -1757,6 +1761,29 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
   if(!offlineMaintenance){
     const handler=createMcpSettingsHandler(features!,root,()=>{assertAdmission();assertCoreDelegate();});
     if(registerExtensionRoute('/agent/settings/mcp',handler,'core:outbound-mcp')==='rejected')throw Error('MCP settings route unavailable');
+    if(appOrigins){
+      const service=features!;
+      const openApp=createMcpAppOpenHandler({workspaceId:service.workspaceId,assertOwner(){assertAdmission();assertCoreDelegate();},
+        resolveActiveTarget(chatJid){
+          const target=bundle.sessionTargets.list().find(item=>item.chatJid===chatJid);
+          if(!target||!root.query('SELECT 1 FROM chat_branches WHERE chat_jid=? AND branch_id=? AND archived_at IS NULL').get(chatJid,target.branchId))return;
+          return {chatJid,branchId:target.branchId,conversationId:target.conversationId,incarnation:target.domain};
+        },
+        readTurn:(target,answerId)=>runtime().readTurnEntries(target,answerId),
+        async open(target,ref,signal,check){
+          const app=await openCommittedMcpApp({harness:runtime().coreExtensionHarness(),readApp:service.mcp.readApp,
+            source:{...ref,entryId:ref.entryId as import('@earendil-works/pi-durable').EntryId,
+              parentTaskId:ref.parentTaskId as import('@earendil-works/pi-durable').TaskId,taskId:ref.taskId as import('@earendil-works/pi-durable').TaskId,
+              conversationId:target.conversationId as ConversationId},context,signal,assertSource:check});
+          return app&&{sandboxOrigin:appOrigins.sandboxOrigin,html:app.resource.html,arguments:app.arguments,result:app.result};
+        }});
+      if(registerExtensionRoute('/agent/mcp-app/open',(request,path)=>{
+        const current=classicMcpAppOrigins(request);
+        if(path!=='/agent/mcp-app/open'||current?.hostOrigin!==appOrigins.hostOrigin||current.sandboxOrigin!==appOrigins.sandboxOrigin)return null;
+        return openApp(request,path).then(result=>result ?? new Response('Not found',{status:404}));
+      },'core:mcp-app')==='rejected')throw Error('MCP App preview route unavailable');
+    }
+
   }
   if (remotePeer) {
     const native = await importPreparedAddonModule<Record<string, any>>(remotePeer.source, join(remotePeer.source.packageDir, "native.ts"));

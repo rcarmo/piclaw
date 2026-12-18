@@ -7,7 +7,7 @@ function record(value: unknown): Record<string, unknown> | undefined {
 
 /** A resource key on the declaring MCP server, never a URL to fetch directly.
  * Preserve the exact string: normalisation can select a different resource. */
-function isMcpAppResourceUri(value: unknown): value is string {
+export function isMcpAppResourceUri(value: unknown): value is string {
   if (typeof value !== 'string' || value.length > MAX_APP_URI_CHARS || !value.startsWith('ui://') || /[\s\u0000-\u001f\u007f\\]/u.test(value)) return false;
   try {
     const uri = new URL(value);

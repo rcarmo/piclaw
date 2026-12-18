@@ -14,9 +14,18 @@ try {
   console.log(JSON.stringify({ phase: "acquired", leaseAcquired, admitted: false, constructions }));
   const command = await Bun.stdin.stream().getReader().read();
   if (command.done || new TextDecoder().decode(command.value) !== "open\n") throw new Error("open barrier command required");
-  const current = await openFixture(owner, () => { constructions++; }, () => SqliteStorage.open(new OwnedSqlite(owner)));
-  current.host.modelHold = barrier();
+  // Hold in generation preparation, before the SDK commits a request
+  // checkpoint. Holding inside the provider leaves an uncertain request and
+  // recovery must not replay it. This fixture instead tests unstarted input.
+  const entered = barrier(), prepare = barrier();
+  const current = await openFixture(owner, () => { constructions++; }, () => SqliteStorage.open(new OwnedSqlite(owner)), async () => {
+    entered.release();
+    await prepare.promise;
+    throw new Error("The owner fixture must be killed during preparation");
+  });
   const submission = await current.submit("crash-pending", "hello");
+  await entered.promise;
+  if (current.host.transcripts.length !== 0) throw new Error("Crash fixture unexpectedly dispatched a model request");
   console.log(JSON.stringify({ admitted: true, leaseAcquired, constructions, id: submission.id, modelCalls: current.host.modelCalls }));
   await new Promise(() => { setInterval(() => {}, 1000); });
 } catch (error) {

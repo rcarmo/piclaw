@@ -17,7 +17,7 @@ import { createLogger, debugSuppressedError } from "../../../utils/logger.js";
 import { APP_ASSET_VERSION_REL_PATHS, computeAssetContentVersion } from "../../../utils/asset-content-version.js";
 import { WEB_RUNTIME_CONFIG } from "../../../core/config.js";
 import { isPublicWidgetAssetPath } from "./route-flags.js";
-import { CLASSIC_CONTENT_SECURITY_POLICY } from "./security.js";
+import { classicContentSecurityPolicy } from "./security.js";
 import { negotiateEncoding, type NegotiableEncoding } from "./content-encoding.js";
 import { isPathWithin, isRealPathWithin } from "../../../utils/path-safety.js";
 
@@ -250,7 +250,7 @@ export async function serveStatic(relPath: string, notFound: () => Response, req
       "Cache-Control": cacheControl,
       "Vary": "Accept-Encoding",
     };
-    if (filePath === resolve(STATIC_DIR, "classic/index.html")) responseHeaders["Content-Security-Policy"] = CLASSIC_CONTENT_SECURITY_POLICY;
+    if (filePath === resolve(STATIC_DIR, "classic/index.html")) responseHeaders["Content-Security-Policy"] = classicContentSecurityPolicy(req);
     if (relPath === "sw.js") responseHeaders["Service-Worker-Allowed"] = "/";
     if (acceptsGzip) responseHeaders["Content-Encoding"] = "gzip";
     const rendered = head ? null : renderHtmlTemplate(relPath, readRenderedTextAsset(filePath));

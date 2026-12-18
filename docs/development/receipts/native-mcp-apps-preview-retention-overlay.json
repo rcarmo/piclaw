@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "sourceParent": "bd979ff6fd9bdb40433b4bad175d4baf2a19293c",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/classic-submit-correlation-retention-overlay.json",
+  "previousOverlaySha256": "b7a59b2ea9378c33415bca83f734c66e6cbc64e0dd335b492112fc872133aff9",
+  "scope": "Classic MCP Apps display-only preview (#2321).",
+  "rows": [
+    {
+      "path": "runtime/durable-engine/src/default-application-runtime.ts",
+      "beforeSha256": "dba2be462d2c1be22a60e484bce18535e1c41df6bb6e52368969d64df504cd4f",
+      "afterSha256": "a4cc7dc7214f9b3d0b112537654342f0b20014e94c1062ea00c7ec076696a35b",
+      "purpose": "Wire opt-in MCP Apps display without changing durable execution or historical accounting."
+    },
+    {
+      "path": "runtime/src/channels/web/http/dispatch-agent.ts",
+      "beforeSha256": "a7af73b5ee9487e4fc48013a6f9cb7b428dbb0fef5e6926bff777bd5235219e0",
+      "afterSha256": "b1d601d59eb64362d9879036e6f843dba20bc1ba43a67b7a3dc1be9b25eab53e",
+      "purpose": "Wire opt-in MCP Apps display without changing durable execution or historical accounting."
+    }
+  ]
+}

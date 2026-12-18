@@ -12,6 +12,7 @@
  */
 import { html, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from '../vendor/preact-htm.js';
 import { abortAgentTool, getTurnActivity, turnActivityImageUrl } from '../api.js';
+import { mcpAppTabPath } from '../panes/mcp-app-pane.js';
 import { renderMarkdown, renderThinkingMarkdown } from '../markdown.js';
 import { renderDisclosureTriangle } from '../ui/disclosure-triangle.js';
 import { renderClockIcon } from '../ui/clock-icon.js';
@@ -322,6 +323,8 @@ function ToolStep({ step, chatJid, messageId, liveOutput = '', live = false }) {
             footer: emitted.truncated ? more('Load more', () => loadEmitted(emitted.next_offset)) : null }, modelView]
         : (modelText ? [modelView] : []);
     const duration = formatActivityDuration(tool.duration_ms);
+    const apps = !live && Number.isSafeInteger(Number(messageId)) && Number(messageId) > 0 && Array.isArray(detail?.mcp_apps)
+        ? detail.mcp_apps.filter((app) => Number.isSafeInteger(app?.entry_id) && app.entry_id > 0).slice(0, 16) : [];
     return html`
         <li class=${`turn-activity-step turn-activity-tool is-${tool.status}${open ? ' is-open' : ''}`}>
             <div class="turn-activity-tool-row">
@@ -350,6 +353,11 @@ function ToolStep({ step, chatJid, messageId, liveOutput = '', live = false }) {
                             `)}
                         </ol>
                     ` : null}
+                    ${apps.map((app, index) => html`<button key=${app.entry_id} type="button" class="turn-activity-more" onClick=${(event) => {
+                        event.currentTarget.ownerDocument.dispatchEvent(new CustomEvent('pane:open-tab', {
+                            detail: { path: mcpAppTabPath(chatJid, Number(messageId), step.id, app.entry_id), label: 'MCP App' },
+                        }));
+                    }}>${apps.length === 1 ? 'Open app' : `Open app ${index + 1}`}</button>`)}
                     ${optimizer ? html`<${DetailRegion} title="Optimiser activity" views=${[{ key: 'receipt', label: 'Outcome', text: tool.output_preview, className: 'turn-activity-output' }]} className="turn-activity-output-region" />`
                         : outputViews.length > 0 && html`<${DetailRegion} key=${`output-${emitted ? 'emitted' : 'model'}`} title="Output" views=${outputViews} className="turn-activity-output-region" />`}
                     ${tool.images > 0 && html`
