@@ -11,6 +11,7 @@ import { captureWebRequestAuthority } from "../auth/auth-gateway.js";
  */
 
 import { getAddonLocalDispatchBlock } from "../../../addons/local-dispatch.js";
+import { readClientSubmissionId } from '../../../utils/web-submission-id.js';
 
 import type { StoreWebMessageOptions } from "../messaging/message-store.js";
 import { prepareA2uiDraftProjection, type A2uiRendererInput } from '../a2ui/input-metadata.js';
@@ -184,6 +185,7 @@ export async function handleAgentMessage(
   try { capabilities = negotiateClassicA2ui(parsed.payload.metadata); }
   catch { return channel.json({ error:'Invalid A2UI renderer capabilities.' }, 400); }
   const normalized = normalizeAgentMessagePayload(parsed.payload);
+  const clientSubmissionId = !internalAuthority ? readClientSubmissionId(parsed.payload.client_submission_id) : undefined;
   if (options?.requireReplyThread && !normalized.threadId) return channel.json({ error: "Missing 'thread_id' field" }, 400);
   const localDispatch = getAddonLocalDispatchBlock(req, chatJid, normalized.content ?? "");
   if (localDispatch) normalized.contentBlocks = [...(normalized.contentBlocks ?? []), localDispatch];
@@ -298,7 +300,7 @@ export async function handleAgentMessage(
       if (draftSurface) revalidateInputAuthority('verify');
       interaction = await admitUserInput(chatJid,content,false,normalized.mediaIds,{
         contentBlocks:normalized.contentBlocks,linkPreviews:normalized.linkPreviews,threadId:normalized.threadId??undefined,
-        screenHint:normalized.screenHint,...(relay ? { nativeRelayId: relay.id } : {}),acceptSource: stored => {
+        screenHint:normalized.screenHint,clientSubmissionId,...(relay ? { nativeRelayId: relay.id } : {}),acceptSource: stored => {
           const result = acceptSource!(stored, { ...options?.a2uiSubmission, capabilities, draftSurface,
             peer: options?.a2uiSubmission?.peer ?? (capabilities ? bindRendererOffer(channel,req,chatJid,parsed.payload!.renderer_peer,parsed.payload!.metadata) : undefined),
           });
@@ -579,7 +581,7 @@ export async function handleAgentMessage(
     const controlContent = command?.type === 'totp' ? (command.action?.toLowerCase() === 'reset' ? '/totp reset' : '/totp') : content;
     interaction = await admitUserInput(chatJid, controlContent, false, normalized.mediaIds, {
       contentBlocks: normalized.contentBlocks, linkPreviews: normalized.linkPreviews,
-      threadId: normalized.threadId ?? undefined, screenHint: normalized.screenHint,
+      threadId: normalized.threadId ?? undefined, screenHint: normalized.screenHint, clientSubmissionId,
     }, revalidateInputAuthority, req.signal);
   } catch (error) {
     if (isSqliteContention(error)) return channel.json({ error: 'Message storage is busy; this input was not accepted.' }, 503);

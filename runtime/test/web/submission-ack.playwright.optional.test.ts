@@ -40,6 +40,7 @@ for (const [engineName, engine] of Object.entries({ chromium, webkit })) {
     let model = "fixture/first", thinking = "high", tokens = 1000;
     let accepted = 0;
     let sseFirst = false;
+    const sseFirstAck = Promise.withResolvers<void>();
     let rejectNext = false;
     let pendingPosts=0,uncertainPosts=0,uncertainPending=false,releaseUncertain!:()=>void;
     const queued: { row_id: number; source_row_id: number; content: string; source: string }[] = [];
@@ -132,11 +133,12 @@ for (const [engineName, engine] of Object.entries({ chromium, webkit })) {
         if(queueNext) { queueNext = false; return route.fulfill({ status:201,json:{thread_id:null,queued:'followup'} }); }
         accepted++;
         const id=777000+accepted;
-        lastPost={id,chat_jid:url.searchParams.get("chat_jid") || chatJid,type:'user',timestamp:new Date().toISOString(),data:{type:'user_message',content:req.postDataJSON().content,sender_name:'Fixture User',is_bot_message:false,thread_id:id}};
+        const { content, client_submission_id } = req.postDataJSON();
+        lastPost={id,chat_jid:url.searchParams.get("chat_jid") || chatJid,type:'user',timestamp:new Date().toISOString(),data:{type:'user_message',content,sender_name:'Fixture User',is_bot_message:false,thread_id:id,client_submission_id}};
         durablePosts.push(lastPost);
         if(sseFirst){
           await page.evaluate(post=>{(window as any).emitShellEvent('new_post',post);(window as any).emitShellEvent('agent_status',{chat_jid:post.chat_jid,thread_id:post.timestamp,type:'thinking',phase:'thinking',turn_id:'second-turn'});},lastPost);
-          await Bun.sleep(100);
+          await sseFirstAck.promise;
         }
         await holdAck;
         ackAt=Date.now();
@@ -235,12 +237,22 @@ for (const [engineName, engine] of Object.entries({ chromium, webkit })) {
       // Event first, response later must likewise leave exactly one durable row.
       sseFirst=true;
       await readHistory();
-      await input.fill('Second latency probe');await input.press('Enter');
-      await page.waitForFunction(()=>document.querySelector('#post-777002,[data-message-id="777002"]'),{},{timeout:1500});
-      await page.waitForTimeout(300);
+      await input.fill('Second latency probe');
+      const second = page.locator('.post-content', { hasText: 'Second latency probe' });
+      const start = performance.now();
+      await input.press('Enter');
+      await page.waitForFunction(()=>document.querySelector('#post-777002,[data-message-id="777002"]'),{},{timeout:1000});
+      expect(performance.now() - start).toBeLessThan(1000);
+      // SSE and the persisted row are already visible but the POST cannot reply yet.
+      expect(await second.count()).toBe(1);
+      expect(await page.locator('.post-saving-chip').count()).toBe(0);
+      const secondAck = page.waitForResponse(response => response.request().postData()?.includes('Second latency probe') === true);
+      sseFirstAck.resolve();
+      await secondAck;
       expect(accepted).toBe(2);
       await expectSubmittedRowVisible(777002);
       expect(await page.locator('#post-777002,[data-message-id="777002"]').count()).toBe(1);
+      expect(await second.count()).toBe(1);
       expect(await page.locator('[data-submission-state="waiting"]').count()).toBe(0);
       queueNext=true;
       await input.fill('Queued fixture prompt'); await input.press('Enter');
@@ -369,6 +381,6 @@ for (const [engineName, engine] of Object.entries({ chromium, webkit })) {
     } catch (error) {
       console.log("SHELL_FAILURE", JSON.stringify({ engineName, skin, errors, unhandled: [...unhandled], requests, invalidRequests, shortcutPosts, feedbackEvents: await page.evaluate(() => (window as any).feedbackEvents), body: (await page.locator("body").innerText()).slice(-2500), badges: await page.locator(".model-badge-wrapper,.compose-model-meta").evaluateAll(nodes => nodes.map(n => n.outerHTML)), scripts: await page.locator("script[src]").evaluateAll(nodes => nodes.map(n => n.getAttribute("src"))) }));
       throw error;
-    } finally { releaseQueueFirst(); await context.close(); await browser.close(); }
+    } finally { sseFirstAck.resolve(); releaseQueueFirst(); await context.close(); await browser.close(); }
   }, 60000);
 }

@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "sourceParent": "a0bc533e57d6f49ff7e17fa1d882b8e62d7ba59f",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/native-installed-extension-retention-overlay.json",
+  "previousOverlaySha256": "1156a20c51c2beacd9421c71fcb2cda025021809981fa91aca8467b2d30047b1",
+  "scope": "Correlate Classic saving placeholders with committed timeline posts without changing historical retention or expense accounting.",
+  "rows": [
+    {
+      "path": "runtime/src/db/connection.ts",
+      "beforeSha256": "b80696da9899181e17aade8f1d2abb2bb2ed383200f9b1dc440bac4dd5d7e6da",
+      "afterSha256": "7912d6fc1f102ec0f1d361c3ed7db9781695e8414e954a3195605c083b9b5451",
+      "purpose": "Add a nullable browser-correlation column to the existing guarded schema without rewriting old rows or changing message identity."
+    },
+    {
+      "path": "runtime/web/src/api.ts",
+      "beforeSha256": "cbadc7a65b7e6e876cc75f6ffac5101791b6d34468856e827b915250bf0b8057",
+      "afterSha256": "d0702441e3afd8fdd517c2a2849b56dc33c317a2f38bf04fc3d1177f0cf48112",
+      "purpose": "Carry an opaque browser correlation hint through the existing guarded message POST without using it as admission authority or enabling retry."
+    }
+  ]
+}

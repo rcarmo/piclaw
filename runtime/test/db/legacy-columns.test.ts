@@ -29,6 +29,20 @@ for (const failure of ["io", "incompatible"]) test(`full schema boundary refuses
   }
 });
 
+test('existing messages gain nullable browser correlation without rewriting the row', () => {
+  const db = new Database(':memory:');
+  try {
+    initializeDatabaseSchema(db);
+    db.exec(`ALTER TABLE messages DROP COLUMN client_submission_id;
+      INSERT INTO chats(jid) VALUES ('web:old');
+      INSERT INTO messages(rowid, id, chat_jid, content) VALUES (41, 'web-existing', 'web:old', 'old post');`);
+    initializeDatabaseSchema(db);
+    expect(db.query('SELECT rowid, id, content, client_submission_id FROM messages').get()).toEqual({
+      rowid: 41, id: 'web-existing', content: 'old post', client_submission_id: null,
+    });
+  } finally { db.close(); }
+});
+
 test("selected legacy columns add and verify fresh shapes, then replay without ALTER", () => {
   const db = new Database(":memory:");
   try {

@@ -21,6 +21,7 @@ export interface AgentMessagePayload {
   metadata?: unknown;
   link_previews?: unknown[];
   screen_hint?: string;
+  client_submission_id?: unknown;
   client_context?: {
     screen_hint?: unknown;
   };

@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { dedupePosts } from '../../web/src/ui/timeline-utils.js';
 
 import {
   appendUniqueTimelinePost,
@@ -79,6 +80,19 @@ test('optimistic rows are replaced by the durable response and removed on failur
   expect(appendAcknowledgedTimelinePost([local],{optimistic_failed:true,client_submission_id:'local-1'},'web:a',{})).toEqual([]);
   expect(appendAcknowledgedTimelinePost([local],{queued:'followup',client_submission_id:'local-1'},'web:a',{})).toEqual([]);
   expect(appendAcknowledgedTimelinePost([local],{admission:'pending',client_submission_id:'local-1',user_message:stored},'web:a',{},id=>id===41)).toEqual([]);
+});
+
+test('only the correlated saving row settles on SSE or page read, not another message with the same text', () => {
+  const local = { id: -1, chat_jid: 'web:a', data: { content: 'same', client_submission_id: 'a', local_submission_state: 'saving' } };
+  const stored = { id: 41, chat_jid: 'web:a', data: { content: 'changed by server preparation', client_submission_id: 'a' } };
+  const unrelated = { ...local, id: -2, data: { ...local.data, client_submission_id: 'b' } };
+  const otherChat = { ...local, id: -3, chat_jid: 'web:b' };
+  const sameText = { ...stored, id: 42, data: { content: 'same', client_submission_id: 'c' } };
+  const secondCommitted = { ...stored, id: 43 };
+  expect(appendUniqueTimelinePost([sameText, local, unrelated, otherChat], stored)).toEqual([sameText, unrelated, otherChat, stored]);
+  expect(appendUniqueTimelinePost([stored], local)).toEqual([stored]);
+  expect(dedupePosts([stored, local, sameText, otherChat, unrelated, secondCommitted])).toEqual([stored, sameText, otherChat, unrelated, secondCommitted]);
+  expect(appendAcknowledgedTimelinePost([stored, local, otherChat], { client_submission_id: 'a', optimistic_failed: true }, 'web:a', {})).toEqual([stored, otherChat]);
 });
 
 test('acknowledgements do not contaminate another chat, filtered view or queued intent', () => {

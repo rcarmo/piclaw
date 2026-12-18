@@ -23,6 +23,7 @@ import type { Database } from "bun:sqlite";
 import { readAccessConfig } from "../../../core/config-access.js";
 import { requireOwnedSessionExecution } from "../../../agent-pool/owned-session-access.js";
 import { createUuid } from "../../../utils/ids.js";
+import { readClientSubmissionId } from '../../../utils/web-submission-id.js';
 import { captureHostDatabaseBinding } from '../../../db/connection.js';
 import { admitSqliteWrite } from '../../../db/sqlite-async-admission.js';
 import { createLogger, debugSuppressedError } from '../../../utils/logger.js';
@@ -33,6 +34,8 @@ export const WEB_MESSAGE_ADMISSION_TIMEOUT_MS = 15_000;
 export interface StoreWebMessageOptions {
   /** Reserved identity of a trusted native relay; never copied from HTTP JSON. */
   nativeRelayId?: string;
+  /** Optional browser-only correlation hint; never used as message authority. */
+  clientSubmissionId?: string;
   contentBlocks?: unknown[];
   linkPreviews?: unknown[];
   threadId?: number | null;
@@ -148,6 +151,7 @@ function writePreparedWebMessage(prepared: PreparedWebMessage): CommittedWebMess
     sender_name: params.isBot ? params.agentName : (typeof params.userName === "string" && params.userName.trim() ? params.userName.trim() : "You"),
     content: params.content,
     screen_hint: typeof options.screenHint === "string" && options.screenHint.trim() ? options.screenHint.trim() : null,
+    client_submission_id: params.isBot ? undefined : readClientSubmissionId(options.clientSubmissionId),
     timestamp: prepared.timestamp,
     is_from_me: false,
     is_bot_message: params.isBot,
@@ -249,6 +253,7 @@ function buildWebInteraction(committed: Omit<CommittedWebMessage, 'interaction'>
     agent_id: params.agentId,
     media_ids: allMediaIds,
   };
+  if (msg.client_submission_id) data.client_submission_id = msg.client_submission_id;
   if (msg.screen_hint) data.screen_hint = msg.screen_hint;
   if (options.threadId) data.thread_id = options.threadId;
   else if (!params.isBot) data.thread_id = rowId;

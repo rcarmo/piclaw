@@ -81,6 +81,33 @@ test("missing native ports fail closed, including forged engine and callback fie
   expect(f.jobs).toHaveLength(0);
 });
 
+test('browser correlation survives SSE and timeline reads without controlling message identity', async () => {
+  const f = fixture();
+  const hint = '0123456789abcdef0123456789abcdef';
+  const events: any[] = [];
+  const broadcast = f.channel.broadcastEvent;
+  f.channel.broadcastEvent = (type, payload) => { broadcast(type, payload); if (type === 'new_post') events.push(payload); };
+  for (const [index, submitted] of [hint, hint, 'forged:source'].entries()) {
+    f.expectSources(index + 1);
+    const response = await f.route({ content: 'same content', client_submission_id: submitted });
+    expect(response.status).toBe(201);
+    const { user_message: post } = await response.json();
+    const expected = submitted === hint ? hint : undefined;
+    expect(post.data.client_submission_id).toBe(expected);
+    expect(events[index]?.data.client_submission_id).toBe(expected);
+  }
+  const timeline = await f.channel.handleRequest(new Request('http://fixture/timeline?chat_jid=web%3Adefault'));
+  expect(timeline.status).toBe(200);
+  const { posts } = await timeline.json();
+  expect(posts.map((post: any) => [post.id, post.data.client_submission_id])).toEqual(
+    events.map(post => [post.id, post.data.client_submission_id]),
+  );
+  expect(new Set(events.map(post => post.id)).size).toBe(3);
+  const messages = f.db.query('SELECT id FROM messages ORDER BY rowid').all() as { id: string }[];
+  expect(new Set(messages.map(row => row.id)).size).toBe(3);
+  for (const { id } of messages) expect(id).toMatch(/^web-[0-9a-f-]{36}$/);
+});
+
 test("actual HTTP + prototype + storage wrapper commit source and timeline before publication/wake", async () => {
   let callback: StoreWebMessageOptions["acceptSource"];
   const routes: string[] = [];

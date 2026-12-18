@@ -19,6 +19,7 @@ import { isRetiredContentBlock } from "../core/retired-content-blocks.js";
  */
 
 import { replaceMessageInlineMedia } from "./message-inline-media.js";
+import { readClientSubmissionId } from '../utils/web-submission-id.js';
 import type Database from "bun:sqlite";
 
 import { getDb } from "./connection.js";
@@ -55,6 +56,7 @@ interface StoredMessageRow {
   sender_name: string;
   content: string;
   screen_hint: string | null;
+  client_submission_id?: string | null;
   content_blocks: string | null;
   link_previews: string | null;
   annotations: string | null;
@@ -65,7 +67,7 @@ interface StoredMessageRow {
 }
 
 /** Column list used in SELECT queries to ensure a consistent shape. */
-const MESSAGE_COLUMNS = "rowid, chat_jid, sender, sender_name, content, screen_hint, content_blocks, link_previews, annotations, thread_id, timestamp, is_bot_message, is_terminal_agent_reply, id AS message_id";
+const MESSAGE_COLUMNS = "rowid, chat_jid, sender, sender_name, content, screen_hint, client_submission_id, content_blocks, link_previews, annotations, thread_id, timestamp, is_bot_message, is_terminal_agent_reply, id AS message_id";
 
 function ensureMonotonicMessageTimestampInDatabase(
   database: Database,
@@ -124,6 +126,8 @@ function buildInteraction(row: StoredMessageRow, mediaIds: number[] = []): Inter
     if (typeof row.message_id === "string" && /^native-answer:[^:]+:\d+:\d+$/.test(row.message_id)) data.turn_activity = true;
     data.agent_message_role = getAgentMessageRole(true, Boolean(row.is_terminal_agent_reply), contentBlocks ?? []) ?? "unknown";
   }
+  const hint = !row.is_bot_message && row.sender === 'web-user' && readClientSubmissionId(row.client_submission_id);
+  if (hint) data.client_submission_id = hint;
   if (row.screen_hint) data.screen_hint = row.screen_hint;
   if (contentBlocks?.length) data.content_blocks = contentBlocks;
   if (linkPreviews?.length) data.link_previews = linkPreviews;
@@ -265,15 +269,16 @@ function persistMessageInDatabase(database: Database, msg: NewMessage, rowId: nu
 
   database.prepare(
     `INSERT INTO messages (
-      rowid, id, chat_jid, sender, sender_name, content, screen_hint, content_blocks, link_previews,
+      rowid, id, chat_jid, sender, sender_name, content, screen_hint, client_submission_id, content_blocks, link_previews,
       thread_id, timestamp, is_from_me, is_bot_message, is_terminal_agent_reply, is_steering_message
     )
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(id, chat_jid) DO UPDATE SET
        sender = excluded.sender,
        sender_name = excluded.sender_name,
        content = excluded.content,
        screen_hint = excluded.screen_hint,
+       client_submission_id = excluded.client_submission_id,
        content_blocks = excluded.content_blocks,
        link_previews = excluded.link_previews,
        thread_id = excluded.thread_id,
@@ -290,6 +295,7 @@ function persistMessageInDatabase(database: Database, msg: NewMessage, rowId: nu
     msg.sender_name,
     msg.content,
     msg.screen_hint ?? null,
+    msg.client_submission_id ?? null,
     contentBlocks,
     linkPreviews,
     msg.thread_id ?? null,

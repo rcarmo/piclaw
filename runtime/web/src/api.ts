@@ -292,13 +292,14 @@ export async function deletePost(postId, cascade = false, chatJid = null) {
 /**
  * Send message to agent
  */
-export async function sendAgentMessage(agentId, content, threadId = null, mediaIds = [], mode = null, chatJid = null) {
+export async function sendAgentMessage(agentId, content, threadId = null, mediaIds = [], mode = null, chatJid = null, clientSubmissionId?: string) {
     const query = chatJid ? `?chat_jid=${encodeURIComponent(chatJid)}` : '';
     const payload: ApiOptions = {
         content,
         thread_id: threadId,
         media_ids: mediaIds,
         client_context: { screen_hint: resolveScreenSizeHint() },
+        ...(clientSubmissionId ? { client_submission_id: clientSubmissionId } : {}),
         ...outgoingA2uiContext(content, chatJid),
     };
     if (mode === 'auto' || mode === 'queue' || mode === 'steer') {

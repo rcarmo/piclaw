@@ -148,7 +148,7 @@ export function useTimeline({ preserveTimelineScroll, preserveTimelineScrollTop,
         const nextPosts = Array.isArray(result?.posts) ? result.posts : [];
         const nextHasMore = Boolean(result?.has_more);
         contiguousThroughIdRef.current = Math.max(0, ...nextPosts.map(post => Number(post.id) || 0));
-        // A fresh server page cannot contain a still-unacknowledged local draft.
+        // Keep only saving placeholders without a committed counterpart on this page.
         const saving = (postsRef.current || []).filter(post => post?.data?.local_submission_state === 'saving');
         setTimelineState(dedupePosts([...nextPosts, ...saving]), nextHasMore);
       };
