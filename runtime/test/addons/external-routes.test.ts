@@ -66,8 +66,10 @@ describe("external add-on route registry", () => {
   test("binds add-on ids to package ownership and reserved prefixes", async () => {
     await expect(register({ addonId: "other" })).rejects.toThrow("does not match installed owner");
     await expect(register({ prefix: "/api/addons/other/v1" })).rejects.toThrow("must be /api/addons/remote-peer");
-    await expect(register({}, { packageName: "unrelated-package", entryPath: "/tmp/runtime.ts" }))
-      .rejects.toThrow("piclaw-addon-<id>");
+    const owner = { packageName: "@example/unrelated-package", entryPath: "/addons/unrelated-package/runtime.ts" };
+    await expect(register({}, owner)).rejects.toThrow('does not match installed owner');
+    await register({ addonId: 'example.unrelated-package', prefix: '/api/addons/example.unrelated-package/v1' }, owner);
+    expect(getRegisteredExternalAddonRoutes()).toMatchObject([{ addonId: 'example.unrelated-package', packageName: owner.packageName }]);
     await expect(register({ methods: ["DELETE"] })).rejects.toThrow("only GET and POST");
     await expect(register({ maxBodyBytes: 0 })).rejects.toThrow("must be an integer");
   });

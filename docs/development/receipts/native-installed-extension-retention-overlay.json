@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "sourceParent": "713afc44c900301ca802de7983e8670473ac39e2",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/native-darwin-ownership-retention-overlay.json",
+  "previousOverlaySha256": "95a2132c35a47b649b8404823ec974e00359b653df2f7d2b9fc2ef74f94128ae",
+  "scope": "Manifest-based activation of directly installed extensions; preserve historical accounting.",
+  "rows": [
+    {
+      "path": "runtime/durable-engine/src/default-application-runtime.ts",
+      "beforeSha256": "da73603996eaed421b9fb295d007339f95e68edb7e4a6e4c094387564a87ab70",
+      "afterSha256": "dba2be462d2c1be22a60e484bce18535e1c41df6bb6e52368969d64df504cd4f",
+      "purpose": "Load installed extensions without a Core package-name prerequisite (#2316)."
+    },
+    {
+      "path": "runtime/durable-engine/src/host-extension-catalog.ts",
+      "beforeSha256": "80993b6e7f4af028a88fbd848f9581fd3501b50d39a03f89082630a873ff68be",
+      "afterSha256": "d195435b9cfcd1a55078fe0e210bd0cba21d39dddda3ac10b79c2b946ada9ce6",
+      "purpose": "Load installed extensions without a Core package-name prerequisite (#2316)."
+    },
+    {
+      "path": "runtime/src/channels/web/core/web-channel-contracts.ts",
+      "beforeSha256": "1b77575a135bac86fff7929de85e2c4a7b4a4277aea3c89ed7fd879dff4d0d75",
+      "afterSha256": "9827b8e634285773c0b71f2e1fb99852d57ef3439191ad1d990d72a6670230f5",
+      "purpose": "Load installed extensions without a Core package-name prerequisite (#2316)."
+    }
+  ]
+}

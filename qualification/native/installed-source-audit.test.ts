@@ -98,7 +98,7 @@ test('installer preflight inspects the downloaded package declaration before act
     expect(inspectAddonInstall('@rcarmo/piclaw-addon-observability','0.1.26',pkg)?.problem).toContain('supports Core >=99.0.0');
     writeFileSync(manifest,manifestBytes);
     expect(auditInstalledApplicationAddonSources(f.cwd).profiles.length).toBe(21);
-    expect(inspectAddonInstall('@third-party/unmanaged','1.0.0')).toEqual({supportedVersion:null,problem:expect.stringContaining('no native binding')});
+    expect(inspectAddonInstall('@third-party/unmanaged','1.0.0')).toEqual({supportedVersion:'1.0.0'});
     const codex='@rcarmo/piclaw-addon-codex-conversion',codexDir=join(f.cwd,'.pi/extensions/node_modules',codex);
     expect(inspectAddonInstall(codex,'0.2.3',codexDir)).toEqual({supportedVersion:'0.2.3'});
     expect(inspectAddonInstall(codex,'0.2.4')).toEqual({supportedVersion:'0.2.4'});

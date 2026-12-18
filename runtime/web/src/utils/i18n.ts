@@ -458,6 +458,9 @@ type MessageKey =
   | 'settings.addons.typeExtSkill'
   | 'settings.addons.typeSkill'
   | 'settings.addons.typeExt'
+  | 'settings.addons.installed'
+  | 'settings.addons.active'
+  | 'settings.addons.inactive'
   | 'settings.addons.update'
   | 'settings.addons.remove'
   | 'settings.addons.install'
@@ -1050,6 +1053,9 @@ const EN: Record<MessageKey, string> = {
   'settings.addons.typeExtSkill': 'extension + skill',
   'settings.addons.typeSkill': 'skill',
   'settings.addons.typeExt': 'extension',
+  'settings.addons.installed': 'Installed',
+  'settings.addons.active': 'Active',
+  'settings.addons.inactive': 'Inactive',
   'settings.addons.update': 'Update',
   'settings.addons.remove': 'Remove',
   'settings.addons.install': 'Install',
@@ -1642,6 +1648,9 @@ const ZH_CN: Partial<Record<MessageKey, string>> = {
   'settings.addons.typeExtSkill': '扩展 + 技能',
   'settings.addons.typeSkill': '技能',
   'settings.addons.typeExt': '扩展',
+  'settings.addons.installed': '已安装',
+  'settings.addons.active': '已启用',
+  'settings.addons.inactive': '未启用',
   'settings.addons.update': '更新',
   'settings.addons.remove': '移除',
   'settings.addons.install': '安装',
@@ -2234,6 +2243,9 @@ const JA: Partial<Record<MessageKey, string>> = {
   'settings.addons.typeExtSkill': '拡張機能 + スキル',
   'settings.addons.typeSkill': 'スキル',
   'settings.addons.typeExt': '拡張機能',
+  'settings.addons.installed': 'インストール済み',
+  'settings.addons.active': '有効',
+  'settings.addons.inactive': '無効',
   'settings.addons.update': '更新',
   'settings.addons.remove': '削除',
   'settings.addons.install': 'インストール',

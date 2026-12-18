@@ -5,7 +5,8 @@ import { installedAddonProfiles, type InstalledAddonProfile } from "./host-insta
 import { DefaultResourceLoader, type LoadExtensionsResult, type SettingsManager, type ToolDefinition, type RegisteredCommand } from "../../src/durable-legacy-sdk.js";
 import { getInstalledAddonExtensionPaths, resolveAddonPackageEntries, resolveActiveAddonEntries, isRetiredCoreAddonPackage, listInstalledAddonPackageDirs, readInstalledAddonPackage } from "../../src/addons/package-entries.js";
 import { checkAddonCoreCompatibility, readDeclaredCompatibleVersions } from "../../src/addons/core-compatibility.js";
-import { basename, join, resolve, relative, isAbsolute, sep } from "node:path";
+import { inspectInstalledExtension, isAddonPackageName, isDirectlyInstalledExtension } from "../../src/addons/installed-extension-manifest.js";
+import { join, resolve, relative, isAbsolute, sep } from "node:path";
 import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { createLogger } from "../../src/utils/logger.js";
@@ -140,23 +141,28 @@ export function inspectAddonInstall(name: string, version?: string, directory?: 
   if (name === "@rcarmo/piclaw-addon-plan-sidebar") return { supportedVersion: "built-in", problem: "Plan is built into Core. The retired Plan Sidebar add-on is not loaded and need not be installed." };
   if (name === "@rcarmo/piclaw-addon-delegate") return { supportedVersion: "built-in", problem: "Delegate is built into Core. The retired add-on is not loaded and need not be installed." };
   if (name === "@rcarmo/piclaw-addon-goal") return { supportedVersion: "built-in", problem: "Goal is built into Core. The retired Goal add-on is not loaded and need not be installed." };
-  const match = Object.entries(sourceProfiles).find(([, profile]) => profile.name === name);
-  if (!match) return { supportedVersion: null, problem: "This Core release has no native binding for this add-on, so it cannot be loaded. The installed add-on has not been changed." };
-  const [key, profile] = match, kind = key as SourceProfile;
-  const label = version ? `${profile.label} ${version}` : profile.label;
-  const unchanged = " The installed add-on has not been changed.";
-  if (directory) {
-    const manifest = readInstalledAddonPackage(directory)?.manifest;
-    if (version && (manifest as { version?: unknown } | undefined)?.version !== version) return { supportedVersion: null, problem: `${label} package version does not match.${unchanged}` };
-    const entries = resolveAddonPackageEntries(directory, manifest?.pi?.extensions);
-    const inspected = inspectInstalledPackage(directory, resolve(directory), entries, kind);
-    return inspected.source ? { supportedVersion: inspected.source.version } : { supportedVersion: null, problem: `${inspected.problem}${unchanged}` };
+  try {
+    if (!isAddonPackageName(name)) throw Error("Invalid extension package name");
+    if (directory) {
+      const manifest = readInstalledAddonPackage(directory)?.manifest;
+      const kind = (Object.keys(sourceProfiles) as SourceProfile[]).find(key => sourceProfiles[key].name === name);
+      if (!kind) return { supportedVersion: inspectInstalledExtension(name, directory, version).version };
+      // A replacement for a known privileged integration must preserve the
+      // native contract. Generic packages do not need a binding to install.
+      const entries = resolveAddonPackageEntries(directory, manifest?.pi?.extensions);
+      const native = inspectInstalledPackage(directory, resolve(directory), entries, kind);
+      if (!native.source) throw Error(native.problem);
+      if (version && version !== native.source.version) throw Error("Extension package version does not match");
+      return { supportedVersion: native.source.version };
+    }
+    if (compatibleVersions !== undefined) {
+      const compatibility = checkAddonCoreCompatibility(name, compatibleVersions);
+      if (!compatibility.compatible) throw Error(compatibility.problem);
+    }
+    return { supportedVersion: version ?? "unspecified" };
+  } catch (error) {
+    return { supportedVersion: null, problem: `${(error as Error).message} The installed add-on has not been changed.` };
   }
-  // Catalog listing: decide only when the catalog republishes the declared range;
-  // otherwise the downloaded package.json decides before anything is replaced.
-  if (compatibleVersions === undefined) return { supportedVersion: version ?? "unspecified" };
-  const compatibility = checkAddonCoreCompatibility(label, compatibleVersions);
-  return compatibility.compatible ? { supportedVersion: version ?? "unspecified" } : { supportedVersion: null, problem: `${compatibility.problem} Update Core before installing it.${unchanged}` };
 }
 function sameSource(a: InstalledSource | undefined, b: InstalledSource | undefined): boolean {
   return !!a && !!b && a.cwd === b.cwd && a.packageDir === b.packageDir && a.entry === b.entry && a.manifest === b.manifest && a.files === b.files;
@@ -275,32 +281,21 @@ function captureApplicationSources(cwd: string) {
   });
   return {installedEntries,snapshots};
 }
-function unapprovedApplicationSources(cwd: string, {installedEntries,snapshots}: ReturnType<typeof captureApplicationSources>): string[] {
-  // Classification MUST precede loader.reload(): unknown factories can perform
-  // module-level I/O even when their eventual registrations are rejected.
-  const approvedPackages = new Set(snapshots.flatMap(snapshot => snapshot.before ? [snapshot.before.packageDir] : []));
-  const reasons = new Map(snapshots.flatMap(snapshot => !snapshot.before && snapshot.problem ? [[snapshot.packageDir, snapshot.problem] as const] : []));
-  const problems: string[] = [];
-  for (const packageDir of listInstalledAddonPackageDirs(join(realpathSync(cwd), ".pi/extensions/node_modules"))) {
-    const manifest = readInstalledAddonPackage(packageDir)?.manifest;
-    if (manifest && isRetiredCoreAddonPackage(manifest)) continue;
-    if ((basename(packageDir).startsWith("piclaw-addon-") ||
-         (typeof manifest?.name === "string" && manifest.name.includes("piclaw-addon-")) || manifest?.pi) && !approvedPackages.has(packageDir))
-      problems.push(`Unqualified installed add-on package before evaluation: ${packageDir} (${reasons.get(packageDir) ?? "this Core release has no native binding for it"})`);
-  }
-  const approvedEntries = new Set(snapshots.filter(snapshot => snapshot.before).map(snapshot => snapshot.entry));
-  for (const entry of installedEntries) {
-    if (!approvedEntries.has(resolve(entry))) problems.push(`Unqualified installed extension source before evaluation: ${entry}`);
-  }
-  return problems;
-}
-
-/** Same read-only pre-evaluation gate used by the actual loader; never evaluates
- * factories, donates qualification receipts, or mutates loader cache provenance. */
+/** Read-only release audit: check native binding inputs and directly
+ * installed extension manifests without executing any of them. */
 export function auditInstalledApplicationAddonSources(cwd: string) {
   const captured=captureApplicationSources(cwd);
-  const problems = unapprovedApplicationSources(cwd, captured);
-  if (problems.length) throw Error(problems[0]);
+  const workspace = realpathSync(cwd), installedRoot = join(workspace, ".pi/extensions/node_modules");
+  for (const dir of listInstalledAddonPackageDirs(installedRoot)) {
+    const manifest = readInstalledAddonPackage(dir)?.manifest;
+    if (captured.snapshots.some(item => item.before?.packageDir === dir) || (manifest && isRetiredCoreAddonPackage(manifest))) continue;
+    if (!manifest?.pi && !manifest?.agents && !(typeof manifest?.name === "string" && manifest.name.includes("piclaw-addon-"))) continue;
+    const name = relative(installedRoot, dir).split(sep).join("/"), native = captured.snapshots.find(item => item.packageDir === dir);
+    try {
+      if (!isDirectlyInstalledExtension(workspace, name)) throw Error(native?.problem ?? "extension was not installed directly in this workspace");
+      inspectInstalledExtension(name, dir);
+    } catch (error) { throw Error(`Unqualified installed add-on package before evaluation: ${dir} (${(error as Error).message})`); }
+  }
   return {expectedProfiles:Object.values(sourceProfiles).map(({name})=>({name})),profiles:captured.snapshots.flatMap(({kind,before,entry})=>before?[{kind,name:sourceProfiles[kind].name,version:before.version,compatibleVersions:before.compatibleVersions,sourceSha256:createHash("sha256").update(before.files).digest("hex"),packageDir:before.packageDir,entry}]:[])};
 }
 
@@ -313,7 +308,7 @@ export async function loadApplicationExtensionCatalog(options: {
   settingsManager: SettingsManager;
 }): Promise<LoadExtensionsResult> {
   const captured = captureApplicationSources(options.cwd);
-  const problems = unapprovedApplicationSources(options.cwd, captured);
+  const problems = captured.snapshots.flatMap(({ before, packageDir, problem }) => !before && problem && existsSync(packageDir) ? [problem] : []);
   const snapshots = captured.snapshots.filter(({ kind, before, entry }) => {
     if (attemptedInstalledSources.has(entry) && !sameSource(attemptedInstalledSources.get(entry), before)) {
       attemptedInstalledSources.set(entry, undefined);

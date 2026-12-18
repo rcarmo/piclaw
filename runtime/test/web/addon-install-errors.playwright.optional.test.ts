@@ -60,3 +60,21 @@ for (const engine of ['chromium', 'webkit']) for (const skin of ['classic']) for
     } finally { await page.close(); }
   });
 }
+
+for (const engine of ['chromium', 'webkit']) browserTest(`${engine}: installed extensions show whether they are active and why`, async () => {
+  const page = await browsers[engine].newPage();
+  try {
+    await page.route('**/agent/addons', route => route.fulfill({ json: { addons: [
+      { slug: 'ready-provider', installed: true, active: true, local: true },
+      { slug: 'blocked-provider', installed: true, active: false, local: true, installedProblem: 'Install directly before restarting.' },
+    ] } }));
+    await page.goto(server.url.toString());
+    const ready = page.locator('.settings-addon-card').filter({ hasText: 'ready-provider' });
+    const blocked = page.locator('.settings-addon-card').filter({ hasText: 'blocked-provider' });
+    await ready.getByText('Installed', { exact: true }).waitFor();
+    await ready.getByText('Active', { exact: true }).waitFor();
+    await blocked.getByText('Installed', { exact: true }).waitFor();
+    await blocked.getByText('Inactive', { exact: true }).waitFor();
+    await blocked.getByText('Install directly before restarting.', { exact: true }).waitFor();
+  } finally { await page.close(); }
+});
