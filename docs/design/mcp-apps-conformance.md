@@ -50,3 +50,17 @@ bun runtime/scripts/mcp-app-sandbox.ts https://classic.example.test https://sand
 Serve the sandbox hostname on a separate cookie-free site. Reverse-proxy only `/mcp-app-sandbox` to `127.0.0.1:8791`, preserving the configured public `Host`. Do not send Classic cookies or authorization headers to that service; it rejects either header. Do not mount Classic, its login routes, or a service worker on the sandbox origin. The Classic document's CSP adds only the configured sandbox origin to `frame-src`, and only on the configured host. The open endpoint uses the same authenticated operator admission as Core Settings and accepts only a saved tool-history reference. Remove the preview object and stop the sidecar to disable the preview; do not make a configuration change on a live soak host to test this.
 
 The preview does not negotiate Apps with servers yet. A synthetic server that publishes UI metadata without negotiation exercises the full HTTP path: Code Mode commits a result, Classic projects an opaque reference, the authenticated route opens it twice without another tool call, and disabling the connection blocks further reads. The browser fixtures use the dedicated proxy handler on a distinct origin. Production TLS vhost deployment, expiry-triggered frame revocation, physical purge and independent reference-app qualification remain open.
+
+## Local Three.js compatibility trial
+
+The published `@modelcontextprotocol/server-threejs@2.2.0` view is 1,208,506 bytes. The resource decoder and proxy share a 2 MiB decoded HTML cap. This leaves room for base64 inside the existing stdio message limit. The regular sandbox still refuses dynamic JavaScript compilation.
+
+For a **disposable local preview only**, the operator can start the sidecar with `--allow-local-dynamic-code`. Both origins must be loopback and distinct, for example:
+
+```sh
+bun runtime/scripts/mcp-app-sandbox.ts http://127.0.0.1:8082 http://localhost:8791 8791 --allow-local-dynamic-code
+```
+
+This permits string compilation in the sandbox, not in Classic. The view stays opaque; network, nested frames, device permissions and app-initiated effects remain denied. Use only a trusted fixture on this sidecar and never expose this profile through a reverse proxy. It is not a production policy for arbitrary dynamic-code apps.
+
+With those bounds, the unmodified published Three.js view rendered the reference cube through the draft Classic pane in isolated WebKit on Smith. Headless Chromium on the same host lacks a working WebGL2 context; the cross-engine fixture qualifies the sandbox and dynamic-code policy independently of GPU availability. This trial uses an authentic view and fixed tool payload, not a live external server.

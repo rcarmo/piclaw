@@ -1,7 +1,7 @@
 import { isMcpAppResourceUri } from './app-declaration.ts';
+import { MAX_MCP_APP_HTML_BYTES as MAX_HTML_BYTES } from '../../../src/channels/web/http/mcp-app-limits.js';
 
 const MIME = 'text/html;profile=mcp-app';
-const MAX_HTML_BYTES = 512 * 1024;
 const MAX_BLOB_CHARS = 4 * Math.ceil(MAX_HTML_BYTES / 3);
 const CSP_KEYS = ['connectDomains', 'resourceDomains', 'frameDomains', 'baseUriDomains'] as const;
 const PERMISSIONS = ['camera', 'microphone', 'geolocation', 'clipboardWrite'] as const;
