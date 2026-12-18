@@ -53,7 +53,7 @@ test('default outbound MCP migrates references, preserves script values, fences 
  const owner=acquireRuntimeLock({lockPath:join(workspace,'mcp-cutover.lock'),strictOwnership:true,disabled:false});
  const {getConfigPath}=await import('../../runtime/src/core/config-context.js');
  const {readJsonConfig,writeJsonConfig}=await import('../../runtime/src/core/config-store.js');
- writeJsonConfig(getConfigPath(),{...readJsonConfig(getConfigPath()),mcpAppsPreview:{hostOrigin:'https://fixture',sandboxOrigin:'https://apps.fixture.invalid'}});
+
  const appUri='ui://fixture/echo', appPrivate='FIXTURE_APP_PRIVATE_ONLY';
  const originalFetch=globalThis.fetch;let secret='SYNTHETIC_OLD',remoteCalls=0,modelCalls=0,appReads=0;
  const receipts:any[]=[];
@@ -130,6 +130,12 @@ test('default outbound MCP migrates references, preserves script values, fences 
   expect((await handleExtensionRoutes(request('GET',undefined,'member'),path))?.status).toBe(403);
   expect((await handleExtensionRoutes(request('POST',{action:'save',connection:{id:connection.id,enabled:false},expectedRevision:0}),path))?.status).toBe(409);
   expect((await handleExtensionRoutes(request('POST',{action:'save',connection:{id:connection.id,recall:{...initial.defaults.recall,mode:'observe'}},expectedRevision:connection.revision}),path))?.status).toBe(200);connection=(await connected()).connections[0];
+  const configWithoutApps=readJsonConfig(getConfigPath());
+  const configWithApps={...configWithoutApps,mcpAppsPreview:[
+   {hostOrigin:'https://fixture',sandboxOrigin:'https://apps.fixture.invalid'},
+   {hostOrigin:'https://fixture2',sandboxOrigin:'https://apps2.fixture.invalid'},
+  ]};
+  writeJsonConfig(getConfigPath(),configWithApps);
   await send(1);expect(remoteCalls).toBe(1);expect(JSON.stringify(receipts[0])).toContain('DEFAULT_SCRIPT_OK');expect(receipts[0]?.isError).not.toBe(true);
   expect(JSON.stringify(receipts[0])).not.toContain(appPrivate);
   const classic = await channel.handleRequest(new Request('https://fixture/'));
@@ -149,14 +155,20 @@ test('default outbound MCP migrates references, preserves script values, fences 
    const view=await openApp();expect(view.status).toBe(200);
    expect(await view.json()).toMatchObject({sandboxOrigin:'https://apps.fixture.invalid',html:'<!doctype html><title>Fixture app</title>',result:{_meta:{viewOnly:appPrivate}}});
   }
-  expect(appReads).toBe(2);expect(remoteCalls).toBe(1);
+  const other=await channel.handleRequest(new Request('https://fixture2/agent/mcp-app/open?'+query,{method:'POST',headers:{Origin:'https://fixture2'}}));
+  expect(other.status).toBe(200);
+  expect(await other.json()).toMatchObject({sandboxOrigin:'https://apps2.fixture.invalid'});
+  writeJsonConfig(getConfigPath(),configWithoutApps);
+  expect((await openApp()).status).toBe(404);
+  expect(appReads).toBe(3);expect(remoteCalls).toBe(1);
+  writeJsonConfig(getConfigPath(),configWithApps);
 
   expect((database.query('SELECT count(*) n FROM mcp_recall').get() as any).n).toBeGreaterThan(0);
   database.run("INSERT INTO mcp_recall(id,digest,owner,conversation,after,tool,kind,grants,sources,handler,bytes,createdAt,lastSeen,hits,pinned,isError,summary,legacy,exact_raw,raw) SELECT 'foreign_'||id,digest,?,conversation,after,tool,kind,grants,sources,handler,bytes,createdAt,lastSeen,hits,pinned,isError,summary,legacy,exact_raw,raw FROM mcp_recall LIMIT 1",[JSON.stringify(['foreign_workspace','synthetic_env','web:foreign'])]);
   const journalBefore=database.query('SELECT count(*) n FROM entries').get();expect((await handleExtensionRoutes(request('POST',{action:'forget_recall',id:connection.id}),path))?.status).toBe(200);
   expect(database.query('SELECT owner FROM mcp_recall').all()).toEqual([{owner:JSON.stringify(['foreign_workspace','synthetic_env','web:foreign'])}]);expect(database.query('SELECT count(*) n FROM entries').get()).toEqual(journalBefore);
   expect((await handleExtensionRoutes(request('POST',{action:'save',connection:{id:connection.id,enabled:false},expectedRevision:connection.revision}),path))?.status).toBe(200);
-  expect((await openApp()).status).toBe(404);expect(appReads).toBe(2);
+  expect((await openApp()).status).toBe(404);expect(appReads).toBe(3);
   await send(2);expect(remoteCalls).toBe(1);expect(receipts[1]?.isError).toBe(true);
   secret='SYNTHETIC_ROTATED';await setKeychainEntry({name:'fixture/mcp',type:'token',secret});
   const disabled=(await view()).connections[0];expect((await handleExtensionRoutes(request('POST',{action:'save',connection:{id:connection.id,enabled:true},expectedRevision:disabled.revision}),path))?.status).toBe(200);await connected();
@@ -198,6 +210,7 @@ test('fresh native startup exposes model settings without accepting input until 
   let pool: AgentPool | undefined;
   let channel: WebChannel | undefined;
   let modelCalls = 0;
+  const connections: unknown[] = [];
   try {
     expect(modelRegistry.getAvailable()).toEqual([]);
     backend = await createDefaultApplicationRuntime(owner, async () => services);
@@ -227,13 +240,19 @@ test('fresh native startup exposes model settings without accepting input until 
     await assertRefused();
     const model = { provider: 'fixture', id: 'first', name: 'First', api: 'openai-completions' as const, baseUrl: 'https://fixture.invalid',
       input: ['text' as const], reasoning: false, contextWindow: 128000, maxTokens: 1000, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
-    const stream = () => {
+    const stream = (_model: unknown, transcript: { messages: readonly { role: string; content: unknown }[] }) => {
+      const last = transcript.messages.findLast(message => message.role !== "system");
+      const lookup = last?.role === 'user' && JSON.stringify(last.content).includes('Inspect connection');
+      const inspected = last?.role === 'toolResult';
+      if (inspected && Array.isArray(last.content)) connections.push(JSON.parse(last.content[0].text));
       modelCalls++;
       const output = createAssistantMessageEventStream();
       const message = { role: 'assistant' as const, api: model.api, provider: model.provider, model: model.id, timestamp: Date.now(),
-        content: [{ type: 'text' as const, text: 'First configured reply.' }], stopReason: 'stop' as const,
+        content: lookup ? [{ type: 'toolCall' as const, id: 'connection-' + modelCalls, name: 'connection_info', arguments: {} }]
+          : [{ type: 'text' as const, text: inspected ? 'Inspected connection ' + connections.length : 'First configured reply.' }],
+        stopReason: lookup ? 'toolUse' as const : 'stop' as const,
         usage: { input: 2, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 3, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } } };
-      queueMicrotask(() => { output.push({ type: 'done', reason: 'stop', message }); output.end(message); });
+      queueMicrotask(() => { output.push({ type: 'done', reason: message.stopReason, message }); output.end(message); });
       return output;
     };
     modelRuntime.registerNativeProvider({ id: 'fixture', name: 'Fixture', getModels: () => [model],
@@ -255,6 +274,20 @@ test('fresh native startup exposes model settings without accepting input until 
     for (let i = 0; i < 200 && !root.query('SELECT 1 FROM messages WHERE content=?').get('First configured reply.'); i++) await Bun.sleep(25);
     expect(root.query('SELECT 1 FROM messages WHERE content=?').get('First configured reply.')).not.toBeNull();
     expect(modelCalls).toBe(1);
+    const { enforceRequestGuards } = await import('../../runtime/src/channels/web/http/request-guards.js');
+    const { getRouteFlags } = await import('../../runtime/src/channels/web/http/route-flags.js');
+    for (const [index, origin] of ['https://classic-a.example.test', 'https://classic-b.example.test', ''].entries()) {
+      const req = new Request(`${origin || 'https://classic-a.example.test'}${path}`, { method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(origin ? { Origin: origin } : {}) },
+        body: JSON.stringify({ content: 'Inspect connection ' + index }) });
+      expect(await enforceRequestGuards(channel, req, path, getRouteFlags(req, path))).toBeNull();
+      expect((await handleAgentMessage(channel, req, path, chat, 'default')).status).toBe(201);
+      const reply = 'Inspected connection ' + (index + 1);
+      for (let i = 0; i < 200 && !root.query('SELECT 1 FROM messages WHERE content=?').get(reply); i++) await Bun.sleep(25);
+      expect(root.query('SELECT 1 FROM messages WHERE content=?').get(reply)).not.toBeNull();
+      expect(connections[index]).toMatchObject(origin ? { available: true, origin, route: 'direct', sandbox_configured: false } : { available: false });
+    }
+    expect(modelCalls).toBe(7);
     const dispatch = channel.dispatchAcceptedInput;
     channel.dispatchAcceptedInput = async () => { throw Error('explicit committed-source SDK uncertainty'); };
     let uncertain!: Response;
@@ -263,7 +296,7 @@ test('fresh native startup exposes model settings without accepting input until 
     expect(uncertain.status).toBe(202);
     expect(await uncertain.json()).toMatchObject({ accepted: true, admission: 'pending', created: true, user_message: { chat_jid: chat } });
     expect(root.query("SELECT 1 FROM messages WHERE content=?").get('Committed source with uncertain SDK placement')).not.toBeNull();
-    expect(modelCalls).toBe(1);
+    expect(modelCalls).toBe(7);
   } finally {
     await channel?.stop(); await pool?.shutdown(); await backend?.close();
     owner.release(); await closeDatabase();

@@ -2,6 +2,7 @@
  * web/http/request-guards.ts – Auth/CSRF/rate-limit pre-dispatch guards.
  */
 
+import { admitClassicConnection } from "../auth/connection-info.js";
 import { admitAddonLocalRequest } from "../../../addons/local-context.js";
 import type { AuthenticatedPrincipal as WebPrincipal } from "../../../core/access-types.js";
 import {
@@ -163,6 +164,14 @@ export async function enforceRequestGuards(
     const dataRule = getDataRateLimitRule(req.method, pathname);
     if (dataRule && isRateLimited(req, dataRule.bucket, DATA_RATE_WINDOW_MS, dataRule.limit)) {
       return rateLimitResponse(dataRule.message);
+    }
+  }
+
+  if (!hasInternalAccess && req.method === 'POST' && /^\/agent\/[^/]+\/message$/.test(pathname)) {
+    const principal = channel.authGateway.getPrincipal?.(req);
+    if (principal?.userId === 'default' && principal.mode === 'single-user' && principal.role === 'admin') {
+      const expires = principal.authentication.expiresAt;
+      admitClassicConnection(req, expires === null ? null : Date.parse(expires));
     }
   }
 

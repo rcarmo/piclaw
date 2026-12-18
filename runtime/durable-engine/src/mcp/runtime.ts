@@ -15,7 +15,7 @@ export interface McpRuntimeOptions {
  resolveAgent(id:ConversationId):Promise<{readOnly:boolean}|undefined>;
  captureSource(api:ToolExecutionApi):Promise<()=>void>;
  /** Enable only when the application owns a qualified authenticated App surface. */
- appReceipts?:boolean;
+ appReceipts?:()=>boolean;
  connect(config:McpConnection,authority:McpAuthority,signal:AbortSignal):Promise<ConnectedMcp>;
 }
 const retryDelays=[1000,5000,15000];
@@ -82,7 +82,7 @@ export function createMcpRuntime(options:McpRuntimeOptions){
      if(!live(slot,attempt)||attempt.publication!==next||!identity||identity.readOnly)throw Error('MCP catalogue, connection or conversation changed; discover the tool again');
      if(connection.client.connectionState!=='connected')throw Error('MCP connection is recovering');
      connection.assertCurrent?.();return connection.client;
-    },error=>{if(lostMcpSession(error))failed(slot,attempt,error);},authority,assertPublication,options.appReceipts?{accessEpoch:slot.config.accessEpoch}:undefined);
+    },error=>{if(lostMcpSession(error))failed(slot,attempt,error);},authority,assertPublication,options.appReceipts?{accessEpoch:slot.config.accessEpoch,enabled:options.appReceipts}:undefined);
     const apps=new Map<string,string>();
     if(options.appReceipts) for(const tool of tools){
      const declaration=readMcpAppDeclaration(tool._meta);
@@ -134,11 +134,11 @@ export function createMcpRuntime(options:McpRuntimeOptions){
   async readApp(binding:AppBinding,signal:AbortSignal,assertReceipt:()=>void){
    options.assertOwner();assertReceipt();signal.throwIfAborted();
    const slot=slots.get(binding.connectionId),attempt=slot?.attempt,publication=attempt?.publication;
-   if(!slot||!attempt?.connection||!attempt.authority||!publication)throw Error('MCP App connection unavailable');
+   if(!options.appReceipts?.()||!slot||!attempt?.connection||!attempt.authority||!publication)throw Error('MCP App connection unavailable');
    const {client}=attempt.connection;
    const check=()=>{
     signal.throwIfAborted();assertReceipt();
-    if(!live(slot,attempt)||attempt.publication!==publication||slot.config.revision!==binding.revision||slot.config.accessEpoch!==binding.accessEpoch||
+    if(!options.appReceipts?.()||!live(slot,attempt)||attempt.publication!==publication||slot.config.revision!==binding.revision||slot.config.accessEpoch!==binding.accessEpoch||
        attempt.apps?.get(binding.tool)!==binding.uri||client.connectionState!=='connected')throw Error('MCP App declaration or connection changed');
    };
    check();

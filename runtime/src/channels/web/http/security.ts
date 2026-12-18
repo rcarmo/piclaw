@@ -3,6 +3,7 @@
  */
 
 import { getRequestOriginParts } from "./client.js";
+import { effectiveWebOrigin } from '../auth/connection-info.js';
 import { parseMcpAppOrigins } from './mcp-app-origins.js';
 import { getConfigPath } from '../../../core/config-context.js';
 import { readJsonConfig } from '../../../core/config-store.js';
@@ -70,16 +71,30 @@ export const CLASSIC_CONTENT_SECURITY_POLICY = `${SECURITY_HEADERS["Content-Secu
 
 /** Local, opt-in preview. The production capability handshake remains off. */
 export function readMcpAppOrigins(configPath = getConfigPath()) {
-  const config = readJsonConfig(configPath).mcpAppsPreview as { hostOrigin?: unknown; sandboxOrigin?: unknown } | undefined;
-  if (typeof config?.hostOrigin !== 'string' || typeof config.sandboxOrigin !== 'string') return;
-  try { return parseMcpAppOrigins(config.hostOrigin, config.sandboxOrigin); } catch { return undefined; }
+  const config = readJsonConfig(configPath).mcpAppsPreview;
+  const pairs: unknown[] = Array.isArray(config) ? config : config == null ? [] : [config];
+  if (pairs.length > 16) return [];
+  const origins: ReturnType<typeof parseMcpAppOrigins>[] = [];
+  try {
+    for (const pair of pairs) {
+      if (!pair || typeof pair !== 'object') return [];
+      const { hostOrigin, sandboxOrigin } = pair as { hostOrigin?: unknown; sandboxOrigin?: unknown };
+      if (typeof hostOrigin !== 'string' || typeof sandboxOrigin !== 'string' || hostOrigin.length > 300 || sandboxOrigin.length > 300) return [];
+      const route = parseMcpAppOrigins(hostOrigin, sandboxOrigin);
+      if (origins.some(existing => existing.hostOrigin === route.hostOrigin || existing.sandboxOrigin === route.sandboxOrigin)) return [];
+      origins.push(route);
+    }
+  } catch { return []; }
+  if (origins.some(pair => origins.some(other => other.hostOrigin === pair.sandboxOrigin))) return [];
+  return origins;
+}
+
+export function mcpAppOriginsForClassic(origin: string | undefined, routes = readMcpAppOrigins()) {
+  return origin && routes.find(pair => pair.hostOrigin === origin) || undefined;
 }
 
 export function classicMcpAppOrigins(request: Request) {
-  const origins = readMcpAppOrigins();
-  if (!origins) return;
-  const { proto, host } = getRequestOriginParts(request);
-  return `${proto}://${host}` === origins.hostOrigin ? origins : undefined;
+  return mcpAppOriginsForClassic(effectiveWebOrigin(request));
 }
 
 export function classicContentSecurityPolicy(request?: Request): string {

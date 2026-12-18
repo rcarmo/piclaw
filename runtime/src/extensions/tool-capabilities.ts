@@ -23,7 +23,7 @@ export const TOOLSETS: ToolsetDefinition[] = [
   {
     name: "discovery",
     description: "Tool and script discovery.",
-    toolNames: ["list_tools", "list_scripts"],
+    toolNames: ["list_tools", "list_scripts", "connection_info"],
   },
   {
     name: "attachments",
@@ -197,6 +197,7 @@ const TOOL_CAPABILITIES: Record<string, ToolCapability> = {
   },
 
   // discovery
+  connection_info: { kind: "read-only", weight: "lightweight", summary: "Read the verified origin for this Classic turn and whether an MCP App sandbox is configured." },
   list_tools: {
     kind: "read-only",
     weight: "lightweight",
