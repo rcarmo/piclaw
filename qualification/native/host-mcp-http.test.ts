@@ -165,3 +165,45 @@ test('SEP-1865 declaration preserves exact resource keys and keeps visibility in
     expect(readMcpAppDeclaration({ ui: { visibility } })).toMatchObject({ model: false, app: false });
   }
 });
+
+test('SEP-1865: decode an exact UI resource through the existing guarded SDK transport', async () => {
+  const { readMcpAppResource } = await import('../../runtime/durable-engine/src/mcp/app-resource.ts');
+  const uri = 'ui://fixture/%66oo', html = '<!doctype html><title>Fixture ✓</title>';
+  const authority = createMcpAuthority({ assertOwner() {}, assertConnection() {}, captureSource: async () => () => {} });
+  let reads = 0;
+  const connected = await connectMcpHttp(config, async (input, init) => {
+    const request = new Request(input, init);
+    expect(request.url).toBe(config.url);
+    if (request.method !== 'POST') return new Response(null, { status: 405 });
+    const rpc = await request.json() as { id?: number; method: string; params: { protocolVersion?: string; uri?: string } };
+    if (rpc.id === undefined) return new Response(null, { status: 202 });
+    if (rpc.method === 'resources/read') { reads++; expect(rpc.params.uri).toBe(uri); }
+    const result = rpc.method === 'initialize'
+      ? { protocolVersion: rpc.params.protocolVersion, capabilities: { resources: {} }, serverInfo: { name: 'fixture', version: '1' } }
+      : { contents: [{ uri, mimeType: 'text/html;profile=mcp-app', blob: Buffer.from(html).toString('base64'),
+        _meta: { ui: { csp: { resourceDomains: ['https://*.example.test'] }, permissions: { geolocation: {} }, prefersBorder: false } } }] };
+    return Response.json({ jsonrpc: '2.0', id: rpc.id, result });
+  }, undefined, undefined, authority);
+  try {
+    await expect(connected.client.readResource(uri)).rejects.toThrow();
+    expect(reads).toBe(0);
+    const raw = await authority.invoke({} as never, context, () => connected.client.readResource(uri));
+    expect(reads).toBe(1);
+    expect(readMcpAppResource(uri, raw)).toEqual({ html, origins: { connectDomains: [], resourceDomains: ['https://*.example.test'], frameDomains: [], baseUriDomains: [] },
+      requestedPermissions: ['geolocation'], requestedDomain: undefined, prefersBorder: false });
+  } finally { await authority.cleanup(() => connected.client.close()); }
+});
+
+test('SEP-1865: reject invalid or oversized HTML resource envelopes and non-origin CSP tokens', async () => {
+  const { readMcpAppResource } = await import('../../runtime/durable-engine/src/mcp/app-resource.ts');
+  const uri = 'ui://fixture/app', valid = { uri, mimeType: 'text/html;profile=mcp-app', text: '<!doctype html><title>App</title>' };
+  expect(readMcpAppResource(uri, { contents: [valid] }).html).toBe(valid.text);
+  for (const resource of [
+    { ...valid, uri: 'ui://fixture/other' }, { ...valid, mimeType: 'text/html' },
+    { ...valid, text: '✓'.repeat(200_000) }, { ...valid, text: undefined, blob: 'QQ== ' },
+    { ...valid, text: undefined, blob: '/w==' }, { ...valid, blob: 'QQ==' },
+    { ...valid, _meta: { ui: { csp: { resourceDomains: ['https://example.test/asset'] } } } },
+    { ...valid, _meta: { ui: { csp: { connectDomains: ['*'] } } } },
+  ]) expect(() => readMcpAppResource(uri, { contents: [resource] })).toThrow();
+  expect(() => readMcpAppResource(uri, { contents: [valid, valid] })).toThrow();
+});
