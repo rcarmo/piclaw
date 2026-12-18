@@ -220,6 +220,28 @@ export interface TurnStepDetail {
   truncated: boolean;
 }
 
+/** Opaque references only. Reuse the authorised turn window for both listing
+ * and opening; app payloads and server binding never enter this projection. */
+export function mcpAppReferencesForTool(turn: DurableTurnEntries, callId: string): { entryId: number; parentTaskId: number; key: string; taskId: number }[] {
+  const parent = turn.entries.find(entry => {
+    const message = first(entry);
+    return entry.kind === 'pi.tool-result' && message?.role === 'toolResult' && message.toolName === 'codemode' &&
+      message.toolCallId === callId && message.isError !== true;
+  });
+  const parentTaskId = parent?.byTaskId;
+  if (!parent || parentTaskId === undefined || turn.tasks[parentTaskId]?.outcome !== 'completed') return [];
+  const refs: ReturnType<typeof mcpAppReferencesForTool> = [];
+  for (let index = turn.entries.length - 1; index >= 0; index--) {
+    const entry = turn.entries[index]!;
+    if (refs.length === 16) break;
+    if (entry.id >= parent.id || entry.kind !== 'piclaw.mcp-app-receipt' || entry.byTaskId !== parentTaskId) continue;
+    const data = entry.data as { key?: unknown; taskId?: unknown } | null | undefined;
+    if (typeof data?.key !== 'string' || typeof data.taskId !== 'number' || !Number.isSafeInteger(data.taskId) || data.taskId <= 0) continue;
+    refs.push({ entryId: entry.id, parentTaskId, key: data.key, taskId: data.taskId });
+  }
+  return refs.reverse();
+}
+
 /** Full (bounded, paged) content for one step of a settled turn. */
 export function projectTurnStepDetail(turn: DurableTurnEntries, stepId: string, offset = 0): TurnStepDetail | null {
   const [kind, ...rest] = stepId.split(":");

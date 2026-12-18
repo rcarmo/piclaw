@@ -4,7 +4,7 @@ import "../helpers.js";
 import { beforeAll, describe, expect, test } from "bun:test";
 import { getDb, initDatabase } from "../../src/db/connection.js";
 import { getMessageByRowId } from "../../src/db/messages.js";
-import { projectTurnActivity, projectTurnStepDetail } from "../../src/channels/web/agent/turn-activity.js";
+import { mcpAppReferencesForTool, projectTurnActivity, projectTurnStepDetail } from "../../src/channels/web/agent/turn-activity.js";
 import { answerEntryIdFromMessageId, handleTurnActivity } from "../../src/channels/web/handlers/turn-activity.js";
 import type { DurableTurnEntries } from "../../src/agent-pool/durable-runtime-adapter.js";
 
@@ -210,4 +210,25 @@ describe("GET /agent/turn-activity", () => {
       expect(await response.json()).toEqual({ error: "Not found" });
     }
   });
+});
+
+test('MCP App references come only from the successful matching Code Mode task', () => {
+  const sample = sampleTurn();
+  const call = result(40, 32, 'call-c', 'codemode', []);
+  const entries = [
+    { id: 32, kind: 'piclaw.mcp-app-receipt', byTaskId: 31, data: { key: 'other', taskId: 92 } },
+    { id: 33, kind: 'piclaw.mcp-app-receipt', byTaskId: 32, data: { key: 'first', taskId: 93, private: 'do not project' } },
+    { id: 34, kind: 'piclaw.mcp-app-receipt', byTaskId: 32, data: { key: 'second', taskId: 94 } },
+    { id: 35, kind: 'piclaw.mcp-app-receipt', byTaskId: 32, data: { key: 'invalid', taskId: -1 } },
+    call,
+    { id: 41, kind: 'piclaw.mcp-app-receipt', byTaskId: 32, data: { key: 'too late', taskId: 95 } },
+  ];
+  const turn = { ...sample, entries };
+  expect(mcpAppReferencesForTool(turn, 'call-c')).toEqual([
+    { entryId: 33, parentTaskId: 32, key: 'first', taskId: 93 },
+    { entryId: 34, parentTaskId: 32, key: 'second', taskId: 94 },
+  ]);
+  expect(mcpAppReferencesForTool(turn, 'wrong-call')).toEqual([]);
+  expect(mcpAppReferencesForTool({ ...turn, tasks: {} }, 'call-c')).toEqual([]);
+  expect(mcpAppReferencesForTool({ ...turn, entries: [entries[1]!, result(40, 32, 'call-c', 'codemode', [], { isError: true })] }, 'call-c')).toEqual([]);
 });
