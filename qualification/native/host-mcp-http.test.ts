@@ -166,20 +166,25 @@ test('SEP-1865 declaration preserves exact resource keys and keeps visibility in
   }
 });
 
-test('SEP-1865: decode an exact UI resource through the existing guarded SDK transport', async () => {
+for (const stateless of [false, true]) test(`SEP-1865: decode an exact UI resource through guarded ${stateless ? 'stateless' : 'session'} HTTP`, async () => {
   const { readMcpAppResource } = await import('../../runtime/durable-engine/src/mcp/app-resource.ts');
   const uri = 'ui://fixture/%66oo', html = '<!doctype html><title>Fixture ✓</title>';
   const authority = createMcpAuthority({ assertOwner() {}, assertConnection() {}, captureSource: async () => () => {} });
-  let reads = 0;
+  let reads = 0, calls = 0;
   const connected = await connectMcpHttp(config, async (input, init) => {
     const request = new Request(input, init);
     expect(request.url).toBe(config.url);
     if (request.method !== 'POST') return new Response(null, { status: 405 });
     const rpc = await request.json() as { id?: number; method: string; params: { protocolVersion?: string; uri?: string } };
     if (rpc.id === undefined) return new Response(null, { status: 202 });
+    if (rpc.method === 'initialize' && stateless) return Response.json({ jsonrpc: '2.0', id: rpc.id, error: { code: -32601, message: 'Method not found' } });
     if (rpc.method === 'resources/read') { reads++; expect(rpc.params.uri).toBe(uri); }
+    if (rpc.method === 'tools/call') calls++;
+    const capabilities = { resources: {}, tools: {} };
     const result = rpc.method === 'initialize'
-      ? { protocolVersion: rpc.params.protocolVersion, capabilities: { resources: {} }, serverInfo: { name: 'fixture', version: '1' } }
+      ? { protocolVersion: rpc.params.protocolVersion, capabilities, serverInfo: { name: 'fixture', version: '1' } }
+      : rpc.method === 'server/discover' ? { supportedVersions: ['2026-07-28'], capabilities }
+      : rpc.method === 'tools/list' ? { tools: [{ name: 'mutate', inputSchema: { type: 'object' } }] }
       : { contents: [{ uri, mimeType: 'text/html;profile=mcp-app', blob: Buffer.from(html).toString('base64'),
         _meta: { ui: { csp: { resourceDomains: ['https://*.example.test'] }, permissions: { geolocation: {} }, prefersBorder: false } } }] };
     return Response.json({ jsonrpc: '2.0', id: rpc.id, result });
@@ -187,8 +192,29 @@ test('SEP-1865: decode an exact UI resource through the existing guarded SDK tra
   try {
     await expect(connected.client.readResource(uri)).rejects.toThrow();
     expect(reads).toBe(0);
-    const raw = await authority.invoke({} as never, context, () => connected.client.readResource(uri));
+    const signal = new AbortController().signal;
+    let permitted = true;
+    const check = () => { if (!permitted) throw Error('App receipt revoked'); };
+    const read = <T>(body: () => Promise<T>) => authority.readAppResource(uri, signal, check, body);
+    await expect(read(() => connected.client.readResource('ui://fixture/foo'))).rejects.toThrow();
+    await expect(read(() => connected.client.callTool('mutate', {}))).rejects.toThrow();
+    expect(reads).toBe(0);
+    const after = Promise.withResolvers<void>();
+    let late!: Promise<boolean>;
+    const raw = await read(() => {
+      late = after.promise.then(() => connected.client.readResource(uri)).then(() => true, () => false);
+      return connected.client.readResource(uri);
+    });
+    after.resolve();
+    expect(await late).toBe(false);
     expect(reads).toBe(1);
+    await expect(read(async () => {
+      const answer = await connected.client.readResource(uri);
+      permitted = false;
+      return answer;
+    })).rejects.toThrow('App receipt revoked');
+    expect(reads).toBe(2);
+    expect(calls).toBe(0);
     expect(readMcpAppResource(uri, raw)).toEqual({ html, origins: { connectDomains: [], resourceDomains: ['https://*.example.test'], frameDomains: [], baseUriDomains: [] },
       requestedPermissions: ['geolocation'], requestedDomain: undefined, prefersBorder: false });
   } finally { await authority.cleanup(() => connected.client.close()); }
