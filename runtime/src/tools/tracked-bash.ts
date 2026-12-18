@@ -47,6 +47,8 @@ export interface TrackedBashOperationsOptions {
    * Only literal true authorizes execution; throws and non-booleans fail closed.
    */
   validateSpawn?: () => boolean;
+  /** Optional bounded capture before the SDK delivery limit. */
+  captureOutput?: (chunk: Buffer) => void;
 }
 
 const POWERSHELL_ARGS = ["-NoProfile", "-Command"];
@@ -185,7 +187,7 @@ export function resolveShellCandidates(options: ResolveShellConfigOptions = {}):
   return candidates;
 }
 
-function createTrackedShellOperations(resolveCandidates: () => ShellConfig[], validateSpawn?: () => boolean): BashOperations {
+function createTrackedShellOperations(resolveCandidates: () => ShellConfig[], validateSpawn?: () => boolean, captureOutput?: (chunk: Buffer) => void): BashOperations {
   return {
     exec: (command, cwd, { onData, signal, timeout, env }) => {
       return new Promise((resolve, reject) => {
@@ -411,6 +413,7 @@ function createTrackedShellOperations(resolveCandidates: () => ShellConfig[], va
             function onData(chunk: Buffer) {
               if (settled) return;
               try {
+                captureOutput?.(chunk);
                 prepareBashSpoolTempDirForChunk(spoolCompatibility, chunk);
               } catch (error) {
                 cleanupSpawnedListeners();
@@ -478,7 +481,7 @@ export function createTrackedBashOperations(options: TrackedBashOperationsOption
   return createTrackedShellOperations(() => {
     const shellPath = typeof options.shellPath === "function" ? options.shellPath() : options.shellPath;
     return resolveShellCandidates({ shellPath });
-  }, options.validateSpawn);
+  }, options.validateSpawn, options.captureOutput);
 }
 
 /** Create Windows PowerShell-only tool operations. */

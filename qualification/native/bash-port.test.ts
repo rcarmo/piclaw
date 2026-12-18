@@ -294,3 +294,34 @@ test(`public Harness disk reopen does not replay a ${phase} unsafe actual bash c
   // Graceful same-process close/abort/reopen only. No SIGKILL/exactly-once assertion.
 }));
 }
+
+test('native Bash keeps initial and final diagnostics beyond the live cap, without changing its structured result', () => disk(async directory => {
+  const live: string[] = [], receipt = { file: null };
+  const tool = createHostBashTool({ cwd: directory, shellPath: '/bin/bash', authority: { assertAllowed() {} } });
+  const api = { callId: 'bounded-diagnostics', taskId: 1, output: (s: string) => live.push(s), details: async () => {},
+    commit: async (run: (tx: object) => Promise<void>) => run({ doc: async () => receipt }),
+  } as unknown as ToolExecutionApi;
+  const result = await tool.execute({ command: "printf 'first diagnostic\n'; printf 'download 1%%\rdownload 99%%\r\n'; seq 1 80000; printf 'last diagnostic\n'; exit 7", timeout: 5 }, api, context);
+  const output = text({ content: result.output! });
+  expect(output).toContain('first diagnostic');
+  expect(output).toContain('download 99%');
+  expect(output).not.toContain('download 1%');
+  expect(output).toContain('Middle omitted');
+  expect(output).toContain('last diagnostic');
+  expect(output).toContain('Command exited with code 7');
+  expect(Buffer.byteLength(output)).toBeLessThan(13 * 1024);
+  expect(result.isError).toBe(true);
+  expect(result.structuredOutput).toMatchObject({ exit_code: 7 });
+  expect(JSON.stringify(result.structuredOutput)).not.toContain('Middle omitted');
+  expect(live.join('')).not.toContain('Middle omitted');
+  expect(receipt.file).not.toBeNull();
+  expect(tool.replay).toBe('unsafe');
+}));
+
+test('native Bash collapses short progress output only in the final preview', () => disk(async directory => {
+  const tool = createHostBashTool({ cwd: directory, shellPath: '/bin/bash', authority: { assertAllowed() {} } });
+  const api = { callId: 'progress-preview', output() {}, async details() {} } as unknown as ToolExecutionApi;
+  const result = await tool.execute({ command: "printf 'start\r\nstep 1\rstep 2\r\nend'", timeout: 2 }, api, context);
+  expect(text({ content: result.output! })).toBe('start\nstep 2\nend');
+  expect(JSON.stringify(result.structuredOutput)).toContain('step 1');
+}));

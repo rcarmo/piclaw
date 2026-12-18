@@ -2,6 +2,7 @@ import { createBashTool, type BashToolOptions } from "../../src/durable-legacy-s
 import { defineTool } from "@earendil-works/pi-durable";
 import {retainBashOutputFile} from './saved-bash-output.ts';
 import {projectBashOutput} from './bash-output.ts';
+import { captureBashDiagnostics } from './bash-diagnostics.ts';
 import type { JsonValue } from "@earendil-works/chord/json";
 import { createTrackedBashOperations, type TrackedBashOperationsOptions } from "../../../runtime/src/tools/tracked-bash.ts";
 
@@ -38,10 +39,12 @@ export function createHostBashTool(options: {
         try { options.authority.assertAllowed(); sourceGuard?.(); }
         catch { throw new Error("Bash execution no longer authorized"); }
       };
+      const diagnostics = captureBashDiagnostics();
       const tool = createBashTool(options.cwd, {
         ...options.toolOptions,
         operations: createTrackedBashOperations({
           shellPath: options.shellPath,
+          captureOutput: diagnostics.append,
           validateSpawn: () => { assertAllowed(); return true; },
         }),
       });
@@ -73,7 +76,13 @@ export function createHostBashTool(options: {
         if(result.details?.fullOutputPath)await retainBashOutputFile(api,result.details.fullOutputPath,assertAllowed);
         assertAllowed();
         const execution=projectBashOutput(result.structuredContent,result.details);
-        return { output: result.content, details: execution?{...result.details,exitCode:execution.exitCode,truncated:execution.truncated??false}:result.details as JsonValue | undefined,
+        const preview = diagnostics.preview();
+        const output = preview === undefined || !execution ? result.content : [{ type: 'text' as const, text: [
+          preview.trimEnd() || '(no output)',
+          execution.fullOutputPath && `[Saved shell output (capture is bounded): ${execution.fullOutputPath}]`,
+          execution.exitCode !== 0 && `Command exited with code ${execution.exitCode}`,
+        ].filter(Boolean).join('\n\n') }];
+        return { output, details: execution?{...result.details,exitCode:execution.exitCode,truncated:execution.truncated??false}:result.details as JsonValue | undefined,
           structuredOutput: result.structuredContent as JsonValue | undefined, isError: result.isError };
       } catch {
         await updates;

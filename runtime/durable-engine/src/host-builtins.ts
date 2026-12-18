@@ -11,6 +11,8 @@ import { createHostBashTool } from "./host-bash.js";
 import { runHostToolProcess } from "../../src/agent-pool/host-tool-process.js";
 import { createHostGrepDefinition } from "../../src/agent-pool/host-grep.js";
 
+const EDIT_EXCERPT_CHARS = 3000;
+
 /** Existing public host definitions, with fresh invocation-local operation ports.
  * Synchronous filesystem calls deliberately close the check/async-write gap: the
  * owner check and syscall share one JS turn, even after SDK path/queue awaits.
@@ -99,8 +101,24 @@ export function createHostBuiltinTools(options: {
         assert();
         // These SDK builtins use their captured cwd without an extension context.
         // No session, extension host, nested tool access or private state is fabricated.
-        try { return await tool.execute(call.toolCallId, args, signal, call.onUpdate, undefined as never); }
-        finally {
+        try {
+          const result = await tool.execute(call.toolCallId, args, signal, call.onUpdate, undefined as never);
+          if (result.isError) return result;
+          if (name === "edit" && result.details && typeof result.details === "object" && !Array.isArray(result.details)) {
+            const { diff } = result.details;
+            if (typeof diff === "string" && diff) {
+              const end = diff.lastIndexOf("\n", EDIT_EXCERPT_CHARS);
+              const excerpt = diff.length <= EDIT_EXCERPT_CHARS ? diff : `${diff.slice(0, end >= 0 ? end : 0)}\n[Diff excerpt limited.]`;
+              return { ...result, content: [...result.content, { type: "text" as const, text: excerpt }] };
+            }
+          }
+          if (name === "read" && args && typeof args === "object" && "path" in args && typeof args.path === "string" && result.content.some(item => item.type === "image")) {
+            const filename = JSON.stringify(args.path).slice(0, 1024);
+            return { ...result, content: result.content.map(item => item.type === "text" && item.text.startsWith("Read image file [")
+              ? { ...item, text: `Read image ${filename} ${item.text.slice("Read image file ".length)}` } : item) };
+          }
+          return result;
+        } finally {
           // SDK find rejects on abort before its custom glob finishes. Retain
           // invocation ownership until our child and readers have actually joined.
           await pending?.catch(() => {});
