@@ -5,6 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BACKGROUND_CONTEXT as context, withAbortSignal } from "../../runtime/durable-engine/qualification/context.ts";
 import { createHostBuiltinTools } from "../../runtime/durable-engine/src/host-builtins.ts";
+import { createModels, createProvider, type AssistantMessage, type Model } from '../../runtime/durable-engine/qualification/ai.ts';
+import { AssistantMessageEventStream } from '../../runtime/durable-engine/qualification/event-stream.ts';
+import { Harness, MemoryStorage, createRegistry, defineExtension } from '../../runtime/durable-engine/qualification/durable.ts';
 
 import { listTrackedProcesses, killProcessTree } from "../../runtime/src/utils/process-tracker.js";
 
@@ -85,6 +88,67 @@ test("existing host builtins execute read/write/edit/ls/find/bash with actual fi
     expect(JSON.stringify((await run("grep", { pattern: "after", path: "nested" })).output)).toContain("a.txt:1: after");
     expect(createHostBuiltinTools({ cwd, authority: { assertAllowed() {} }, names: ["read"] }).map(tool => tool.name)).toEqual(["read"]);
   } finally { rmSync(cwd, { recursive: true, force: true }); }
+});
+
+for (const outcome of ['overlap', 'unknown', 'authority'] as const) test(`native edit projects ${outcome} safely through the Harness`, async () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'host-edit-validation-'));
+  const path = 'PRIVATE_EDIT_PATH.txt';
+  const original = 'PRIVATE_FIRST_LINE\r\nPRIVATE_SECOND_LINE\r\n';
+  writeFileSync(join(cwd, path), original);
+  let checks = 0;
+  const [tool] = createHostBuiltinTools({ cwd, names: ['edit'], authority: { assertAllowed() {} },
+    captureSourceGuard: async () => () => {
+      if (++checks === 4 && outcome === 'authority') {
+        // A transient failure at the write fence has the SDK's exact overlap
+        // spelling; a later successful check must not turn it into validation.
+        throw Error(`edits[0] and edits[1] overlap in ${path}. Merge them into one edit or target disjoint regions.`);
+      }
+    },
+  });
+  const registry = createRegistry();
+  const extension = defineExtension({ name: 'host-edit-validation', tools: [tool!] });
+  registry.install(extension);
+  const model: Model<'openai-completions'> = { id: 'fixture', name: 'Fixture', provider: 'host-edit-validation', api: 'openai-completions',
+    baseUrl: 'https://fixture.invalid', input: ['text'], reasoning: false, contextWindow: 10000, maxTokens: 100,
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } };
+  const stream = (_model: unknown, transcript: { messages: readonly { role: string }[] }) => {
+    const call = transcript.messages.at(-1)?.role === 'user';
+    const args = { path: outcome === 'unknown' ? `${path}/not-a-file` : path, edits: [
+      { oldText: outcome === 'overlap' ? 'PRIVATE_FIRST_LINE\nPRIVATE_SECOND_LINE' : 'PRIVATE_FIRST_LINE', newText: 'PRIVATE_REPLACEMENT' },
+      { oldText: 'PRIVATE_SECOND_LINE', newText: 'PRIVATE_OTHER_REPLACEMENT' },
+    ] };
+    const message: AssistantMessage = { role: 'assistant', api: model.api, provider: model.provider, model: model.id,
+      timestamp: 1, stopReason: call ? 'toolUse' : 'stop',
+      content: call ? [{ type: 'toolCall', id: 'edit-validation', name: 'edit', arguments: args }] : [{ type: 'text', text: 'done' }],
+      usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0,
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } } };
+    const output = new AssistantMessageEventStream();
+    output.push({ type: 'done', reason: call ? 'toolUse' : 'stop', message }); output.end(); return output;
+  };
+  const forbidden = async (): Promise<never> => { throw Error('Ambient credentials forbidden'); };
+  const models = createModels({ authContext: { env: forbidden, fileExists: forbidden } });
+  models.setProvider(createProvider({ id: model.provider, models: [model],
+    auth: { apiKey: { name: 'Fixture', resolve: async () => ({ auth: {}, source: 'fixture' }) } },
+    api: { stream, streamSimple: stream } }));
+  const harness = await Harness.open(new MemoryStorage(), { models, registry }, context);
+  try {
+    const root = await harness.root(context, { agent: { model: { provider: model.provider, modelId: model.id }, extensions: [extension], tools: [tool!] } });
+    const input = { type: 'input' as const, requestId: 'edit-validation', content: 'edit fixture' };
+    await (await root.submit(input, context)).wait(context);
+    expect(readFileSync(join(cwd, path), 'utf8')).toBe(original);
+    const entries = (await root.entries({}, 100, undefined, context)).items;
+    const results = entries.flatMap(entry => entry.model ?? []).filter(message => message.role === 'toolResult');
+    expect(results).toHaveLength(1);
+    expect(results[0]?.isError).toBe(true);
+    const output = JSON.stringify(results[0]?.content);
+    expect(output).toContain(outcome === 'overlap' ? 'Edit replacements overlap. Merge them into one edit or target disjoint regions.' : 'Host tool execution failed');
+    expect(output).not.toContain('PRIVATE_');
+    expect(tool?.replay).toBe('unsafe');
+    const before = checks;
+    await (await root.submit(input, context)).wait(context);
+    expect(checks).toBe(before);
+    expect(readFileSync(join(cwd, path), 'utf8')).toBe(original);
+  } finally { await harness.close(context); rmSync(cwd, { recursive: true, force: true }); }
 });
 
 test("revocation after SDK read await prevents actual edit write; no private errors escape", async () => {

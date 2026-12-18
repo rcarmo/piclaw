@@ -56,9 +56,36 @@ export function createHostBuiltinTools(options: {
       case "write": return createWriteToolDefinition(cwd, { operations: {
         writeFile, mkdir: async path => { assert(); mkdirSync(path, { recursive: true }); },
       } }) as unknown as Definition;
-      case "edit": return createEditToolDefinition(cwd, { operations: {
-        readFile, writeFile, access: async path => { assert(); accessSync(path, constants.R_OK | constants.W_OK); },
-      } }) as unknown as Definition;
+      case "edit": {
+        let validating = false;
+        const edit = createEditToolDefinition(cwd, { operations: {
+          async readFile(path) {
+            assert();
+            const bytes = readFileSync(path);
+            validating = true;
+            return bytes;
+          },
+          writeFile(path, content) {
+            validating = false;
+            return writeFile(path, content);
+          },
+          access: async path => { assert(); accessSync(path, constants.R_OK | constants.W_OK); },
+        } });
+        const execute: typeof edit.execute = async (...call) => {
+          try { return await edit.execute(...call); }
+          catch (error) {
+            // The pinned SDK validates inside its mutation queue, after the
+            // authorised read and before any write. Do not reinterpret a
+            // filesystem or authority failure, even with identical spelling.
+            if (!validating || signal?.aborted || !(error instanceof Error)) throw error;
+            const suffix = ` overlap in ${call[1].path}. Merge them into one edit or target disjoint regions.`;
+            if (!error.message.endsWith(suffix) || !/^edits\[\d+\] and edits\[\d+\]$/.test(error.message.slice(0, -suffix.length))) throw error;
+            assert();
+            return { isError: true, content: [{ type: "text", text: "Edit replacements overlap. Merge them into one edit or target disjoint regions." }] };
+          }
+        };
+        return { ...edit, execute } as unknown as Definition;
+      }
       case "ls": return createLsToolDefinition(cwd, { operations: {
         exists, stat, readdir: path => { assert(); return readdirSync(path); },
       } }) as unknown as Definition;
