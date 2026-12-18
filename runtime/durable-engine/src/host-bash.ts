@@ -76,13 +76,14 @@ export function createHostBashTool(options: {
         if(result.details?.fullOutputPath)await retainBashOutputFile(api,result.details.fullOutputPath,assertAllowed);
         assertAllowed();
         const execution=projectBashOutput(result.structuredContent,result.details);
-        const preview = diagnostics.preview();
-        const output = preview === undefined || !execution ? result.content : [{ type: 'text' as const, text: [
-          preview.trimEnd() || '(no output)',
+        const preview = execution && diagnostics.preview(execution.exitCode === 0);
+        const output = !preview ? result.content : [{ type: 'text' as const, text: [
+          preview.text.trimEnd() || '(no output)',
           execution.fullOutputPath && `[Saved shell output (capture is bounded): ${execution.fullOutputPath}]`,
+          result.details?.fullOutputError && '[Shell output could not be saved.]',
           execution.exitCode !== 0 && `Command exited with code ${execution.exitCode}`,
         ].filter(Boolean).join('\n\n') }];
-        return { output, details: execution?{...result.details,exitCode:execution.exitCode,truncated:execution.truncated??false}:result.details as JsonValue | undefined,
+        return { output, details: execution?{...result.details,exitCode:execution.exitCode,truncated:!!(execution.truncated || result.details?.truncation?.truncated || preview?.omitted)}:result.details as JsonValue | undefined,
           structuredOutput: result.structuredContent as JsonValue | undefined, isError: result.isError };
       } catch {
         await updates;

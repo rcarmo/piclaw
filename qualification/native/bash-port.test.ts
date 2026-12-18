@@ -305,7 +305,7 @@ test('native Bash keeps initial and final diagnostics beyond the live cap, witho
   const output = text({ content: result.output! });
   expect(output).toContain('first diagnostic');
   expect(output).toContain('download 99%');
-  expect(output).not.toContain('download 1%');
+  expect(output).toContain('download 1%'); // Nonzero exit preserves all CR frames in the preview.
   expect(output).toContain('Middle omitted');
   expect(output).toContain('last diagnostic');
   expect(output).toContain('Command exited with code 7');
@@ -324,4 +324,29 @@ test('native Bash collapses short progress output only in the final preview', ()
   const result = await tool.execute({ command: "printf 'start\r\nstep 1\rstep 2\r\nend'", timeout: 2 }, api, context);
   expect(text({ content: result.output! })).toBe('start\nstep 2\nend');
   expect(JSON.stringify(result.structuredOutput)).toContain('step 1');
+}));
+
+test('native Bash preserves stderr diagnostics between progress frames on success', () => disk(async directory => {
+  const tool = createHostBashTool({ cwd: directory, shellPath: '/bin/bash', authority: { assertAllowed() {} } });
+  const api = { callId: 'mixed-preview', output() {}, async details() {} } as unknown as ToolExecutionApi;
+  const result = await tool.execute({ command: "printf 'progress 1\\r'; sleep 0.05; printf 'diagnostic on stderr' >&2; sleep 0.05; printf '\\rprogress 2\\n'", timeout: 2 }, api, context);
+  expect(text({ content: result.output! })).toContain('diagnostic on stderr');
+  expect(result.structuredOutput).toMatchObject({ exit_code: 0 });
+}));
+
+test('native Bash preserves the line budget for short lines and marks preview-only omissions', () => disk(async directory => {
+  const tool = createHostBashTool({ cwd: directory, shellPath: '/bin/bash', authority: { assertAllowed() {} } });
+  const api = { callId: 'preview-omissions', taskId: 1, output() {}, async details() {},
+    async commit(run: (tx: object) => Promise<void>) { await run({ doc: async () => ({}) }); },
+  } as unknown as ToolExecutionApi;
+  for (const command of ["printf 'first diagnostic\\n'; yes x | head -n 3500; printf 'last diagnostic\\n'", "printf 'first diagnostic\\n%013500d\\nlast diagnostic\\n' 0"]) {
+    const result = await tool.execute({ command, timeout: 3 }, api, context);
+    const output = text({ content: result.output! });
+    expect(output.split('\n').length).toBeLessThanOrEqual(2000);
+    expect(output).toContain('first diagnostic');
+    expect(output).toContain('last diagnostic');
+    expect(output).toContain('Middle omitted');
+    expect(result.details).toMatchObject({ truncated: true });
+    expect(result.structuredOutput).toMatchObject({ truncated: false });
+  }
 }));

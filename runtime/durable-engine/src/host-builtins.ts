@@ -107,8 +107,18 @@ export function createHostBuiltinTools(options: {
           if (name === "edit" && result.details && typeof result.details === "object" && !Array.isArray(result.details)) {
             const { diff } = result.details;
             if (typeof diff === "string" && diff) {
-              const end = diff.lastIndexOf("\n", EDIT_EXCERPT_CHARS);
-              const excerpt = diff.length <= EDIT_EXCERPT_CHARS ? diff : `${diff.slice(0, end >= 0 ? end : 0)}\n[Diff excerpt limited.]`;
+              let excerpt = diff;
+              if (diff.length > EDIT_EXCERPT_CHARS) {
+                // Prefer a complete line, but do not spend the entire receipt
+                // on context when the first changed line alone is very wide.
+                const end = diff.lastIndexOf("\n", EDIT_EXCERPT_CHARS);
+                excerpt = diff.slice(0, Math.max(0, end));
+                if (!/^[+-]/m.test(excerpt)) {
+                  const start = diff.search(/^[+-]/m);
+                  excerpt = diff.slice(Math.max(0, start), Math.max(0, start) + EDIT_EXCERPT_CHARS).replace(/[\uD800-\uDBFF]$/, "");
+                }
+                excerpt += "\n[Diff excerpt limited.]";
+              }
               return { ...result, content: [...result.content, { type: "text" as const, text: excerpt }] };
             }
           }

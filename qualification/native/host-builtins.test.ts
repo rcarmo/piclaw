@@ -249,3 +249,18 @@ test('edit receipts show a bounded diff and image reads label the requested path
     expect(image.output).toContainEqual(expect.objectContaining({ type: 'image', mimeType: 'image/png', data: png }));
   } finally { rmSync(cwd, { recursive: true, force: true }); }
 });
+
+test('an edit with a very wide line still returns a changed fragment, not just an omission note', async () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'host-wide-edit-receipt-'));
+  const [tool] = createHostBuiltinTools({ cwd, names: ['edit'], authority: { assertAllowed() {} } });
+  try {
+    const end = 'x'.repeat(5000);
+    writeFileSync(join(cwd, 'wide.txt'), `CONTEXT ${end}\nORIGINAL ${end}\n`);
+    const result = await tool!.execute({ path: 'wide.txt', edits: [{ oldText: 'ORIGINAL', newText: 'CHANGED' }] } as never, api as never, context);
+    const excerpt = result.output?.filter(item => item.type === 'text').map(item => item.text).at(-1) ?? '';
+    expect(excerpt.length).toBeLessThan(3050);
+    expect(excerpt).toContain('ORIGINAL xxx');
+    expect(excerpt).toContain('Diff excerpt limited');
+    expect(result.details).toMatchObject({ diff: expect.stringContaining(`CHANGED ${end}`) });
+  } finally { rmSync(cwd, { recursive: true, force: true }); }
+});
