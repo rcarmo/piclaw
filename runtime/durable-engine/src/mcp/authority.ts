@@ -7,10 +7,10 @@ export function createMcpAuthority(options:{assertOwner():void;assertCleanupOwne
  const scopes=new AsyncLocalStorage<Invocation>();
  const metadata=new Set(['initialize','server/discover','notifications/initialized','ping','tools/list','resources/list','resources/templates/list']);
  return{
-  async invoke<T>(api:ToolExecutionApi,context:Context,body:()=>Promise<T>):Promise<T>{
+  async invoke<T>(api:ToolExecutionApi,context:Context,body:()=>Promise<T>,assertPublication?:()=>void):Promise<T>{
    options.assertOwner();options.assertConnection();context.abortSignal?.throwIfAborted();
    const source=await options.captureSource(api);
-   const check=()=>{options.assertOwner();options.assertConnection();context.abortSignal?.throwIfAborted();source();};
+   const check=()=>{options.assertOwner();options.assertConnection();context.abortSignal?.throwIfAborted();source();assertPublication?.();};
    check();return scopes.run({kind:'call',check},async()=>{const result=await body();check();return result;});
   },
   /** Run only the existing client's disposal under an explicit bounded cleanup grant. */

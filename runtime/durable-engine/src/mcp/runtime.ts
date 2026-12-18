@@ -69,12 +69,15 @@ export function createMcpRuntime(options:McpRuntimeOptions){
    let disposal:Promise<boolean>|undefined;attempt.dispose=()=>disposal??=discard(authority,connection);
    const onClose=connection.client.onClose(()=>failed(slot,attempt,new McpConnectionClosedError()));
    const publish=(tools:McpTool[])=>{
+    const assertPublication=()=>{
+     if(attempt.publication!==next)throw Error('MCP catalogue changed; discover the tool again');
+    };
     const next=mcpToolsExtension(slot.config,tools,async id=>{
      const identity=await options.resolveAgent(id);options.assertOwner();
      if(!live(slot,attempt)||attempt.publication!==next||!identity||identity.readOnly)throw Error('MCP catalogue, connection or conversation changed; discover the tool again');
      if(connection.client.connectionState!=='connected')throw Error('MCP connection is recovering');
      connection.assertCurrent?.();return connection.client;
-    },error=>{if(lostMcpSession(error))failed(slot,attempt,error);},authority);
+    },error=>{if(lostMcpSession(error))failed(slot,attempt,error);},authority,assertPublication);
     options.registry.install(next);attempt.publication=next;
     statuses.set(slot.config.id,{state:'connected',tools:tools.map(t=>t.name),message:'Connected'});
    };

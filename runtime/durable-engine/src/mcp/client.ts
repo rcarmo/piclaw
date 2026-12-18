@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { Value } from "typebox/value";
 import type { Context } from "@earendil-works/chord/context";
 import type {McpAuthority} from './authority.ts';
+import { readMcpAppDeclaration } from './app-declaration.ts';
 export type McpHttpConnection = {id:string;name:string;url:string;bearer:string;auth?:'none'|'bearer'|'oauth';allowHttp:boolean;timeoutSeconds:number};
 export function mcpEndpoint(value:string,allowHttp=false):string {
   const url = new URL(value);
@@ -68,9 +69,11 @@ export function mcpToolAlias(config:McpToolOwner,method:'tool'|'resource',remote
   return `mcp__v2_${label}_${digest}_v2`;
 }
 /** Register actual MCP tools behind code mode. Every call rechecks source authority and credential revision. */
-export function mcpToolsExtension(config:McpToolOwner,tools:readonly McpTool[],clientFor:(conversationId:ConversationId,context:Context) => Promise<McpClient>,onFailure?:(error:Error)=>void,authority?:Pick<McpAuthority,'invoke'>) {
+export function mcpToolsExtension(config:McpToolOwner,tools:readonly McpTool[],clientFor:(conversationId:ConversationId,context:Context) => Promise<McpClient>,onFailure?:(error:Error)=>void,authority?:Pick<McpAuthority,'invoke'>,assertPublication?:()=>void) {
   const details=(tool:string)=>({mcpConnectionId:config.id,mcpConnectionRevision:config.revision??0,mcpServer:config.name,mcpTool:tool});
-  const registered = tools.map(tool => defineTool({
+  // Code Mode has a single registry for discovery and invocation. Do not
+  // install app-only tools here, even when the host does not advertise Apps.
+  const registered = tools.filter(tool => readMcpAppDeclaration(tool._meta).model).map(tool => defineTool({
     name:mcpToolAlias(config,'tool',tool.name),description:tool.description ?? tool.name,parameters:Type.Unsafe<JsonObject>(normalizeMcpInputSchema(tool.inputSchema)),structuredOutputSchema:tool.outputSchema??Type.String(),
     callers:["tools"],replay:"unsafe",
     async execute(args,api,context) {
@@ -105,7 +108,7 @@ export function mcpToolsExtension(config:McpToolOwner,tools:readonly McpTool[],c
     try {return {structuredOutput:JSON.parse(JSON.stringify(await client.readResource(args.uri,{signal:context.abortSignal}))),details:details("resource_read")};}
     catch (error) {context.abortSignal?.throwIfAborted();if(error instanceof Error)onFailure?.(error);throw new Error(mcpFailure(error));}
   }})];
-  const exposed=[...registered,...resources].map(tool=>({...tool,deferred:true as const,execute(args:never,api:Parameters<typeof tool.execute>[1],context:Context){return authority?authority.invoke(api,context,()=>tool.execute(args,api,context)):tool.execute(args,api,context);}}));
+  const exposed=[...registered,...resources].map(tool=>({...tool,deferred:true as const,execute(args:never,api:Parameters<typeof tool.execute>[1],context:Context){return authority?authority.invoke(api,context,()=>tool.execute(args,api,context),assertPublication):tool.execute(args,api,context);}}));
   if(new Set(exposed.map(tool=>tool.name)).size!==exposed.length)throw Error('MCP catalogue contains duplicate tool identities');
   return defineExtension({name:`piclaw.mcp.${config.id}`,tools:exposed});
 }

@@ -86,3 +86,82 @@ test('current native HTTP uncertain disposal retains one rejected runtime close 
   await runtime.attach();await runtime.ready();expect(runtime.status('fixture')?.state).toBe('connected');const pending=runtime.close();expect(runtime.close()).toBe(pending);const outcome=await pending.then(()=>null,error=>error);expect(outcome).toBeInstanceOf(AggregateError);expect(await runtime.close().then(()=>null,error=>error)).toBe(outcome);expect(close).toHaveBeenCalledTimes(1);expect(runtime.status('fixture')).toBeUndefined();
  }finally{close.mockRestore();database.close();restore();}
 });
+
+test('SEP-1865: app-only tool aliases are not callable or discoverable through the Durable registry', async () => {
+  const { mcpToolAlias } = await import('../../runtime/durable-engine/src/mcp/client.ts');
+  const methods: string[] = [];
+  const registry = createRegistry(), db = new Database(':memory:');
+  const store = new McpConnectionStore(db, () => {});
+  await store.save({ id: config.id, name: config.name, url: config.url, workspaceId: 'fixture', enabled: true,
+    transport: 'http', auth: 'none', allowHttp: false, timeoutSeconds: 2 });
+  const uri = 'ui://fixture/dashboard';
+  const tools = [
+    { name: 'dashboard', _meta: { ui: { resourceUri: uri } } },
+    { name: 'mutate_app_only', _meta: { ui: { resourceUri: uri, visibility: ['app'] } } },
+    { name: 'bad_visibility', _meta: { ui: { resourceUri: uri, visibility: ['other'] } } },
+    { name: 'fallback', _meta: { ui: { resourceUri: 'https://fixture.invalid/not-an-app', visibility: ['model'] } } },
+  ].map(tool => ({ ...tool, inputSchema: { type: 'object' } }));
+  const runtime = createMcpRuntime({ registry, store, assertOwner() {}, resolveAgent: async () => ({ readOnly: false }),
+    captureSource: async () => () => {}, async connect(_row, authority, signal) {
+      const connected = await connectMcpHttp({ ...config, auth: 'none' }, async (input, init) => {
+        const request = new Request(input, init);
+        if (request.method !== 'POST') return new Response(null, { status: 405 });
+        const rpc = await request.json() as { id?: number; method: string; params?: { protocolVersion?: string; capabilities?: { extensions?: unknown } } };
+        methods.push(rpc.method);
+        if (rpc.id === undefined) return new Response(null, { status: 202 });
+        if (rpc.method === 'initialize') expect(rpc.params?.capabilities?.extensions).toBeUndefined();
+        const result = rpc.method === 'initialize' ? { protocolVersion: rpc.params?.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'fixture', version: '1' } }
+          : rpc.method === 'tools/list' ? { tools } : {};
+        return Response.json({ jsonrpc: '2.0', id: rpc.id, result });
+      }, undefined, signal, authority);
+      return { ...connected, close: () => connected.client.close() };
+    } });
+  try {
+    await runtime.attach(); await runtime.ready();
+    expect(runtime.status(config.id)?.state).toBe('connected');
+    const extension = registry.snapshot().extension(`piclaw.mcp.${config.id}`)!;
+    const visible = await runtime.visibleAgent(1 as never, { extensions: [extension], callable: [...extension.tools!], tools: [], deferred: [], sections: [], thinkingLevel: 'off' }, context);
+    const aliases = visible.callable.map(tool => tool.name);
+    for (const name of ['dashboard', 'fallback']) expect(aliases).toContain(mcpToolAlias(config, 'tool', name));
+    for (const name of ['mutate_app_only', 'bad_visibility']) {
+      const alias = mcpToolAlias(config, 'tool', name);
+      expect(aliases).not.toContain(alias);
+      expect(extension.tools?.find(tool => tool.name === alias)).toBeUndefined();
+    }
+    expect(methods).toEqual(['initialize', 'notifications/initialized', 'tools/list']);
+  } finally { await runtime.close(); db.close(); }
+});
+
+test('catalogue revocation during request preparation is checked at the physical send fence', async () => {
+  const { mcpToolsExtension } = await import('../../runtime/durable-engine/src/mcp/client.ts');
+  const entered = Promise.withResolvers<void>(), release = Promise.withResolvers<void>();
+  let calls = 0, current = true;
+  const restore = endpoint(async () => { calls++; });
+  const authority = createMcpAuthority({ assertOwner() {}, assertConnection() {}, captureSource: async () => () => {} });
+  const connected = await connectMcpHttp(config, fetch, undefined, undefined, authority);
+  try {
+    const [tool] = mcpToolsExtension(config, connected.tools, async () => connected.client, undefined, authority,
+      () => { if (!current) throw Error('Superseded catalogue'); }).tools!;
+    const result = tool!.execute({ message: 'not sent' } as never, {
+      async details() { entered.resolve(); await release.promise; },
+    } as never, context).then(() => false, () => true);
+    await entered.promise;
+    current = false; release.resolve();
+    expect(await result).toBe(true);
+    expect(calls).toBe(0);
+  } finally { release.resolve(); await authority.cleanup(() => connected.client.close()); restore(); }
+});
+
+test('SEP-1865 declaration preserves exact resource keys and keeps visibility independent of URI validity', async () => {
+  const { readMcpAppDeclaration } = await import('../../runtime/durable-engine/src/mcp/app-declaration.ts');
+  const uri = 'ui://fixture/%66oo?view=1';
+  expect(readMcpAppDeclaration({ ui: { resourceUri: uri } })).toEqual({ model: true, app: true, resourceUri: uri });
+  expect(readMcpAppDeclaration(undefined)).toEqual({ model: true, app: true, resourceUri: undefined });
+  for (const invalid of ['https://fixture.invalid', 'ui://', 'ui://user:pass@fixture/panel', 'ui://fixture/a\\b', 'ui://fixture/new\nline', 'ui://fixture/' + 'a'.repeat(2048)]) {
+    expect(readMcpAppDeclaration({ ui: { resourceUri: invalid, visibility: ['app'] } })).toEqual({ model: false, app: true, resourceUri: undefined });
+  }
+  expect(readMcpAppDeclaration({ ui: { visibility: ['model'] } })).toEqual({ model: true, app: false, resourceUri: undefined });
+  for (const visibility of [[], null, 'model', ['model', 'unknown']]) {
+    expect(readMcpAppDeclaration({ ui: { visibility } })).toMatchObject({ model: false, app: false });
+  }
+});
