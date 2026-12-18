@@ -255,15 +255,25 @@ test('MCP App open grants no payload outside the exact saved reply, request and 
   const workspaceId = await withAddonLocalRequest(request(), async context => context?.workspaceId);
   expect(workspaceId).toBeDefined();
   const sample = sampleTurn();
+  const turn = { ...sample, entries: [
+    ...sample.entries.slice(0, 6),
+    { id: 39, kind: 'piclaw.mcp-app-receipt', byTaskId: 32, data: { key: 'nested', taskId: 90 } },
+    result(40, 32, 'call-c', 'codemode', []),
+  ] };
+  const detail = request();
+  const detailUrl = new URL(detail.url);
+  const pool = { getTurnEntriesForChat: async () => turn };
+  expect(await (await handleTurnActivity(pool, detailUrl)).json()).not.toHaveProperty('mcp_apps');
+  expect(await (await handleTurnActivity(pool, detailUrl, { mcpApps: true })).json()).toMatchObject({ mcp_apps: [{ entry_id: 39 }] });
+  detailUrl.searchParams.set('live', '1');
+  expect(await (await handleTurnActivity(pool, detailUrl, { mcpApps: true })).json()).not.toHaveProperty('mcp_apps');
+
   const handler = createMcpAppOpenHandler({ workspaceId: workspaceId!, assertOwner() {},
     resolveActiveTarget: target => ({ chatJid: target, branchId: branch, conversationId: 7, incarnation: 'fixture' }),
     async readTurn(target, answer) {
       expect(target.chatJid).toBe(chat); expect(answer).toBe(41);
       if (changeBranch) branch = 'different';
-      return { ...sample, entries: [
-        { id: 39, kind: 'piclaw.mcp-app-receipt', byTaskId: 32, data: { key: 'nested', taskId: 90 } },
-        result(40, 32, 'call-c', 'codemode', []),
-      ] };
+      return turn;
     },
     async open(_target, ref, _signal, check) {
       check(); opens++; expect(ref).toMatchObject({ entryId: 39, parentTaskId: 32, key: 'nested', taskId: 90 });

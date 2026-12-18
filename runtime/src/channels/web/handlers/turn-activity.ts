@@ -17,7 +17,7 @@
 
 import { getAgentMessageIdByRowId } from "../../../db/messages.js";
 import type { DurableTurnEntries } from "../../../agent-pool/durable-runtime-adapter.js";
-import { projectTurnActivity, projectTurnStepDetail, toolResultFor, toolResultImage } from "../agent/turn-activity.js";
+import { mcpAppReferencesForTool, projectTurnActivity, projectTurnStepDetail, toolResultFor, toolResultImage } from "../agent/turn-activity.js";
 import { renderToolImageThumbnail, storedToolImageThumbnail } from "../media/tool-image-thumbnails.js";
 import { emittedToolOutput } from "../agent/tool-presentation.js";
 
@@ -37,7 +37,7 @@ export function answerEntryIdFromMessageId(messageId: string): number | null {
   return Number.isSafeInteger(id) && id > 0 ? id : null;
 }
 
-export async function handleTurnActivity(pool: TurnActivityReader | undefined, url: URL): Promise<Response> {
+export async function handleTurnActivity(pool: TurnActivityReader | undefined, url: URL, options?: { mcpApps?: boolean }): Promise<Response> {
   const chatJid = url.searchParams.get("chat_jid");
   const messageId = url.searchParams.get("message_id");
   const live = url.searchParams.get("live") === "1";
@@ -78,6 +78,10 @@ export async function handleTurnActivity(pool: TurnActivityReader | undefined, u
     const emittedOffset = Number(url.searchParams.get("emitted_offset") ?? 0);
     const result = toolResultFor(turn, step.slice("tool:".length));
     detail.emitted = result ? emittedToolOutput(chatJid, result.details, result.text, Number.isSafeInteger(emittedOffset) && emittedOffset > 0 ? emittedOffset : 0) : null;
+  }
+  if (options?.mcpApps && !live && answerEntryId !== null && detail.kind === 'tool') {
+    const apps = mcpAppReferencesForTool(turn, step.slice('tool:'.length)).map(ref => ({ entry_id: ref.entryId }));
+    if (apps.length) return json({ ...detail, mcp_apps: apps });
   }
   return json(detail);
 }
