@@ -289,9 +289,67 @@ test('MCP App payload requires its exact committed nested SDK result', async () 
   expect(await read({...seen[1]!,key:'first'})).toBeUndefined();
   expect(await read({...request,conversationId:999 as ReadRequest['conversationId']})).toBeUndefined();
   expect(await read({...request,binding:{...binding,accessEpoch:'rotated'}})).toBeUndefined();
+  expect(await readCommittedMcpApp(harness,request,context,()=>{},()=>Date.now()+3_600_001)).toBeUndefined();
   await harness.close(context);
   harness=await open();
   expect(await read(request)).toMatchObject({args:{label:'first'}});
+  const {openCommittedMcpApp}=await import('../../runtime/durable-engine/src/mcp/app-open.ts');
+  const {readMcpAppResource}=await import('../../runtime/durable-engine/src/mcp/app-resource.ts');
+  const resource=readMcpAppResource(binding.uri,{contents:[{uri:binding.uri,mimeType:'text/html;profile=mcp-app',text:'<!doctype html><title>Fixture</title>'}]});
+  let reads=0, allowed=true;
+  const openApp=(source:ReadRequest, revoke=false)=>openCommittedMcpApp({harness,source,context,signal:new AbortController().signal,
+   assertSource(){if(!allowed)throw Error('App source revoked');},
+   async readApp(current,_signal,check){expect(current).toEqual(binding);reads++;if(revoke)allowed=false;return{resource,assertCurrent:check};}});
+  expect(await openApp({...request,key:'wrong'})).toBeUndefined();expect(reads).toBe(0);
+  expect(await openApp(request)).toMatchObject({resource,arguments:{label:'first'}});
+  await expect(openApp(request,true)).rejects.toThrow('App source revoked');
+  expect(reads).toBe(2);
   expect(seen).toHaveLength(2);
  }finally{finish.resolve();try{await harness.close(context);}finally{rmSync(directory,{recursive:true,force:true});}}
 },10_000);
+
+test('current MCP App read requires the exact published declaration, with no tool dispatch', async () => {
+  const db = new Database(':memory:'), store = new McpConnectionStore(db, () => {});
+  await store.save({ id: config.id, name: config.name, url: config.url, workspaceId: 'fixture', enabled: true,
+    transport: 'http', auth: 'none', allowHttp: false, timeoutSeconds: 2 });
+  const row = store.credential(config.id)!;
+  const uri = 'ui://fixture/panel', html = '<!doctype html><title>Fixture</title>';
+  let reads = 0, calls = 0;
+  const runtime = createMcpRuntime({ registry: createRegistry(), store, assertOwner() {}, appReceipts: true,
+    resolveAgent: async () => ({ readOnly: false }), captureSource: async () => () => {},
+    async connect(_row, authority, signal) {
+      const connected = await connectMcpHttp({ ...config, auth: 'none' }, async (input, init) => {
+        const request = new Request(input, init);
+        if (request.method !== 'POST') return new Response(null, { status: 405 });
+        const rpc = await request.json() as { id?: number; method: string; params: { protocolVersion?: string; uri?: string } };
+        if (rpc.id === undefined) return new Response(null, { status: 202 });
+        if (rpc.method === 'resources/read') { reads++; expect(rpc.params.uri).toBe(uri); }
+        if (rpc.method === 'tools/call') calls++;
+        const result = rpc.method === 'initialize' ? { protocolVersion: rpc.params.protocolVersion, capabilities: { resources: {}, tools: {} }, serverInfo: { name: 'fixture', version: '1' } }
+          : rpc.method === 'tools/list' ? { tools: [{ name: 'panel', inputSchema: { type: 'object' }, _meta: { ui: { resourceUri: uri } } }] }
+          : { contents: [{ uri, mimeType: 'text/html;profile=mcp-app', text: html }] };
+        return Response.json({ jsonrpc: '2.0', id: rpc.id, result });
+      }, undefined, signal, authority);
+      return { ...connected, close: () => connected.client.close() };
+    } });
+  const binding = { connectionId: config.id, tool: 'panel', uri, revision: row.revision, accessEpoch: row.accessEpoch };
+  const signal = new AbortController().signal;
+  const read = (grant = binding) => runtime.readApp(grant, signal, () => {});
+  try {
+    await runtime.attach(); await runtime.ready();
+    for (const bad of [{ uri: 'ui://fixture/other' }, { tool: 'other' }, { accessEpoch: 'stale' }, { revision: row.revision + 1 }])
+      await expect(read({ ...binding, ...bad })).rejects.toThrow('changed');
+    expect(reads).toBe(0);
+    expect((await read()).resource.html).toBe(html);
+    await expect(runtime.readApp(binding, signal, () => { throw Error('App receipt expired'); })).rejects.toThrow('App receipt expired');
+    expect(reads).toBe(1);
+    expect(calls).toBe(0);
+  } finally { await runtime.close(); db.close(); }
+});
+
+test('a hidden app-only tool cannot mask another tool with an ambiguous server name', async () => {
+  const { mcpToolsExtension } = await import('../../runtime/durable-engine/src/mcp/client.ts');
+  const visible = { name: 'same-name', inputSchema: { type: 'object' } };
+  const hidden = { ...visible, _meta: { ui: { visibility: ['app'] } } };
+  expect(() => mcpToolsExtension(config, [visible, hidden], async () => { throw Error('Unexpected invocation'); })).toThrow('duplicate tool identities');
+});

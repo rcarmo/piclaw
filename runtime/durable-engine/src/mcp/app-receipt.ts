@@ -1,19 +1,21 @@
-import { defineDocFamily, defineEntry, NestedCallDoc, ToolTask, type ConversationId, type EntryId, type Harness, type JsonObject, type NestedToolExecutionResult, type TaskId, type ToolExecutionApi } from '@earendil-works/pi-durable';
+import { defineDoc, defineDocFamily, defineEntry, NestedCallDoc, ToolTask, type ConversationId, type EntryId, type Harness, type JsonObject, type NestedToolExecutionResult, type TaskId, type ToolExecutionApi } from '@earendil-works/pi-durable';
 import type { Context } from '@earendil-works/chord/context';
-import { optionalMcpReceipt } from './codemode.ts';
+import { optionalMcpReceipt } from './receipt-commit.ts';
 import { isMcpAppResourceUri } from './app-declaration.ts';
 
 const MAX_APP_PAYLOAD_BYTES = 64 * 1024;
-type AppBinding = { connectionId: string; revision: number; accessEpoch: string; tool: string; uri: string };
+const MAX_APP_RECEIPTS = 16;
+const MAX_APP_AGE_MS = 60 * 60 * 1000;
+export type AppBinding = { connectionId: string; revision: number; accessEpoch: string; tool: string; uri: string };
 type AppPayload = { binding: AppBinding; args: JsonObject; result: JsonObject; taskId: TaskId; callId: string };
 const StagedApp = defineDocFamily({
   kind: 'piclaw.mcp-app-stage', version: 1, scope: 'task', family: true, checkpointWhen: () => false,
   initial: (_seed: null): { payload: AppPayload | null; entryId: EntryId | null } => ({ payload: null, entryId: null }),
 });
-const AppPayloads = defineDocFamily({
-  kind: 'piclaw.mcp-app-private', version: 1, scope: 'conversation', family: true,
-  history: 'latest', fork: 'initial', checkpointWhen: () => false,
-  initial: (_seed: null): { payload: AppPayload | null } => ({ payload: null }),
+const AppPayloads = defineDoc({
+  kind: 'piclaw.mcp-app-private', version: 1, scope: 'conversation',
+  history: 'latest', fork: 'initial', checkpointWhen: () => true,
+  initial: (): { items: { expiresAt: number; payload: AppPayload }[] } => ({ items: [] }),
 });
 const AppReceipt = defineEntry<{ key: string; taskId: TaskId }>('piclaw.mcp-app-receipt');
 
@@ -48,8 +50,10 @@ export async function publishMcpAppReceipt(api: ToolExecutionApi, key: string, r
     const stage = await tx.doc(StagedApp, api.taskId, key, null);
     if (stage.entryId !== null) return stage.entryId;
     if (stage.payload?.taskId !== result.taskId) return;
-    const data = await tx.doc(AppPayloads, api.conversationId, String(result.taskId), null);
-    data.payload = stage.payload;
+    const data = await tx.doc(AppPayloads, api.conversationId);
+    const now = api.now();
+    const retained = data.items.filter(item => item.expiresAt > now).slice(-(MAX_APP_RECEIPTS - 1));
+    data.items = [...retained, { expiresAt: now + MAX_APP_AGE_MS, payload: stage.payload }];
     const entry = await tx.appendEntry(AppReceipt, api.conversationId, { data: { key, taskId: result.taskId } });
     stage.entryId = entry.id;
     stage.payload = null;
@@ -59,17 +63,23 @@ export async function publishMcpAppReceipt(api: ToolExecutionApi, key: string, r
 
 /** Internal reader, not an HTTP endpoint. The caller must additionally prove
  * current browser/chat/branch ownership and revalidate the server and credentials. */
-export async function readCommittedMcpApp(harness: Harness, request: {
-  conversationId: ConversationId; parentTaskId: TaskId; key: string; taskId: TaskId; entryId: EntryId; binding: AppBinding;
-}, context: Context, assertCurrent: () => void) {
+export type AppReceiptSource = {
+  conversationId: ConversationId; parentTaskId: TaskId; key: string; taskId: TaskId; entryId: EntryId;
+};
+
+export async function readCommittedMcpApp(harness: Harness, request: AppReceiptSource & { binding?: AppBinding },
+  context: Context, assertCurrent: () => void, now = Date.now) {
   assertCurrent();
   const entry = await harness.commit(tx => tx.entry(AppReceipt, request.entryId), context);
   assertCurrent();
   if (!entry || entry.conversationId !== request.conversationId || entry.byTaskId !== request.parentTaskId ||
       entry.data.key !== request.key || entry.data.taskId !== request.taskId) return;
-  const staged = (await harness.snapshot(AppPayloads, request.conversationId, String(request.taskId), context))?.payload;
+  const stored = await harness.snapshot(AppPayloads, request.conversationId, context);
   assertCurrent();
-  if (!staged || staged.taskId !== request.taskId || staged.binding.connectionId !== request.binding.connectionId || staged.binding.revision !== request.binding.revision ||
-      staged.binding.accessEpoch !== request.binding.accessEpoch || staged.binding.tool !== request.binding.tool || staged.binding.uri !== request.binding.uri) return;
+  const staged = stored?.items.find(item => item.expiresAt > now() && item.payload.taskId === request.taskId)?.payload;
+  if (!staged || staged.taskId !== request.taskId) return;
+  const { binding } = request;
+  if (binding && (staged.binding.connectionId !== binding.connectionId || staged.binding.revision !== binding.revision ||
+      staged.binding.accessEpoch !== binding.accessEpoch || staged.binding.tool !== binding.tool || staged.binding.uri !== binding.uri)) return;
   return staged;
 }

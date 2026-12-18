@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { Value } from "typebox/value";
 import type { Context } from "@earendil-works/chord/context";
 import type {McpAuthority} from './authority.ts';
+import { stageMcpAppPayload } from './app-receipt.ts';
 import { readMcpAppDeclaration } from './app-declaration.ts';
 export type McpHttpConnection = {id:string;name:string;url:string;bearer:string;auth?:'none'|'bearer'|'oauth';allowHttp:boolean;timeoutSeconds:number};
 export function mcpEndpoint(value:string,allowHttp=false):string {
@@ -69,8 +70,9 @@ export function mcpToolAlias(config:McpToolOwner,method:'tool'|'resource',remote
   return `mcp__v2_${label}_${digest}_v2`;
 }
 /** Register actual MCP tools behind code mode. Every call rechecks source authority and credential revision. */
-export function mcpToolsExtension(config:McpToolOwner,tools:readonly McpTool[],clientFor:(conversationId:ConversationId,context:Context) => Promise<McpClient>,onFailure?:(error:Error)=>void,authority?:Pick<McpAuthority,'invoke'>,assertPublication?:()=>void) {
+export function mcpToolsExtension(config:McpToolOwner,tools:readonly McpTool[],clientFor:(conversationId:ConversationId,context:Context) => Promise<McpClient>,onFailure?:(error:Error)=>void,authority?:Pick<McpAuthority,'invoke'>,assertPublication?:()=>void, app?: { accessEpoch: string }) {
   const details=(tool:string)=>({mcpConnectionId:config.id,mcpConnectionRevision:config.revision??0,mcpServer:config.name,mcpTool:tool});
+  if (new Set(tools.map(tool => tool.name)).size !== tools.length) throw Error('MCP catalogue contains duplicate tool identities');
   // Code Mode has a single registry for discovery and invocation. Do not
   // install app-only tools here, even when the host does not advertise Apps.
   const registered = tools.filter(tool => readMcpAppDeclaration(tool._meta).model).map(tool => defineTool({
@@ -93,7 +95,10 @@ export function mcpToolsExtension(config:McpToolOwner,tools:readonly McpTool[],c
             structuredOutput = typeof value === 'string' ? value : JSON.parse(JSON.stringify(value));
           }
         }
-        return {output,structuredOutput,isError:result.isError === true,details:details(tool.name)};
+        const uri=app && readMcpAppDeclaration(tool._meta).resourceUri;
+        const taskId=uri && app && result.isError!==true && config.revision!==undefined
+          ? await stageMcpAppPayload(api,context,{uri,tool:tool.name,connectionId:config.id,revision:config.revision,accessEpoch:app.accessEpoch},args,JSON.parse(JSON.stringify(result))) : undefined;
+        return {output,structuredOutput,isError:result.isError === true,details:{...details(tool.name),...(taskId ? {mcpAppTaskId:taskId}:{})}};
       } catch (error) {context.abortSignal?.throwIfAborted();if(error instanceof Error)onFailure?.(error);throw new Error(mcpFailure(error));}
     },
   }));
