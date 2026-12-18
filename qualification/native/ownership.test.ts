@@ -137,7 +137,9 @@ test("two child contenders: one opens; SIGSTOP is not death; SIGKILL recovers pa
     expect(record).toBeDefined();
     expect(current.host.modelCalls).toBe(0);
     current.harness.resume();
-    await (await current.harness.submission(record!.id, context))!.wait(context);
+    const recovered = (await current.harness.submission(record!.id, context))!;
+    await recovered.wait(context);
+    expect((await current.settlement(recovered)).status.status).toBe("done");
     expect(current.host.modelCalls).toBe(1);
   } finally {
     for (const c of children) { c.process.kill("SIGKILL"); await c.process.exited; }
