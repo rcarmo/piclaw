@@ -49,6 +49,8 @@ export interface InteractionData {
   thread_id?: number | null;
   /** Optional one-word client screen-size hint supplied by the web UI. */
   screen_hint?: string | null;
+  /** Correlates a committed web-user row with a local saving placeholder. */
+  client_submission_id?: string;
   /** Array of media table IDs attached to this interaction. */
   media_ids?: number[];
   /** Rich content blocks (images, code, etc.) from the web channel. */

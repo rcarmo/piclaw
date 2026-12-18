@@ -12,7 +12,7 @@ export function createOptimisticComposeMessage(chatJid: string, content: string)
   clientSubmissionId: string;
 } {
   nextOptimisticPost = (nextOptimisticPost + 1) % 1000;
-  const clientSubmissionId = `compose-${Date.now()}-${nextOptimisticPost}`;
+  const clientSubmissionId = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
   const id = Date.now() * 100 + nextOptimisticPost;
   const timestamp = new Date().toISOString();
   const user_message = {

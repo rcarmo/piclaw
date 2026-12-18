@@ -1,3 +1,5 @@
+import { isSavingTimelinePost, timelineSubmissionKey } from './timeline-utils.js';
+
 export interface TimelineViewStateLike {
   currentHashtag?: unknown;
   searchQuery?: unknown;
@@ -6,6 +8,8 @@ export interface TimelineViewStateLike {
 
 export interface TimelinePostLike {
   id?: unknown;
+  chat_jid?: unknown;
+  data?: unknown;
   [key: string]: unknown;
 }
 
@@ -39,10 +43,16 @@ export function appendUniqueTimelinePost<T extends TimelinePostLike>(
   if (!Array.isArray(posts) || posts.length === 0) {
     return [nextPost];
   }
-  if (posts.some((post) => post?.id === nextPost?.id)) {
-    return posts;
+  const key = timelineSubmissionKey(nextPost);
+  const duplicate = posts.some(post => post?.id === nextPost?.id);
+  if (!key) return duplicate ? posts : [...posts, nextPost];
+  if (isSavingTimelinePost(nextPost)) {
+    return duplicate || posts.some(post => !isSavingTimelinePost(post) && timelineSubmissionKey(post) === key)
+      ? posts : [...posts, nextPost];
   }
-  return [...posts, nextPost];
+  const remaining = posts.filter(post => !isSavingTimelinePost(post) || timelineSubmissionKey(post) !== key);
+  if (duplicate) return remaining.length === posts.length ? posts : remaining;
+  return [...remaining, nextPost];
 }
 
 function surfaceRevision(post: TimelinePostLike): number {
@@ -88,7 +98,10 @@ export function appendAcknowledgedTimelinePost<T extends TimelinePostLike>(
 ): T[] | null | undefined {
   const submissionId = response?.client_submission_id;
   const withoutLocal = Array.isArray(posts) && typeof submissionId === 'string'
-    ? posts.filter(post => (post?.data as { client_submission_id?: unknown } | undefined)?.client_submission_id !== submissionId)
+    ? posts.filter(post => {
+      const data = post.data as { client_submission_id?: unknown; local_submission_state?: unknown } | undefined;
+      return post.chat_jid !== activeChatJid || data?.local_submission_state !== 'saving' || data?.client_submission_id !== submissionId;
+    })
     : posts;
   const post = response?.user_message;
   if (!isMainTimelineView(viewState) || response?.optimistic_failed || response?.queued || response?.ui_only

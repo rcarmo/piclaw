@@ -38,6 +38,8 @@ export interface NewMessage {
   content: string;
   /** Optional one-word client screen-size hint for agent prompt context. */
   screen_hint?: string | null;
+  /** Browser-only timeline correlation; not a message ID or prompt input. */
+  client_submission_id?: string;
   /** ISO-8601 timestamp of when the message was sent. */
   timestamp: string;
   /** True if the message was sent by the bot itself. */

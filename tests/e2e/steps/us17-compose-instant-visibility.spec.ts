@@ -59,17 +59,18 @@ test.describe('US-17: Instant Submission Visibility', () => {
     await page.waitForSelector(sel.timeline);
 
     const testMsg = `e2e-timing-${Date.now()}`;
-    const start = Date.now();
-    await sendViaCompose(page, testMsg);
+    await page.locator(sel.composeInput).fill(testMsg);
+    const matchingPosts = page.locator(sel.postContent, { hasText: testMsg });
+    const start = performance.now();
+    await page.keyboard.press('Enter');
+    await expect(matchingPosts).toBeVisible({ timeout: 1000 });
+    expect(performance.now() - start).toBeLessThan(1000);
 
-    // Wait for the message to appear quickly. CI runners can spend a few
-    // hundred ms scheduling the fetch/SSE turn, but this still asserts the user
-    // post appears before any full agent response is required.
-    const post = page.locator(sel.postContent, { hasText: testMsg });
-    await expect(post).toBeVisible({ timeout: 3000 });
-
-    const elapsed = Date.now() - start;
-    expect(elapsed).toBeLessThan(3000);
+    // The durable post must replace the saving row, not sit beside it.
+    const committed = page.locator(sel.post).filter({ hasNot: page.locator('.post-saving-chip') })
+      .locator(sel.postContent, { hasText: testMsg });
+    await expect(committed).toBeVisible({ timeout: 5000 });
+    await expect(matchingPosts).toHaveCount(1);
   });
 
   test('multiple rapid submissions appear in order', async ({ authedPage: page }) => {

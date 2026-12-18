@@ -2729,7 +2729,7 @@ export function ComposeBox({
                 // The transfer status belongs only to attachment uploads. Message
                 // submission is a separate compose action with its own button state.
                 setUploadProgress(null);
-                const response = await sendMessage('default', message, null, mediaIds, resolveSubmitMode(submitMode), submissionChatJid);
+                const response = await sendMessage('default', message, null, mediaIds, resolveSubmitMode(submitMode), submissionChatJid, optimistic.clientSubmissionId);
                 requireComposeAcknowledgement(response);
                 response.client_submission_id = optimistic.clientSubmissionId;
                 const deliveryNotice = getComposeDeliveryNotice(response);

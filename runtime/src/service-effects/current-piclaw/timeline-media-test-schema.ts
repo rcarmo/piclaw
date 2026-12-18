@@ -23,6 +23,7 @@ export function installTimelineMediaAdapterTestSchema(database: Database): void 
       sender_name TEXT,
       content TEXT,
       screen_hint TEXT,
+      client_submission_id TEXT,
       content_blocks TEXT,
       link_previews TEXT,
       annotations TEXT,
