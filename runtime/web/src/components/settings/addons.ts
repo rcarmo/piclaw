@@ -203,15 +203,17 @@ export function AddonsSection({ setStatus, filter = '' }) {
                             ${hasSkills && html`<span class=${`settings-tag settings-tag-type ${typeCls}`}>${typeLabel}</span>`}
                             <span class="settings-addon-version">${a.installed ? (a.installedVersion || '?') : (a.version || '')}</span>
                             ${a.installKind && html`<span class="settings-tag">${a.installKind}</span>`}
+                            ${a.installed && html`<span class="settings-tag">${tr('settings.addons.installed')}</span>`}
+                            ${a.installed && typeof a.active === 'boolean' && html`<span class="settings-tag">${tr(a.active ? 'settings.addons.active' : 'settings.addons.inactive')}</span>`}
                             ${a.hasUpdate && html`<span class="settings-tag settings-tag-skill">\u2191 ${a.version}</span>`}
-                            <div class="settings-addon-actions">
+                            ${!a.local && html`<div class="settings-addon-actions">
                                 ${a.installed ? html`
                                     ${a.hasUpdate && html`<button class="settings-addon-btn settings-addon-btn-upgrade" disabled=${Boolean(busy)} onClick=${() => installAddon(a.slug)}>${busySlug === a.slug ? '\u2026' : tr('settings.addons.update')}</button>`}
                                     <button class="settings-addon-btn settings-addon-btn-remove" disabled=${Boolean(busy)} onClick=${() => uninstallAddon(a.slug)}>${busySlug === a.slug ? '\u2026' : tr('settings.addons.remove')}</button>
                                 ` : html`
                                     <button class="settings-addon-btn settings-addon-btn-install" disabled=${Boolean(busy)} onClick=${() => installAddon(a.slug)}>${busySlug === a.slug ? '\u2026' : tr('settings.addons.install')}</button>
                                 `}
-                            </div>
+                            </div>`}
                         </div>
                         <div class="settings-addon-card-body">${a.description}</div>
                         ${a.installedProblem && html`<p class="settings-hint">${a.installedProblem}</p>`}

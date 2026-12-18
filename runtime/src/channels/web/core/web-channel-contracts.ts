@@ -133,7 +133,7 @@ export interface WebChannelLike
   a2uiRpcScope?(chatJid: string): A2uiRpcRuntimeScope | undefined;
   prepareInputText?(chatJid: string, text: string): PreparedInputText;
   /** Read-only check of the add-on's declared Core compatibility (catalog range or package.json). */
-  inspectAddonInstall?(name: string, version?: string, directory?: string, compatibleVersions?: string): { supportedVersion: string | null; problem?: string } | undefined;
+  inspectAddonInstall?(name: string, version?: string, directory?: string, compatibleVersions?: string, installed?: boolean): { supportedVersion: string | null; problem?: string; active?: boolean; activationProblem?: string } | undefined;
   /** Trusted SQL-only source acceptance; never selected from request fields. */
   getInputSourceAdmission?(chatJid: string, provenanceRef?: string): ((stored: Parameters<NonNullable<StoreWebMessageOptions['acceptSource']>>[0],
     renderer?: A2uiRendererInput) => void) | undefined;

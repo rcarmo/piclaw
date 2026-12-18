@@ -22,6 +22,7 @@ import type { WebChannelLike } from "../core/web-channel-contracts.js";
 import { getWorkspaceDir as getConfiguredWorkspaceDir } from "../../../core/config.js";
 import { requestGracefulShutdown } from "../../../runtime/shutdown-registry.js";
 import { isCompiledCore } from "../../../runtime/compiled-build-identity.js";
+import { isAddonPackageName } from "../../../addons/installed-extension-manifest.js";
 import { createLogger } from "../../../utils/logger.js";
 import { handleRegisteredAddonConfigApiRequest } from "./addon-config-api.js";
 import {
@@ -351,7 +352,7 @@ export function mergeCatalogs(catalogs: CatalogData[]): CatalogData | null {
     const source = typeof catalog.source === "string" ? catalog.source.trim() : "";
     if (source && !sources.includes(source)) sources.push(source);
     for (const addon of catalog.addons) {
-      if (typeof addon?.slug !== "string" || !addon.slug.trim() || typeof addon.name !== "string" || !addon.name.trim()) continue;
+      if (typeof addon?.slug !== "string" || !addon.slug.trim() || !isAddonPackageName(addon.name)) continue;
       const slug = addon.slug.trim();
       if (seenKeys.has(slug)) continue;
       seenKeys.add(slug);
@@ -591,10 +592,10 @@ async function extractTarballToDir(archivePath: string, destDir: string): Promis
 class AddonInstallCompatibilityError extends Error {
   constructor(message: string, readonly status: 409 | 503 = 409) { super(message); }
 }
-function readAddonInstallCompatibility(inspect: WebChannelLike["inspectAddonInstall"], name: string, version?: string, directory?: string, compatibleVersions?: string) {
+function readAddonInstallCompatibility(inspect: WebChannelLike["inspectAddonInstall"], name: string, version?: string, directory?: string, compatibleVersions?: string, installed?: boolean) {
   if (!inspect) return undefined;
   try {
-    const result = inspect(name, version, directory, compatibleVersions);
+    const result = inspect(name, version, directory, compatibleVersions, installed);
     if (!result || (!result.supportedVersion && !result.problem)) throw Error('Native add-on compatibility check returned no decision');
     return result;
   } catch (error) {
@@ -660,11 +661,12 @@ async function installAddonFromTarball(
     mkdirSync(dirname(destDir), { recursive: true });
     renameSync(installRoot, destDir);
     if (peerOnly) linkBundledNodeModulesIntoAddon(destDir);
-    setAddonDependencyRecord(addonsDir, addon.name, installPlan.spec);
-
+    const record = setAddonDependencyRecord(addonsDir, addon.name, installPlan.spec);
+    const warnings = [cleanup.deferred ? "Existing files were moved aside for cleanup on restart." : "",
+      record.error ? "The files were installed, but PiClaw could not save the installation in the workspace extensions project." : ""].filter(Boolean);
     return {
       installedVersion: getInstalledVersion(addon.name),
-      ...(cleanup.deferred ? { warning: "Existing files were moved aside for cleanup on restart." } : {}),
+      ...(warnings.length ? { warning: warnings.join(" ") } : {}),
       peerOnly,
     };
   } finally {
@@ -681,17 +683,23 @@ export async function handleGetAddons(
   inspect?: WebChannelLike["inspectAddonInstall"],
 ): Promise<Response> {
   const { catalog, urls, failedUrls } = await fetchMergedCatalog(resolveRequestedCatalogUrls(url));
-  if (!catalog || !Array.isArray(catalog.addons)) {
-    return json({ error: "Failed to fetch add-on catalog" }, 502);
-  }
-
-  const addons = catalog.addons.flatMap((addon) => {
+  const catalogAddons = catalog?.addons ?? [];
+  const known = new Set(catalogAddons.map(addon => addon.name));
+  const localAddons = listInstalledAddonPackageDirs(join(getAddonsDir(), "node_modules")).flatMap(directory => {
+    const pkg = readInstalledAddonPackage(directory)?.manifest;
+    if (!isAddonPackageName(pkg?.name) || (!pkg.pi && !pkg.agents) || known.has(pkg.name) || getInstalledAddonPackageDir(pkg.name) !== directory) return [];
+    return [{ slug: pkg.name, name: pkg.name, type: "extension", description: "Installed in the workspace extensions project.", local: true }];
+  });
+  if (!catalog && !localAddons.length) return json({ error: "Failed to fetch add-on catalog" }, 502);
+  const addons = [...catalogAddons, ...localAddons].flatMap((addon: CatalogAddon & { local?: boolean }) => {
     const installedVersion = getInstalledVersion(addon.name);
     const plan = resolveAddonInstallSpec(addon);
-    let installProblem: string | undefined, installedProblem: string | undefined;
+    let installProblem: string | undefined, installedProblem: string | undefined, active: boolean | undefined;
     try {
-      const compatibility = readAddonInstallCompatibility(inspect, addon.name, addon.version, undefined, catalogCompatibleVersions(addon));
-      installProblem = compatibility?.problem || (compatibility && !isPublicTarball(plan) ? nativeTarballRequired : undefined);
+      if (!addon.local) {
+        const compatibility = readAddonInstallCompatibility(inspect, addon.name, addon.version, undefined, catalogCompatibleVersions(addon));
+        installProblem = compatibility?.problem || (compatibility && !isPublicTarball(plan) ? nativeTarballRequired : undefined);
+      }
     } catch (error) {
       if (!(error instanceof AddonInstallCompatibilityError)) throw error;
       installProblem = error.message;
@@ -699,8 +707,10 @@ export async function handleGetAddons(
     if (inspect && installedVersion) {
       const directory = getInstalledAddonPackageDir(addon.name);
       if (directory) try {
-        const problem = readAddonInstallCompatibility(inspect, addon.name, installedVersion, directory)?.problem;
-        if (problem) installedProblem = `The installed add-on is inactive: ${problem}`;
+        const result = readAddonInstallCompatibility(inspect, addon.name, installedVersion, directory, undefined, true);
+        const problem = result?.problem ?? result?.activationProblem;
+        active = result?.problem ? false : result?.active;
+        if (problem) installedProblem = active ? problem : `The installed add-on is inactive: ${problem}`;
       } catch (error) {
         if (!(error instanceof AddonInstallCompatibilityError)) throw error;
         installedProblem = "The installed add-on's compatibility could not be verified.";
@@ -721,13 +731,15 @@ export async function handleGetAddons(
       installed: Boolean(installedVersion),
       installedVersion: installedVersion || null,
       hasUpdate: Boolean(hasUpdate),
-      installKind: plan.kind,
+      installKind: addon.local ? "local" : plan.kind,
+      ...(addon.local ? { local: true } : {}),
+      ...(active === undefined ? {} : { active }),
       ...(installProblem ? { installProblem } : {}),
       ...(installedProblem ? { installedProblem } : {}),
     }];
   });
 
-  return json({ addons, source: catalog.source || "", sources: urls, failed_sources: failedUrls });
+  return json({ addons, source: catalog?.source || "", sources: urls, failed_sources: failedUrls });
 }
 
 export async function handleGetAddonWebEntries(

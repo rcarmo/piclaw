@@ -10,6 +10,7 @@ import { isAbsolute, join, posix, relative, resolve, sep } from "node:path";
 export type AddonPackageManifest = {
   name?: string;
   pi?: Record<string, unknown>;
+  agents?: Record<string, unknown>;
 };
 
 export interface InstalledAddonPackage {
