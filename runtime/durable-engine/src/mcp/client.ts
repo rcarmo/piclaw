@@ -71,6 +71,7 @@ export function mcpToolAlias(config:McpToolOwner,method:'tool'|'resource',remote
 /** Register actual MCP tools behind code mode. Every call rechecks source authority and credential revision. */
 export function mcpToolsExtension(config:McpToolOwner,tools:readonly McpTool[],clientFor:(conversationId:ConversationId,context:Context) => Promise<McpClient>,onFailure?:(error:Error)=>void,authority?:Pick<McpAuthority,'invoke'>,assertPublication?:()=>void) {
   const details=(tool:string)=>({mcpConnectionId:config.id,mcpConnectionRevision:config.revision??0,mcpServer:config.name,mcpTool:tool});
+  if (new Set(tools.map(tool => tool.name)).size !== tools.length) throw Error('MCP catalogue contains duplicate tool identities');
   // Code Mode has a single registry for discovery and invocation. Do not
   // install app-only tools here, even when the host does not advertise Apps.
   const registered = tools.filter(tool => readMcpAppDeclaration(tool._meta).model).map(tool => defineTool({

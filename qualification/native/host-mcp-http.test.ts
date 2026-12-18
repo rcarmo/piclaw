@@ -165,3 +165,10 @@ test('SEP-1865 declaration preserves exact resource keys and keeps visibility in
     expect(readMcpAppDeclaration({ ui: { visibility } })).toMatchObject({ model: false, app: false });
   }
 });
+
+test('a hidden app-only tool cannot mask another tool with an ambiguous server name', async () => {
+  const { mcpToolsExtension } = await import('../../runtime/durable-engine/src/mcp/client.ts');
+  const visible = { name: 'same-name', inputSchema: { type: 'object' } };
+  const hidden = { ...visible, _meta: { ui: { visibility: ['app'] } } };
+  expect(() => mcpToolsExtension(config, [visible, hidden], async () => { throw Error('Unexpected invocation'); })).toThrow('duplicate tool identities');
+});
