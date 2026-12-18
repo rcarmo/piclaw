@@ -16,6 +16,8 @@ test('dedicated sandbox proxy serves only its configured host and refuses creden
   expect(accepted.status).toBe(200);
   expect(accepted.headers.get('content-security-policy')).toContain(`frame-ancestors ${hostOrigin}`);
   expect(accepted.headers.get('content-security-policy')).toContain("connect-src 'none'");
+  expect(accepted.headers.get('content-security-policy')).not.toContain('unsafe-eval');
+  expect(() => createProxiedMcpAppSandboxHandler({ hostOrigin, sandboxOrigin, allowLocalDynamicCode: true })).toThrow('loopback');
   for (const [path, headers] of [
     ['/mcp-app-sandbox', { Host: 'classic.example.test', 'X-Forwarded-Host': 'isolated.example.net' }],
     ['/mcp-app-sandbox', { Host: 'isolated.example.net', Cookie: 'fixture=1' }],
@@ -25,7 +27,7 @@ test('dedicated sandbox proxy serves only its configured host and refuses creden
   ] as const) expect(handler(request(path, headers)).status).toBe(404);
 });
 
-for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}: sandbox and display-only lifecycle deny undeclared network and effects`, async () => {
+for (const [name, engine] of Object.entries({ chromium, webkit })) for (const allowLocalDynamicCode of [false, true]) run(`${name}: sandbox denies undeclared network and effects (local dynamic code ${allowLocalDynamicCode})`, async () => {
   const build = await Bun.build({ entrypoints: [new URL('../../web/src/panes/mcp-app-pane.ts', import.meta.url).pathname], target: 'browser' });
   expect(build.success).toBe(true);
   const script = await build.outputs[0]!.text();
@@ -45,7 +47,7 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
     if (path === '/bridge.js') return new Response(script, { headers: { 'Content-Type': 'text/javascript' } });
     return new Response('<!doctype html><title>Host fixture</title><body>Classic host</body>', { headers: { 'Content-Type': 'text/html' } });
   } });
-  handleSandbox = createProxiedMcpAppSandboxHandler({ hostOrigin: host.url.origin, sandboxOrigin: sandbox.url.origin });
+  handleSandbox = createProxiedMcpAppSandboxHandler({ hostOrigin: host.url.origin, sandboxOrigin: sandbox.url.origin, allowLocalDynamicCode });
   let browser: Awaited<ReturnType<typeof engine.launch>> | undefined;
   try {
     browser = await engine.launch({ headless: true });
@@ -69,7 +71,9 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
           if (rpc.method === 'ui/notifications/tool-input') args = rpc.params.arguments;
           if (rpc.method === 'ui/notifications/tool-result') {
             const reached = await fetch(${JSON.stringify(network)}).then(() => true, () => false);
-            document.body.textContent = JSON.stringify({parentReadable,reached,args,reply:rpc.params.content[0].text});
+            let compiled = false;
+            try { compiled = new Function('return 42')() === 42; } catch {}
+            document.body.textContent = JSON.stringify({parentReadable,reached,compiled,args,reply:rpc.params.content[0].text});
             send({id:2,method:'tools/call',params:{name:'forbidden',arguments:{}}});
           }
           if (rpc.id === 2) document.body.dataset.effectDenied = String(rpc.error?.code === -32601);
@@ -78,7 +82,7 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
         send({method:'ui/initialize',id:1,params:{protocolVersion:'2026-01-26',appInfo:{name:'fixture',version:'1'},appCapabilities:{}}});
       </script>`;
     }, { network: new URL('/network-check', host.url).href });
-    fixturePayload = { sandboxOrigin: sandbox.url.origin, html, arguments: { label: 'a' }, result: { content: [{ type: 'text', text: 'result a' }] } };
+    fixturePayload = { sandboxOrigin: sandbox.url.origin, html: html + '<!--' + 'x'.repeat(1_208_506) + '-->', arguments: { label: 'a' }, result: { content: [{ type: 'text', text: 'result a' }] } };
     await page.evaluate(async () => {
       const moduleUrl = new URL('/bridge.js', location.href).href;
       const { mcpAppTabPath, mcpAppPaneExtension } = await import(moduleUrl);
@@ -89,7 +93,7 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
     });
     const app = page.frameLocator('iframe[title="MCP App"]').frameLocator('iframe[title="MCP App"]').locator('body[data-effect-denied=true]');
     await app.waitFor({ timeout: 8000 });
-    expect(await app.textContent()).toBe(JSON.stringify({ parentReadable: false, reached: false, args: { label: 'a' }, reply: 'result a' }));
+    expect(await app.textContent()).toBe(JSON.stringify({ parentReadable: false, reached: false, compiled: allowLocalDynamicCode, args: { label: 'a' }, reply: 'result a' }));
     expect(net).toBe(0);
     expect(opens).toBe(1);
     expect(await app.getAttribute('data-initial-theme')).toBe('light');

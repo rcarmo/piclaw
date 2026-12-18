@@ -224,9 +224,14 @@ test('SEP-1865: reject invalid or oversized HTML resource envelopes and non-orig
   const { readMcpAppResource } = await import('../../runtime/durable-engine/src/mcp/app-resource.ts');
   const uri = 'ui://fixture/app', valid = { uri, mimeType: 'text/html;profile=mcp-app', text: '<!doctype html><title>App</title>' };
   expect(readMcpAppResource(uri, { contents: [valid] }).html).toBe(valid.text);
+  const threeSized = valid.text + '<!--' + 'x'.repeat(1_208_506) + '-->';
+  expect(readMcpAppResource(uri, { contents: [{ ...valid, text: threeSized }] }).html.length).toBe(threeSized.length);
+  expect(readMcpAppResource(uri, { contents: [{ ...valid, text: undefined, blob: Buffer.from(threeSized).toString('base64') }] }).html.length).toBe(threeSized.length);
+  const maxBytes = 2 * 1024 * 1024;
+  expect(readMcpAppResource(uri, { contents: [{ ...valid, text: valid.text.padEnd(maxBytes, 'x') }] }).html.length).toBe(maxBytes);
   for (const resource of [
     { ...valid, uri: 'ui://fixture/other' }, { ...valid, mimeType: 'text/html' },
-    { ...valid, text: '✓'.repeat(200_000) }, { ...valid, text: undefined, blob: 'QQ== ' },
+    { ...valid, text: '✓'.repeat(700_000) }, { ...valid, text: undefined, blob: 'QQ== ' },
     { ...valid, text: undefined, blob: '/w==' }, { ...valid, blob: 'QQ==' },
     { ...valid, _meta: { ui: { csp: { resourceDomains: ['https://example.test/asset'] } } } },
     { ...valid, _meta: { ui: { csp: { connectDomains: ['*'] } } } },
