@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { createBashTool, createLocalBashOperations, type BashOperations } from "../../node_modules/@earendil-works/pi-coding-agent";
 import { Type, createModels, createProvider, type AssistantMessage, type Model } from "../../runtime/durable-engine/qualification/ai.ts";
 import { AssistantMessageEventStream } from "../../runtime/durable-engine/qualification/event-stream.ts";
-import { Harness, createRegistry, defineExtension, defineTool, type ConversationId, type SubmissionId } from "../../runtime/durable-engine/qualification/durable.ts";
+import { Harness, MemoryStorage, createRegistry, defineExtension, defineTool, type ConversationId, type SubmissionId } from "../../runtime/durable-engine/qualification/durable.ts";
 import { SqliteStorage } from "../../runtime/durable-engine/qualification/sqlite.ts";
 import { BunSqliteDatabase } from "../../runtime/durable-engine/src/index.js";
 import { barrier, context } from "./src/fixture.ts";
@@ -293,6 +293,84 @@ test(`public Harness disk reopen does not replay a ${phase} unsafe actual bash c
   } finally { await reopened.close(context); }
   // Graceful same-process close/abort/reopen only. No SIGKILL/exactly-once assertion.
 }));
+}
+
+for (const outcome of ['timeout', 'cancel', 'nonzero', 'unknown', 'authority'] as const) {
+  test(`Harness preserves the native Bash ${outcome} outcome`, () => disk(async directory => {
+    const tool = createHostBashTool({ cwd: directory,
+      shellPath: outcome === 'unknown' ? () => { throw Error('timeout:5', { cause: Error('PRIVATE_UNKNOWN') }); } : '/bin/bash',
+      captureSourceGuard: outcome === 'authority' ? async () => { throw Error('PRIVATE_AUTHORITY'); } : undefined,
+      authority: { assertAllowed() {} }, toolOptions: { exposeSessionEnvironment: false } });
+    const registry = createRegistry();
+    const extension = defineExtension({ name: 'bash-outcome-fixture', tools: [tool] });
+    registry.install(extension);
+    const model: Model<'openai-completions'> = { id: 'fixture', name: 'Fixture', provider: 'bash-outcome', api: 'openai-completions',
+      baseUrl: 'https://fixture.invalid', input: ['text'], reasoning: false, contextWindow: 10000, maxTokens: 100,
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } };
+    const sentinels = "printf 'once\\n' >> effects; printf 'stdout sentinel\\n'; printf 'stderr sentinel\\n' >&2; ";
+    const command = sentinels + (outcome === 'nonzero' ? 'exit 7' : '(sleep 2; printf late > late) & printf ready > ready; wait');
+    const stream = (_model: unknown, transcript: { messages: readonly { role: string }[] }) => {
+      const call = transcript.messages.at(-1)?.role === 'user';
+      const message: AssistantMessage = { role: 'assistant', api: model.api, provider: model.provider, model: model.id,
+        timestamp: 1, stopReason: call ? 'toolUse' : 'stop',
+        content: call ? [{ type: 'toolCall', id: 'bash-outcome', name: tool.name,
+          arguments: { command, timeout: outcome === 'timeout' ? 1 : 5 } }] : [{ type: 'text', text: 'done' }],
+        usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0,
+          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } } };
+      const output = new AssistantMessageEventStream();
+      output.push({ type: 'done', reason: call ? 'toolUse' : 'stop', message }); output.end(); return output;
+    };
+    const forbidden = async (): Promise<never> => { throw Error('Ambient credentials forbidden'); };
+    const models = createModels({ authContext: { env: forbidden, fileExists: forbidden } });
+    models.setProvider(createProvider({ id: model.provider, models: [model],
+      auth: { apiKey: { name: 'Fixture', resolve: async () => ({ auth: {}, source: 'fixture' }) } },
+      api: { stream, streamSimple: stream } }));
+    const harness = await Harness.open(new MemoryStorage(), { models, registry }, context);
+    try {
+      const root = await harness.root(context, { agent: { model: { provider: model.provider, modelId: model.id }, extensions: [extension], tools: [tool] } });
+      const input = { type: 'input' as const, requestId: 'bash-outcome', content: 'run fixture' };
+      const submission = await root.submit(input, context);
+      if (outcome === 'cancel') {
+        for (let i = 0; i < 200 && !existsSync(join(directory, 'ready')); i++) await Bun.sleep(5);
+        expect(existsSync(join(directory, 'ready'))).toBe(true);
+        const task = (await harness.inspect(context)).tasks.find(({ record }) => record.kind === 'pi.tool')!.record;
+        await harness.abortTask(task.id, context);
+      }
+      await submission.wait(context);
+      const entries = (await root.entries({}, 100, undefined, context)).items;
+      const results = entries.flatMap(entry => entry.model ?? []).filter(message => message.role === 'toolResult');
+      expect(results).toHaveLength(1);
+      const result = results[0]!;
+      expect(result.isError).toBe(true);
+      const output = text(result);
+      if (outcome === 'timeout') {
+        expect(output).toContain('Command timed out after 1 second');
+        expect(output).not.toContain('Bash execution failed');
+      } else {
+        expect(output).not.toContain('timed out');
+        const messages = { cancel: 'Tool bash was aborted', nonzero: 'Command exited with code 7',
+          unknown: 'Bash execution failed', authority: 'Bash execution no longer authorized' };
+        expect(output).toContain(messages[outcome]);
+      }
+      if (outcome === 'unknown' || outcome === 'authority') {
+        expect(output).not.toContain('PRIVATE_');
+        expect(output).not.toContain('timeout:5');
+        expect(existsSync(join(directory, 'effects'))).toBe(false);
+      } else {
+        if (outcome !== 'cancel') {
+          expect(output).toContain('stdout sentinel');
+          expect(output).toContain('stderr sentinel');
+        }
+        await (await root.submit(input, context)).wait(context);
+        expect(readFileSync(join(directory, 'effects'), 'utf8')).toBe('once\n');
+      }
+      if (outcome === 'timeout' || outcome === 'cancel') {
+        await Bun.sleep(outcome === 'timeout' ? 1100 : 2100);
+        expect(existsSync(join(directory, 'late'))).toBe(false);
+      }
+      expect(tool.replay).toBe('unsafe');
+    } finally { await harness.close(context); }
+  }));
 }
 
 test('native Bash keeps initial and final diagnostics beyond the live cap, without changing its structured result', () => disk(async directory => {
