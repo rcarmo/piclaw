@@ -9,6 +9,7 @@ const hasId = (id: unknown): id is string | number => typeof id === 'string' ? i
  * never a transcript or credentials. No RPC from this view reaches MCP. */
 export function mountMcpAppView(container: HTMLElement, options: {
   sandboxOrigin: string; html: string; arguments: JsonObject; result: JsonObject;
+  onUnavailable?(): void;
 }) {
   const win = container.ownerDocument.defaultView!;
   const sandbox = new URL(options.sandboxOrigin);
@@ -70,7 +71,7 @@ export function mountMcpAppView(container: HTMLElement, options: {
     else send({ id, error: { code: -32601, message: 'This MCP App pane is display-only' } });
   }
   win.addEventListener('message', receive);
-  timer = setTimeout(remove, 10_000);
+  timer = setTimeout(() => { remove(); options.onUnavailable?.(); }, 10_000);
   container.append(frame);
   return { close };
 }
