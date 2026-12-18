@@ -233,3 +233,65 @@ test('SEP-1865: reject invalid or oversized HTML resource envelopes and non-orig
   ]) expect(() => readMcpAppResource(uri, { contents: [resource] })).toThrow();
   expect(() => readMcpAppResource(uri, { contents: [valid, valid] })).toThrow();
 });
+
+test('MCP App payload requires its exact committed nested SDK result', async () => {
+ const {Harness,defineExtension,defineTool}=await import('../../runtime/durable-engine/qualification/durable.ts');
+ const { SqliteStorage }=await import('../../runtime/durable-engine/qualification/sqlite.ts');
+ const { BunSqliteDatabase }=await import('../../runtime/durable-engine/src/index.ts');
+ const { mkdtempSync, rmSync }=await import('node:fs');
+ const { join }=await import('node:path');
+ const {Type,createModels,fauxProvider,fauxAssistantMessage,fauxToolCall}=await import('../../runtime/durable-engine/qualification/ai.ts');
+ const {stageMcpAppPayload,publishMcpAppReceipt,readCommittedMcpApp}=await import('../../runtime/durable-engine/src/mcp/app-receipt.ts');
+ const registry=createRegistry(), models=createModels(), faux=fauxProvider({tokensPerSecond:100000});models.setProvider(faux.provider);
+ const binding={connectionId:'fixture',revision:1,accessEpoch:'fixture-epoch',tool:'chart',uri:'ui://fixture/chart'};
+ const staged=Promise.withResolvers<void>(), finish=Promise.withResolvers<void>();
+ type ReadRequest = Parameters<typeof readCommittedMcpApp>[1];
+ const seen:ReadRequest[]=[];
+ let beforeCommit: Promise<unknown>|undefined;
+ const child=defineTool({name:'chart',description:'Synthetic chart',parameters:Type.Object({label:Type.String()}),callers:['tools'],replay:'unsafe',
+  async execute(args,api,ctx){
+   const id=await stageMcpAppPayload(api,ctx,binding,args,{content:[{type:'text',text:'model fallback'}],_meta:{viewOnly:`PRIVATE_${args.label}`}});
+   expect(id).toBe(api.taskId);
+   if(args.label==='first'){staged.resolve();await finish.promise;}
+   return {output:[{type:'text',text:'model fallback'}],details:{mcpAppTaskId:id!}};
+  }});
+ const parent=defineTool({name:'run_charts',description:'Synthetic two-call parent',parameters:Type.Object({}),replay:'unsafe',async execute(_args,api,ctx){
+  for(const key of ['first','second']){
+   const pending=await api.executeTool(child.name,{label:key},ctx,{key,wait:false});
+   if(key==='first')beforeCommit=publishMcpAppReceipt(api,key,{taskId:pending.taskId,isError:false,details:{mcpAppTaskId:pending.taskId},diagnostics:[]},ctx);
+   const result=await pending.result(ctx);expect(JSON.stringify(result)).not.toContain('PRIVATE_');
+   const entryId=await publishMcpAppReceipt(api,key,result,ctx);expect(entryId).toBeDefined();
+   expect(await publishMcpAppReceipt(api,key,result,ctx)).toBe(entryId!);
+   seen.push({conversationId:api.conversationId,parentTaskId:api.taskId,key,taskId:pending.taskId,binding,entryId:entryId!});
+  }
+  return {output:[{type:'text',text:'Done'}]};
+ }});
+ registry.install(defineExtension({name:'fixture.mcp-app-receipts',tools:[child,parent]}));
+ const directory=mkdtempSync(join(process.env.PICLAW_WORKSPACE!,'app-receipt-'));
+ const open=async()=>Harness.open(await SqliteStorage.open(new BunSqliteDatabase(join(directory,'receipt.sqlite'))),{models,registry},context);
+ let harness=await open();
+ try{
+  const root=await harness.root(context);await root.configure({model:{provider:'faux',modelId:'faux-1'}},context);
+  faux.setResponses([fauxAssistantMessage([fauxToolCall(parent.name,{})],{stopReason:'toolUse'}),fauxAssistantMessage('Done')]);
+  const submission=await root.submit({type:'input',content:'Show two charts'},context);
+  await staged.promise;
+  const read=(target:ReadRequest)=>readCommittedMcpApp(harness,target,context,()=>{});
+  expect(await beforeCommit).toBeUndefined();
+  finish.resolve();
+  expect((await submission.wait(context)).status).toBe('done');
+  const request=seen[0]!;
+  expect(seen).toHaveLength(2);
+  const history=await root.entries({},100,undefined,context);
+  expect(JSON.stringify(history.items)).not.toContain('PRIVATE_');
+  expect(history.items.filter(entry=>entry.kind==='piclaw.mcp-app-receipt')).toHaveLength(2);
+  expect(await read(seen[0]!)).toMatchObject({args:{label:'first'},result:{_meta:{viewOnly:'PRIVATE_first'}}});
+  expect(await read(seen[1]!)).toMatchObject({args:{label:'second'},result:{_meta:{viewOnly:'PRIVATE_second'}}});
+  expect(await read({...seen[1]!,key:'first'})).toBeUndefined();
+  expect(await read({...request,conversationId:999 as ReadRequest['conversationId']})).toBeUndefined();
+  expect(await read({...request,binding:{...binding,accessEpoch:'rotated'}})).toBeUndefined();
+  await harness.close(context);
+  harness=await open();
+  expect(await read(request)).toMatchObject({args:{label:'first'}});
+  expect(seen).toHaveLength(2);
+ }finally{finish.resolve();try{await harness.close(context);}finally{rmSync(directory,{recursive:true,force:true});}}
+},10_000);
