@@ -320,7 +320,7 @@ test('current MCP App read requires the exact published declaration, with no too
   const row = store.credential(config.id)!;
   const uri = 'ui://fixture/panel', html = '<!doctype html><title>Fixture</title>';
   let reads = 0, calls = 0;
-  const runtime = createMcpRuntime({ registry: createRegistry(), store, assertOwner() {}, appReceipts: true,
+  const runtime = createMcpRuntime({ registry: createRegistry(), store, assertOwner() {}, appReceipts: () => true,
     resolveAgent: async () => ({ readOnly: false }), captureSource: async () => () => {},
     async connect(_row, authority, signal) {
       const connected = await connectMcpHttp({ ...config, auth: 'none' }, async (input, init) => {

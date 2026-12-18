@@ -18,7 +18,7 @@ export function createMcpAppOpenHandler(options: {
   assertOwner(): void;
   resolveActiveTarget(chatJid: string): McpAppOpenTarget | undefined;
   readTurn(target: McpAppOpenTarget, answerId: number): Promise<DurableTurnEntries | null>;
-  open(target: McpAppOpenTarget, ref: McpAppOpenReference, signal: AbortSignal, check: () => void): Promise<unknown>;
+  open(target: McpAppOpenTarget, ref: McpAppOpenReference, signal: AbortSignal, check: () => void, request: Request): Promise<unknown>;
 }) {
   return async (request: Request, pathname: string): Promise<Response | null> => {
     if (pathname !== path) return null;
@@ -50,7 +50,7 @@ export function createMcpAppOpenHandler(options: {
         check();
         const reference = turn && mcpAppReferencesForTool(turn, step.slice(5)).find(item => item.entryId === entry);
         if (!reference) return unavailable();
-        const value = await options.open(target, reference, request.signal, check);
+        const value = await options.open(target, reference, request.signal, check, request);
         check();
         // Missing and denied receipts are deliberately indistinguishable.
         return value === undefined ? unavailable() : json(value, 200);

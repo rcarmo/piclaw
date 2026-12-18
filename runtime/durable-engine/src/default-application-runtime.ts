@@ -79,6 +79,7 @@ import { createHostChatTool, nativeChatInstructions } from "./host-chat-tool.js"
 import { createHostAttachFileTool, hasNativeAnswerAttachments, takeNativeAnswerAttachments } from "./host-attach-file-tool.js";
 import { createHostInboundAttachmentTools } from "./host-inbound-attachment-tools.js";
 import { readForegroundMessages, searchForegroundWorkspace } from "./host-workspace-search-tool.js";
+import { createHostConnectionInfoTool } from "./host-connection-info.js";
 import { createHostListToolsTool } from "./host-list-tools-tool.js";
 import { createHostA2uiRendererTool } from './host-a2ui-renderer-tool.js';
 import { RendererRpcBroker } from '../../src/channels/web/a2ui/renderer-rpc.js';
@@ -1308,6 +1309,7 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
     const lineage=await conversationLineage(runtime().coreExtensionHarness(),id,context);assertCoreDelegate();
     return {owner:JSON.stringify([features!.workspaceId,features!.environmentRevision,owner.binding.chatJid]),lineage};
   });
+  tools.push(createHostConnectionInfoTool(queryAuthority));
   tools.push(createHostListToolsTool({ runtime, assertOwner: assert }));
   registry.install(defineExtension({ name: "app.host-builtins", tools:[...tools,...dreamTools,...retainedOutputTools], hooks: processControls.extension.hooks }));
   const backgroundExtension=defineExtension({name:'app.host-background-policy',hooks:[{task:'pi.tool',handlers:{beforeTool:async(call:Parameters<ToolHooks['beforeTool']>[0],api:Parameters<ToolHooks['beforeTool']>[1])=>{
@@ -1324,8 +1326,7 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
   if (observability) registry.install(createHostObservabilityPrompt(observability.addon, { root, runtime,
     assertOwner() { assert(); lifetime.signal.throwIfAborted(); observability.assertCurrent(); }, failClosed: failPromptClosed }));
   registry.install(createHostGoalTerminalFence(coreGoal, { root, runtime, assertOwner: assertGoal }));
-  const appOrigins = readMcpAppOrigins();
-  features=createApplicationMcp({root,workspaceRoot:WORKSPACE_DIR,registry,appReceipts:!!appOrigins,harness:()=>runtime().coreExtensionHarness(),async bindings(harness){const mapping=await harness.snapshot(ApplicationConversations,1 as ConversationId,context);if(!mapping)throw Error("Application namespace is absent");return mapping.bindings;},assertOwner:assertCoreDelegate,assertCleanupOwner:assert,captureSource:api=>captureSource({conversationId:api.conversationId,taskId:api.taskId,toolCallId:api.callId}),offlineMaintenance});
+  features=createApplicationMcp({root,workspaceRoot:WORKSPACE_DIR,registry,appReceipts:()=>readMcpAppOrigins().length>0,harness:()=>runtime().coreExtensionHarness(),async bindings(harness){const mapping=await harness.snapshot(ApplicationConversations,1 as ConversationId,context);if(!mapping)throw Error("Application namespace is absent");return mapping.bindings;},assertOwner:assertCoreDelegate,assertCleanupOwner:assert,captureSource:api=>captureSource({conversationId:api.conversationId,taskId:api.taskId,toolCallId:api.callId}),offlineMaintenance});
   await features.prepare();
   const commandPolicy = createHostCommandPolicy(root, () => { assert(); if (readAccessConfig().mode !== "single-user") throw Error("Native controls require single-user policy"); });
   // Preparation stays paused; the executing HostConversationRuntime installs
@@ -1761,7 +1762,7 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
   if(!offlineMaintenance){
     const handler=createMcpSettingsHandler(features!,root,()=>{assertAdmission();assertCoreDelegate();});
     if(registerExtensionRoute('/agent/settings/mcp',handler,'core:outbound-mcp')==='rejected')throw Error('MCP settings route unavailable');
-    if(appOrigins){
+    {
       const service=features!;
       const openApp=createMcpAppOpenHandler({workspaceId:service.workspaceId,assertOwner(){assertAdmission();assertCoreDelegate();},
         resolveActiveTarget(chatJid){
@@ -1770,16 +1771,21 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
           return {chatJid,branchId:target.branchId,conversationId:target.conversationId,incarnation:target.domain};
         },
         readTurn:(target,answerId)=>runtime().readTurnEntries(target,answerId),
-        async open(target,ref,signal,check){
+        async open(target,ref,signal,check,request){
+          const route=classicMcpAppOrigins(request);
+          if(!route)return;
+          const assertRoute=()=>{check();const current=classicMcpAppOrigins(request);
+            if(current?.hostOrigin!==route.hostOrigin||current.sandboxOrigin!==route.sandboxOrigin)throw Error("MCP App sandbox pairing changed");};
           const app=await openCommittedMcpApp({harness:runtime().coreExtensionHarness(),readApp:service.mcp.readApp,
             source:{...ref,entryId:ref.entryId as import('@earendil-works/pi-durable').EntryId,
               parentTaskId:ref.parentTaskId as import('@earendil-works/pi-durable').TaskId,taskId:ref.taskId as import('@earendil-works/pi-durable').TaskId,
-              conversationId:target.conversationId as ConversationId},context,signal,assertSource:check});
-          return app&&{sandboxOrigin:appOrigins.sandboxOrigin,html:app.resource.html,arguments:app.arguments,result:app.result};
+              conversationId:target.conversationId as ConversationId},context,signal,assertSource:assertRoute});
+          assertRoute();
+          return app&&{sandboxOrigin:route.sandboxOrigin,html:app.resource.html,arguments:app.arguments,result:app.result};
         }});
       if(registerExtensionRoute('/agent/mcp-app/open',(request,path)=>{
         const current=classicMcpAppOrigins(request);
-        if(path!=='/agent/mcp-app/open'||current?.hostOrigin!==appOrigins.hostOrigin||current.sandboxOrigin!==appOrigins.sandboxOrigin)return null;
+        if(path!=='/agent/mcp-app/open'||!current)return null;
         return openApp(request,path).then(result=>result ?? new Response('Not found',{status:404}));
       },'core:mcp-app')==='rejected')throw Error('MCP App preview route unavailable');
     }

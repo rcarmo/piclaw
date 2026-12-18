@@ -15,7 +15,7 @@ import {readLegacyMcpServers} from './legacy-config.ts';
 
 export interface ApplicationMcpBinding {chatJid:string;branchId:string;conversationId:number}
 /** Adapt the application's owned SDK and store ports to outbound MCP. */
-export function createApplicationMcp(options:{root:Database;workspaceRoot:string;registry:Registry;harness():Harness;bindings(harness:Harness):Promise<readonly ApplicationMcpBinding[]>;assertOwner():void;assertCleanupOwner?():void;captureSource(api:ToolExecutionApi):Promise<()=>void>;offlineMaintenance:boolean;appReceipts?:boolean}){
+export function createApplicationMcp(options:{root:Database;workspaceRoot:string;registry:Registry;harness():Harness;bindings(harness:Harness):Promise<readonly ApplicationMcpBinding[]>;assertOwner():void;assertCleanupOwner?():void;captureSource(api:ToolExecutionApi):Promise<()=>void>;offlineMaintenance:boolean;appReceipts?:()=>boolean}){
  const workspaceRoot=realpathSync(options.workspaceRoot),workspaceId=createHash('sha256').update(workspaceRoot).digest('hex');
  // Persisted recall and retained-output owners depend on this existing identity.
  const environmentRevision=createHash('sha256').update(JSON.stringify([hostname(),process.platform,process.arch,workspaceRoot,getPiclawAgentDir()])).digest('hex');
@@ -31,7 +31,7 @@ export function createApplicationMcp(options:{root:Database;workspaceRoot:string
    child=true;const parent=current.owner?.conversationId??current.parent?.conversationId;current=parent?await harness.commit(tx=>tx.conversation(parent),context):undefined;
   }return undefined;
  }
- const mcp=createMcpRuntime({registry:options.registry,appReceipts:options.appReceipts && !options.offlineMaintenance,store:connections,assertOwner:check,assertCleanupOwner:options.assertCleanupOwner,async resolveAgent(id){const owner=await identity(id);return owner?{readOnly:owner.readOnly}:undefined;},captureSource:options.captureSource,connect(config,grant,signal){return connectMcpConnection(config,check,grant,signal,{id:workspaceId,root:workspaceRoot});}});
+ const mcp=createMcpRuntime({registry:options.registry,appReceipts:options.offlineMaintenance ? undefined : options.appReceipts,store:connections,assertOwner:check,assertCleanupOwner:options.assertCleanupOwner,async resolveAgent(id){const owner=await identity(id);return owner?{readOnly:owner.readOnly}:undefined;},captureSource:options.captureSource,connect(config,grant,signal){return connectMcpConnection(config,check,grant,signal,{id:workspaceId,root:workspaceRoot});}});
  const recall=createMcpRecallExtension({harness:options.harness,connections,database,async identityOf(id){const owner=await identity(id);check();if(!owner||owner.readOnly)throw Error('MCP recall identity unavailable');return{owner:JSON.stringify([workspaceId,environmentRevision,owner.binding.chatJid]),agentId:owner.agentId};}});
  options.registry.install(recall);
  let migration:Awaited<ReturnType<typeof importLegacyMcpOnce>>|undefined;

@@ -145,6 +145,7 @@ describe("built-in extension tool catalog regression", () => {
       "schedule_task",                                // registered by task scheduler, not extension factory
       "send_a2ui", // native A2UI surface publisher, not a legacy extension
       "exit_process",                                 // native process-control owner, not legacy extension factory
+      "connection_info",                             // native Classic connection provenance, not a legacy extension
     ]);
 
     const toolsetToolNames = TOOLSETS.flatMap((ts) => ts.toolNames);

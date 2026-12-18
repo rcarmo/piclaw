@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "sourceParent": "d794521eaf406a24e82bface316389a3d239acb8",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/native-mcp-apps-preview-retention-overlay.json",
+  "previousOverlaySha256": "c648dabd1daf65418dfe244b213eac2c5b5bc85e5d4580108bcf9ec432236ab1",
+  "scope": "Classic connection provenance and origin-scoped MCP Apps preview (#2329).",
+  "rows": [
+    {
+      "path": "runtime/durable-engine/src/default-application-runtime.ts",
+      "beforeSha256": "a4cc7dc7214f9b3d0b112537654342f0b20014e94c1062ea00c7ec076696a35b",
+      "afterSha256": "ed73ee2e7744be87dde0a92cc2e4f247a2cca9a734491d0e03f157bf9dedd5e9",
+      "purpose": "Expose exact Classic connection provenance and select configured sandbox pairs (#2329)."
+    },
+    {
+      "path": "runtime/src/extensions/tool-capabilities.ts",
+      "beforeSha256": "fd6f6f9c7f49f9558c7ac58d8c63125a792f2bc4887d98f4205feccd9da19f1c",
+      "afterSha256": "ea4db532b36130c22e994f1db65b471e90e578974157e16e2544d9430472080e",
+      "purpose": "Expose exact Classic connection provenance and select configured sandbox pairs (#2329)."
+    }
+  ]
+}

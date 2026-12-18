@@ -1,3 +1,4 @@
+import { rememberAcceptedClassicConnection } from '../auth/connection-info.js';
 import { captureHostDatabaseBinding } from "../../../db/connection.js";
 import { captureWebRequestAuthority } from "../auth/auth-gateway.js";
 /**
@@ -333,6 +334,8 @@ export async function handleAgentMessage(
     if (!interaction) return channel.json({error:"Failed to store message"},500);
     const stored = getDb().query("SELECT id FROM messages WHERE rowid=? AND chat_jid=?").get(interaction.id,chatJid) as {id:string}|null;
     if (!stored) return channel.json({error:"Accepted input source is unavailable."},503);
+    if (!internalAuthority && !relay && !options?.requireExactReceipt && chatJid.startsWith('web:'))
+      rememberAcceptedClassicConnection(req, chatJid, stored.id);
     // Host-bound forwards (peer, chat tool, runtime and A2UI) still require
     // exact SDK placement. Only direct web input can acknowledge storage early.
     const allowPendingReceipt = !internalAuthority && !options?.requireExactReceipt;

@@ -70,7 +70,7 @@ export function mcpToolAlias(config:McpToolOwner,method:'tool'|'resource',remote
   return `mcp__v2_${label}_${digest}_v2`;
 }
 /** Register actual MCP tools behind code mode. Every call rechecks source authority and credential revision. */
-export function mcpToolsExtension(config:McpToolOwner,tools:readonly McpTool[],clientFor:(conversationId:ConversationId,context:Context) => Promise<McpClient>,onFailure?:(error:Error)=>void,authority?:Pick<McpAuthority,'invoke'>,assertPublication?:()=>void, app?: { accessEpoch: string }) {
+export function mcpToolsExtension(config:McpToolOwner,tools:readonly McpTool[],clientFor:(conversationId:ConversationId,context:Context) => Promise<McpClient>,onFailure?:(error:Error)=>void,authority?:Pick<McpAuthority,'invoke'>,assertPublication?:()=>void, app?: { accessEpoch: string; enabled(): boolean }) {
   const details=(tool:string)=>({mcpConnectionId:config.id,mcpConnectionRevision:config.revision??0,mcpServer:config.name,mcpTool:tool});
   if (new Set(tools.map(tool => tool.name)).size !== tools.length) throw Error('MCP catalogue contains duplicate tool identities');
   // Code Mode has a single registry for discovery and invocation. Do not
@@ -95,7 +95,7 @@ export function mcpToolsExtension(config:McpToolOwner,tools:readonly McpTool[],c
             structuredOutput = typeof value === 'string' ? value : JSON.parse(JSON.stringify(value));
           }
         }
-        const uri=app && readMcpAppDeclaration(tool._meta).resourceUri;
+        const uri=app?.enabled() && readMcpAppDeclaration(tool._meta).resourceUri;
         const taskId=uri && app && result.isError!==true && config.revision!==undefined
           ? await stageMcpAppPayload(api,context,{uri,tool:tool.name,connectionId:config.id,revision:config.revision,accessEpoch:app.accessEpoch},args,JSON.parse(JSON.stringify(result))) : undefined;
         return {output,structuredOutput,isError:result.isError === true,details:{...details(tool.name),...(taskId ? {mcpAppTaskId:taskId}:{})}};
