@@ -312,7 +312,9 @@ test('MCP App open grants no payload outside the exact saved reply, request and 
     return req;
   };
   const packet={jsonrpc:'2.0',id:7,method:'tools/call',params:{name:'fixture',arguments:{label:'exact'}}};
-  expect((await handler(operationRequest({phase:'request',packet,destination:'forged'}),operationPath))?.status).toBe(404);
+  const malformedOperation=await handler(operationRequest({phase:'request',packet,destination:'forged'}),operationPath);
+  expect(malformedOperation?.status).toBe(404);
+  expect(malformedOperation?.headers.get('x-mcp-app-reason')).toBe('invalid-operation');
   expect((await handler(operationRequest({phase:'request',packet},false),operationPath))?.status).toBe(404);
   expect(await (await handler(operationRequest({phase:'request',packet}),operationPath))?.json()).toMatchObject({operation:packet});
   expect(operations).toBe(1);

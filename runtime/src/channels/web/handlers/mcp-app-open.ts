@@ -5,8 +5,17 @@ import { mcpAppReferencesForTool } from '../agent/turn-activity.js';
 
 const path = '/agent/mcp-app/open';
 const operationPath = '/agent/mcp-app/operation';
-const json = (body: unknown, status: number) => Response.json(body, { status, headers: { 'Cache-Control': 'private, no-store', Vary: 'Cookie' } });
-const unavailable = () => json({ error: 'MCP App unavailable. The original tool result is still available.' }, 404);
+const json = (body: unknown, status: number, extra?: Record<string, string>) => Response.json(body, { status, headers: { 'Cache-Control': 'private, no-store', Vary: 'Cookie', ...extra } });
+const unavailable = (reason?: string) => json({ error: 'MCP App unavailable. The original tool result is still available.' }, 404,
+  reason ? { 'X-Mcp-App-Reason': reason } : undefined);
+function operationReason(error: unknown): string {
+  const message = error instanceof Error ? error.message : '';
+  if (/consent is already pending/i.test(message)) return 'consent-pending';
+  if (/invalid mcp app operation/i.test(message)) return 'invalid-operation';
+  if (/not declared|publication changed|declaration.*changed/i.test(message)) return 'catalogue-changed';
+  if (/request no longer owns|receipt expired|source is unavailable|connection changed|attachment expired|sandbox pairing changed/i.test(message)) return 'authority-changed';
+  return 'unavailable';
+}
 const id = (value: string | null) => value && /^\d{1,16}$/.test(value) && Number.isSafeInteger(Number(value)) && Number(value) > 0 ? Number(value) : null;
 
 export interface McpAppOpenReference { entryId: number; parentTaskId: number; key: string; taskId: number }
@@ -103,7 +112,7 @@ export function createMcpAppOpenHandler(options: {
         check();
         // Missing and denied receipts are deliberately indistinguishable.
         return value === undefined ? unavailable() : json(value, 200);
-      } catch { return unavailable(); }
+      } catch (error) { return unavailable(operating ? operationReason(error) : undefined); }
     });
   };
 }

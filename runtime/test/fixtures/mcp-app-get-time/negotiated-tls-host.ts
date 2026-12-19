@@ -228,7 +228,7 @@ try{
  const issue=page.waitForResponse(response=>new URL(response.url()).pathname==='/agent/mcp-app/operation'&&response.request().postDataJSON().phase==='request',{timeout:5_500});
  await timeApp.getByRole('button',{name:'Get Server Time'}).click();
  const issued=await issue;
- if(!issued.ok())throw Error(`MCP App consent issue failed (${issued.status()})`);
+ if(!issued.ok())throw Error(`MCP App consent issue failed (${issued.status()}, ${issued.headers()['x-mcp-app-reason']??'no reason'})`);
  const confirmation=page.getByRole('dialog',{name:'Allow MCP App action'});
  await confirmation.waitFor({timeout:5_000});
  assert.match(await confirmation.locator('p').textContent()??'',/MCP server “fixture”/);
