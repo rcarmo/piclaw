@@ -1857,9 +1857,9 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
           return issueMcpAppOperation({...common,packet:input.packet});
         }});
       const registerAppRoute=(path:string,label:string)=>registerExtensionRoute(path,(request,currentPath)=>{
-        const current=classicMcpAppOrigins(request);
-        if(currentPath!==path||!current)return null;
-        return openApp(request,currentPath).then(result=>result ?? new Response('Not found',{status:404}));
+        if(currentPath!==path)return null;
+        if(!classicMcpAppOrigins(request))return new Response('Not found',{status:404,headers:{'X-Mcp-App-Reason':'pairing-unavailable'}});
+        return openApp(request,currentPath).then(result=>result ?? new Response('Not found',{status:404,headers:{'X-Mcp-App-Reason':'handler-unavailable'}}));
       },label);
       if(registerAppRoute('/agent/mcp-app/open','core:mcp-app')==='rejected'||
           registerAppRoute('/agent/mcp-app/operation','core:mcp-app-operation')==='rejected')throw Error('MCP App preview route unavailable');
