@@ -92,7 +92,7 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) for (const al
             send({id:'denied-mode',method:'ui/request-display-mode',params:{mode:'fullscreen'}});
             send({id:'ping-barrier',method:'ping'});
           }
-          if (rpc.id === 2) document.body.dataset.effectDenied = String(rpc.error?.code === -32601);
+          if (rpc.id === 2) document.body.dataset.effectDenied = String(rpc.error?.code === -32603);
           if (rpc.id === 'bad-mode') document.body.dataset.invalidMode = String(rpc.error?.code === -32602);
           if (rpc.id === 'denied-mode') document.body.dataset.resultingMode = rpc.result?.mode;
           if (rpc.id === 'ping-barrier' && rpc.result) document.body.dataset.ping = 'ok';

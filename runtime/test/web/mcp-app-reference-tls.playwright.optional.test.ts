@@ -45,9 +45,10 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
       return fetch(sidecarUrl, { method: request.method, headers: request.headers, redirect: 'error' });
     } });
     const sandboxOrigin = `https://localhost:${proxy.port}`;
-    const requests: string[] = [], effects: string[] = [];
+    const requests: string[] = [], effects: string[] = [], actionPhases: string[] = [];
+    const actionChallenge=crypto.randomUUID();
     let paired = true;
-    host = Bun.serve({ hostname: '127.0.0.1', port: 0, tls, fetch(request) {
+    host = Bun.serve({ hostname: '127.0.0.1', port: 0, tls, fetch: async (request) => {
       const url = new URL(request.url);
       if (url.pathname === '/') return new Response(Bun.file(new URL('static/classic/index.html', webRoot)), { headers: {
         'Set-Cookie': 'classic-fixture=1; Path=/; Secure; SameSite=Strict',
@@ -67,6 +68,13 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
         call_id: 'saved', name: 'codemode', title: 'codemode', status: 'ok', duration_ms: 60, output_preview: time,
         output_chars: time.length, output_lines: 1, args_preview: '{}', images: 0,
       } }] });
+      if (url.pathname === '/agent/mcp-app/operation') {
+        if (!paired || !request.headers.get('cookie')?.includes('classic-fixture=1')) return new Response(null, { status: 404 });
+        const body=await request.json() as {phase?:string;challenge?:string};
+        actionPhases.push(body.phase??'invalid');
+        if(body.phase==='request')return Response.json({challenge:actionChallenge,connection:'fixture',operation:{method:'tools/call',name:'get-time',arguments:{}}});
+        return body.challenge===actionChallenge ? Response.json({discarded:true}) : new Response(null,{status:404});
+      }
       if (url.pathname === '/agent/mcp-app/open') {
         if (!paired || !request.headers.get('cookie')?.includes('classic-fixture=1')) return new Response(null, { status: 404 });
         if (url.searchParams.has('check')) return Response.json({ sandboxOrigin, generation: 'fixture' });
@@ -131,9 +139,14 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
       const app = page.frameLocator('iframe[title="MCP App"]').frameLocator('iframe[title="MCP App"]');
       await app.getByText(time, { exact: true }).waitFor({ timeout: 7_000 });
       if (i === 0) {
-        stage = 'verify app effect denial';
-        const denied = page.waitForEvent('pageerror', { predicate: error => error.message.includes('display-only'), timeout: 5_000 });
-        await Promise.all([denied, app.getByRole('button', { name: 'Get Server Time' }).click()]);
+        stage = 'cancel an app action in the trusted Classic dialog';
+        await app.getByRole('button', { name: 'Get Server Time' }).click();
+        const confirmation=page.getByRole('dialog',{name:'Allow MCP App action'});
+        await confirmation.waitFor();
+        expect(await confirmation.locator('p').textContent()).toContain('MCP server “fixture”');
+        const denied = page.waitForEvent('pageerror', { predicate: error => error.message.includes('action was not allowed'), timeout: 5_000 });
+        await confirmation.getByRole('button',{name:'Cancel',exact:true}).click();
+        await denied;
       }
       stage = `close view ${i + 1}`;
       await page.getByRole('button', { name: 'Close MCP App', exact: true }).click();
@@ -142,6 +155,7 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
     stage = 'verify receipt opens, cookie separation and no effects';
     expect(requests).toEqual(Array(2).fill('POST ?chat_jid=web%3Adefault&message_id=41&step=tool%3Asaved&app=39'));
     expect(cookies).toEqual([null, 'fixture=1', null, null]);
+    expect(actionPhases).toEqual(['request','discard']);
     expect(effects).toEqual([]);
     expect(frameWrites).toEqual([]);
     paired = false;
