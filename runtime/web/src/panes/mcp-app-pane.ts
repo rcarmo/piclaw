@@ -13,7 +13,7 @@ export function mcpAppTabPath(chat: string, messageId: number, step: string, ent
  * the private resource or tool data into a reusable Classic preview payload. */
 export const mcpAppPaneExtension: WebPaneExtension = {
   id: 'mcp-app', label: 'MCP App', placement: 'tabs', capabilities: ['preview'],
-  canHandle: context => context.path?.startsWith(`${PATH}?`) === true,
+  canHandle: context => context.path?.startsWith(`${PATH}?`) ? 9000 : false,
   mount(container, context) {
     const request = new AbortController();
     const root = container.ownerDocument.createElement('section');

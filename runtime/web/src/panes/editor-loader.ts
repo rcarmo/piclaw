@@ -264,7 +264,7 @@ export const editorPaneExtension: WebPaneExtension = {
     placement: 'tabs',
 
     canHandle(context: PaneContext): boolean | number {
-        if (!context.path) return false;
+        if (!context.path || /^[a-z][a-z\d+.-]*:\/\//i.test(context.path)) return false;
         if (context.mode !== 'edit') return false;
         return 1; // low priority — specialized editors override
     },

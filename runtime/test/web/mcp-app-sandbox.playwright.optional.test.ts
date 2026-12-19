@@ -104,3 +104,77 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) for (const al
     await page.locator('iframe').waitFor({ state: 'detached', timeout: 2000 });
   } finally { await browser?.close(); host.stop(true); sandbox.stop(true); }
 }, 15_000);
+
+for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}: Classic opens a saved MCP App through its registered pane`, async () => {
+  const webRoot = new URL('../../web/', import.meta.url);
+  const chat = 'web:default', fallback = 'Saved Code Mode text fallback';
+  const sandboxRequests: string[] = [], opens: string[] = [], fileReads: string[] = [];
+  let handleSandbox = (_req: Request) => new Response(null, { status: 503 });
+  const sandbox = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: req => handleSandbox(req) });
+  const host = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch(req) {
+    const url = new URL(req.url);
+    if (url.pathname === '/') return new Response(Bun.file(new URL('static/classic/index.html', webRoot)));
+    if (url.pathname.startsWith('/static/')) return new Response(Bun.file(new URL(url.pathname.slice(1), webRoot)));
+    if (url.pathname === '/editor-vendor/codemirror.js') return new Response(Bun.file(new URL('../extensions/viewers/editor/vendor/codemirror.js', webRoot)));
+    if (url.pathname.startsWith('/workspace/') && url.searchParams.has('path')) fileReads.push(url.searchParams.get('path')!);
+    if (url.pathname === '/timeline') return Response.json({ chat_jid: chat, has_more: false, posts: [{ id: 41, chat_jid: chat,
+      timestamp: new Date().toISOString(), data: { type: 'agent_response', is_bot_message: true, turn_activity: true, content: 'Saved reply' } }] });
+    if (url.pathname === '/agent/turn-activity') return Response.json(url.searchParams.has('step') ? {
+      id: 'tool:saved', kind: 'tool', args: '{}', output: fallback, output_chars: fallback.length, truncated: false, mcp_apps: [{ entry_id: 39 }],
+    } : { answer_entry_id: 42, duration_ms: 100, tools: 1, errors: 0, steps: [{ id: 'tool:saved', kind: 'tool', tool: {
+      call_id: 'saved', name: 'codemode', title: 'codemode', status: 'ok', duration_ms: 60, output_preview: fallback,
+      output_chars: fallback.length, output_lines: 1, args_preview: '{}', images: 0,
+    } }] });
+    if (url.pathname === '/agent/mcp-app/open') {
+      opens.push(`${req.method} ${url.search}`);
+      return Response.json({ sandboxOrigin: sandbox.url.origin, arguments: {}, result: { content: [{ type: 'text', text: fallback }] }, html: `<!doctype html><body><script>
+        const send = body => parent.postMessage({jsonrpc:'2.0',...body},'*');
+        addEventListener('message', ({data}) => {
+          if(data.id===1 && data.result) send({method:'ui/notifications/initialized'});
+          if(data.method==='ui/notifications/tool-result') document.body.textContent='Mounted saved app: '+data.params.content[0].text;
+          if(data.method==='ui/resource-teardown') send({id:data.id,result:{}});
+        });
+        send({method:'ui/initialize',id:1,params:{protocolVersion:'2026-01-26',appInfo:{name:'saved',version:'1'},appCapabilities:{}}});
+      </script>` });
+    }
+    if (url.pathname === '/agent/status' || url.pathname === '/agent/models') {
+      const model = { current: 'fixture/main', available_model_count: 1, model_options: [{ id: 'fixture/main' }], oobe: { provider_ready_completed_instance: true } };
+      return Response.json(url.pathname === '/agent/models' ? model : { status: { status: 'idle', state: 'idle' }, model });
+    }
+    if (url.pathname === '/sse') return new Response(`event: connected\ndata: {"chat_jid":"${chat}"}\n\n`, { headers: { 'Content-Type': 'text/event-stream' } });
+    return Response.json({ chats: [], entries: [], items: [], accounts: [], mode: 'single-user' });
+  } });
+  const hostOrigin = host.url.origin, sandboxOrigin = sandbox.url.origin;
+  const handle = createProxiedMcpAppSandboxHandler({ hostOrigin, sandboxOrigin });
+  handleSandbox = req => { sandboxRequests.push(req.url); return handle(req); };
+  let browser: Awaited<ReturnType<typeof engine.launch>> | undefined;
+  try {
+    browser = await engine.launch({ headless: true });
+    const context = await browser.newContext({ viewport: { width: 1200, height: 750 }, serviceWorkers: 'block' });
+    const page = await context.newPage();
+    await page.goto(host.url.href);
+    const reply = page.locator('#post-41');
+    await reply.locator('.turn-activity-header').click();
+    await reply.getByRole('button', { name: /codemode/ }).click();
+    const button = reply.getByRole('button', { name: 'Open app', exact: true });
+    await button.waitFor();
+    expect(await reply.locator('.turn-activity-output').textContent()).toBe(fallback);
+    expect(opens).toEqual([]);
+    const open = async () => {
+      await button.click();
+      await page.getByRole('tab', { name: /MCP App/ }).waitFor();
+      await page.frameLocator('iframe[title="MCP App"]').frameLocator('iframe[title="MCP App"]')
+        .getByText(`Mounted saved app: ${fallback}`, { exact: true }).waitFor({ timeout: 5000 });
+    };
+    await open();
+    await page.getByRole('button', { name: 'Close MCP App', exact: true }).click();
+    await page.locator('iframe[title="MCP App"]').waitFor({ state: 'detached' });
+    await open();
+    await page.getByRole('button', { name: 'Close MCP App', exact: true }).click();
+    await page.locator('iframe[title="MCP App"]').waitFor({ state: 'detached' });
+    const expected = 'POST ?chat_jid=web%3Adefault&message_id=41&step=tool%3Asaved&app=39';
+    expect(opens).toEqual([expected, expected]);
+    expect(sandboxRequests).toEqual([`${sandboxOrigin}/mcp-app-sandbox`, `${sandboxOrigin}/mcp-app-sandbox`]);
+    expect(fileReads.filter(path => path.startsWith('piclaw:'))).toEqual([]);
+  } finally { await browser?.close(); host.stop(true); sandbox.stop(true); }
+}, 22_000);
