@@ -304,7 +304,7 @@ test('MCP App payload requires its exact committed nested SDK result', async () 
   let reads=0, allowed=true;
   const openApp=(source:ReadRequest, revoke=false)=>openCommittedMcpApp({harness,source,context,signal:new AbortController().signal,
    assertSource(){if(!allowed)throw Error('App source revoked');},
-   async readApp(current,_signal,check){expect(current).toEqual(binding);reads++;if(revoke)allowed=false;return{resource,assertCurrent:check};}});
+   async readApp(current,_signal,check){expect(current).toEqual(binding);reads++;if(revoke)allowed=false;return{resource,generation:'fixture',assertCurrent:check};}});
   expect(await openApp({...request,key:'wrong'})).toBeUndefined();expect(reads).toBe(0);
   expect(await openApp(request)).toMatchObject({resource,arguments:{label:'first'}});
   await expect(openApp(request,true)).rejects.toThrow('App source revoked');
@@ -345,7 +345,16 @@ test('current MCP App read requires the exact published declaration, with no too
     for (const bad of [{ uri: 'ui://fixture/other' }, { tool: 'other' }, { accessEpoch: 'stale' }, { revision: row.revision + 1 }])
       await expect(read({ ...binding, ...bad })).rejects.toThrow('changed');
     expect(reads).toBe(0);
-    expect((await read()).resource.html).toBe(html);
+    expect(()=>runtime.checkApp(binding,signal,()=>{})).not.toThrow();
+    expect(()=>runtime.checkApp({...binding,accessEpoch:'stale'},signal,()=>{})).toThrow('changed');
+    expect(reads).toBe(0);
+    const view = await read();
+    expect(view.resource.html).toBe(html);
+    expect(runtime.checkApp(binding,signal,()=>{})).toBe(view.generation);
+    runtime.reconnect(config.id);
+    await runtime.ready();
+    expect(runtime.checkApp(binding,signal,()=>{})).not.toBe(view.generation);
+    expect(()=>view.assertCurrent()).toThrow('changed');
     await expect(runtime.readApp(binding, signal, () => { throw Error('App receipt expired'); })).rejects.toThrow('App receipt expired');
     expect(reads).toBe(1);
     expect(calls).toBe(0);

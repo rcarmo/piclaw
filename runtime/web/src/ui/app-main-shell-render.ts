@@ -518,7 +518,8 @@ export function renderMainShell(options: MainShellRenderOptions): any {
       </div>
       ${showEditorPaneContainer && html`
         <div class="editor-splitter" onMouseDown=${handleEditorSplitterMouseDown} onTouchStart=${handleEditorSplitterTouchStart} onKeyDown=${handleEditorSplitterKeyDown} onDblClick=${handleEditorSplitterDoubleClick} role="separator" aria-orientation="vertical" aria-label="Resize editor" tabIndex="0"></div>
-        <div class="editor-pane-container">
+      `}
+        <div class="editor-pane-container" hidden=${!showEditorPaneContainer}>
           ${zenMode && html`<div class="zen-hover-zone"></div>`}
           ${editorOpen && html`
             <${TabStrip}
@@ -555,7 +556,7 @@ export function renderMainShell(options: MainShellRenderOptions): any {
               </div>
             </div>
           `}
-          ${editorOpen && !activeDetachedTab && html`<div class="editor-pane-host" ref=${editorContainerRef}></div>`}
+          <div class="editor-pane-host" ref=${editorContainerRef} hidden=${!editorOpen || !!activeDetachedTab}></div>
           ${editorOpen && !activeDetachedTab && tabStripActiveId && previewTabs.has(tabStripActiveId) && html`
             <${MarkdownPreview}
               getContent=${() => editorInstanceRef.current?.getContent?.()}
@@ -620,7 +621,6 @@ export function renderMainShell(options: MainShellRenderOptions): any {
             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 3 11 8 6 13" /></svg>
           </button>
         `}
-      `}
       ${!zenMode && html`<${WorkbenchStatusBar} />`}
     </div>
   `;

@@ -34,6 +34,8 @@
     overflow: hidden;
 }
 
+.editor-pane-container[hidden],
+.editor-pane-host[hidden],
 .editor-pane-instance-host[hidden] {
     display: none;
 }
