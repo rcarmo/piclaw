@@ -25,7 +25,7 @@ afterAll(() => server?.stop(true));
 for (const [engineName, engine] of Object.entries({ chromium, webkit })) {
   for (const skin of ["classic"]) browserTest(`${engineName}: ${skin} shipped shell hydrates after forced reload and follows status updates`, async () => {
     const browser = await engine.launch({ headless: true });
-    const context = await browser.newContext({ viewport: { width: 1024, height: 768 }, reducedMotion: "reduce", serviceWorkers: "block" });
+    const context = await browser.newContext({ viewport: { width: 1366, height: 900 }, reducedMotion: "reduce", serviceWorkers: "block" });
     const page = await context.newPage();
     const errors: string[] = [], unhandled = new Set<string>(), requests: string[] = [];
     page.on("pageerror", error => errors.push(error.message));
@@ -87,6 +87,8 @@ for (const [engineName, engine] of Object.entries({ chromium, webkit })) {
       else if (url.pathname === "/agent/picker-pins") body = { scope: "fixture", revision: 0, models: [], sessions: [] };
       else if (url.pathname === "/agent/skills") body = { skills: [] };
       else if (url.pathname === "/agent/plan") body = { plan: null };
+      else if (url.pathname === "/terminal/session") body = { enabled: false };
+      else if (url.pathname === "/agent/subscription-allowances") body = { accounts: [] };
       else if (url.pathname === "/manifest.json") body = { name: "Fixture", start_url: "/", icons: [] };
       else if (url.pathname === "/sw.js") return route.fulfill({ contentType: "text/javascript", body: "// disposable fixture: no caching" });
       else if (url.pathname.startsWith("/avatar/")) return route.fulfill({ status: 404, body: "no fixture avatar" });
@@ -138,6 +140,15 @@ for (const [engineName, engine] of Object.entries({ chromium, webkit })) {
       await waitModel("polled");
       await waitContext(5000);
       expect(await badge.getAttribute("title")).toContain("high");
+      expect(errors).toEqual([]);
+      const rail = page.locator('.workbench-activity-bar');
+      const terminal = rail.getByRole('button', { name: 'Terminal', exact: true });
+      expect(await terminal.evaluate(button => button.previousElementSibling?.getAttribute('aria-label'))).toBe('Explorer');
+      await terminal.press('Enter');
+      const tab = page.locator('.tab-strip .tab-label', { hasText: /^Terminal$/ });
+      await tab.waitFor();
+      await terminal.click();
+      expect(await tab.count()).toBe(1);
       expect(errors).toEqual([]);
       expect([...unhandled]).toEqual([]);
     } catch (error) {
