@@ -1182,8 +1182,15 @@ export function usePaneRuntimeOrchestration(options: UsePaneRuntimeOrchestration
 
       // A live host transfer clears editorInstanceRef before this cleanup.
       if (wasActiveInstance) {
-        instance.dispose();
-        instanceHost.remove();
+        instanceHost.hidden = true;
+        const closing: void | Promise<void> = instance.dispose();
+        if (closing) {
+          const remove = () => instanceHost.remove();
+          void closing.then(remove, (error) => {
+            console.warn('[pane-dispose] Pane cleanup failed:', error);
+            remove();
+          });
+        } else instanceHost.remove();
       }
     };
   }, [activeDetachedTab, activePaneOverrideId, closeEditor, panePopoutMode, retainedPaneCache, tabStripActiveId]);

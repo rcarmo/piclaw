@@ -64,7 +64,7 @@ import { createHostDreamTools } from './host-dream-tools.js';
 import { buildDreamPrompt } from '../../src/agent-memory/dream-prompt.js';
 import type { NativeDreamRequest,AgentOutput } from '../../src/agent-pool/contracts.js';
 import { createApplicationMcp } from "./mcp/application.js";
-import { openCommittedMcpApp } from './mcp/app-open.ts';
+import { checkCommittedMcpApp, openCommittedMcpApp } from './mcp/app-open.ts';
 import { createMcpAppOpenHandler } from '../../src/channels/web/handlers/mcp-app-open.js';
 import { classicMcpAppOrigins, readMcpAppOrigins } from '../../src/channels/web/http/security.js';
 import { createMcpSettingsHandler } from "./mcp/settings.js";
@@ -1771,17 +1771,23 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
           return {chatJid,branchId:target.branchId,conversationId:target.conversationId,incarnation:target.domain};
         },
         readTurn:(target,answerId)=>runtime().readTurnEntries(target,answerId),
-        async open(target,ref,signal,check,request){
+        async open(target,ref,signal,check,request,validateOnly){
           const route=classicMcpAppOrigins(request);
           if(!route)return;
           const assertRoute=()=>{check();const current=classicMcpAppOrigins(request);
             if(current?.hostOrigin!==route.hostOrigin||current.sandboxOrigin!==route.sandboxOrigin)throw Error("MCP App sandbox pairing changed");};
-          const app=await openCommittedMcpApp({harness:runtime().coreExtensionHarness(),readApp:service.mcp.readApp,
+          const authority={harness:runtime().coreExtensionHarness(),
             source:{...ref,entryId:ref.entryId as import('@earendil-works/pi-durable').EntryId,
               parentTaskId:ref.parentTaskId as import('@earendil-works/pi-durable').TaskId,taskId:ref.taskId as import('@earendil-works/pi-durable').TaskId,
-              conversationId:target.conversationId as ConversationId},context,signal,assertSource:assertRoute});
+              conversationId:target.conversationId as ConversationId},context,signal,assertSource:assertRoute};
+          if(validateOnly){
+            const generation=await checkCommittedMcpApp({...authority,checkApp:service.mcp.checkApp});
+            assertRoute();
+            return generation?{sandboxOrigin:route.sandboxOrigin,generation}:undefined;
+          }
+          const app=await openCommittedMcpApp({...authority,readApp:service.mcp.readApp});
           assertRoute();
-          return app&&{sandboxOrigin:route.sandboxOrigin,html:app.resource.html,arguments:app.arguments,result:app.result};
+          return app&&{sandboxOrigin:route.sandboxOrigin,generation:app.generation,html:app.resource.html,arguments:app.arguments,result:app.result};
         }});
       if(registerExtensionRoute('/agent/mcp-app/open',(request,path)=>{
         const current=classicMcpAppOrigins(request);
