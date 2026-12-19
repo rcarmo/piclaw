@@ -305,23 +305,32 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
     await frame.waitFor({ state: 'detached', timeout: 2000 });
     expect(await page.locator('body').getAttribute('data-mcp-teardown-count')).toBe('3');
     expect(await reply.locator('.turn-activity-output').textContent()).toBe(fallback);
-    const expected = 'POST ?chat_jid=web%3Adefault&message_id=41&step=tool%3Asaved&app=39';
+    const savedQuery = '?chat_jid=web%3Adefault&message_id=41&step=tool%3Asaved&app=39';
+    const expected = `POST ${savedQuery}`;
     expect(opens).toEqual(Array(4).fill(expected));
     expect(checks).toEqual(Array(3).fill(`${expected}&check=1`));
     expect(sandboxRequests).toEqual(Array(4).fill(`${sandboxOrigin}/mcp-app-sandbox`));
     expect(fileReads.filter(path => path.startsWith('piclaw:'))).toEqual([]);
+    const livePath = `piclaw://mcp-app?chat_jid=web%3Adefault&step=tool%3Alive&live=1&live_app=${runningHandle}`;
+    const liveTab = page.getByRole('tab', {name: /MCP App/}).and(page.getByTitle(livePath, {exact:true}));
+    const savedTab = page.getByRole('tab', {name: /MCP App/}).and(page.getByTitle(`piclaw://mcp-app${savedQuery}`, {exact:true}));
+    // Keep the saved App tab open but return to Plan on live close, so Classic
+    // does not legitimately remount the saved App while we check live teardown.
+    await page.getByRole('tab', {name: /Plan/}).click();
     for (const [kind, message] of [['result','Live result'],['cancelled','Live cancelled']]) {
       terminal = 'pending';
-      await page.evaluate(handle => document.dispatchEvent(new CustomEvent('pane:open-tab', {detail:{
-        path:`piclaw://mcp-app?chat_jid=web%3Adefault&step=tool%3Alive&live=1&live_app=${handle}`,label:'MCP App',
-      }})),runningHandle);
+      await page.evaluate(path => document.dispatchEvent(new CustomEvent('pane:open-tab', {detail:{path,label:'MCP App'}})), livePath);
       await app.getByText('Live input',{exact:true}).waitFor({timeout:5000});
       terminal = kind;
       await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
       await app.getByText(message,{exact:true}).waitFor({timeout:5000});
-      await page.getByRole('button',{name:'Close MCP App',exact:true}).click();
+      await liveTab.getByRole('button',{name:'Close MCP App',exact:true}).click();
+      await liveTab.waitFor({state:'detached'});
       await frame.waitFor({state:'detached'});
+      await savedTab.waitFor();
+      await page.getByRole('tab', {name: /Plan/, selected: true}).waitFor();
     }
     expect(liveOpens).toBe(2);
+    expect(opens).toEqual(Array(4).fill(expected));
   } finally { await browser?.close(); host.stop(true); sandbox.stop(true); }
 }, 22_000);
