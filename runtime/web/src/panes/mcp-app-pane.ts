@@ -5,10 +5,25 @@ const PATH = 'piclaw://mcp-app';
 const OPEN = '/agent/mcp-app/open';
 const CHECK_INTERVAL_MS = 10_000;
 const CHECK_TIMEOUT_MS = 5_000;
+const LIVE_INTERVAL_MS = 1_500;
+const validHandle = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f-]{36}$/.test(value);
 const object = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value);
 
 export function mcpAppTabPath(chat: string, messageId: number, step: string, entryId: number): string {
   return `${PATH}?${new URLSearchParams({ chat_jid: chat, message_id: String(messageId), step, app: String(entryId) })}`;
+}
+
+export function runningMcpAppTabPath(chat: string, step: string, handle: string): string {
+  return `${PATH}?${new URLSearchParams({ chat_jid: chat, step, live: '1', live_app: handle })}`;
+}
+
+export async function listRunningMcpAppHandles(chat: string, step: string, signal: AbortSignal): Promise<string[] | undefined> {
+  const request = new URLSearchParams({ chat_jid: chat, step, live: '1' });
+  const response = await fetch(`${OPEN}?${request}`, { method: 'POST', signal: AbortSignal.any([signal, AbortSignal.timeout(CHECK_TIMEOUT_MS)]), cache: 'no-store', credentials: 'same-origin' });
+  // No configured pairing (or access) is not an error in the ordinary tool log.
+  if (!response.ok) return;
+  const data: unknown = await response.json();
+  if (object(data) && Array.isArray(data.live_apps)) return data.live_apps.filter(validHandle).slice(0, 16);
 }
 
 /** Tab paths persist only an opaque reference. Do not retain, restore, or put
@@ -43,6 +58,8 @@ export const mcpAppPaneExtension: WebPaneExtension = {
     let expectedSandbox: string | undefined;
     let expectedGeneration: string | undefined;
     let checking = false;
+    let live = false;
+    let liveSettled = false;
     async function checkView() {
       if (!checkUrl || checking || request.signal.aborted) return;
       clearTimeout(timer);
@@ -52,8 +69,18 @@ export const mcpAppPaneExtension: WebPaneExtension = {
         const response = await fetch(checkUrl, { method: 'POST', signal, cache: 'no-store', credentials: 'same-origin' });
         if (!response.ok) throw Error('MCP App unavailable');
         const value: unknown = await response.json();
-        if (!object(value) || value.sandboxOrigin !== expectedSandbox || value.generation !== expectedGeneration) throw Error('MCP App sandbox pairing changed');
-        if (!request.signal.aborted) timer = setTimeout(checkView, CHECK_INTERVAL_MS);
+        if (request.signal.aborted) return;
+        if (!object(value)) throw Error('MCP App unavailable');
+        if (live) {
+          if (value.kind === 'cancelled') {
+            view?.settle({ kind: 'cancelled' });
+            liveSettled = true;
+          } else if (value.kind === 'result' && object(value.result)) {
+            view?.settle({ kind: 'result', result: value.result });
+            liveSettled = true;
+          } else if (value.kind !== 'pending' || liveSettled) throw Error('Invalid live MCP App outcome');
+        } else if (value.sandboxOrigin !== expectedSandbox || value.generation !== expectedGeneration) throw Error('MCP App sandbox pairing changed');
+        timer = setTimeout(checkView, live && !liveSettled ? LIVE_INTERVAL_MS : CHECK_INTERVAL_MS);
       } catch { if (!request.signal.aborted) unavailable(); }
       finally { checking = false; }
     }
@@ -64,19 +91,31 @@ export const mcpAppPaneExtension: WebPaneExtension = {
       try {
         const path = context.path;
         if (!path?.startsWith(`${PATH}?`)) throw Error('MCP App tab reference required');
+        const params = new URLSearchParams(path.slice(PATH.length));
+        live = params.get('live') === '1';
         const response = await fetch(`${OPEN}${path.slice(PATH.length)}`, { method: 'POST', signal: request.signal, cache: 'no-store', credentials: 'same-origin' });
         if (!response.ok) throw Error('MCP App unavailable');
         const data: unknown = await response.json();
         if (request.signal.aborted) return;
         if (!object(data) || typeof data.sandboxOrigin !== 'string' || typeof data.generation !== 'string' || typeof data.html !== 'string' ||
-            !object(data.arguments) || !object(data.result)) throw Error('Invalid MCP App data');
+            !object(data.arguments)) throw Error('Invalid MCP App data');
+        let result: Record<string, unknown> | undefined;
+        if (live) {
+          if (!validHandle(data.live_view) || 'result' in data) throw Error('Invalid live MCP App data');
+          params.delete('live_app');
+          params.set('live_view', data.live_view);
+          checkUrl = `${OPEN}?${params}`;
+        } else {
+          if (!object(data.result)) throw Error('Invalid MCP App result');
+          result = data.result;
+          checkUrl = `${OPEN}${path.slice(PATH.length)}&check=1`;
+        }
         view = mountMcpAppView(root, { sandboxOrigin: data.sandboxOrigin, html: data.html,
-          arguments: data.arguments, result: data.result, csp: data.csp, onUnavailable: unavailable });
+          arguments: data.arguments, result, csp: data.csp, onUnavailable: unavailable });
         expectedSandbox = data.sandboxOrigin;
         expectedGeneration = data.generation;
-        checkUrl = `${OPEN}${path.slice(PATH.length)}&check=1`;
         status.hidden = true;
-        timer = setTimeout(checkView, CHECK_INTERVAL_MS);
+        timer = setTimeout(checkView, live ? LIVE_INTERVAL_MS : CHECK_INTERVAL_MS);
         container.ownerDocument.addEventListener('visibilitychange', recheckWhenVisible);
       } catch { if (!request.signal.aborted) unavailable(); }
     };

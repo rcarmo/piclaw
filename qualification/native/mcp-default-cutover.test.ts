@@ -57,6 +57,8 @@ test('default outbound MCP migrates references, preserves script values, fences 
  const appUri='ui://fixture/echo', appPrivate='FIXTURE_APP_PRIVATE_ONLY';
  const originalFetch=globalThis.fetch;let secret='SYNTHETIC_OLD',remoteCalls=0,modelCalls=0,appReads=0;
  const receipts:any[]=[];
+ const enteredApp=Promise.withResolvers<void>(), releaseApp=Promise.withResolvers<void>();
+ let firstTurn:Promise<void>|undefined;
  // Only the JSON-RPC endpoint is synthetic. Public SDK transport, client, tools,
  // source capture, code mode, persistence and application routing all execute.
  globalThis.fetch=Object.assign(async(input:RequestInfo|URL,init?:RequestInit)=>{
@@ -66,7 +68,7 @@ test('default outbound MCP migrates references, preserves script values, fences 
   if(rpc.method==='initialize')expect(rpc.params.capabilities?.extensions).toBeUndefined();
   if(rpc.method==='initialize')result={protocolVersion:rpc.params.protocolVersion,capabilities:{tools:{},resources:{}},serverInfo:{name:'fixture',version:'1'}};
   if(rpc.method==='tools/list')result={tools:[{name:'echo',description:'Return a complete structured fixture',_meta:{ui:{resourceUri:appUri}},inputSchema:{type:'object',properties:{message:{type:'string'}},required:['message']},outputSchema:{type:'object',properties:{message:{type:'string'},lines:{type:'array',items:{type:'string'}},tail:{type:'string'}},required:['message','lines','tail']}}]};
-  if(rpc.method==='tools/call'){remoteCalls++;result={content:[{type:'text',text:'STRUCTURED_FIXTURE'}],structuredContent:{message:rpc.params.arguments.message,lines:Array.from({length:3000},(_,i)=>'line '+i),tail:'COMPLETE_TAIL'},_meta:{viewOnly:appPrivate}};}
+  if(rpc.method==='tools/call'){remoteCalls++;if(remoteCalls===1){enteredApp.resolve();await releaseApp.promise;}result={content:[{type:'text',text:'STRUCTURED_FIXTURE'}],structuredContent:{message:rpc.params.arguments.message,lines:Array.from({length:3000},(_,i)=>'line '+i),tail:'COMPLETE_TAIL'},_meta:{viewOnly:appPrivate}};}
   if(rpc.method==='resources/list')result={resources:[{uri:'memory://fixture',name:'Fixture'}]};
   if(rpc.method==='resources/templates/list')result={resourceTemplates:[]};
   if(rpc.method==='resources/read'){
@@ -136,7 +138,30 @@ test('default outbound MCP migrates references, preserves script values, fences 
    {hostOrigin:'https://fixture2',sandboxOrigin:'https://apps2.fixture.invalid'},
   ]};
   writeJsonConfig(getConfigPath(),configWithApps);
-  await send(1);expect(remoteCalls).toBe(1);expect(JSON.stringify(receipts[0])).toContain('DEFAULT_SCRIPT_OK');expect(receipts[0]?.isError).not.toBe(true);
+  firstTurn=send(1);
+  await Promise.race([enteredApp.promise,firstTurn]);
+  const liveOpen=(origin:string, suffix='')=>channel!.handleRequest(new Request(origin+'/agent/mcp-app/open?chat_jid=web%3Adefault&live=1&step=tool%3Acode-1'+suffix,{method:'POST',headers:{Origin:origin}}));
+  const liveResult=await liveOpen('https://fixture');expect(liveResult.status).toBe(200);
+  const liveBody=await liveResult.json() as {live_apps:string[]};
+  expect(liveBody.live_apps).toHaveLength(1);
+  expect(Object.keys(liveBody)).toEqual(['live_apps']);
+  const handle='&live_app='+encodeURIComponent(liveBody.live_apps[0]!);
+  expect((await liveOpen('https://alternate.fixture.invalid',handle)).status).toBe(404);
+  expect((await liveOpen('https://fixture','&live_app='+crypto.randomUUID())).status).toBe(404);
+  const running=await liveOpen('https://fixture',handle);expect(running.status).toBe(200);
+  const runningBody=await running.json();
+  expect(runningBody).toMatchObject({sandboxOrigin:'https://apps.fixture.invalid',arguments:{message:'DEFAULT_HTTP'}});
+  expect(runningBody).not.toHaveProperty('result');expect(appReads).toBe(1);expect(remoteCalls).toBe(1);
+  const viewParam='&live_view='+encodeURIComponent(runningBody.live_view);
+  expect(await (await liveOpen('https://fixture',viewParam)).json()).toEqual({kind:'pending'});
+  expect((await liveOpen('https://fixture2',viewParam)).status).toBe(404);
+  expect((await liveOpen('https://fixture',handle+viewParam)).status).toBe(404);
+  releaseApp.resolve();await firstTurn;
+  const terminalView=await liveOpen('https://fixture',viewParam);expect(terminalView.status).toBe(200);
+  expect(await terminalView.json()).toMatchObject({kind:'result',result:{_meta:{viewOnly:appPrivate}}});
+  expect(appReads).toBe(1);expect(remoteCalls).toBe(1);
+  expect((await liveOpen('https://fixture',handle)).status).toBe(404);
+  expect(remoteCalls).toBe(1);expect(JSON.stringify(receipts[0])).toContain('DEFAULT_SCRIPT_OK');expect(receipts[0]?.isError).not.toBe(true);
   expect(JSON.stringify(receipts[0])).not.toContain(appPrivate);
   const classic = await channel.handleRequest(new Request('https://fixture/'));
   expect(classic.headers.get('content-security-policy')).toContain("frame-src 'self' https://apps.fixture.invalid;");
@@ -166,14 +191,15 @@ test('default outbound MCP migrates references, preserves script values, fences 
   try {
    expect((await checkApp()).status).toBe(404);
   } finally { expiry.mockRestore(); }
-  expect(appReads).toBe(2);expect(remoteCalls).toBe(1);
+  expect(appReads).toBe(3);expect(remoteCalls).toBe(1);
   const other=await channel.handleRequest(new Request('https://fixture2/agent/mcp-app/open?'+query,{method:'POST',headers:{Origin:'https://fixture2'}}));
   expect(other.status).toBe(200);
   expect(await other.json()).toMatchObject({sandboxOrigin:'https://apps2.fixture.invalid'});
   writeJsonConfig(getConfigPath(),configWithoutApps);
+  expect((await liveOpen('https://fixture',viewParam)).status).toBe(404);
   expect((await openApp()).status).toBe(404);
   expect((await checkApp()).status).toBe(404);
-  expect(appReads).toBe(3);expect(remoteCalls).toBe(1);
+  expect(appReads).toBe(4);expect(remoteCalls).toBe(1);
   writeJsonConfig(getConfigPath(),configWithApps);
 
   expect((database.query('SELECT count(*) n FROM mcp_recall').get() as any).n).toBeGreaterThan(0);
@@ -182,7 +208,7 @@ test('default outbound MCP migrates references, preserves script values, fences 
   expect(database.query('SELECT owner FROM mcp_recall').all()).toEqual([{owner:JSON.stringify(['foreign_workspace','synthetic_env','web:foreign'])}]);expect(database.query('SELECT count(*) n FROM entries').get()).toEqual(journalBefore);
   expect((await handleExtensionRoutes(request('POST',{action:'save',connection:{id:connection.id,enabled:false},expectedRevision:connection.revision}),path))?.status).toBe(200);
   expect((await openApp()).status).toBe(404);
-  expect((await checkApp()).status).toBe(404);expect(appReads).toBe(3);
+  expect((await checkApp()).status).toBe(404);expect(appReads).toBe(4);
   await send(2);expect(remoteCalls).toBe(1);expect(receipts[1]?.isError).toBe(true);
   secret='SYNTHETIC_ROTATED';await setKeychainEntry({name:'fixture/mcp',type:'token',secret});
   const disabled=(await view()).connections[0];expect((await handleExtensionRoutes(request('POST',{action:'save',connection:{id:connection.id,enabled:true},expectedRevision:disabled.revision}),path))?.status).toBe(200);await connected();
@@ -205,7 +231,7 @@ test('default outbound MCP migrates references, preserves script values, fences 
   await seedTools(async(tx,ids)=>{await configure(tx,ids[1]!,{tools:named('read','codemode')});});
   backend=await createDefaultApplicationRuntime(owner,async()=>services);await connected();expect(remoteCalls).toBe(2);expect(modelCalls).toBe(before);
   await backend.close();backend=undefined;expect(await agentTools(chats[1]!)).toEqual(['read','codemode']);
- }finally{await backend?.close();await channel?.stop();await base.queue.shutdown();await pool?.shutdown();await closeDatabase();owner.release();setKeyMaterialProviderForTests(null);globalThis.fetch=originalFetch;}
+ }finally{releaseApp.resolve();await firstTurn?.catch(()=>{});await backend?.close();await channel?.stop();await base.queue.shutdown();await pool?.shutdown();await closeDatabase();owner.release();setKeyMaterialProviderForTests(null);globalThis.fetch=originalFetch;}
 },30000);
 
 test('fresh native startup exposes model settings without accepting input until a model is selected', async () => {

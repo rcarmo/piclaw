@@ -8,6 +8,7 @@ import type {McpConnection,McpConnectionStore} from './connections.ts';
 import type {AppBinding} from './app-receipt.ts';
 import {readMcpAppDeclaration} from './app-declaration.ts';
 import {readMcpAppResource} from './app-resource.ts';
+import {createLiveMcpAppBindings} from './app-live-bindings.ts';
 export interface McpConnectionStatus {state:'connecting'|'retrying'|'connected'|'unavailable';tools:string[];message:string;nextRetryAt?:number}
 export interface ConnectedMcp {client:McpClient;tools:McpTool[];close():Promise<void>;assertCurrent?():void}
 export interface McpRuntimeOptions {
@@ -24,6 +25,7 @@ type Slot={config:McpConnection;failures:number;attempt?:Attempt;timer?:ReturnTy
 /** The SDK owns calls. This pool retries setup only and never replays a remote invocation. */
 export function createMcpRuntime(options:McpRuntimeOptions){
  const slots=new Map<string,Slot>(),queue=new Set<Slot>(),pending=new Set<Promise<void>>(),waiters=new Set<()=>void>(),statuses=new Map<string,McpConnectionStatus>(),cleanupErrors:unknown[]=[];
+ const liveApps=createLiveMcpAppBindings();
  let closed=false,active=0,unwatch:(()=>void)|undefined,closing:Promise<void>|undefined;
  const current=(slot:Slot)=>{if(closed||slots.get(slot.config.id)!==slot)return false;try{options.assertOwner();const row=options.store.credential(slot.config.id);return row?.enabled===true&&row.revision===slot.config.revision&&row.accessEpoch===slot.config.accessEpoch;}catch{return false;}};
  const live=(slot:Slot,attempt:Attempt)=>slot.attempt===attempt&&current(slot);
@@ -82,7 +84,13 @@ export function createMcpRuntime(options:McpRuntimeOptions){
      if(!live(slot,attempt)||attempt.publication!==next||!identity||identity.readOnly)throw Error('MCP catalogue, connection or conversation changed; discover the tool again');
      if(connection.client.connectionState!=='connected')throw Error('MCP connection is recovering');
      connection.assertCurrent?.();return connection.client;
-    },error=>{if(lostMcpSession(error))failed(slot,attempt,error);},authority,assertPublication,options.appReceipts?{accessEpoch:slot.config.accessEpoch,enabled:options.appReceipts}:undefined);
+    },error=>{if(lostMcpSession(error))failed(slot,attempt,error);},authority,assertPublication,options.appReceipts?{accessEpoch:slot.config.accessEpoch,enabled:options.appReceipts,
+     begin(identity,binding){return liveApps.begin(identity,binding,()=>{
+      options.assertOwner();assertPublication();
+      if(!options.appReceipts?.()||!live(slot,attempt)||connection.client.connectionState!=='connected'||attempt.apps?.get(binding.tool)!==binding.uri)
+       throw Error('MCP App running publication changed');
+      connection.assertCurrent?.();
+     });}}:undefined);
     const apps=new Map<string,string>();
     if(options.appReceipts) for(const tool of tools){
      const declaration=readMcpAppDeclaration(tool._meta);
@@ -143,6 +151,9 @@ export function createMcpRuntime(options:McpRuntimeOptions){
   async attach(){options.assertOwner();if(unwatch||closed)throw Error('MCP runtime already attached or closed');unwatch=options.store.watch(async()=>refresh());refresh();},ready,
   reconnect(id:string){options.assertOwner();const slot=slots.get(id);if(slot){slots.delete(id);withdraw(slot);statuses.delete(id);}refresh();},
   status(id:string){options.assertOwner();return statuses.get(id)?structuredClone(statuses.get(id)!):undefined;},
+  captureRunningApp: liveApps.capture,
+  listRunningApps: liveApps.list,
+  selectRunningApp: liveApps.select,
   /** The mounted view check shares the resource read's fence but makes no MCP request. */
   checkApp(binding:AppBinding,signal:AbortSignal,assertReceipt:()=>void){
    return appConnection(binding,signal,assertReceipt).generation;
@@ -167,6 +178,6 @@ export function createMcpRuntime(options:McpRuntimeOptions){
    return{...agent,extensions:agent.extensions.filter(extension=>!extension.name.startsWith('piclaw.mcp.')||visible.has(extension)),
     callable:agent.callable.filter(tool=>{const provider=providers.get(tool.name);return !tool.name.startsWith('mcp__')||(provider!==undefined&&visible.has(provider));})};
   },
-  close(){return closing??=(async()=>{(options.assertCleanupOwner??options.assertOwner)();closed=true;unwatch?.();for(const[id,slot]of slots){slots.delete(id);withdraw(slot);statuses.delete(id);}await ready();if(cleanupErrors.length)throw new AggregateError(cleanupErrors,'MCP cleanup uncertain');})();},
+  close(){return closing??=(async()=>{(options.assertCleanupOwner??options.assertOwner)();closed=true;liveApps.close();unwatch?.();for(const[id,slot]of slots){slots.delete(id);withdraw(slot);statuses.delete(id);}await ready();if(cleanupErrors.length)throw new AggregateError(cleanupErrors,'MCP cleanup uncertain');})();},
  };
 }
