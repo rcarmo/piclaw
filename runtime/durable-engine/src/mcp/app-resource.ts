@@ -1,7 +1,6 @@
-import { isMcpAppResourceUri } from './app-declaration.ts';
+import { isMcpAppResourceUri, MCP_APP_HTML_MIME } from './app-declaration.ts';
 import { MAX_MCP_APP_HTML_BYTES as MAX_HTML_BYTES } from '../../../src/channels/web/http/mcp-app-limits.js';
 
-const MIME = 'text/html;profile=mcp-app';
 const MAX_BLOB_CHARS = 4 * Math.ceil(MAX_HTML_BYTES / 3);
 const CSP_KEYS = ['connectDomains', 'resourceDomains', 'frameDomains', 'baseUriDomains'] as const;
 const PERMISSIONS = ['camera', 'microphone', 'geolocation', 'clipboardWrite'] as const;
@@ -36,7 +35,7 @@ export function readMcpAppResource(uri: string, value: unknown): McpAppResource 
   if (!isMcpAppResourceUri(uri) || !Array.isArray(contents) || contents.length !== 1)
     throw Error('Expected one MCP App resource');
   const item = object(contents[0]);
-  if (!item || item.uri !== uri || item.mimeType !== MIME) throw Error('MCP App resource identity or content type did not match');
+  if (!item || item.uri !== uri || item.mimeType !== MCP_APP_HTML_MIME) throw Error('MCP App resource identity or content type did not match');
   let html: string;
   if (typeof item.text === 'string' && item.blob === undefined) {
     html = item.text;

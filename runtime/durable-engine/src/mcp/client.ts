@@ -9,7 +9,8 @@ import type { Context } from "@earendil-works/chord/context";
 import type {McpAuthority} from './authority.ts';
 import { stageMcpAppPayload } from './app-receipt.ts';
 import { readMcpAppDeclaration } from './app-declaration.ts';
-export type McpHttpConnection = {id:string;name:string;url:string;bearer:string;auth?:'none'|'bearer'|'oauth';allowHttp:boolean;timeoutSeconds:number};
+import { mcpAppsClientCapabilities } from './app-negotiation.ts';
+export type McpHttpConnection = {id:string;name:string;url:string;bearer:string;auth?:'none'|'bearer'|'oauth';allowHttp:boolean;timeoutSeconds:number;advertiseApps?:boolean};
 export function mcpEndpoint(value:string,allowHttp=false):string {
   const url = new URL(value);
   if (!["https:","http:"].includes(url.protocol) || url.username || url.password || url.hash || url.search) throw new Error("Use an HTTP(S) MCP endpoint without credentials, query or fragment.");
@@ -20,7 +21,7 @@ export function mcpEndpoint(value:string,allowHttp=false):string {
 export async function connectMcpHttp(config:McpHttpConnection,fetcher:McpFetch = fetch,authProvider?:AuthProvider,signal?:AbortSignal,authority?:Pick<McpAuthority,'assertSend'|'cleanup'>) {
   const endpoint = mcpEndpoint(config.url,config.allowHttp);
   if (!authProvider && config.auth!=='none' && (!config.bearer || /[\r\n]/.test(config.bearer))) throw new Error("Enter a bearer token without line breaks.");
-  const client = new McpClient({name:"piclaw",version:"1",requestTimeoutMs:config.timeoutSeconds*1000});
+  const client = new McpClient({name:"piclaw",version:"1",requestTimeoutMs:config.timeoutSeconds*1000,capabilities:mcpAppsClientCapabilities(config.advertiseApps)});
   const transport = new StreamableHttpTransport({url:endpoint,headers:authProvider||config.auth==='none'?undefined:{Authorization:`Bearer ${config.bearer}`},authProvider,fetch:async (input,init) => {
     const target = new URL(input instanceof Request ? input.url : String(input));
     if (target.href !== endpoint) throw new Error("MCP request left the configured endpoint.");

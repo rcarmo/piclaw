@@ -358,3 +358,75 @@ test('a hidden app-only tool cannot mask another tool with an ambiguous server n
   const hidden = { ...visible, _meta: { ui: { visibility: ['app'] } } };
   expect(() => mcpToolsExtension(config, [visible, hidden], async () => { throw Error('Unexpected invocation'); })).toThrow('duplicate tool identities');
 });
+
+for (const stateless of [false, true]) for (const advertiseApps of [false, true]) {
+  test(`MCP ${stateless ? 'stateless' : 'session'} HTTP offers an app only when its HTML capability is advertised (${advertiseApps})`, async () => {
+    let sessionApps = false;
+    const client = await connectMcpHttp({ ...config, auth: 'none', advertiseApps }, async (input, init) => {
+      const request = new Request(input, init);
+      if (request.method !== 'POST') return new Response(null, { status: 405 });
+      const rpc = await request.json();
+      const reply = (result: unknown) => Response.json({ jsonrpc: '2.0', id: rpc.id, result });
+      const capability = (caps: any) => caps?.extensions?.['io.modelcontextprotocol/ui'];
+      const app = { mimeTypes: ['text/html;profile=mcp-app'] };
+      let enabled = false;
+      if (rpc.method === 'initialize') {
+        expect(capability(rpc.params.capabilities)).toEqual(advertiseApps ? app : undefined);
+        if (stateless) return Response.json({ jsonrpc: '2.0', id: rpc.id, error: { code: -32601, message: 'Method not found' } });
+        enabled = !!capability(rpc.params.capabilities);
+        sessionApps = enabled;
+        return reply({ protocolVersion: rpc.params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'fixture', version: '1' } });
+      }
+      if (rpc.method === 'notifications/initialized') return new Response(null, { status: 202 });
+      if (rpc.method === 'server/discover') return reply({ supportedVersions: ['2026-07-28'], capabilities: { tools: {} } });
+      if (rpc.method === 'tools/list') {
+        if (stateless) {
+          const value = capability(rpc.params._meta['io.modelcontextprotocol/clientCapabilities']);
+          expect(value).toEqual(advertiseApps ? app : undefined);
+          enabled = !!value;
+        } else enabled = sessionApps;
+        const tool = { name: 'report', inputSchema: { type: 'object' } };
+        return reply({ tools: [enabled ? { ...tool, _meta: { ui: { resourceUri: 'ui://fixture/report' } } } : tool] });
+      }
+      throw Error(`Unexpected outbound method ${rpc.method}`);
+    });
+    try {
+      expect(client.tools.map(tool => tool.name)).toEqual(['report']);
+      expect(client.tools[0]?._meta?.ui).toEqual(advertiseApps ? { resourceUri: 'ui://fixture/report' } : undefined);
+    } finally { await client.client.close(); }
+  });
+}
+
+test('a configured app route and an explicitly listed outbound connection are both required', async () => {
+  const { shouldAdvertiseMcpApps } = await import('../../runtime/durable-engine/src/mcp/app-negotiation.ts');
+  const { writeJsonConfig } = await import('../../runtime/src/core/config-store.js');
+  const { join } = await import('node:path');
+  const file = join(process.env.PICLAW_WORKSPACE!, 'negotiation.json');
+  const valid = { hostOrigin: 'https://classic.fixture.test', sandboxOrigin: 'https://apps.isolated.test' };
+  for (const config of [{ mcpAppsPreview: valid }, { mcpAppsNegotiation: ['fixture'] },
+    { mcpAppsPreview: valid, mcpAppsNegotiation: true },
+    { mcpAppsPreview: valid, mcpAppsNegotiation: ['fixture', {}] },
+    { mcpAppsPreview: { ...valid, hostOrigin: 'http://classic.fixture.test' }, mcpAppsNegotiation: ['fixture'] }]) {
+    writeJsonConfig(file, config);
+    expect(shouldAdvertiseMcpApps('fixture', file)).toBe(false);
+  }
+  writeJsonConfig(file, { mcpAppsPreview: valid, mcpAppsNegotiation: ['fixture'] });
+  expect(shouldAdvertiseMcpApps('fixture', file)).toBe(true);
+  expect(shouldAdvertiseMcpApps('different', file)).toBe(false);
+});
+
+test('stdio preserves ordinary discovery and advertises app HTML on opt-in', async () => {
+  const { connectMcpStdio } = await import('../../runtime/durable-engine/src/mcp/stdio.ts');
+  const { join } = await import('node:path');
+  const workspace = process.env.PICLAW_WORKSPACE!;
+  for (const advertiseApps of [false, true]) {
+    const connection = await connectMcpStdio({
+      command: [process.execPath, join(import.meta.dir, 'mcp-stdio-fixture.ts'), join(workspace, 'mcp-calls'), join(workspace, 'mcp-pid')],
+      workdir: workspace, timeoutSeconds: 3, advertiseApps,
+    }, () => {});
+    try {
+      expect(connection.tools.map(tool => tool.name)).toEqual(['echo']);
+      expect(connection.tools[0]?._meta?.ui).toEqual(advertiseApps ? { resourceUri: 'ui://fixture/echo' } : undefined);
+    } finally { await connection.close(); }
+  }
+});

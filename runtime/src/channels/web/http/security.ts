@@ -69,9 +69,12 @@ const SECURITY_HEADERS: Record<string, string> = {
 /** Only Classic reads agent-authored media; other documents retain the default policy. */
 export const CLASSIC_CONTENT_SECURITY_POLICY = `${SECURITY_HEADERS["Content-Security-Policy"]}; media-src 'self' https: http: data:`;
 
-/** Local, opt-in preview. The production capability handshake remains off. */
+/** Exact, operator-owned routes for the opt-in preview. */
 export function readMcpAppOrigins(configPath = getConfigPath()) {
-  const config = readJsonConfig(configPath).mcpAppsPreview;
+  return parseMcpAppOriginPairs(readJsonConfig(configPath).mcpAppsPreview);
+}
+
+export function parseMcpAppOriginPairs(config: unknown) {
   const pairs: unknown[] = Array.isArray(config) ? config : config == null ? [] : [config];
   if (pairs.length > 16) return [];
   const origins: ReturnType<typeof parseMcpAppOrigins>[] = [];
