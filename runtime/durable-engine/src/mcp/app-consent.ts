@@ -11,8 +11,9 @@ export function parseMcpAppOperation(value: unknown): McpAppWireOperation | unde
   if (!isMcpAppRpc(value) || value.id === undefined || !value.params) return;
   const { method, params } = value;
   if (method === 'tools/call') {
-    if (Object.keys(params).some(key => key !== 'name' && key !== 'arguments') ||
-      typeof params.name !== 'string' || !/^[A-Za-z0-9_.-]{1,128}$/.test(params.name)) return;
+    if (Object.keys(params).some(key => key !== 'name' && key !== 'arguments' && key !== '_meta') ||
+      typeof params.name !== 'string' || !/^[A-Za-z0-9_.-]{1,128}$/.test(params.name) ||
+      '_meta' in params && (params._meta === null || typeof params._meta !== 'object' || Array.isArray(params._meta))) return;
     const args = params.arguments;
     if ('arguments' in params && (args === null || typeof args !== 'object' || Array.isArray(args))) return;
     return { method, name: params.name, arguments: copyJson(args ?? {}) as JsonObject };

@@ -10,10 +10,10 @@ const approved: McpAppWireOperation = { method: 'tools/call', name: 'fixture', a
 function rpc(method: string, params: object) { return { jsonrpc: '2.0', id: 'fixture', method, params }; }
 
 test('consent accepts only bounded, exact operation shapes, never a destination or arbitrary method', () => {
-  expect(parseMcpAppOperation(rpc('tools/call', {name:'fixture'}))).toEqual({method:'tools/call',name:'fixture',arguments:{}});
+  expect(parseMcpAppOperation(rpc('tools/call', {name:'fixture',_meta:{progressToken:'fixture'}}))).toEqual({method:'tools/call',name:'fixture',arguments:{}});
   expect(parseMcpAppOperation(rpc('resources/read', {uri:'ui://fixture/%66oo'}))).toEqual({method:'resources/read',uri:'ui://fixture/%66oo'});
   for (const packet of [rpc('tools/list', {}), rpc('tools/call', {name:'fixture', server:'foreign'}),
-    rpc('tools/call', {name:'fixture', arguments:[]}), rpc('tools/call', {name:'fixture', arguments:{oversize:'x'.repeat(17 * 1024)}}),
+    rpc('tools/call', {name:'fixture', arguments:[]}), rpc('tools/call', {name:'fixture', _meta:'forged'}), rpc('tools/call', {name:'fixture', arguments:{oversize:'x'.repeat(17 * 1024)}}),
     rpc('resources/read', {uri:' ui://fixture/echo'}), rpc('resources/read', {uri:'ui://fixture/echo', revision:12}),
     {jsonrpc:'2.0',method:'tools/call',params:{name:'fixture'}}]) {
     expect(parseMcpAppOperation(packet)).toBeUndefined();
