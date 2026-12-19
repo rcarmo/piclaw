@@ -344,6 +344,7 @@ export function renderMainShell(options: MainShellRenderOptions): any {
           workspaceOpen=${workspaceOpen}
           setWorkspaceVisible=${setWorkspaceVisible}
           onOpenSettings=${requestOpenSettingsDialog}
+          onOpenTerminalTab=${openTerminalTab}
           onOpenPlan=${openPlanTab}
           sessionActions=${{
             createRoot: handleCreateRootSessionFromCompose,
