@@ -446,7 +446,7 @@ test('current MCP App read requires the exact declaration and only an exact one-
     transport: 'http', auth: 'none', allowHttp: false, timeoutSeconds: 2 });
   const row = store.credential(config.id)!;
   const uri = 'ui://fixture/panel', html = '<!doctype html><title>Fixture</title>';
-  let reads = 0, calls = 0;
+  let reads = 0, calls = 0, resourceReads = 0;
   const runtime = createMcpRuntime({ registry: createRegistry(), store, assertOwner() {}, appReceipts: () => true,
     resolveAgent: async () => ({ readOnly: false }), captureSource: async () => () => {},
     async connect(_row, authority, signal) {
@@ -455,13 +455,14 @@ test('current MCP App read requires the exact declaration and only an exact one-
         if (request.method !== 'POST') return new Response(null, { status: 405 });
         const rpc = await request.json() as { id?: number; method: string; params: { protocolVersion?: string; uri?: string; name?: string; arguments?: object } };
         if (rpc.id === undefined) return new Response(null, { status: 202 });
-        if (rpc.method === 'resources/read') { reads++; expect(rpc.params.uri).toBe(uri); }
+        if (rpc.method === 'resources/read' && rpc.params.uri===uri) reads++;
+        if (rpc.method === 'resources/read' && rpc.params.uri==='memory://fixture/private') resourceReads++;
         if (rpc.method === 'tools/call') { calls++; expect(rpc.params).toEqual({name:'panel',arguments:{label:'exact'}}); }
         const result = rpc.method === 'initialize' ? { protocolVersion: rpc.params.protocolVersion, capabilities: { resources: {}, tools: {} }, serverInfo: { name: 'fixture', version: '1' } }
           : rpc.method === 'tools/list' ? { tools: [{ name: 'panel', inputSchema: { type: 'object', required: ['label'], properties: { label: {type:'string',enum:['exact']} }, additionalProperties:false }, _meta: { ui: { resourceUri: uri, visibility:['model','app'] } } }] }
-          : rpc.method === 'resources/list' ? { resources: [] }
+          : rpc.method === 'resources/list' ? { resources: [{uri:'memory://fixture/private',name:'Private result'}] }
           : rpc.method === 'tools/call' ? { content: [{ type:'text', text:'private result' }] }
-          : { contents: [{ uri, mimeType: 'text/html;profile=mcp-app', text: html }] };
+          : { contents: [{ uri:rpc.params.uri??uri, mimeType:rpc.params.uri===uri?'text/html;profile=mcp-app':'text/plain', text:rpc.params.uri===uri?html:'private value' }] };
         return Response.json({ jsonrpc: '2.0', id: rpc.id, result });
       }, undefined, signal, authority);
       return { ...connected, close: () => connected.client.close() };
@@ -487,6 +488,10 @@ test('current MCP App read requires the exact declaration and only an exact one-
     expect(await operation.send({method:'tools/call',name:'panel',arguments:{label:'exact'}},()=>{})).toMatchObject({content:[{text:'private result'}]});
     await expect(operation.send({method:'tools/call',name:'panel',arguments:{label:'exact'}},()=>{})).rejects.toThrow('already been sent');
     expect(calls).toBe(1);
+    const resourceOperation=await runtime.appOperation(binding,{method:'resources/read',uri:'memory://fixture/private'},signal,()=>{});
+    await expect(resourceOperation.send({method:'resources/read',uri:'memory://fixture/private'},()=>{})).resolves.toMatchObject({contents:expect.any(Array)});
+    await expect(resourceOperation.send({method:'resources/read',uri:'memory://fixture/private'},()=>{})).rejects.toThrow('already been sent');
+    expect(resourceReads).toBe(1);
     runtime.reconnect(config.id);
     await runtime.ready();
     expect(runtime.checkApp(binding,signal,()=>{})).not.toBe(view.generation);

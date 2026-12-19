@@ -162,7 +162,6 @@ export function createMcpRuntime(options:McpRuntimeOptions){
   checkApp(binding:AppBinding,signal:AbortSignal,assertReceipt:()=>void){
    return appConnection(binding,signal,assertReceipt).generation;
   },
-  /** Only called with a committed receipt and a current browser admission fence. */
   /** Capture and revalidate a complete, schema-checked operation from the
    * owning publication. The returned closure still needs operator consent and
    * a committed Durable effect receipt before the host can consume it. */
@@ -173,7 +172,8 @@ export function createMcpRuntime(options:McpRuntimeOptions){
     check();
     const tools=attempt.tools;
     if(!tools)throw Error('MCP App operation publication changed');
-    const resources=client.serverCapabilities?.resources?await client.listResources({signal:scoped}):[];
+    const resources=operation.method==='resources/read'&&client.serverCapabilities?.resources
+     ? await client.listResources({signal:scoped}) : [];
     check();
     return selectMcpAppOperation({tools,resources,appResourceUri:binding.uri},operation);
    };
