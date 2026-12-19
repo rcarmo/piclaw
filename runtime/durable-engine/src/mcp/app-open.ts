@@ -2,6 +2,7 @@ import { withAbortSignal, type Context } from '@earendil-works/chord/context';
 import type { Harness } from '@earendil-works/pi-durable';
 import { readCommittedMcpApp, type AppReceiptSource } from './app-receipt.ts';
 import type { createMcpRuntime } from './runtime.ts';
+import { readRunningMcpAppTask, type LiveMcpAppTask } from './app-live-task.ts';
 
 /** Internal composition port. The authenticated Classic route must
  * supply the current chat/branch/request fence; it cannot ask for a URL or tool. */
@@ -38,4 +39,26 @@ export async function openCommittedMcpApp(options: AppAuthority & {
   const current = await readCommittedMcpApp(harness, { ...source, binding: payload.binding }, context, assertCurrent);
   if (!current) return;
   return { resource, generation, arguments: current.args, result: current.result };
+}
+
+/** Internal live-view fetch. Resolve the binding from the active invocation,
+ * not an alias that might now name a tool under a different publication. */
+export async function openRunningMcpApp(options: Omit<AppAuthority, 'source'> & {
+  target: LiveMcpAppTask;
+  captureRunningApp: ReturnType<typeof createMcpRuntime>['captureRunningApp'];
+  readApp: ReturnType<typeof createMcpRuntime>['readApp'];
+}) {
+  const { harness, signal, assertSource, captureRunningApp, readApp } = options;
+  const target = { ...options.target };
+  const check = () => { signal.throwIfAborted(); assertSource(); };
+  const context = withAbortSignal(signal, options.context);
+  const call = await readRunningMcpAppTask(harness, target, context, check);
+  if (!call) return;
+  const invocation = captureRunningApp({ ...target, callId: call.callId });
+  if (!invocation) return;
+  const current = () => { check(); invocation.assertCurrent(); };
+  const { resource, assertCurrent, generation } = await readApp(invocation.binding, signal, current);
+  const confirmed = await readRunningMcpAppTask(harness, target, context, assertCurrent);
+  if (!confirmed || confirmed.callId !== call.callId) return;
+  return { resource, generation, arguments: confirmed.arguments };
 }

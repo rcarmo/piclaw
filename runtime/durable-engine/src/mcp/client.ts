@@ -7,7 +7,8 @@ import { createHash } from 'node:crypto';
 import { Value } from "typebox/value";
 import type { Context } from "@earendil-works/chord/context";
 import type {McpAuthority} from './authority.ts';
-import { stageMcpAppPayload } from './app-receipt.ts';
+import { stageMcpAppPayload, type AppBinding } from './app-receipt.ts';
+import type { McpAppInvocation } from './app-live-bindings.ts';
 import { readMcpAppDeclaration } from './app-declaration.ts';
 import { mcpAppsClientCapabilities } from './app-negotiation.ts';
 export type McpHttpConnection = {id:string;name:string;url:string;bearer:string;auth?:'none'|'bearer'|'oauth';allowHttp:boolean;timeoutSeconds:number;advertiseApps?:boolean};
@@ -71,7 +72,7 @@ export function mcpToolAlias(config:McpToolOwner,method:'tool'|'resource',remote
   return `mcp__v2_${label}_${digest}_v2`;
 }
 /** Register actual MCP tools behind code mode. Every call rechecks source authority and credential revision. */
-export function mcpToolsExtension(config:McpToolOwner,tools:readonly McpTool[],clientFor:(conversationId:ConversationId,context:Context) => Promise<McpClient>,onFailure?:(error:Error)=>void,authority?:Pick<McpAuthority,'invoke'>,assertPublication?:()=>void, app?: { accessEpoch: string; enabled(): boolean }) {
+export function mcpToolsExtension(config:McpToolOwner,tools:readonly McpTool[],clientFor:(conversationId:ConversationId,context:Context) => Promise<McpClient>,onFailure?:(error:Error)=>void,authority?:Pick<McpAuthority,'invoke'>,assertPublication?:()=>void, app?: { accessEpoch: string; enabled(): boolean; begin?(identity:McpAppInvocation,binding:AppBinding):()=>void }) {
   const details=(tool:string)=>({mcpConnectionId:config.id,mcpConnectionRevision:config.revision??0,mcpServer:config.name,mcpTool:tool});
   if (new Set(tools.map(tool => tool.name)).size !== tools.length) throw Error('MCP catalogue contains duplicate tool identities');
   // Code Mode has a single registry for discovery and invocation. Do not
@@ -82,7 +83,13 @@ export function mcpToolsExtension(config:McpToolOwner,tools:readonly McpTool[],c
     async execute(args,api,context) {
       const client = await clientFor(api.conversationId,context);
       await api.details(details(tool.name),context);
+      let stayOpen: (()=>void)|undefined;
       try {
+        const uri=app?.enabled() && readMcpAppDeclaration(tool._meta).resourceUri;
+        const binding=uri && app && config.revision!==undefined
+          ? {uri,tool:tool.name,connectionId:config.id,revision:config.revision,accessEpoch:app.accessEpoch} : undefined;
+        stayOpen=binding && app?.begin?.({conversationId:api.conversationId,taskId:api.taskId,callId:api.callId,
+          registeredTool:mcpToolAlias(config,'tool',tool.name)},binding);
         const result = await client.callTool(tool.name,args,{signal:context.abortSignal,onProgress:progress => api.output(`${progress.message ?? "MCP request in progress"}\n`)});
         const output=toLlmContent(result);
         // The SDK bounds schema-less output before giving it to scripts. Declare
@@ -96,11 +103,11 @@ export function mcpToolsExtension(config:McpToolOwner,tools:readonly McpTool[],c
             structuredOutput = typeof value === 'string' ? value : JSON.parse(JSON.stringify(value));
           }
         }
-        const uri=app?.enabled() && readMcpAppDeclaration(tool._meta).resourceUri;
-        const taskId=uri && app && result.isError!==true && config.revision!==undefined
-          ? await stageMcpAppPayload(api,context,{uri,tool:tool.name,connectionId:config.id,revision:config.revision,accessEpoch:app.accessEpoch},args,JSON.parse(JSON.stringify(result))) : undefined;
+        const taskId=binding && app?.enabled() && result.isError!==true
+          ? await stageMcpAppPayload(api,context,binding,args,JSON.parse(JSON.stringify(result))) : undefined;
         return {output,structuredOutput,isError:result.isError === true,details:{...details(tool.name),...(taskId ? {mcpAppTaskId:taskId}:{})}};
       } catch (error) {context.abortSignal?.throwIfAborted();if(error instanceof Error)onFailure?.(error);throw new Error(mcpFailure(error));}
+      finally {stayOpen?.();}
     },
   }));
   // Servers may publish additional contracts as resources or URI templates.

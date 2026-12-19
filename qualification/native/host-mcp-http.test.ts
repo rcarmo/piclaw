@@ -303,6 +303,27 @@ test('MCP App payload requires its exact committed nested SDK result', async () 
   let checks=0;
   await expect(readLive(target,()=>{if(++checks===2)throw Error('View owner changed after read');})).rejects.toThrow('View owner changed after read');
   expect(await beforeCommit).toBeUndefined();
+  const {openRunningMcpApp}=await import('../../runtime/durable-engine/src/mcp/app-open.ts');
+  const {createLiveMcpAppBindings}=await import('../../runtime/durable-engine/src/mcp/app-live-bindings.ts');
+  const {readMcpAppResource:decode}=await import('../../runtime/durable-engine/src/mcp/app-resource.ts');
+  const live=createLiveMcpAppBindings();
+  const appHtml='<!doctype html><title>Running</title>';
+  const liveResource=decode(binding.uri,{contents:[{uri:binding.uri,mimeType:'text/html;profile=mcp-app',text:appHtml}]});
+  let liveReads=0;
+  const openLive=(revoke?:()=>void)=>openRunningMcpApp({harness,target,context,signal:new AbortController().signal,
+   assertSource(){},captureRunningApp:live.capture,async readApp(current,_signal,check){
+    expect(current).toEqual(binding);check();liveReads++;revoke?.();return {resource:liveResource,generation:'live',assertCurrent:check};
+   }});
+  expect(await openLive()).toBeUndefined();expect(liveReads).toBe(0);
+  const identity={...target,callId:(await readLive())!.callId};
+  let authorised=true;
+  const retire=live.begin(identity,binding,()=>{if(!authorised)throw Error('Connection replaced');});
+  expect(live.capture({...identity,callId:'different'})).toBeUndefined();
+  expect(live.capture({...identity,registeredTool:'old-alias'})).toBeUndefined();
+  expect(await openLive()).toEqual({resource:liveResource,generation:'live',arguments:{label:'first'}});
+  await expect(openLive(()=>{authorised=false;})).rejects.toThrow('Connection replaced');
+  retire();
+  expect(await openLive()).toBeUndefined();expect(liveReads).toBe(2);
   const outcome=observeMcpAppTaskOutcome(harness,target,context,()=>{});
   finish.resolve();
   expect(await outcome).toBe('completed');
