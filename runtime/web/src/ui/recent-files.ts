@@ -2,15 +2,10 @@ export const RECENT_FILES_KEY = 'piclaw_recent_files';
 export const MAX_RECENT_FILES = 5;
 
 function isIgnoredPath(path: string): boolean {
-  if (path.startsWith('piclaw://addon/')) return true;
   const normalizedPath = path.trim();
+  if (normalizedPath.startsWith('piclaw://')) return true;
   const legacyPath = normalizedPath.replace(/^\/+/, '');
-  return legacyPath.startsWith('__terminal')
-    || legacyPath.startsWith('__vnc')
-    || normalizedPath.startsWith('piclaw://terminal')
-    || normalizedPath.startsWith('piclaw://vnc')
-    || normalizedPath.startsWith('piclaw://plan')
-    || normalizedPath.startsWith('piclaw://settings');
+  return legacyPath.startsWith('__terminal') || legacyPath.startsWith('__vnc');
 }
 
 export function normalizeRecentFiles(value: unknown): string[] {

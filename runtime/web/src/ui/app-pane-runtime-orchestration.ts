@@ -976,9 +976,9 @@ export function usePaneRuntimeOrchestration(options: UsePaneRuntimeOrchestration
     };
     const override = !isAddonPath && effectivePaneOverrideId ? paneRegistry.get(effectivePaneOverrideId) : null;
     const ext = override
-      || paneRegistry.resolve(context, isAddonPath ? effectivePaneOverrideId : null)
-      || paneRegistry.get('editor');
+      || paneRegistry.resolve(context, isAddonPath ? effectivePaneOverrideId : null);
 
+    // Use the same host for a registered pane and the unavailable placeholder.
     const createInstanceHost = () => {
       const host = container.ownerDocument.createElement('div');
       host.className = 'editor-pane-instance-host';

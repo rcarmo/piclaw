@@ -1257,5 +1257,5 @@ var iu=[`<symbol id="file-tree-builtin-bash" viewBox="0 0 16 16">
 `);if(c===i)return;i=c,n.onExpandedChange?.(h.map((f)=>Qt(f).path))}),u=(h)=>{n=h;let c=Fh(h.root);r=c.counts,o=c.paths.filter((m)=>m.endsWith("/"));let f=[...h.expanded].filter((m)=>m&&m!==".").map((m)=>Ln(m,"dir"));if(i=f.filter((m)=>o.includes(m)).join(`
 `),l.resetPaths(c.paths,{initialExpandedPaths:f}),h.selectedPath){let m=o.includes(Ln(h.selectedPath,"dir"))?Ln(h.selectedPath,"dir"):h.selectedPath,v=l.getItem(m);if(v&&!v.isSelected())s=!0,v.select(),s=!1}};return u(t),{update:u,startRename(h,c){l.startRenaming(Ln(h,c))},focus(){l.focusFirstItem()},dispose(){d(),l.cleanUp()}}}export{rc as PLACEHOLDER_NAME,Lh as WORKSPACE_TREE_CSS,Fh as buildTreePaths,Qt as fromTreePath,Dr as isPlaceholderPath,n0 as mountWorkspaceTree,Ln as toTreePath};
 
-//# debugId=396E68BE92B7502A64756E2164756E21
+//# debugId=ADDF0D136EFAA19064756E2164756E21
 //# sourceMappingURL=workspace-tree.bundle.js.map
