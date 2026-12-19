@@ -94,7 +94,7 @@ export function createMcpAppOpenHandler(options: {
             ? await options.operation!(target, { kind: 'live', callId: step.slice(5), view: view! }, input!, request.signal, check, request, principal.ownerId)
             : await options.live!(target, step.slice(5), handle, request, check, view, principal.ownerId);
           check();
-          return value === undefined ? unavailable() : json(value, 200);
+          return value === undefined ? unavailable(operating ? 'authority-changed' : undefined) : json(value, 200);
         }
         const row = id(params.get('message_id')), entry = id(params.get('app'));
         if (row === null || entry === null) return unavailable();
@@ -111,7 +111,7 @@ export function createMcpAppOpenHandler(options: {
           : await options.open(target, reference, request.signal, check, request, mode === '1');
         check();
         // Missing and denied receipts are deliberately indistinguishable.
-        return value === undefined ? unavailable() : json(value, 200);
+        return value === undefined ? unavailable(operating ? 'authority-changed' : undefined) : json(value, 200);
       } catch (error) { return unavailable(operating ? operationReason(error) : undefined); }
     });
   };
