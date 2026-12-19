@@ -162,9 +162,9 @@ jobs:
         env:
           PLAYWRIGHT_BROWSERS_PATH: /home/runner/.cache/ms-playwright
         run: |
-          export PICLAW_QUALIFIED_SHA=$(git rev-parse HEAD)
+          candidate=$(git rev-parse HEAD)
           for browser in chromium webkit; do
-            bash runtime/test/fixtures/mcp-app-get-time/run-negotiated-tls.sh "$browser"
+            bash runtime/test/fixtures/mcp-app-get-time/run-negotiated-tls.sh "$browser" "$candidate"
           done
 
       - name: Verify CDP pane Chromium and Safari-engine clients
