@@ -1,3 +1,4 @@
+import { StorageRequestError } from '@earendil-works/pi-durable';
 import { realpathSync } from 'node:fs';
 
 export const readCommittedEntryPage = Symbol.for('piclaw.durable.read-entry-page.v1');
@@ -17,11 +18,12 @@ export type EntryPageResponse =
 export class SqliteEntryReader {
   private readonly worker: Worker;
   private readonly file: string;
-  private pending?: ReturnType<typeof Promise.withResolvers<EntryPageRow[]>>;
+  private pending?: ReturnType<typeof Promise.withResolvers<EntryPageRow[]>> & { expired: boolean };
   private readonly closed = Promise.withResolvers<void>();
   private closing = false;
   private acknowledged = false;
   private failure?: Error;
+  private readFailure?: Error;
 
   constructor(path: string, private readonly identity: string) {
     this.file = realpathSync(path);
@@ -40,8 +42,16 @@ export class SqliteEntryReader {
         const pending = this.pending;
         this.pending = undefined;
         if (pending) {
-          if (message.type === 'page') pending.resolve(message.rows);
-          else pending.reject(Object.assign(new Error('Committed entry page read failed'), { code: message.code }));
+          if (message.type === 'page') {
+            if (!pending.expired) pending.resolve(message.rows);
+          } else {
+            const error = Object.assign(new Error('Committed entry page read failed'), { code: message.code });
+            if (pending.expired) {
+              // The request has already failed, but a real storage error is
+              // still fatal on the next read. Leave close able to join SQLite.
+              this.readFailure = error;
+            } else pending.reject(error);
+          }
         } else if (!this.closing) this.fail(new Error('Unexpected committed entry reader response'));
       } else this.fail(new Error('Unexpected committed entry reader response'));
     });
@@ -62,14 +72,16 @@ export class SqliteEntryReader {
   }
 
   read(sql: string, params: number[]): Promise<EntryPageRow[]> {
-    if (this.failure) return Promise.reject(this.failure);
-    if (this.pending || this.closing) return Promise.reject(new Error('Committed entry reader is not available'));
-    const pending = this.pending = Promise.withResolvers<EntryPageRow[]>();
+    if (this.failure ?? this.readFailure) return Promise.reject(this.failure ?? this.readFailure);
+    if (this.closing) return Promise.reject(new Error('Committed entry reader is not available'));
+    if (this.pending) return Promise.reject(new StorageRequestError('Previous committed entry page is still finishing'));
+    const pending: NonNullable<SqliteEntryReader['pending']> = { ...Promise.withResolvers<EntryPageRow[]>(), expired: false };
+    this.pending = pending;
     const timer = setTimeout(() => {
-      this.pending = undefined;
-      pending.reject(new Error('Committed entry page exceeded its read deadline'));
-      // Do not retry on the request thread or abandon the worker's SQLite handle.
-      void this.close().catch(() => {});
+      // Only this read exceeded its deadline. SQLite is still owned by the
+      // worker; drain its result without admitting a second read or retrying.
+      pending.expired = true;
+      pending.reject(new StorageRequestError('Committed entry page exceeded its read deadline'));
     }, 30_000);
     void pending.promise.then(() => clearTimeout(timer), () => clearTimeout(timer));
     try { this.worker.postMessage({ type: 'read', file: this.file, identity: this.identity, sql, params } satisfies EntryPageRequest); }
