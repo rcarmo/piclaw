@@ -148,6 +148,9 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
   const chat = 'web:default', fallback = 'Saved Code Mode text fallback';
   const sandboxRequests: string[] = [], opens: string[] = [], checks: string[] = [], fileReads: string[] = [];
   let approved = true, acknowledgeTeardown = true, generation = 'first', supportFullscreen = true;
+  let terminal = 'pending';
+  const runningHandle = crypto.randomUUID(), token = crypto.randomUUID();
+  let liveOpens=0;
   let handleSandbox = (_req: Request) => new Response(null, { status: 503 });
   const sandbox = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: req => handleSandbox(req) });
   const host = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch(req) {
@@ -165,6 +168,23 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
       output_chars: fallback.length, output_lines: 1, args_preview: '{}', images: 0,
     } }] });
     if (url.pathname === '/agent/mcp-app/open') {
+      if (url.searchParams.get('live') === '1') {
+        if (url.searchParams.get('live_view') === token) return Response.json(terminal==='result'
+          ? {kind:'result',result:{content:[{type:'text',text:'Live result'}]}} : {kind:terminal});
+        if (url.searchParams.get('live_app') !== runningHandle) return new Response(null,{status:404});
+        liveOpens++;
+        return Response.json({sandboxOrigin:sandbox.url.origin,generation,live_view:token,arguments:{},html:`<!doctype html><body><script>
+          const send=body=>parent.postMessage({jsonrpc:'2.0',...body},'*');
+          addEventListener('message',({data})=>{
+            if(data.id===1&&data.result)send({method:'ui/notifications/initialized'});
+            if(data.method==='ui/notifications/tool-input')document.body.textContent='Live input';
+            if(data.method==='ui/notifications/tool-result')document.body.textContent=data.params.content[0].text;
+            if(data.method==='ui/notifications/tool-cancelled')document.body.textContent='Live cancelled';
+            if(data.method==='ui/resource-teardown')send({id:data.id,result:{}});
+          });
+          send({method:'ui/initialize',id:1,params:{protocolVersion:'2026-01-26',appInfo:{name:'live',version:'1'},appCapabilities:{}}});
+        </script>`});
+      }
       if (url.searchParams.has('check')) {
         checks.push(`${req.method} ${url.search}`);
         return approved ? Response.json({ sandboxOrigin: sandbox.url.origin, generation }) : new Response(null, { status: 404 });
@@ -280,5 +300,18 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
     expect(checks).toEqual(Array(3).fill(`${expected}&check=1`));
     expect(sandboxRequests).toEqual(Array(4).fill(`${sandboxOrigin}/mcp-app-sandbox`));
     expect(fileReads.filter(path => path.startsWith('piclaw:'))).toEqual([]);
+    for (const [kind, message] of [['result','Live result'],['cancelled','Live cancelled']]) {
+      terminal = 'pending';
+      await page.evaluate(handle => document.dispatchEvent(new CustomEvent('pane:open-tab', {detail:{
+        path:`piclaw://mcp-app?chat_jid=web%3Adefault&step=tool%3Alive&live=1&live_app=${handle}`,label:'MCP App',
+      }})),runningHandle);
+      await app.getByText('Live input',{exact:true}).waitFor({timeout:5000});
+      terminal = kind;
+      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+      await app.getByText(message,{exact:true}).waitFor({timeout:5000});
+      await page.getByRole('button',{name:'Close MCP App',exact:true}).click();
+      await frame.waitFor({state:'detached'});
+    }
+    expect(liveOpens).toBe(2);
   } finally { await browser?.close(); host.stop(true); sandbox.stop(true); }
 }, 22_000);

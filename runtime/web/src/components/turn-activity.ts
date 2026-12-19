@@ -12,7 +12,7 @@
  */
 import { html, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from '../vendor/preact-htm.js';
 import { abortAgentTool, getTurnActivity, turnActivityImageUrl } from '../api.js';
-import { mcpAppTabPath } from '../panes/mcp-app-pane.js';
+import { listRunningMcpAppHandles, mcpAppTabPath, runningMcpAppTabPath } from '../panes/mcp-app-pane.js';
 import { renderMarkdown, renderThinkingMarkdown } from '../markdown.js';
 import { renderDisclosureTriangle } from '../ui/disclosure-triangle.js';
 import { renderClockIcon } from '../ui/clock-icon.js';
@@ -294,6 +294,25 @@ function ToolStep({ step, chatJid, messageId, liveOutput = '', live = false }) {
     const { detail, loading, failed, load, loadEmitted } = useStepDetail(chatJid, messageId, step.id);
     const bodyId = `turn-activity-${messageId}-${step.id}`.replace(/[^a-zA-Z0-9_-]/g, '-');
     const running = tool.status === 'running';
+    const [liveHandles, setLiveHandles] = useState([]);
+    useEffect(() => {
+        setLiveHandles([]);
+        if (!open || !live || !running || tool.name !== 'codemode') return;
+        const request = new AbortController();
+        let timer;
+        const poll = async () => {
+            try {
+                const handles = await listRunningMcpAppHandles(chatJid, step.id, request.signal);
+                if (request.signal.aborted || !handles) return;
+                setLiveHandles(handles);
+                timer = setTimeout(poll, 2000);
+            } catch {
+                if (!request.signal.aborted) setLiveHandles([]);
+            }
+        };
+        void poll();
+        return () => { request.abort(); clearTimeout(timer); };
+    }, [open, live, running, tool.name, chatJid, step.id]);
     // A card loads its full detail (readable input, emitted output) when first opened.
     useEffect(() => { if (!optimizer && open && !detail && !loading && !failed && !running) load(0); }, [optimizer, open, detail, loading, failed, running, load]);
     const toggle = (event) => {
@@ -353,6 +372,11 @@ function ToolStep({ step, chatJid, messageId, liveOutput = '', live = false }) {
                             `)}
                         </ol>
                     ` : null}
+                    ${live && running && liveHandles.map((handle, index) => html`<button key=${handle} type="button" class="turn-activity-more" onClick=${(event) => {
+                        event.currentTarget.ownerDocument.dispatchEvent(new CustomEvent('pane:open-tab', {
+                            detail: { path: runningMcpAppTabPath(chatJid, step.id, handle), label: 'MCP App' },
+                        }));
+                    }}>${liveHandles.length === 1 ? 'Open app' : `Open app ${index + 1}`}</button>`)}
                     ${apps.map((app, index) => html`<button key=${app.entry_id} type="button" class="turn-activity-more" onClick=${(event) => {
                         event.currentTarget.ownerDocument.dispatchEvent(new CustomEvent('pane:open-tab', {
                             detail: { path: mcpAppTabPath(chatJid, Number(messageId), step.id, app.entry_id), label: 'MCP App' },
