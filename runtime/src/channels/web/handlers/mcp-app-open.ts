@@ -18,7 +18,7 @@ export function createMcpAppOpenHandler(options: {
   workspaceId: string;
   assertOwner(): void;
   resolveActiveTarget(chatJid: string): McpAppOpenTarget | undefined;
-  live?(target: McpAppOpenTarget, callId: string, handle: string | null, request: Request, check: () => void): Promise<unknown>;
+  live?(target: McpAppOpenTarget, callId: string, handle: string | null, request: Request, check: () => void, view: string | null, ownerId: string): Promise<unknown>;
   readTurn(target: McpAppOpenTarget, answerId: number): Promise<DurableTurnEntries | null>;
   open(target: McpAppOpenTarget, ref: McpAppOpenReference, signal: AbortSignal, check: () => void, request: Request, validateOnly: boolean): Promise<unknown>;
 }) {
@@ -32,11 +32,11 @@ export function createMcpAppOpenHandler(options: {
         const mode = params.get('check');
         if (mode !== null && mode !== '1') return unavailable();
         const chat = params.get('chat_jid'), step = params.get('step');
-        const live = params.get('live'), handle = params.get('live_app');
+        const live = params.get('live'), handle = params.get('live_app'), view = params.get('live_view');
         if (!chat?.startsWith('web:') || chat.length > 512 || !step?.startsWith('tool:') || step.length <= 5 || step.length > 512) return unavailable();
-        if ((live !== null && live !== '1') || (handle !== null && live !== '1')) return unavailable();
-        if (live === '1' && (!options.live || [...params.keys()].some(key => !['chat_jid', 'step', 'live', 'live_app'].includes(key) || params.getAll(key).length !== 1) ||
-          (handle !== null && !/^[0-9a-f-]{36}$/.test(handle)))) return unavailable();
+        if ((live !== null && live !== '1') || ((handle !== null || view !== null) && live !== '1')) return unavailable();
+        if (live === '1' && (!options.live || [...params.keys()].some(key => !['chat_jid', 'step', 'live', 'live_app', 'live_view'].includes(key) || params.getAll(key).length !== 1) ||
+          (handle !== null && !/^[0-9a-f-]{36}$/.test(handle)) || (view !== null && (handle !== null || !/^[0-9a-f-]{36}$/.test(view))))) return unavailable();
         const target = options.resolveActiveTarget(chat);
         if (!target || target.chatJid !== chat) return unavailable();
         const { branchId, conversationId, incarnation } = target;
@@ -50,7 +50,7 @@ export function createMcpAppOpenHandler(options: {
         };
         check();
         if (live === '1') {
-          const value = await options.live!(target, step.slice(5), handle, request, check);
+          const value = await options.live!(target, step.slice(5), handle, request, check, view, principal.ownerId);
           check();
           return value === undefined ? unavailable() : json(value, 200);
         }

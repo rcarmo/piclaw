@@ -60,7 +60,7 @@ export async function openRunningMcpApp(options: Omit<AppAuthority, 'source'> & 
   const { resource, assertCurrent, generation } = await readApp(invocation.binding, signal, current);
   const confirmed = await readRunningMcpAppTask(harness, target, context, assertCurrent);
   if (!confirmed || confirmed.callId !== call.callId) return;
-  return { resource, generation, arguments: confirmed.arguments };
+  return { resource, generation, arguments: confirmed.arguments, attachment: {target,binding:invocation.binding,generation} };
 }
 
 /** Enumerate opaque handles for one already-authorised Code Mode step. */

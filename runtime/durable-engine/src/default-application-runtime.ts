@@ -65,7 +65,8 @@ import { buildDreamPrompt } from '../../src/agent-memory/dream-prompt.js';
 import type { NativeDreamRequest,AgentOutput } from '../../src/agent-pool/contracts.js';
 import { createApplicationMcp } from "./mcp/application.js";
 import { checkCommittedMcpApp, listRunningMcpApps, openCommittedMcpApp, openSelectedRunningMcpApp } from './mcp/app-open.ts';
-import type { LiveMcpAppTask } from './mcp/app-live-task.ts';
+import { readLiveMcpAppOutcome, type LiveMcpAppTask } from './mcp/app-live-task.ts';
+import { createMcpAppLiveAttachments } from './mcp/app-live-attachment.ts';
 import { createMcpAppOpenHandler } from '../../src/channels/web/handlers/mcp-app-open.js';
 import { classicMcpAppOrigins, readMcpAppOrigins } from '../../src/channels/web/http/security.js';
 import { createMcpSettingsHandler } from "./mcp/settings.js";
@@ -1764,7 +1765,7 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
     const handler=createMcpSettingsHandler(features!,root,()=>{assertAdmission();assertCoreDelegate();});
     if(registerExtensionRoute('/agent/settings/mcp',handler,'core:outbound-mcp')==='rejected')throw Error('MCP settings route unavailable');
     {
-      const service=features!;
+      const service=features!,attachments=createMcpAppLiveAttachments();
       const openApp=createMcpAppOpenHandler({workspaceId:service.workspaceId,assertOwner(){assertAdmission();assertCoreDelegate();},
         resolveActiveTarget(chatJid){
           const target=bundle.sessionTargets.list().find(item=>item.chatJid===chatJid);
@@ -1772,12 +1773,23 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
           return {chatJid,branchId:target.branchId,conversationId:target.conversationId,incarnation:target.domain};
         },
         readTurn:(target,answerId)=>runtime().readTurnEntries(target,answerId),
-        async live(target,callId,handle,request,check){
+        async live(target,callId,handle,request,check,view,ownerId){
           const route=classicMcpAppOrigins(request);
           if(!route)return;
           const assertSource=()=>{check();const current=classicMcpAppOrigins(request);
             if(current?.hostOrigin!==route.hostOrigin||current.sandboxOrigin!==route.sandboxOrigin)throw Error('MCP App sandbox pairing changed');};
           const host=runtime(),conversationId=target.conversationId as ConversationId;
+          const scope=JSON.stringify([ownerId,target.chatJid,target.incarnation,target.branchId,conversationId,callId,route.hostOrigin,route.sandboxOrigin]);
+          if(view!==null){
+            const attached=attachments.read(scope,view);
+            if(!attached)return;
+            const enforce=()=>{
+              assertSource();
+              if(!attachments.read(scope,view)||service.mcp.checkApp(attached.binding,request.signal,assertSource)!==attached.generation)
+                throw Error('MCP App live attachment expired');
+            };
+            return await readLiveMcpAppOutcome(host.coreExtensionHarness(),attached.target,attached.binding,withAbortSignal(request.signal,context),enforce);
+          }
           const authority={harness:host.coreExtensionHarness(),conversationId,parentCallId:callId,signal:request.signal,context,assertSource,
             async authoriseParent(task:LiveMcpAppTask){
               assertSource();
@@ -1788,7 +1800,9 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
           if(handle===null)return {live_apps:await listRunningMcpApps({...authority,listRunningApps:service.mcp.listRunningApps})};
           const app=await openSelectedRunningMcpApp({...authority,handle,selectRunningApp:service.mcp.selectRunningApp,readApp:service.mcp.readApp});
           assertSource();
-          return app&&{sandboxOrigin:route.sandboxOrigin,generation:app.generation,html:app.resource.html,csp:app.resource.origins,arguments:app.arguments};
+          if(!app)return;
+          const liveView=attachments.issue(scope,app.attachment);
+          return liveView&&{sandboxOrigin:route.sandboxOrigin,generation:app.generation,html:app.resource.html,csp:app.resource.origins,arguments:app.arguments,live_view:liveView};
         },
         async open(target,ref,signal,check,request,validateOnly){
           const route=classicMcpAppOrigins(request);

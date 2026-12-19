@@ -1,6 +1,7 @@
-import { AssistantEntry, ToolTask, type ConversationId, type Harness, type TaskId, type ToolTaskInput, type Tx } from '@earendil-works/pi-durable';
+import { AssistantEntry, ToolTask, type ConversationId, type EntryId, type Harness, type TaskId, type ToolTaskInput, type Tx } from '@earendil-works/pi-durable';
 import type { Context } from '@earendil-works/chord/context';
 import type { McpAppInvocation } from './app-live-bindings.ts';
+import { readCommittedMcpApp, type AppBinding } from './app-receipt.ts';
 
 /** Internal selection of a known nested invocation. The caller separately
  * proves the current browser/branch and that this registration owns the app. */
@@ -27,7 +28,7 @@ async function exactTask(tx: Tx, target: LiveMcpAppTask) {
   const entry = await tx.entry(AssistantEntry, parentInput.assistant);
   if (entry?.conversationId !== target.conversationId || !entry.model?.some(message => message.role === 'assistant' &&
     message.content.some(block => block.type === 'toolCall' && block.id === target.parentCallId && block.name === 'codemode'))) return;
-  return { task, input, parent };
+  return { task, input, parent, assistantId: parentInput.assistant };
 }
 
 function isCurrent(matched: NonNullable<Awaited<ReturnType<typeof exactTask>>>) {
@@ -84,4 +85,31 @@ export async function observeMcpAppTaskOutcome(harness: Harness, target: LiveMcp
   }, context);
   check();
   return outcome;
+}
+
+/** Poll an already admitted attachment. A running task's arguments are not
+ * re-read and no resource is fetched. A successful terminal task is not enough
+ * to release a result: its parent must commit the matching private receipt. */
+export async function readLiveMcpAppOutcome(harness: Harness, target: LiveMcpAppTask, binding: AppBinding, context: Context, check: () => void) {
+  check();
+  const status = await harness.commit(async tx => {
+    const matched = await exactTask(tx, target);
+    if (!matched) return;
+    const { task, parent, assistantId } = matched;
+    if (task.state.status !== 'terminal') return { kind: 'pending' } as const;
+    if (task.state.outcome.status === 'aborted') return { kind: 'cancelled' } as const;
+    if (task.state.outcome.status !== 'completed') return;
+    const entries = await tx.scanEntries({ conversationId: target.conversationId, minEntryId: assistantId, order: 'descending' }, 128);
+    const entry = entries.items.find(item => {
+      if (item.kind !== 'piclaw.mcp-app-receipt' || item.byTaskId !== target.parentTaskId) return false;
+      const data = item.data as { key?: unknown; taskId?: unknown } | undefined;
+      return data?.key === target.key && data.taskId === target.taskId;
+    });
+    if (entry) return { kind: 'committed', entryId: entry.id as EntryId } as const;
+    if (parent.state.status === 'running' && !parent.abortRequested) return { kind: 'pending' } as const;
+  }, context);
+  check();
+  if (!status || status.kind !== 'committed') return status;
+  const receipt = await readCommittedMcpApp(harness, { ...target, binding, entryId: status.entryId }, context, check);
+  if (receipt) return { kind: 'result', result: receipt.result } as const;
 }

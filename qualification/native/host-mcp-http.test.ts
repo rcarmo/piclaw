@@ -253,10 +253,10 @@ test('MCP App payload requires its exact committed nested SDK result', async () 
  const { join }=await import('node:path');
  const {Type,createModels,fauxProvider,fauxAssistantMessage,fauxToolCall}=await import('../../runtime/durable-engine/qualification/ai.ts');
  const {stageMcpAppPayload,publishMcpAppReceipt,readCommittedMcpApp}=await import('../../runtime/durable-engine/src/mcp/app-receipt.ts');
- const {readRunningMcpAppTask,observeMcpAppTaskOutcome}=await import('../../runtime/durable-engine/src/mcp/app-live-task.ts');
+ const {readRunningMcpAppTask,observeMcpAppTaskOutcome,readLiveMcpAppOutcome}=await import('../../runtime/durable-engine/src/mcp/app-live-task.ts');
  const registry=createRegistry(), models=createModels(), faux=fauxProvider({tokensPerSecond:100000});models.setProvider(faux.provider);
  const binding={connectionId:'fixture',revision:1,accessEpoch:'fixture-epoch',tool:'chart',uri:'ui://fixture/chart'};
- const staged=Promise.withResolvers<void>(), finish=Promise.withResolvers<void>();
+ const staged=Promise.withResolvers<void>(), finish=Promise.withResolvers<void>(), publish=Promise.withResolvers<void>();
  type ReadRequest = Parameters<typeof readCommittedMcpApp>[1];
  const seen:ReadRequest[]=[];
  let beforeCommit: Promise<unknown>|undefined;
@@ -278,6 +278,7 @@ test('MCP App payload requires its exact committed nested SDK result', async () 
     targetReady.resolve();
    }
    const result=await pending.result(ctx);expect(JSON.stringify(result)).not.toContain('PRIVATE_');
+   if(key==='first') await publish.promise;
    const entryId=await publishMcpAppReceipt(api,key,result,ctx);expect(entryId).toBeDefined();
    expect(await publishMcpAppReceipt(api,key,result,ctx)).toBe(entryId!);
    seen.push({conversationId:api.conversationId,parentTaskId:api.taskId,key,taskId:pending.taskId,binding,entryId:entryId!});
@@ -333,17 +334,25 @@ test('MCP App payload requires its exact committed nested SDK result', async () 
   expect(await openSelectedRunningMcpApp({...selected,conversationId:999 as typeof target.conversationId})).toBeUndefined();
   expect(await openSelectedRunningMcpApp({...selected,handle:crypto.randomUUID()})).toBeUndefined();
   expect(liveReads).toBe(0);
-  expect(await openSelectedRunningMcpApp(selected)).toEqual({resource:liveResource,generation:'live',arguments:{label:'first'}});
+  expect(await openSelectedRunningMcpApp(selected)).toMatchObject({resource:liveResource,generation:'live',arguments:{label:'first'},attachment:{binding,generation:'live'}});
   await expect(openLive(()=>{authorised=false;})).rejects.toThrow('Connection replaced');
   retire();
   expect(await listed()).toEqual([]);
   expect(await openSelectedRunningMcpApp(selected)).toBeUndefined();
   expect(await openLive()).toBeUndefined();expect(liveReads).toBe(2);
+  const readOutcome=(args=target, server=binding)=>readLiveMcpAppOutcome(harness,args,server,context,()=>{});
+  expect(await readOutcome()).toEqual({kind:'pending'});
+  expect(await readOutcome({...target,key:'foreign'})).toBeUndefined();
   const outcome=observeMcpAppTaskOutcome(harness,target,context,()=>{});
   finish.resolve();
   expect(await outcome).toBe('completed');
+  expect(await readOutcome()).toEqual({kind:'pending'});
+  publish.resolve();
   expect((await submission.wait(context)).status).toBe('done');
   expect(await readLive()).toBeUndefined();
+  expect(await readOutcome()).toMatchObject({kind:'result',result:{_meta:{viewOnly:'PRIVATE_first'}}});
+  expect(await readOutcome(target,{...binding,accessEpoch:'rotated'})).toBeUndefined();
+  await expect(readLiveMcpAppOutcome(harness,target,binding,context,()=>{throw Error('View owner changed');})).rejects.toThrow('View owner changed');
   const request=seen[0]!;
   expect(seen).toHaveLength(2);
   const history=await root.entries({},100,undefined,context);
@@ -370,13 +379,13 @@ test('MCP App payload requires its exact committed nested SDK result', async () 
   await expect(openApp(request,true)).rejects.toThrow('App source revoked');
   expect(reads).toBe(2);
   expect(seen).toHaveLength(2);
- }finally{finish.resolve();try{await harness.close(context);}finally{rmSync(directory,{recursive:true,force:true});}}
+ }finally{finish.resolve();publish.resolve();try{await harness.close(context);}finally{rmSync(directory,{recursive:true,force:true});}}
 },10_000);
 
 test('MCP App running task reference is revoked by SDK cancellation without replay', async () => {
   const { Harness, MemoryStorage, defineExtension, defineTool } = await import('../../runtime/durable-engine/qualification/durable.ts');
   const { Type, createModels, fauxProvider, fauxAssistantMessage, fauxToolCall } = await import('../../runtime/durable-engine/qualification/ai.ts');
-  const { readRunningMcpAppTask, observeMcpAppTaskOutcome } = await import('../../runtime/durable-engine/src/mcp/app-live-task.ts');
+  const { readRunningMcpAppTask, observeMcpAppTaskOutcome, readLiveMcpAppOutcome } = await import('../../runtime/durable-engine/src/mcp/app-live-task.ts');
   const registry = createRegistry(), models = createModels(), faux = fauxProvider({tokensPerSecond:100000});
   models.setProvider(faux.provider);
   const started = Promise.withResolvers<void>(), release = Promise.withResolvers<void>();
@@ -423,6 +432,7 @@ test('MCP App running task reference is revoked by SDK cancellation without repl
     expect(await observeMcpAppTaskOutcome(harness, {...target,key:'foreign'},context,()=>{})).toBeUndefined();
     expect(await harness.abortTask(target.taskId, context)).toBe('marked');
     expect(await outcome).toBe('aborted');
+    expect(await readLiveMcpAppOutcome(harness,target,{connectionId:'fixture',revision:1,accessEpoch:'fixture',tool:child.name,uri:'ui://fixture/held'},context,()=>{})).toEqual({kind:'cancelled'});
     expect((await harness.waitForTask(target.taskId,context)).state.outcome.status).toBe('aborted');
     expect(await read()).toBeUndefined();
     expect((await submitted.wait(context)).status).toBe('done');

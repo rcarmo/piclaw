@@ -152,7 +152,14 @@ test('default outbound MCP migrates references, preserves script values, fences 
   const runningBody=await running.json();
   expect(runningBody).toMatchObject({sandboxOrigin:'https://apps.fixture.invalid',arguments:{message:'DEFAULT_HTTP'}});
   expect(runningBody).not.toHaveProperty('result');expect(appReads).toBe(1);expect(remoteCalls).toBe(1);
+  const viewParam='&live_view='+encodeURIComponent(runningBody.live_view);
+  expect(await (await liveOpen('https://fixture',viewParam)).json()).toEqual({kind:'pending'});
+  expect((await liveOpen('https://fixture2',viewParam)).status).toBe(404);
+  expect((await liveOpen('https://fixture',handle+viewParam)).status).toBe(404);
   releaseApp.resolve();await firstTurn;
+  const terminalView=await liveOpen('https://fixture',viewParam);expect(terminalView.status).toBe(200);
+  expect(await terminalView.json()).toMatchObject({kind:'result',result:{_meta:{viewOnly:appPrivate}}});
+  expect(appReads).toBe(1);expect(remoteCalls).toBe(1);
   expect((await liveOpen('https://fixture',handle)).status).toBe(404);
   expect(remoteCalls).toBe(1);expect(JSON.stringify(receipts[0])).toContain('DEFAULT_SCRIPT_OK');expect(receipts[0]?.isError).not.toBe(true);
   expect(JSON.stringify(receipts[0])).not.toContain(appPrivate);
@@ -189,6 +196,7 @@ test('default outbound MCP migrates references, preserves script values, fences 
   expect(other.status).toBe(200);
   expect(await other.json()).toMatchObject({sandboxOrigin:'https://apps2.fixture.invalid'});
   writeJsonConfig(getConfigPath(),configWithoutApps);
+  expect((await liveOpen('https://fixture',viewParam)).status).toBe(404);
   expect((await openApp()).status).toBe(404);
   expect((await checkApp()).status).toBe(404);
   expect(appReads).toBe(4);expect(remoteCalls).toBe(1);
