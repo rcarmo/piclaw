@@ -126,12 +126,7 @@ export function createMcpRuntime(options:McpRuntimeOptions){
   }
   pump();
  }
- return{
-  async attach(){options.assertOwner();if(unwatch||closed)throw Error('MCP runtime already attached or closed');unwatch=options.store.watch(async()=>refresh());refresh();},ready,
-  reconnect(id:string){options.assertOwner();const slot=slots.get(id);if(slot){slots.delete(id);withdraw(slot);statuses.delete(id);}refresh();},
-  status(id:string){options.assertOwner();return statuses.get(id)?structuredClone(statuses.get(id)!):undefined;},
-  /** Only called with a committed receipt and a current browser admission fence. */
-  async readApp(binding:AppBinding,signal:AbortSignal,assertReceipt:()=>void){
+ function appConnection(binding:AppBinding,signal:AbortSignal,assertReceipt:()=>void){
    options.assertOwner();assertReceipt();signal.throwIfAborted();
    const slot=slots.get(binding.connectionId),attempt=slot?.attempt,publication=attempt?.publication;
    if(!options.appReceipts?.()||!slot||!attempt?.connection||!attempt.authority||!publication)throw Error('MCP App connection unavailable');
@@ -142,8 +137,21 @@ export function createMcpRuntime(options:McpRuntimeOptions){
        attempt.apps?.get(binding.tool)!==binding.uri||client.connectionState!=='connected')throw Error('MCP App declaration or connection changed');
    };
    check();
+   return {slot,attempt,authority:attempt.authority,client,check};
+ }
+ return{
+  async attach(){options.assertOwner();if(unwatch||closed)throw Error('MCP runtime already attached or closed');unwatch=options.store.watch(async()=>refresh());refresh();},ready,
+  reconnect(id:string){options.assertOwner();const slot=slots.get(id);if(slot){slots.delete(id);withdraw(slot);statuses.delete(id);}refresh();},
+  status(id:string){options.assertOwner();return statuses.get(id)?structuredClone(statuses.get(id)!):undefined;},
+  /** The mounted view check shares the resource read's fence but makes no MCP request. */
+  checkApp(binding:AppBinding,signal:AbortSignal,assertReceipt:()=>void){
+   appConnection(binding,signal,assertReceipt);
+  },
+  /** Only called with a committed receipt and a current browser admission fence. */
+  async readApp(binding:AppBinding,signal:AbortSignal,assertReceipt:()=>void){
+   const {slot,attempt,authority,client,check}=appConnection(binding,signal,assertReceipt);
    const scoped=AbortSignal.any([signal,attempt.abort.signal,AbortSignal.timeout(slot.config.timeoutSeconds*1000)]);
-   const resource=await attempt.authority.readAppResource(binding.uri,scoped,check,async()=>readMcpAppResource(binding.uri,await client.readResource(binding.uri,{signal:scoped})));
+   const resource=await authority.readAppResource(binding.uri,scoped,check,async()=>readMcpAppResource(binding.uri,await client.readResource(binding.uri,{signal:scoped})));
    return {resource,assertCurrent:check};
   },
   async visibleAgent(id:ConversationId,agent:Agent,context:Context):Promise<Agent>{

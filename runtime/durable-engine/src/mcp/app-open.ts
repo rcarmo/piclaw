@@ -3,15 +3,30 @@ import type { Harness } from '@earendil-works/pi-durable';
 import { readCommittedMcpApp, type AppReceiptSource } from './app-receipt.ts';
 import type { createMcpRuntime } from './runtime.ts';
 
-/** Internal composition port. The future authenticated Classic route must
+/** Internal composition port. The authenticated Classic route must
  * supply the current chat/branch/request fence; it cannot ask for a URL or tool. */
-export async function openCommittedMcpApp(options: {
+type AppAuthority = {
   harness: Harness;
-  readApp: ReturnType<typeof createMcpRuntime>['readApp'];
   source: AppReceiptSource;
   context: Context;
   signal: AbortSignal;
   assertSource(): void;
+};
+
+/** Revalidate a mounted view without fetching HTML, repeating its tool, or renewing the receipt. */
+export async function checkCommittedMcpApp(options: AppAuthority & {
+  checkApp: ReturnType<typeof createMcpRuntime>['checkApp'];
+}): Promise<boolean> {
+  const { harness, source, signal, assertSource, checkApp } = options;
+  const check = () => { signal.throwIfAborted(); assertSource(); };
+  const payload = await readCommittedMcpApp(harness, source, withAbortSignal(signal, options.context), check);
+  if (!payload) return false;
+  checkApp(payload.binding, signal, check);
+  return true;
+}
+
+export async function openCommittedMcpApp(options: AppAuthority & {
+  readApp: ReturnType<typeof createMcpRuntime>['readApp'];
 }) {
   const { harness, readApp, source, signal, assertSource } = options;
   const check = () => { signal.throwIfAborted(); assertSource(); };

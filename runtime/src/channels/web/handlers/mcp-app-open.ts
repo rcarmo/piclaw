@@ -18,7 +18,7 @@ export function createMcpAppOpenHandler(options: {
   assertOwner(): void;
   resolveActiveTarget(chatJid: string): McpAppOpenTarget | undefined;
   readTurn(target: McpAppOpenTarget, answerId: number): Promise<DurableTurnEntries | null>;
-  open(target: McpAppOpenTarget, ref: McpAppOpenReference, signal: AbortSignal, check: () => void, request: Request): Promise<unknown>;
+  open(target: McpAppOpenTarget, ref: McpAppOpenReference, signal: AbortSignal, check: () => void, request: Request, validateOnly: boolean): Promise<unknown>;
 }) {
   return async (request: Request, pathname: string): Promise<Response | null> => {
     if (pathname !== path) return null;
@@ -27,6 +27,8 @@ export function createMcpAppOpenHandler(options: {
       if (principal?.kind !== 'operator' || principal.workspaceId !== options.workspaceId || request.headers.get('sec-fetch-site') === 'cross-site') return unavailable();
       try {
         const params = new URL(request.url).searchParams;
+        const mode = params.get('check');
+        if (mode !== null && mode !== '1') return unavailable();
         const chat = params.get('chat_jid'), step = params.get('step');
         const row = id(params.get('message_id')), entry = id(params.get('app'));
         if (!chat?.startsWith('web:') || chat.length > 512 || !step?.startsWith('tool:') || step.length > 512 || row === null || entry === null) return unavailable();
@@ -50,7 +52,7 @@ export function createMcpAppOpenHandler(options: {
         check();
         const reference = turn && mcpAppReferencesForTool(turn, step.slice(5)).find(item => item.entryId === entry);
         if (!reference) return unavailable();
-        const value = await options.open(target, reference, request.signal, check, request);
+        const value = await options.open(target, reference, request.signal, check, request, mode === '1');
         check();
         // Missing and denied receipts are deliberately indistinguishable.
         return value === undefined ? unavailable() : json(value, 200);

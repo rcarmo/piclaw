@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "sourceParent": "c7f9cb7bc551527f85df4ee1aeedacbd0329e649",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/bun-1.5-maintenance-retention-overlay.json",
+  "previousOverlaySha256": "9a3a724e5f040a6a23da87009ed3d7b12218c1fce85d2f69c3694616a4074d40",
+  "scope": "Revalidate mounted MCP App previews without changing receipt retention or repeating effects.",
+  "rows": [
+    {
+      "path": "runtime/durable-engine/src/default-application-runtime.ts",
+      "beforeSha256": "ed73ee2e7744be87dde0a92cc2e4f247a2cca9a734491d0e03f157bf9dedd5e9",
+      "afterSha256": "dc905e9025bcded6756a09551dd20d287e5fd9eda24d1e3fb4253a1c9746b25c",
+      "purpose": "Use the existing authorised open boundary to check mounted view eligibility without fetching HTML or extending receipt lifetime."
+    }
+  ]
+}

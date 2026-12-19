@@ -125,7 +125,8 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) for (const al
 for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}: Classic opens a saved MCP App through its registered pane`, async () => {
   const webRoot = new URL('../../web/', import.meta.url);
   const chat = 'web:default', fallback = 'Saved Code Mode text fallback';
-  const sandboxRequests: string[] = [], opens: string[] = [], fileReads: string[] = [];
+  const sandboxRequests: string[] = [], opens: string[] = [], checks: string[] = [], fileReads: string[] = [];
+  let approved = true;
   let handleSandbox = (_req: Request) => new Response(null, { status: 503 });
   const sandbox = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: req => handleSandbox(req) });
   const host = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch(req) {
@@ -143,6 +144,10 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
       output_chars: fallback.length, output_lines: 1, args_preview: '{}', images: 0,
     } }] });
     if (url.pathname === '/agent/mcp-app/open') {
+      if (url.searchParams.has('check')) {
+        checks.push(`${req.method} ${url.search}`);
+        return approved ? Response.json({ sandboxOrigin: sandbox.url.origin }) : new Response(null, { status: 404 });
+      }
       opens.push(`${req.method} ${url.search}`);
       return Response.json({ sandboxOrigin: sandbox.url.origin, arguments: {}, result: { content: [{ type: 'text', text: fallback }] }, html: `<!doctype html><body><script>
         const send = body => parent.postMessage({jsonrpc:'2.0',...body},'*');
@@ -187,10 +192,29 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
     await page.getByRole('button', { name: 'Close MCP App', exact: true }).click();
     await page.locator('iframe[title="MCP App"]').waitFor({ state: 'detached' });
     await open();
-    await page.getByRole('button', { name: 'Close MCP App', exact: true }).click();
+    const recheck = async () => {
+      const reply = page.waitForResponse(response => response.url().includes('&check=1'));
+      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+      return reply;
+    };
+    expect((await recheck()).status()).toBe(200);
+    await page.frameLocator('iframe[title="MCP App"]').frameLocator('iframe[title="MCP App"]')
+      .getByText(`Mounted saved app: ${fallback}`, { exact: true }).waitFor();
+    await page.evaluate(() => {
+      window.addEventListener('message', ({ data }) => {
+        if (data?.jsonrpc === '2.0' && typeof data.id === 'string' && data.id.startsWith('close-') && data.result)
+          document.body.dataset.mcpTeardownAcknowledged = 'true';
+      });
+    });
+    approved = false;
+    expect((await recheck()).status()).toBe(404);
+    await page.getByText('MCP App unavailable. The original tool result is still available in the conversation.').waitFor();
     await page.locator('iframe[title="MCP App"]').waitFor({ state: 'detached' });
+    expect(await page.locator('body').getAttribute('data-mcp-teardown-acknowledged')).toBe('true');
+    expect(await reply.locator('.turn-activity-output').textContent()).toBe(fallback);
     const expected = 'POST ?chat_jid=web%3Adefault&message_id=41&step=tool%3Asaved&app=39';
     expect(opens).toEqual([expected, expected]);
+    expect(checks).toEqual([`${expected}&check=1`, `${expected}&check=1`]);
     expect(sandboxRequests).toEqual([`${sandboxOrigin}/mcp-app-sandbox`, `${sandboxOrigin}/mcp-app-sandbox`]);
     expect(fileReads.filter(path => path.startsWith('piclaw:'))).toEqual([]);
   } finally { await browser?.close(); host.stop(true); sandbox.stop(true); }

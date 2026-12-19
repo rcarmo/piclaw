@@ -151,15 +151,20 @@ test('default outbound MCP migrates references, preserves script values, fences 
   expect(JSON.stringify(detailBody)).not.toContain(appPrivate);
   query.set('app',String(detailBody.mcp_apps![0]!.entry_id));
   const openApp=()=>channel!.handleRequest(new Request('https://fixture/agent/mcp-app/open?'+query,{method:'POST',headers:{Origin:'https://fixture'}}));
+  const checkApp=()=>channel!.handleRequest(new Request('https://fixture/agent/mcp-app/open?'+query+'&check=1',{method:'POST',headers:{Origin:'https://fixture'}}));
   for(let i=0;i<2;i++){
    const view=await openApp();expect(view.status).toBe(200);
    expect(await view.json()).toMatchObject({sandboxOrigin:'https://apps.fixture.invalid',html:'<!doctype html><title>Fixture app</title>',result:{_meta:{viewOnly:appPrivate}}});
   }
+  const check=await checkApp();expect(check.status).toBe(200);
+  expect(await check.json()).toEqual({sandboxOrigin:'https://apps.fixture.invalid'});
+  expect(appReads).toBe(2);expect(remoteCalls).toBe(1);
   const other=await channel.handleRequest(new Request('https://fixture2/agent/mcp-app/open?'+query,{method:'POST',headers:{Origin:'https://fixture2'}}));
   expect(other.status).toBe(200);
   expect(await other.json()).toMatchObject({sandboxOrigin:'https://apps2.fixture.invalid'});
   writeJsonConfig(getConfigPath(),configWithoutApps);
   expect((await openApp()).status).toBe(404);
+  expect((await checkApp()).status).toBe(404);
   expect(appReads).toBe(3);expect(remoteCalls).toBe(1);
   writeJsonConfig(getConfigPath(),configWithApps);
 
@@ -168,7 +173,8 @@ test('default outbound MCP migrates references, preserves script values, fences 
   const journalBefore=database.query('SELECT count(*) n FROM entries').get();expect((await handleExtensionRoutes(request('POST',{action:'forget_recall',id:connection.id}),path))?.status).toBe(200);
   expect(database.query('SELECT owner FROM mcp_recall').all()).toEqual([{owner:JSON.stringify(['foreign_workspace','synthetic_env','web:foreign'])}]);expect(database.query('SELECT count(*) n FROM entries').get()).toEqual(journalBefore);
   expect((await handleExtensionRoutes(request('POST',{action:'save',connection:{id:connection.id,enabled:false},expectedRevision:connection.revision}),path))?.status).toBe(200);
-  expect((await openApp()).status).toBe(404);expect(appReads).toBe(3);
+  expect((await openApp()).status).toBe(404);
+  expect((await checkApp()).status).toBe(404);expect(appReads).toBe(3);
   await send(2);expect(remoteCalls).toBe(1);expect(receipts[1]?.isError).toBe(true);
   secret='SYNTHETIC_ROTATED';await setKeychainEntry({name:'fixture/mcp',type:'token',secret});
   const disabled=(await view()).connections[0];expect((await handleExtensionRoutes(request('POST',{action:'save',connection:{id:connection.id,enabled:true},expectedRevision:disabled.revision}),path))?.status).toBe(200);await connected();

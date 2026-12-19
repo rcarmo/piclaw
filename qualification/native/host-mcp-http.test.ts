@@ -345,6 +345,9 @@ test('current MCP App read requires the exact published declaration, with no too
     for (const bad of [{ uri: 'ui://fixture/other' }, { tool: 'other' }, { accessEpoch: 'stale' }, { revision: row.revision + 1 }])
       await expect(read({ ...binding, ...bad })).rejects.toThrow('changed');
     expect(reads).toBe(0);
+    expect(()=>runtime.checkApp(binding,signal,()=>{})).not.toThrow();
+    expect(()=>runtime.checkApp({...binding,accessEpoch:'stale'},signal,()=>{})).toThrow('changed');
+    expect(reads).toBe(0);
     expect((await read()).resource.html).toBe(html);
     await expect(runtime.readApp(binding, signal, () => { throw Error('App receipt expired'); })).rejects.toThrow('App receipt expired');
     expect(reads).toBe(1);
