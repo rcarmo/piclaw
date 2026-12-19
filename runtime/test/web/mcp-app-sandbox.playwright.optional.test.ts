@@ -200,15 +200,22 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
             send({method:'ui/notifications/initialized'});
           }
           if(data.id===2 && data.result) document.body.dataset.refused = data.result.mode;
-          if(data.method==='ui/notifications/host-context-changed') document.body.dataset.mode=data.params.displayMode;
+          if(data.id===3 && data.result) document.body.dataset.pipFromInline = data.result.mode;
+          if(data.id===4 && data.result) document.body.dataset.pipFromZen = data.result.mode;
+          if(data.method==='ui/notifications/host-context-changed') {
+            document.body.dataset.mode=data.params.displayMode;
+            if(data.params.displayMode==='fullscreen' && !document.body.dataset.pipFromZen)
+              send({method:'ui/request-display-mode',id:4,params:{mode:'pip'}});
+          }
           if(data.method==='ui/notifications/tool-result') {
             document.body.textContent='Mounted saved app: '+data.params.content[0].text;
             send({method:'ui/request-display-mode',id:2,params:{mode:'fullscreen'}});
+            send({method:'ui/request-display-mode',id:3,params:{mode:'pip'}});
           }
           if(${acknowledgeTeardown} && data.method==='ui/resource-teardown') send({id:data.id,result:{}});
         });
         send({method:'ui/initialize',id:1,params:{protocolVersion:'2026-01-26',appInfo:{name:'saved',version:'1'},
-          appCapabilities:{availableDisplayModes:${supportFullscreen ? "['inline','fullscreen']" : "['inline']"}}}});
+          appCapabilities:{availableDisplayModes:${supportFullscreen ? "['inline','fullscreen','pip']" : "['inline']"}}}});
       </script>` });
     }
     if (url.pathname === '/agent/status' || url.pathname === '/agent/models') {
@@ -243,12 +250,13 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
     };
     await open();
     const app = page.frameLocator('iframe[title="MCP App"]').frameLocator('iframe[title="MCP App"]');
-    await app.locator('body[data-modes="inline,fullscreen"][data-mode="inline"][data-refused="inline"]').waitFor();
+    await app.locator('body[data-modes="inline,fullscreen"][data-mode="inline"][data-refused="inline"][data-pip-from-inline="inline"]').waitFor();
     const zen = page.locator('button.tab-strip-zen-toggle');
     const zenShell = page.locator('.app-shell.zen-mode');
     await page.getByRole('button', {name:'Enter zen mode', exact:true}).click();
     await zenShell.waitFor();
-    await app.locator('body[data-mode="fullscreen"]').waitFor();
+    await app.locator('body[data-mode="fullscreen"][data-pip-from-zen="fullscreen"]').waitFor();
+    expect(context.pages()).toEqual([page]);
     // Route Escape through the Classic control. The sandbox can own keyboard
     // focus, especially when clicking a button does not focus it on WebKit.
     await zen.press('Escape');
