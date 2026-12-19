@@ -651,7 +651,7 @@ test('a committed App effect approval admits one send across duplicates, private
   const { SqliteStorage } = await import('../../runtime/durable-engine/qualification/sqlite.ts');
   const { BunSqliteDatabase } = await import('../../runtime/durable-engine/src/index.ts');
   const { createModels } = await import('../../runtime/durable-engine/qualification/ai.ts');
-  const { runConfirmedMcpAppEffect } = await import('../../runtime/durable-engine/src/mcp/app-effect-receipt.ts');
+  const { readMcpAppEffectReceipt, runConfirmedMcpAppEffect } = await import('../../runtime/durable-engine/src/mcp/app-effect-receipt.ts');
   const { join } = await import('node:path');
   const file = join(process.env.PICLAW_WORKSPACE!, 'effect-receipts.sqlite');
   const open = async () => Harness.open(await SqliteStorage.open(new BunSqliteDatabase(file)), {models:createModels(),registry:createRegistry()}, context);
@@ -675,6 +675,8 @@ test('a committed App effect approval admits one send across duplicates, private
         async send(operation, check) {
           check();sends++;
           expect(operation).toMatchObject({arguments:{private:'PRIVATE_ARGUMENT'}});
+          const effect=await readMcpAppEffectReceipt(harness,conversationId,context);
+          expect(effect?.recent).toContainEqual({approvalId:approval,status:'started'});
           const entries = await root.entries({},100,undefined,context);
           expect(entries.items.some(entry=>entry.kind.startsWith('piclaw.mcp-app-effect'))).toBe(false);
           expect(JSON.stringify(entries.items)).not.toContain('PRIVATE_ARGUMENT');

@@ -9,6 +9,8 @@ const Effect = defineDoc({
   history: 'latest', fork: 'initial', checkpointWhen: () => true,
   initial: (): { recent: { approvalId: string; status: 'started' | 'completed' | 'uncertain' }[] } => ({ recent: [] }),
 });
+export const readMcpAppEffectReceipt = (harness: Harness, conversationId: ConversationId, context: Context) =>
+  harness.snapshot(Effect, conversationId, context);
 
 /** Internal primitive: the trusted confirmation handler supplies its current
  * consent fence and a one-shot SDK transport grant. A persisted start without
