@@ -87,19 +87,36 @@ let sidecar:ReturnType<typeof Bun.spawn>|undefined;
 let proxy: ReturnType<typeof Bun.serve> | undefined;
 let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
 let stage = 'setup';
+const errors: string[] = [];
+const openResponses: import('playwright').Response[] = [];
 const config=(paired:boolean)=>writeFileSync(getConfigPath(),JSON.stringify({domains:{access:{mode:'single-user'}},...(paired?{mcpAppsPreview:{hostOrigin,sandboxOrigin},mcpAppsNegotiation:['fixture']}:{})}));
 const origin=process.env.TEST_ENGINE==='chromium'?chromium:webkit;
 try{
  config(true);
  sidecar=Bun.spawn([process.execPath,root+'/runtime/scripts/mcp-app-sandbox.ts',hostOrigin,sandboxOrigin,'35125'],{env:{HOME:join(fixture,'sandbox-home'),PATH:'/usr/bin:/bin',TMPDIR:'/tmp'},stdout:'inherit',stderr:'inherit'});
  const wait=async(fn:()=>Promise<boolean>|boolean,hint:string)=>{for(let i=0;i<200;i++){if(await fn())return;await Bun.sleep(50);}throw Error(hint);};
+ stage = 'wait for loopback sandbox before starting TLS proxy';
+ const sandboxHost = new URL(sandboxOrigin).host;
+ const sandboxUpstream = 'http://127.0.0.1:35125/mcp-app-sandbox';
+ // Bun 1.5 sets exit status 1 if a serve callback rejects, even if the
+ // downstream readiness request recovers and all browser assertions pass.
+ // Catch initial connection refusals at the probe, not inside a server.
+ await wait(async () => {
+  if (sidecar!.exitCode !== null) throw Error(`Sandbox exited before readiness (${sidecar!.exitCode})`);
+  try { return (await fetch(sandboxUpstream, { method: 'HEAD', headers: { Host: sandboxHost } })).ok; }
+  catch (error) {
+   if ((error as { code?: string }).code !== 'ECONNREFUSED') throw error;
+   return false;
+  }
+ }, 'Sandbox did not bind');
+ stage = 'verify TLS sandbox routing and credential denial';
  proxy = Bun.serve({hostname:'127.0.0.1', port:35421, tls, async fetch(request) {
    const url = new URL(request.url);
    const host = request.headers.get('host');
-   if (host === new URL(sandboxOrigin).host) {
+   if (host === sandboxHost) {
      if (request.headers.has('cookie') || request.headers.has('authorization') || url.pathname !== '/mcp-app-sandbox' || url.search) return new Response(null,{status:404});
      sandboxHeaders.push(request.method);
-     return fetch('http://127.0.0.1:35125/mcp-app-sandbox',{method:request.method,headers:{host},redirect:'error'});
+     return fetch(sandboxUpstream,{method:request.method,headers:{host},redirect:'error'});
    }
    if (host !== new URL(hostOrigin).host && host !== new URL(alternate).host) return new Response(null,{status:404});
    const headers = new Headers(request.headers);
@@ -107,8 +124,8 @@ try{
    headers.set('x-forwarded-proto','https');headers.set('x-forwarded-host',host);
    return fetch('http://127.0.0.1:35124'+url.pathname+url.search,{method:request.method,headers,body:request.body,signal:request.signal,redirect:'manual'});
  }});
- await wait(async()=>{try{return (await tlsFetch(sandboxOrigin+'/mcp-app-sandbox')).ok;}catch{return false;}},'Sandbox did not bind');
  const sg=await tlsFetch(sandboxOrigin+'/mcp-app-sandbox');
+ assert.equal(sg.status,200);
  assert.equal(sg.headers.get('set-cookie'),null);
  assert(sg.headers.get('content-security-policy')?.includes('frame-ancestors '+hostOrigin));
  assert(!sg.headers.get('content-security-policy')?.includes('unsafe-eval'));
@@ -145,6 +162,7 @@ try{
  assert.equal(frameSrc(await tlsFetch(hostOrigin)),`frame-src 'self' ${sandboxOrigin};`);assert.equal(frameSrc(await tlsFetch(alternate)),"frame-src 'self';");
  console.log('CONNECTION',JSON.stringify(connections));
  stage = 'launch browser';
+ const sandboxRequestsBeforeBrowser = sandboxHeaders.length;
  const cert = new X509Certificate(readFileSync('/tmp/fixture.crt'));
  const pin = createHash('sha256').update(cert.publicKey.export({type:'spki',format:'der'})).digest('base64');
  browser=await origin.launch({headless:true,timeout:10000,...(process.env.TEST_ENGINE==='chromium'?{args:['--no-proxy-server','--ignore-certificate-errors-spki-list='+pin]}:{})});
@@ -158,12 +176,11 @@ try{
   if (!['GET', 'HEAD'].includes(request.method()) && request.frame() !== page.mainFrame())
     frameWrites.push(new URL(request.url()).pathname);
  });
- const errors:string[]=[];page.on('pageerror',e=>{if(errors.length<20)errors.push(e.message);});
+ page.on('pageerror',e=>{if(errors.length<20)errors.push(e.message);});
  const isOpen = (response: import('playwright').Response) => {
   const url = new URL(response.url());
   return url.origin === hostOrigin && url.pathname === '/agent/mcp-app/open' && !url.searchParams.has('check');
  };
- const openResponses: import('playwright').Response[] = [];
  page.on('response',response=>{if(isOpen(response))openResponses.push(response);});
  stage = 'navigate paired Classic';
  const matched=await page.goto(hostOrigin,{waitUntil:'domcontentloaded',timeout:10_000});assert.equal(matched?.status(),200);
@@ -213,7 +230,7 @@ try{
  assert.deepEqual(toolCalls,[toolTime]);assert.equal(reads.filter(r=>r===resourceUri).length,2);
  await closePane();
  console.log('GET_TIME saved result → explicit Open app → official timestamp; refresh denied; close/reopen 2 resource reads, 1 tool call');
- assert(sandboxHeaders.length>=4, 'Browser must reach the separate cookie-free sidecar');
+ assert.deepEqual(sandboxHeaders.slice(sandboxRequestsBeforeBrowser), ['GET','GET'], 'Each open must reach the separate cookie-free sidecar');
  assert.deepEqual(frameWrites,[],'A sandbox frame attempted an HTTP write');
  assert.equal(openResponses.length,2);
  const previousOpen=openResponses.at(-1);
@@ -230,9 +247,14 @@ try{
  assert.equal(await readButton(row).count(),0);
  assert.equal(advertisedApps,true);
  console.log('FALLBACK unmatched origin and removed pair deny opens; reloaded Classic preserves saved text with no Open app; HTML capability advertised on explicit connection');
- console.log('COUNTS',JSON.stringify({toolCalls,reads,opens:openResponses.length,errors}));
 }catch(error){
  throw new Error(`Negotiated Get Time ${process.env.TEST_ENGINE} fixture failed at ${stage}`,{cause:error});
 }finally{
- try {await browser?.close();await channel?.stop();await base?.queue.shutdown();await pool?.shutdown();await backend?.close();if(owner){await closeDatabase();owner.release();}}finally{proxy?.stop(true);sidecar?.kill();await sidecar?.exited;mcp.stop(true);await reference.close();}
+ try {
+  try {await browser?.close();await channel?.stop();await base?.queue.shutdown();await pool?.shutdown();await backend?.close();if(owner){await closeDatabase();owner.release();}}
+  finally {proxy?.stop(true);sidecar?.kill();await sidecar?.exited;mcp.stop(true);await reference.close();}
+ } catch (error) {
+  throw new Error(`Negotiated Get Time ${process.env.TEST_ENGINE} cleanup failed`, { cause: error });
+ }
 }
+console.log('COUNTS',JSON.stringify({toolCalls,reads,opens:openResponses.length,errors}));
