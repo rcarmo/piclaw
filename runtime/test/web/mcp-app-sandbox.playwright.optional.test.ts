@@ -119,6 +119,18 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) for (const al
     await app.and(page.frameLocator('iframe[title="MCP App"]').frameLocator('iframe[title="MCP App"]').locator('[data-live-theme=dark]')).waitFor({ timeout: 5000 });
     await page.getByRole('button', { name: 'Close fixture' }).click();
     await page.locator('iframe').waitFor({ state: 'detached', timeout: 2000 });
+    await page.evaluate(async () => {
+      const { mcpAppTabPath, mcpAppPaneExtension } = await import(new URL('/bridge.js', location.href).href);
+      mcpAppPaneExtension.mount(document.body, { path: mcpAppTabPath('web:fixture', 5, 'tool:fixture', 39), mode: 'view' });
+    });
+    await app.waitFor({ timeout: 8000 });
+    // Browser-side fixture replaces the same iframe, preserving its WindowProxy.
+    // The replacement must not remain connected to the committed app payload.
+    await page.frameLocator('iframe[title="MCP App"]').locator('iframe[title="MCP App"]').evaluate((frame: HTMLIFrameElement) => {
+      frame.srcdoc = '<!doctype html><title>Unbound replacement</title>';
+    });
+    await page.getByText('MCP App unavailable. The original tool result is still available in the conversation.').waitFor({ timeout: 2000 });
+    await page.locator('iframe').waitFor({ state: 'detached', timeout: 2000 });
   } finally { await browser?.close(); host.stop(true); sandbox.stop(true); }
 }, 15_000);
 

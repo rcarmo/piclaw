@@ -73,6 +73,12 @@ export function mountMcpAppView(container: HTMLElement, options: {
   function receive(event: MessageEvent) {
     if (event.source !== frame.contentWindow || event.origin !== sandbox.origin || !isMcpAppRpc(event.data)) return;
     const { method, id, params } = event.data;
+    if (method === `${PROXY}view-retired` && id === undefined) {
+      const unavailable = phase !== 'closing';
+      remove();
+      if (unavailable) options.onUnavailable?.();
+      return;
+    }
     if (phase === 'closing') { if (id === teardownId && ('result' in event.data || 'error' in event.data)) remove(); return; }
     if (phase === 'proxy' && method === `${PROXY}proxy-ready` && id === undefined) {
       phase = 'initializing';
