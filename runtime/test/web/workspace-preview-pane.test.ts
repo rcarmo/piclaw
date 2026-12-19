@@ -37,6 +37,8 @@ describe("workspace preview pane extensions", () => {
   test("editor pane does not claim view-mode preview contexts", () => {
     expect(editorPaneExtension.canHandle?.({ path: "notes/test.md", mode: "view" })).toBe(false);
     expect(editorPaneExtension.canHandle?.({ path: "notes/test.md", mode: "edit" })).toBe(1);
+    expect(editorPaneExtension.canHandle?.({ path: "piclaw://mcp-app?app=39", mode: "edit" })).toBe(false);
+    expect(editorPaneExtension.canHandle?.({ path: "https://example.test/notes.md", mode: "edit" })).toBe(false);
   });
 
   test("markdown preview override wins over the default preview pane", () => {

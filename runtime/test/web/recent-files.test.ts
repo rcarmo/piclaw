@@ -18,7 +18,7 @@ afterEach(() => {
 });
 
 test('removing a recent path preserves other entries and existing exclusions', () => {
-  for (const path of ['notes/a.md', 'notes/b.md', 'notes/a.md', 'piclaw://terminal/1', '__vnc-1']) addRecentFile(path);
+  for (const path of ['notes/a.md', 'notes/b.md', 'notes/a.md', 'piclaw://terminal/1', 'piclaw://mcp-app?app=39', '__vnc-1']) addRecentFile(path);
   expect(getRecentFiles()).toEqual(['notes/a.md', 'notes/b.md']);
   removeRecentFile(' notes/a.md ');
   expect(getRecentFiles()).toEqual(['notes/b.md']);

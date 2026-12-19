@@ -142,11 +142,11 @@ export function useEditorState({ onTabClosed } = {}) {
         try {
             const pane = paneOverrideId ? paneRegistry.get(paneOverrideId) : paneRegistry.resolve(context);
             if (!pane) {
-                const fallback = paneRegistry.get('editor');
-                if (!fallback) {
-                    console.warn(`[openEditor] No pane handler for: ${path}`);
-                    return;
-                }
+                // The registry already includes the editor for file paths.
+                // An unsupported virtual tab must not become a file tab.
+                // Restored tabs use the unavailable placeholder instead.
+                console.warn(`[openEditor] No pane handler for: ${path}`);
+                return;
             }
         } catch (err) {
             console.warn(`[openEditor] paneRegistry.resolve() error for "${path}":`, err);
