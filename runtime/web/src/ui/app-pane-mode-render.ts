@@ -162,9 +162,8 @@ export function renderPanePopoutMode(options: RenderPanePopoutModeOptions): any 
             </details>
           </div>
         `}
-        ${editorOpen
-          ? html`<div class="editor-pane-host" ref=${editorContainerRef}></div>`
-          : html`
+        <div class="editor-pane-host" ref=${editorContainerRef} hidden=${!editorOpen}></div>
+        ${!editorOpen && html`
             <div class="card" style=${{ margin: '24px', padding: '24px', maxWidth: '640px' }}>
               <h1 style=${{ margin: '0 0 12px', fontSize: '1.1rem' }}>Opening pane…</h1>
               <p style=${{ margin: 0, lineHeight: 1.6 }}>${panePopoutPath || 'No pane path provided.'}</p>

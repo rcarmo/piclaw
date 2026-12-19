@@ -55,16 +55,20 @@ export function mountMcpAppView(container: HTMLElement, options: {
   const send = (body: JsonObject) => frame.contentWindow?.postMessage({ jsonrpc: '2.0', ...body }, sandbox.origin);
   const notify = (method: string, params: JsonObject) => send({ method, params });
   const teardownId = `close-${crypto.randomUUID()}`;
+  let finishClose!: () => void;
+  const closed = new Promise<void>(resolve => { finishClose = resolve; });
   const remove = () => {
     phase = 'closed'; clearTimeout(timer); win.removeEventListener('message', receive);
     resize.disconnect(); theme.disconnect(); themeMedia.removeEventListener('change', updatePresentation); frame.remove();
+    finishClose();
   };
   const close = () => {
-    if (phase === 'closing' || phase === 'closed') return;
-    if (phase !== 'displayed') { remove(); return; }
+    if (phase === 'closing' || phase === 'closed') return closed;
+    if (phase !== 'displayed') { remove(); return closed; }
     phase = 'closing';
     timer = setTimeout(remove, 400);
     send({ id: teardownId, method: 'ui/resource-teardown', params: { reason: 'Pane closed' } });
+    return closed;
   };
   function receive(event: MessageEvent) {
     if (event.source !== frame.contentWindow || event.origin !== sandbox.origin || !isMcpAppRpc(event.data)) return;

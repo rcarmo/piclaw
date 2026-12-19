@@ -89,8 +89,7 @@ export const mcpAppPaneExtension: WebPaneExtension = {
         if (!view) { root.remove(); return; }
         // Detach after the view's bounded teardown rather than destroying it
         // before its close notification can be delivered.
-        view.close();
-        setTimeout(() => root.remove(), 450);
+        return view.close().then(() => root.remove());
       },
     };
   },

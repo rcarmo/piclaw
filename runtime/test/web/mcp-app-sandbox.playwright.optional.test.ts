@@ -126,7 +126,7 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
   const webRoot = new URL('../../web/', import.meta.url);
   const chat = 'web:default', fallback = 'Saved Code Mode text fallback';
   const sandboxRequests: string[] = [], opens: string[] = [], checks: string[] = [], fileReads: string[] = [];
-  let approved = true, generation = 'first';
+  let approved = true, acknowledgeTeardown = true, generation = 'first';
   let handleSandbox = (_req: Request) => new Response(null, { status: 503 });
   const sandbox = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: req => handleSandbox(req) });
   const host = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch(req) {
@@ -154,7 +154,7 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
         addEventListener('message', ({data}) => {
           if(data.id===1 && data.result) send({method:'ui/notifications/initialized'});
           if(data.method==='ui/notifications/tool-result') document.body.textContent='Mounted saved app: '+data.params.content[0].text;
-          if(data.method==='ui/resource-teardown') send({id:data.id,result:{}});
+          if(${acknowledgeTeardown} && data.method==='ui/resource-teardown') send({id:data.id,result:{}});
         });
         send({method:'ui/initialize',id:1,params:{protocolVersion:'2026-01-26',appInfo:{name:'saved',version:'1'},appCapabilities:{}}});
       </script>` });
@@ -189,8 +189,25 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
         .getByText(`Mounted saved app: ${fallback}`, { exact: true }).waitFor({ timeout: 5000 });
     };
     await open();
+    const frame = page.locator('iframe[title="MCP App"]');
+    await page.evaluate(() => {
+      document.body.dataset.mcpTeardownCount = '0';
+      window.addEventListener('message', ({ data }) => {
+        if (data?.jsonrpc === '2.0' && typeof data.id === 'string' && data.id.startsWith('close-') && data.result)
+          document.body.dataset.mcpTeardownCount = String(Number(document.body.dataset.mcpTeardownCount) + 1);
+      });
+    });
     await page.getByRole('button', { name: 'Close MCP App', exact: true }).click();
-    await page.locator('iframe[title="MCP App"]').waitFor({ state: 'detached' });
+    await frame.waitFor({ state: 'detached' });
+    expect(await page.locator('body').getAttribute('data-mcp-teardown-count')).toBe('1');
+    await open();
+    // Route another registered Classic tab through the same tab-event bridge.
+    await page.evaluate(() => document.dispatchEvent(new CustomEvent('pane:open-tab', {
+      detail: { path: 'piclaw://plan', label: 'Plan' },
+    })));
+    await page.getByRole('tab', {name: /Plan/}).waitFor();
+    await frame.waitFor({ state: 'detached' });
+    expect(await page.locator('body').getAttribute('data-mcp-teardown-count')).toBe('2');
     await open();
     const recheck = async () => {
       const reply = page.waitForResponse(response => response.url().includes('&check=1'));
@@ -200,27 +217,23 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
     expect((await recheck()).status()).toBe(200);
     await page.frameLocator('iframe[title="MCP App"]').frameLocator('iframe[title="MCP App"]')
       .getByText(`Mounted saved app: ${fallback}`, { exact: true }).waitFor();
-    await page.evaluate(() => {
-      window.addEventListener('message', ({ data }) => {
-        if (data?.jsonrpc === '2.0' && typeof data.id === 'string' && data.id.startsWith('close-') && data.result)
-          document.body.dataset.mcpTeardownAcknowledged = 'true';
-      });
-    });
     generation = 'replacement';
     expect((await recheck()).status()).toBe(200);
     await page.getByText('MCP App unavailable. The original tool result is still available in the conversation.').waitFor();
     await page.locator('iframe[title="MCP App"]').waitFor({ state: 'detached' });
-    expect(await page.locator('body').getAttribute('data-mcp-teardown-acknowledged')).toBe('true');
+    expect(await page.locator('body').getAttribute('data-mcp-teardown-count')).toBe('3');
     await page.getByRole('button', { name: 'Close MCP App', exact: true }).click();
+    acknowledgeTeardown = false;
     await open();
     approved = false;
     expect((await recheck()).status()).toBe(404);
-    await page.locator('iframe[title="MCP App"]').waitFor({ state: 'detached' });
+    await frame.waitFor({ state: 'detached', timeout: 2000 });
+    expect(await page.locator('body').getAttribute('data-mcp-teardown-count')).toBe('3');
     expect(await reply.locator('.turn-activity-output').textContent()).toBe(fallback);
     const expected = 'POST ?chat_jid=web%3Adefault&message_id=41&step=tool%3Asaved&app=39';
-    expect(opens).toEqual([expected, expected, expected]);
+    expect(opens).toEqual(Array(4).fill(expected));
     expect(checks).toEqual(Array(3).fill(`${expected}&check=1`));
-    expect(sandboxRequests).toEqual(Array(3).fill(`${sandboxOrigin}/mcp-app-sandbox`));
+    expect(sandboxRequests).toEqual(Array(4).fill(`${sandboxOrigin}/mcp-app-sandbox`));
     expect(fileReads.filter(path => path.startsWith('piclaw:'))).toEqual([]);
   } finally { await browser?.close(); host.stop(true); sandbox.stop(true); }
 }, 22_000);

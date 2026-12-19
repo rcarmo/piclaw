@@ -72,8 +72,8 @@ export interface PaneInstance {
     /** Host → Pane: container was resized, re-layout if needed. */
     resize?(): void;
 
-    /** Tear down the pane, remove DOM, detach listeners. */
-    dispose(): void;
+    /** Tear down the pane. A bounded promise keeps its hidden host connected until cleanup finishes. */
+    dispose(): void | Promise<void>;
 
     /** Register callback for dirty state changes. */
     onDirtyChange?(cb: (dirty: boolean) => void): void;
