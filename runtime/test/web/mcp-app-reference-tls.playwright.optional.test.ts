@@ -78,6 +78,9 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
         return Response.json(url.pathname === '/agent/models' ? model : { status: { status: 'idle', state: 'idle' }, model });
       }
       if (url.pathname === '/sse/stream') return new Response(`event: connected\ndata: {"chat_jid":"${chat}"}\n\n`, { headers: { 'Content-Type': 'text/event-stream' } });
+      // Classic reports workspace visibility on its own. This is not an App
+      // effect; frame-level accounting below still catches a View POST here.
+      if (url.pathname === '/workspace/visibility') return Response.json({ visible: false, open: false });
       if (request.method === 'POST' && !['/agent/push/presence', '/agent/client-perf'].includes(url.pathname)) effects.push(url.pathname);
       return Response.json({ chats: [], entries: [], items: [], accounts: [], mode: 'single-user' });
     } });
@@ -98,6 +101,11 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
     browser = await engine.launch({ headless: true, timeout: 7_000 });
     const context = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: 'block' });
     const page = await context.newPage();
+    const frameWrites: string[] = [];
+    page.on('request', request => {
+      if (request.method() === 'GET' || request.method() === 'HEAD') return;
+      if (request.frame() !== page.mainFrame()) frameWrites.push(new URL(request.url()).pathname);
+    });
     page.setDefaultTimeout(4_000);
     page.on('pageerror', error => { if (trace.length < 45) trace.push(`pageerror: ${error.message}`); });
     const showSaved = async () => {
@@ -131,9 +139,11 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
       await page.getByRole('button', { name: 'Close MCP App', exact: true }).click();
       await page.locator('iframe[title="MCP App"]').waitFor({ state: 'detached' });
     }
+    stage = 'verify receipt opens, cookie separation and no effects';
     expect(requests).toEqual(Array(2).fill('POST ?chat_jid=web%3Adefault&message_id=41&step=tool%3Asaved&app=39'));
     expect(cookies).toEqual([null, 'fixture=1', null, null]);
     expect(effects).toEqual([]);
+    expect(frameWrites).toEqual([]);
     paired = false;
     expect(await (await showSaved()).count()).toBe(0);
   } catch (error) {
