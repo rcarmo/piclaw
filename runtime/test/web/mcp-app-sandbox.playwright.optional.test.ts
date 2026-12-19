@@ -251,7 +251,10 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
     await page.getByRole('button', {name:'Enter zen mode', exact:true}).click();
     await page.locator('.app-shell.zen-mode').waitFor();
     expect(await app.locator('body').getAttribute('data-mode')).toBe('inline');
-    await zen.press('Escape');
+    // This is the incompatible-mode case, not a second Escape test. Use the
+    // same user-visible pointer path as the Classic Zen toolbar.
+    await page.locator('.zen-hover-zone').hover();
+    await page.getByRole('button', {name:'Exit zen mode', exact:true}).click();
     await zenShell.waitFor({ state: 'detached' });
     // Route another registered Classic tab through the same tab-event bridge.
     await page.evaluate(() => document.dispatchEvent(new CustomEvent('pane:open-tab', {
