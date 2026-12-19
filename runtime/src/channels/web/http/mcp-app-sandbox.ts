@@ -3,6 +3,7 @@
 import { parseMcpAppOrigins } from './mcp-app-origins.js';
 import { MAX_MCP_APP_HTML_BYTES as MAX_HTML_BYTES } from './mcp-app-limits.js';
 import { isMcpAppRpc } from './mcp-app-rpc.js';
+import { mcpAppContentPolicy } from './mcp-app-csp-header.js';
 
 type SandboxOptions = { hostOrigin: string; sandboxOrigin: string; allowLocalDynamicCode?: boolean };
 const isLoopback = (origin: string) => ['localhost', '127.0.0.1', '[::1]'].includes(new URL(origin).hostname);
@@ -11,7 +12,6 @@ export function createMcpAppSandboxHandler(config: SandboxOptions) {
   const { hostOrigin: host, sandboxOrigin: sandbox } = parseMcpAppOrigins(config.hostOrigin, config.sandboxOrigin);
   if (config.allowLocalDynamicCode && (!isLoopback(host) || !isLoopback(sandbox)))
     throw Error('Dynamic code is permitted only in an explicitly opted-in loopback MCP Apps preview');
-  const localCompilation = config.allowLocalDynamicCode ? " 'unsafe-eval'" : '';
   const page = `<!doctype html><meta charset="utf-8"><title>MCP App sandbox</title>
 <style>html,body,iframe{width:100%;height:100%;margin:0;border:0;display:block}</style>
 <body><script>
@@ -52,7 +52,7 @@ export function createMcpAppSandboxHandler(config: SandboxOptions) {
     'Referrer-Policy': 'no-referrer',
     'X-Content-Type-Options': 'nosniff',
     'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), clipboard-write=()',
-    'Content-Security-Policy': `default-src 'none'; script-src 'unsafe-inline'${localCompilation}; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors ${host}`,
+    'Content-Security-Policy': `${mcpAppContentPolicy(undefined, config.allowLocalDynamicCode)}; frame-ancestors ${host}`,
   };
   return (req: Request): Response => {
     const url = new URL(req.url);

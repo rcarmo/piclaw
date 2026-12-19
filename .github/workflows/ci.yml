@@ -147,7 +147,9 @@ jobs:
           bun run test:local --cwd runtime -- bun test --timeout=30000 \
             test/web/timeline-viewport-return.playwright.optional.test.ts -t 'does not strand history'
           bun run test:local --cwd runtime -- bun test --timeout=30000 \
-            test/web/mcp-app-sandbox.playwright.optional.test.ts
+            test/web/mcp-app-sandbox.playwright.optional.test.ts \
+            test/web/mcp-app-reference-tls.playwright.optional.test.ts \
+            test/web/mcp-app-csp-policy.playwright.optional.test.ts
           bun run test:local --cwd runtime -- bun test --isolate --max-concurrency=1 --timeout=60000 \
             test/web/model-state-shell.playwright.optional.test.ts -t 'shipped shell hydrates'
           for browser in chromium webkit; do
@@ -158,6 +160,15 @@ jobs:
           done
           bun run test:local --cwd runtime --env PICLAW_E2E_DISPOSABLE=1 -- bun test --timeout=30000 \
             test/web/gpu-meters.playwright.optional.test.ts -t 'CPU HUD matches the advertised sampling interval'
+
+      - name: Verify negotiated Get Time against the independent MCP SDK over loopback TLS
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: /home/runner/.cache/ms-playwright
+        run: |
+          candidate=$(git rev-parse HEAD)
+          for browser in chromium webkit; do
+            bash runtime/test/fixtures/mcp-app-get-time/run-negotiated-tls.sh "$browser" "$candidate"
+          done
 
       - name: Verify CDP pane Chromium and Safari-engine clients
         env:
