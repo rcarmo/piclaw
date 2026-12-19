@@ -445,3 +445,42 @@ test('stdio preserves ordinary discovery and advertises app HTML on opt-in', asy
     } finally { await connection.close(); }
   }
 });
+
+for (const retry of ['header mismatch', 'input required'] as const) {
+  test(`MCP App one-shot wire grant denies a real stateless SDK resend (${retry})`, async () => {
+    const { createMcpAppWireGrant } = await import('../../runtime/durable-engine/src/mcp/app-wire-grant.ts');
+    const arguments_ = { nested: { token: 'fixture-only' } };
+    const grant = createMcpAppWireGrant({ method: 'tools/call', name: 'fixture', arguments: arguments_ }, () => {});
+    const sent: string[] = [], gated: string[] = [];
+    let active = false;
+    const client = await connectMcpHttp({ ...config, auth: 'none' }, async (input, init) => {
+      const rpc = await new Request(input, init).json() as { id: number; method: string };
+      sent.push(rpc.method);
+      const reply = (result: object) => Response.json({ jsonrpc: '2.0', id: rpc.id, result });
+      if (rpc.method === 'initialize') return Response.json({ jsonrpc: '2.0', id: rpc.id, error: { code: -32601, message: 'Method not found' } });
+      if (rpc.method === 'server/discover') return reply({ supportedVersions: ['2026-07-28'], capabilities: { tools: {} } });
+      if (rpc.method === 'tools/list') return reply({ tools: [{ name: 'fixture', inputSchema: { type: 'object' } }] });
+      if (rpc.method !== 'tools/call') throw Error('Unexpected fixture request');
+      return retry === 'header mismatch'
+        ? Response.json({ jsonrpc: '2.0', id: rpc.id, error: { code: -32020, message: 'Headers changed' } })
+        : reply({ resultType: 'input_required', inputRequests: {}, requestState: 'fixture-retry' });
+    }, undefined, undefined, {
+      assertSend(method, verb, params, id) {
+        if (!active) return;
+        gated.push(method ?? 'unknown');
+        grant.assertSend(method, verb, params, id);
+      },
+      cleanup: body => body(),
+    });
+    try {
+      active = true;
+      await expect(client.client.callTool('fixture', arguments_)).rejects.toThrow('MCP App wire request not authorised');
+      expect(gated).toEqual(['tools/call', retry === 'header mismatch' ? 'tools/list' : 'tools/call']);
+      expect(sent).toEqual(['initialize', 'server/discover', 'tools/list', 'tools/call']);
+    } finally {
+      active = false;
+      grant.close();
+      await client.client.close();
+    }
+  });
+}
