@@ -6,7 +6,7 @@ import { isDeepStrictEqual } from 'node:util';
 type JsonSchema = boolean | Record<string, unknown>;
 const integer = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value);
 const object = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value);
-const descriptive = new Set(['title', 'description', 'default', 'examples', '$comment', 'deprecated', 'readOnly', 'writeOnly']);
+const descriptive = new Set(['title', 'description', 'default', 'examples', '$comment', '$schema', 'deprecated', 'readOnly', 'writeOnly']);
 
 /** Validate the deliberately bounded JSON Schema vocabulary a trusted Classic
  * consent surface may explain. Reject unsupported keywords, references and
@@ -24,6 +24,8 @@ export function validateMcpAppArguments(schema: unknown, value: unknown): boolea
   const schemaValid = (rule: JsonSchema, depth = 0): boolean => {
     if (--schemaBudget < 0 || depth > 24) return false;
     if (typeof rule === 'boolean') return true;
+    if (rule.$schema !== undefined && rule.$schema !== 'http://json-schema.org/draft-07/schema#' &&
+        rule.$schema !== 'https://json-schema.org/draft/2020-12/schema') return false;
     if (Object.keys(rule).some(key => !supported.has(key))) return false;
     for (const keyword of ['allOf', 'anyOf', 'oneOf'] as const) if (rule[keyword] !== undefined &&
       (!Array.isArray(rule[keyword]) || !(rule[keyword] as unknown[]).length ||

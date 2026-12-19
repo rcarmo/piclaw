@@ -42,11 +42,12 @@ test('validates a bounded safe subset before presenting a tool operation', () =>
 
 test('unsupported or oversized schemas stay unavailable rather than weakening consent checks', () => {
   const value = { value: 'fixture' };
-  expect(validateMcpAppArguments({ type: 'object', properties: { value: { type: 'string' } } }, value)).toBe(true);
+  expect(validateMcpAppArguments({ $schema: 'http://json-schema.org/draft-07/schema#', type: 'object', properties: { value: { type: 'string' } } }, value)).toBe(true);
   for (const schema of [
     { $ref: '#/definitions/operation' },
     { type: 'object', properties: { value: { type: 'string', pattern: '.*' } } },
     { type: 'object', format: 'uri', properties: {} },
+    { $schema: 'https://example.invalid/custom-schema', type: 'object' },
     { type: 'object', properties: { absent: { $ref: '#/other' } } },
     { type: 'object', required: ['value', 'value'] },
     'oversize',
