@@ -3,7 +3,8 @@ set -euo pipefail
 here=$(cd -- "$(dirname -- "$0")" && pwd)
 root=$(git -C "$here" rev-parse --show-toplevel)
 [[ $(hostname -s) != smith && $root != /workspace/piclaw ]]
-[[ $(git -C "$root" rev-parse HEAD) == "${PICLAW_QUALIFIED_SHA:?set exact commit}" ]]
+candidate=${2:?supply the exact candidate commit as the second argument}
+[[ $(git -C "$root" rev-parse HEAD) == "$candidate" ]]
 # ci-full rebuilds assets in place. The source files must still match HEAD.
 git -C "$root" diff --quiet HEAD -- runtime/src runtime/web/src runtime/durable-engine/src runtime/test package.json bun.lock
 ! git -C "$root" ls-files --others --exclude-standard -- runtime/src runtime/web/src runtime/durable-engine/src runtime/test | grep -q .

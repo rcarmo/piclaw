@@ -27,7 +27,7 @@ const {AgentPool}=await mod('src/agent-pool.ts');
 const {WebChannel}=await mod('src/channels/web.ts');
 assert.equal(getConfigPath(),join(workspace,'.piclaw/config.json'));
 assert(getPiclawAgentDir().startsWith(fixture+'/'));
-const {webkit,chromium}=await import(root+'/node_modules/playwright/index.mjs');
+const { webkit, chromium } = await import('playwright');
 const bundle = await Bun.build({ entrypoints: [join(assets, 'mcp-app.ts')], target: 'browser' });
 assert(bundle.success, 'Official Get Time bundle failed');
 const moduleSource = await bundle.outputs[0]!.text();
@@ -85,7 +85,8 @@ const stream=(_model:any,transcript:any)=>{
 let backend:any,pool:any,channel:any,base:any,owner:any;
 let sidecar:ReturnType<typeof Bun.spawn>|undefined;
 let proxy: ReturnType<typeof Bun.serve> | undefined;
-let browser:any;
+let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
+let stage = 'setup';
 const config=(paired:boolean)=>writeFileSync(getConfigPath(),JSON.stringify({domains:{access:{mode:'single-user'}},...(paired?{mcpAppsPreview:{hostOrigin,sandboxOrigin},mcpAppsNegotiation:['fixture']}:{})}));
 const origin=process.env.TEST_ENGINE==='chromium'?chromium:webkit;
 try{
@@ -128,7 +129,9 @@ try{
  base=createRuntimeBaseServices({dataDir:join(fixture,'data')});
  backend=await createDefaultApplicationRuntime(owner,async()=>({modelRuntime,modelRegistry,credentialStore:credentials,agentDir:getPiclawAgentDir()}));
  pool=new AgentPool({credentialStore:credentials,modelRuntime,modelRegistry,...backend.sessionOptions});
+ stage = 'start Classic and Durable';
  channel=new WebChannel(backend.bind({queue:base.queue,agentPool:pool}));backend.attachChannel(channel);await channel.start();
+ stage = 'verify exact ingress origins';
  const path='/agent/default/message';
  const connSend=async(origin:string,sendOrigin:boolean)=>{
   const id=turns+1;
@@ -141,17 +144,29 @@ try{
  const frameSrc=(res:Response)=>(res.headers.get('content-security-policy')??'').match(/frame-src[^;]*;/)?.[0];
  assert.equal(frameSrc(await tlsFetch(hostOrigin)),`frame-src 'self' ${sandboxOrigin};`);assert.equal(frameSrc(await tlsFetch(alternate)),"frame-src 'self';");
  console.log('CONNECTION',JSON.stringify(connections));
+ stage = 'launch browser';
  const cert = new X509Certificate(readFileSync('/tmp/fixture.crt'));
  const pin = createHash('sha256').update(cert.publicKey.export({type:'spki',format:'der'})).digest('base64');
  browser=await origin.launch({headless:true,timeout:10000,...(process.env.TEST_ENGINE==='chromium'?{args:['--no-proxy-server','--ignore-certificate-errors-spki-list='+pin]}:{})});
- const context=await browser.newContext({viewport:{width:1180,height:740},ignoreHTTPSErrors:process.env.TEST_ENGINE==='webkit'});
+ const context=await browser.newContext({viewport:{width:1180,height:740},ignoreHTTPSErrors:process.env.TEST_ENGINE==='webkit',serviceWorkers:'block'});
  await context.addCookies([{name:'classic_probe',value:'fixture-only',url:hostOrigin}]);
  const page=await context.newPage();
  console.log('ENGINE',process.env.TEST_ENGINE);
- const errors:string[]=[];page.on('pageerror',(e:Error)=>errors.push(e.message));
- let openResponses:any[]=[];
- page.on('response',(r:any)=>{if(r.url().includes('/agent/mcp-app/open')&&!r.url().includes('&check=1'))openResponses.push(r)});
- const matched=await page.goto(hostOrigin);assert.equal(matched?.status(),200);
+ page.setDefaultTimeout(5_000);
+ const frameWrites: string[] = [];
+ page.on('request', request => {
+  if (!['GET', 'HEAD'].includes(request.method()) && request.frame() !== page.mainFrame())
+    frameWrites.push(new URL(request.url()).pathname);
+ });
+ const errors:string[]=[];page.on('pageerror',e=>{if(errors.length<20)errors.push(e.message);});
+ const isOpen = (response: import('playwright').Response) => {
+  const url = new URL(response.url());
+  return url.origin === hostOrigin && url.pathname === '/agent/mcp-app/open' && !url.searchParams.has('check');
+ };
+ const openResponses: import('playwright').Response[] = [];
+ page.on('response',response=>{if(isOpen(response))openResponses.push(response);});
+ stage = 'navigate paired Classic';
+ const matched=await page.goto(hostOrigin,{waitUntil:'domcontentloaded',timeout:10_000});assert.equal(matched?.status(),200);
  await page.locator('.compose-box textarea').waitFor({timeout:10000});
  const submit=async(prompt:string)=>{
   const next=turns+1;
@@ -165,9 +180,9 @@ try{
  const readButton=(row:any)=>row.getByRole('button',{name:'Open app',exact:true});
  const inner=()=>page.frameLocator('iframe[title="MCP App"]').frameLocator('iframe[title="MCP App"]');
  const open=async(row:any)=>{
-  const pending=page.waitForResponse((r:any)=>r.url().includes('/agent/mcp-app/open'),{timeout:5500}).catch(()=>null);
-  await readButton(row).click(); const response=await pending;
-  assert(response, 'Open app click had no HTTP open response');
+  const [response] = await Promise.all([
+   page.waitForResponse(isOpen, {timeout:5500}), readButton(row).click(),
+  ]);
   assert.equal(response.status(),200);
   assert.equal((await response.json()).sandboxOrigin,sandboxOrigin);
   const sandboxFrame=page.frameLocator('iframe[title="MCP App"]');
@@ -178,28 +193,37 @@ try{
   await page.getByRole('button', {name:'Close MCP App', exact:true}).click();
   await page.locator('iframe[title="MCP App"]').waitFor({state:'detached', timeout:8500});
  };
+ stage = 'commit Get Time result through Durable';
+ await wait(()=>advertisedApps,'MCP SDK did not receive the advertised HTML capability');
  const timeRow=await submit('Run Get Time fixture');
  assert.equal(await page.locator('iframe[title="MCP App"]').count(),0);
  await timeRow.locator('pre.turn-activity-output').filter({hasText:time}).waitFor();
+ stage = 'open and render the first saved view';
  const timeApp=await open(timeRow);
  await timeApp.getByText(time,{exact:true}).waitFor({timeout:9000});
- await timeApp.getByRole('button',{name:'Get Server Time'}).click();
- await wait(()=>errors.some(e=>e.includes('display-only')),'App effect denial was not observed');
+ stage = 'verify app-initiated effect denial';
+ await Promise.all([
+  page.waitForEvent('pageerror',{predicate:error=>error.message.includes('display-only'),timeout:5_000}),
+  timeApp.getByRole('button',{name:'Get Server Time'}).click(),
+ ]);
  assert.deepEqual(toolCalls,[toolTime]);
+ stage = 'close and reopen without replay';
  await closePane();
  const reopened=await open(timeRow);await reopened.getByText(time,{exact:true}).waitFor({timeout:9000});
  assert.deepEqual(toolCalls,[toolTime]);assert.equal(reads.filter(r=>r===resourceUri).length,2);
  await closePane();
  console.log('GET_TIME saved result → explicit Open app → official timestamp; refresh denied; close/reopen 2 resource reads, 1 tool call');
  assert(sandboxHeaders.length>=4, 'Browser must reach the separate cookie-free sidecar');
+ assert.deepEqual(frameWrites,[],'A sandbox frame attempted an HTTP write');
  assert.equal(openResponses.length,2);
  const previousOpen=openResponses.at(-1);
  assert(previousOpen);
  const previousUrl=new URL(previousOpen.url());
  const unmatched=await tlsFetch(alternate+previousUrl.pathname+previousUrl.search,{method:'POST',headers:{Origin:alternate}});assert.equal(unmatched.status,404);
+ stage = 'verify revoked pairing and saved text fallback';
  config(false);
  const stale=await tlsFetch(hostOrigin+previousUrl.pathname+previousUrl.search,{method:'POST',headers:{Origin:hostOrigin}});assert.equal(stale.status,404);
- await page.reload();
+ await page.reload({waitUntil:'domcontentloaded',timeout:10_000});
  const row=page.locator('.post').filter({has:page.locator('.post-content',{hasText:`Fixture settled ${turns}.`})});
  await row.locator('.turn-activity-header').click();await row.locator('.turn-activity-tool-header').filter({hasText:'codemode'}).click();
  await row.locator('pre.turn-activity-output').filter({hasText:time}).waitFor();
@@ -207,6 +231,8 @@ try{
  assert.equal(advertisedApps,true);
  console.log('FALLBACK unmatched origin and removed pair deny opens; reloaded Classic preserves saved text with no Open app; HTML capability advertised on explicit connection');
  console.log('COUNTS',JSON.stringify({toolCalls,reads,opens:openResponses.length,errors}));
+}catch(error){
+ throw new Error(`Negotiated Get Time ${process.env.TEST_ENGINE} fixture failed at ${stage}`,{cause:error});
 }finally{
  try {await browser?.close();await channel?.stop();await base?.queue.shutdown();await pool?.shutdown();await backend?.close();if(owner){await closeDatabase();owner.release();}}finally{proxy?.stop(true);sidecar?.kill();await sidecar?.exited;mcp.stop(true);await reference.close();}
 }
