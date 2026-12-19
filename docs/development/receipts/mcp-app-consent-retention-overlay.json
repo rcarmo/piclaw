@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "sourceParent": "5198bc9e3dc413b6aee324e1a603e88af8e2983e",
+  "sourceParent": "31341c91962601aecc0586528046fbce39388ad0",
   "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
   "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
   "previousOverlay": "docs/development/receipts/mcp-app-live-open-retention-overlay.json",
@@ -10,7 +10,7 @@
     {
       "path": "runtime/durable-engine/src/default-application-runtime.ts",
       "beforeSha256": "328c56cd61acc80199529c6fbf55b069b748877805ff196f1705696eecf94ed0",
-      "afterSha256": "f265faaca8b10df05260baaa52b717beabf1e11f57608581a3ad748b2bcbe7a4",
+      "afterSha256": "9443db54a695cb76e3071e4cbf381ba7f6f9de8a465ef4e1b363fa866ff8a662",
       "purpose": "Bind a trusted Classic challenge to the exact saved or live App receipt and same-server publication, then commit a private one-send effect receipt before transport."
     }
   ]

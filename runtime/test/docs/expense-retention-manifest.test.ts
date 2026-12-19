@@ -806,7 +806,7 @@ test('removal/retention witness binds every original Core path through explicit 
  expect(mcpAppLive.previousOverlaySha256).toBe(sha(readFileSync(resolve(root,mcpAppLive.previousOverlay))));
  const mcpAppLiveRows=indexRows<Change>(mcpAppLive);
  const mcpAppConsent=JSON.parse(readFileSync(resolve(root,"docs/development/receipts/mcp-app-consent-retention-overlay.json"),"utf8"));
- expect(mcpAppConsent.sourceParent).toBe("5198bc9e3dc413b6aee324e1a603e88af8e2983e");
+ expect(mcpAppConsent.sourceParent).toBe("31341c91962601aecc0586528046fbce39388ad0");
  expect(mcpAppConsent.baseManifest).toBe(manifestPath);
  expect(mcpAppConsent.baseManifestSha256).toBe(sha(manifestBytes));
  expect(mcpAppConsent.previousOverlay).toBe("docs/development/receipts/mcp-app-live-open-retention-overlay.json");
