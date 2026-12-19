@@ -66,7 +66,8 @@ beforeAll(async () => {
     if (url.pathname === '/fixture.js') return new Response(build.outputs[0], { headers: { 'Content-Type': 'text/javascript' } });
     if (url.pathname.startsWith('/static/')) return new Response(Bun.file(join(import.meta.dir, '../../web', url.pathname)));
     if (url.pathname === '/agent/mcp-app/open' && url.searchParams.get('live') === '1') {
-      if (req.method !== 'POST' || url.searchParams.get('step') !== 'tool:app-live') return new Response(null, {status:404});
+      if (req.method !== 'POST' || url.searchParams.get('step') !== 'tool:app-live' || url.searchParams.get('chat_jid') !== 'web:fixture')
+        return new Response(null, {status:404});
       return Response.json({live_apps:[liveAppHandle]});
     }
     if (url.pathname === '/agent/tool-abort') {
@@ -82,7 +83,10 @@ beforeAll(async () => {
     if (url.pathname === '/agent/turn-activity') {
       requests.push(url.search);
       if (url.searchParams.get('live') === '1') return Response.json(url.searchParams.get('chat_jid') === 'web:fixture' && url.searchParams.get('reference_app_test') === '1'
-        ? { ...liveActivity, steps: [{id:'tool:app-live',kind:'tool',tool:{ ...liveActivity.steps[0]!.tool, call_id:'app-live', name:'codemode', title:'codemode: running app' }}] }
+        ? { ...liveActivity, tools: 1, steps: [{ id: 'tool:app-live', kind: 'tool', tool: {
+          call_id: 'app-live', name: 'codemode', title: 'codemode: running app', status: 'running', duration_ms: null,
+          args_preview: '{}', output_preview: '', output_chars: 0, output_lines: 0, images: 0,
+        } }] }
         : liveActivity);
       if (url.searchParams.get('message_id') === '43') {
         if (!url.searchParams.get('step')) return Response.json(delegateActivity);
@@ -673,6 +677,7 @@ browserTest('MCP App controls launch only an opaque pane reference and preserve 
 
 browserTest('MCP App controls open only the opaque live handle of the active Code Mode step', async () => {
   const page = await browser.newPage();
+  page.setDefaultTimeout(4000);
   try {
     await page.route('**/agent/turn-activity?**', async route => {
       const url = new URL(route.request().url());
@@ -687,9 +692,10 @@ browserTest('MCP App controls open only the opaque live handle of the active Cod
       (window as any).turnActivityFixture.live({status:{type:'tool_call',title:'codemode',tool_call_id:'app-live',status:'running'},turnId:'ref-app'});
     });
     const live = page.locator('.turn-activity-live');
-    await live.locator('.turn-activity-header').click();
-    await live.locator('.turn-activity-tool-header').filter({hasText:'codemode: running app'}).click();
-    await live.getByRole('button',{name:'Open app',exact:true}).click();
+    await live.locator('.turn-activity-header[aria-expanded="false"]').click();
+    const running = live.locator('.turn-activity-tool.is-running');
+    await running.locator('.turn-activity-tool-header').filter({ hasText: 'codemode: running app' }).click();
+    await running.getByRole('button', {name: 'Open app', exact: true}).click();
     const value = new URL((await page.locator('body').getAttribute('data-live-app-tab'))!);
     expect(value.origin).toBe('null');
     expect(value.hostname).toBe('mcp-app');
