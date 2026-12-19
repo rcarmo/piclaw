@@ -3,7 +3,7 @@ type McpAppOperation = { method: 'tools/call'; name: string; arguments: Record<s
 
 /** One trusted, host-window confirmation. The inner App cannot reach this DOM,
  * dismiss by posting a message, or supply button text or a different packet. */
-export function confirmMcpAppOperation(doc: Document, operation: McpAppOperation, signal?: AbortSignal): Promise<boolean> {
+export function confirmMcpAppOperation(doc: Document, connection: string, operation: McpAppOperation, signal?: AbortSignal): Promise<boolean> {
   const text = JSON.stringify(operation, null, 2);
   if (!text || new TextEncoder().encode(text).length > 16 * 1024) return Promise.resolve(false);
   return new Promise(resolve => {
@@ -14,7 +14,7 @@ export function confirmMcpAppOperation(doc: Document, operation: McpAppOperation
     dialog.setAttribute('data-no-session-dashboard-shortcut', '');
     const heading = doc.createElement('h2'); heading.textContent = 'Allow this MCP App action?';
     const explanation = doc.createElement('p');
-    explanation.textContent = 'This App requested one action on its own MCP server. Review the complete request before allowing it once.';
+    explanation.textContent = `The App requested one action on MCP server “${connection}”. Review the complete request before allowing it once.`;
     const code = doc.createElement('pre'); code.textContent = text; code.tabIndex = 0;
     const actions = doc.createElement('div'); actions.className = 'mcp-app-operation-actions';
     const cancel = doc.createElement('button'); cancel.type = 'button'; cancel.className = 'a2ui-button'; cancel.textContent = 'Cancel'; cancel.autofocus = true;

@@ -77,9 +77,10 @@ export const mcpAppPaneExtension: WebPaneExtension = {
       let challenge: string | undefined;
       try {
         const issued: unknown = await post({ phase: 'request', packet }, bounded());
-        if (!object(issued) || !validHandle(issued.challenge) || !operation(issued.operation)) throw Error('Invalid MCP App action');
+        if (!object(issued) || !validHandle(issued.challenge) || typeof issued.connection !== 'string' || !issued.connection || issued.connection.length > 512 ||
+            !operation(issued.operation)) throw Error('Invalid MCP App action');
         challenge = issued.challenge;
-        if (!await confirmMcpAppOperation(container.ownerDocument, issued.operation, AbortSignal.any([signal, request.signal]))) {
+        if (!await confirmMcpAppOperation(container.ownerDocument, issued.connection, issued.operation, AbortSignal.any([signal, request.signal]))) {
           await post({ phase: 'discard', challenge }, AbortSignal.timeout(CHECK_TIMEOUT_MS));
           challenge = undefined;
           throw Error('MCP App action cancelled');

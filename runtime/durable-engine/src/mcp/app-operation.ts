@@ -26,7 +26,7 @@ export async function issueMcpAppOperation(options: Common & { packet: unknown }
   await capture.assertCurrent();
   const challenge = options.consent.issue(options.scope, operation);
   if (!challenge) throw Error('MCP App consent is already pending');
-  return { challenge, operation };
+  return { challenge, operation, connection: options.scope.connection };
 }
 
 /** Discard an untrusted App's one pending action without changing Durable. */

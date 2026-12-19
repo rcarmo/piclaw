@@ -171,7 +171,7 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
     if (url.pathname === '/agent/mcp-app/operation') {
       const input = await req.json() as {phase?:string;challenge?:string};
       actionPhases.push(input.phase ?? 'invalid');
-      if(input.phase==='request') return Response.json({challenge:actionChallenge,operation:{method:'tools/call',name:'fixture',arguments:{label:'exact'}}});
+      if(input.phase==='request') return Response.json({challenge:actionChallenge,connection:'fixture',operation:{method:'tools/call',name:'fixture',arguments:{label:'exact'}}});
       if(input.challenge!==actionChallenge) return new Response(null,{status:404});
       return input.phase==='approve' ? Response.json({content:[{type:'text',text:'Approved action result'}]}) : Response.json({discarded:true});
     }
@@ -257,6 +257,7 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
     await app.locator('body[data-modes="inline,fullscreen"][data-mode="inline"][data-refused="inline"]').waitFor();
     const confirmation=page.getByRole('dialog',{name:'Allow MCP App action'});
     await confirmation.waitFor();
+    expect(await confirmation.locator('p').textContent()).toContain('MCP server “fixture”');
     expect(await confirmation.locator('pre').textContent()).toContain('"label": "exact"');
     await confirmation.getByRole('button',{name:'Allow once',exact:true}).click();
     await app.locator('body[data-action-result="Approved action result"]').waitFor();

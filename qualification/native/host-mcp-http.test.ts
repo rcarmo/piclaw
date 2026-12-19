@@ -736,7 +736,7 @@ test('MCP App host consent stores the exact operation and authorises only one Du
     }};
   try {
     const pending=await issueMcpAppOperation({...base,packet:{jsonrpc:'2.0',id:7,method:'tools/call',params:{name:'fixture',arguments:{label:'exact'}}}});
-    expect(pending.operation).toEqual({method:'tools/call',name:'fixture',arguments:{label:'exact'}});
+    expect(pending).toMatchObject({connection:'fixture',operation:{method:'tools/call',name:'fixture',arguments:{label:'exact'}}});
     expect(await approveMcpAppOperation({...base,scope:{...scope,attachment:'foreign'},challenge:pending.challenge})).toBeUndefined();
     expect(sends).toBe(0);
     current=false;
