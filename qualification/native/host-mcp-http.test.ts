@@ -214,6 +214,12 @@ for (const stateless of [false, true]) test(`SEP-1865: decode an exact UI resour
       return answer;
     })).rejects.toThrow('App receipt revoked');
     expect(reads).toBe(2);
+    permitted = true;
+    await expect(read(async () => {
+      await connected.client.readResource(uri);
+      return connected.client.readResource(uri);
+    })).rejects.toThrow('MCP App wire request not authorised');
+    expect(reads).toBe(3);
     expect(calls).toBe(0);
     expect(readMcpAppResource(uri, raw)).toEqual({ html, origins: { connectDomains: [], resourceDomains: ['https://*.example.test'], frameDomains: [], baseUriDomains: [] },
       requestedPermissions: ['geolocation'], requestedDomain: undefined, prefersBorder: false });
