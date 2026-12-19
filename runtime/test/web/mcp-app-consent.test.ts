@@ -24,6 +24,10 @@ test('confirmation binds the exact view, source, destination and complete argume
   const store = createMcpAppConsentChallenges(() => 1);
   const input = structuredClone(approved);
   const token = store.issue(scope, input)!;
+  const shown = store.read(token, scope)!;
+  shown.arguments.nested = { token: 'forged' };
+  expect(store.read(token, { ...scope, origin: 'https://foreign.test' })).toBeUndefined();
+  expect(store.read(token, scope)).toEqual(approved);
   input.arguments.nested = { token: 'replaced' };
   let checks = 0;
   const check = () => { checks++; };

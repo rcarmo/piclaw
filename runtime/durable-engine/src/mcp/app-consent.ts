@@ -54,6 +54,14 @@ export function createMcpAppConsentChallenges(now = Date.now) {
       pending.set(token, { scope: { ...scope }, operation: structuredClone(operation), expires: at + LIFETIME_MS });
       return token;
     },
+    /** Copy the exact stored operation only for the trusted host confirmation
+     * route. The App never chooses an operation on the approval request. */
+    read(token: string, scope: McpAppConsentScope): McpAppWireOperation | undefined {
+      const entry = pending.get(token);
+      if (!entry) return;
+      if (entry.expires <= now()) { pending.delete(token); return; }
+      return isDeepStrictEqual(entry.scope, scope) ? structuredClone(entry.operation) : undefined;
+    },
     /** Invoke only from the trusted confirmation handler, never the app RPC relay. */
     consume(token: string, scope: McpAppConsentScope, operation: McpAppWireOperation, check: () => void): McpAppWireOperation | undefined {
       const entry = pending.get(token);
