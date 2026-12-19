@@ -631,3 +631,71 @@ test('MCP App one-shot resource grant admits exactly one stdio write even in a c
     expect(readFileSync(marker, 'utf8')).toBe('resource\n');
   } finally { await connection.close(); }
 });
+
+test('a committed App effect approval admits one send across duplicates, private errors and cold reopen', async () => {
+  const { Harness } = await import('../../runtime/durable-engine/qualification/durable.ts');
+  const { SqliteStorage } = await import('../../runtime/durable-engine/qualification/sqlite.ts');
+  const { BunSqliteDatabase } = await import('../../runtime/durable-engine/src/index.ts');
+  const { createModels } = await import('../../runtime/durable-engine/qualification/ai.ts');
+  const { runConfirmedMcpAppEffect } = await import('../../runtime/durable-engine/src/mcp/app-effect-receipt.ts');
+  const { join } = await import('node:path');
+  const file = join(process.env.PICLAW_WORKSPACE!, 'effect-receipts.sqlite');
+  const open = async () => Harness.open(await SqliteStorage.open(new BunSqliteDatabase(file)), {models:createModels(),registry:createRegistry()}, context);
+  let harness = await open();
+  const approvalId = crypto.randomUUID(), uncertainId = crypto.randomUUID();
+  try {
+    const root = await harness.root(context);
+    const conversationId = root.id;
+    let sends = 0;
+    const authority = createMcpAuthority({assertOwner(){},assertConnection(){},captureSource:async()=>()=>{}});
+    let physical = 0;
+    const restore = endpoint(async () => { physical++; });
+    let connection: Awaited<ReturnType<typeof connectMcpHttp>>;
+    try { connection=await connectMcpHttp(config,fetch,undefined,undefined,authority); }
+    finally { restore(); }
+    try {
+
+      const entered = Promise.withResolvers<void>(), release = Promise.withResolvers<void>();
+      const execute = (approval = approvalId, fail = false) => runConfirmedMcpAppEffect({
+        harness, conversationId, approvalId: approval, operation:{method:'tools/call',name:'fixture',arguments:{private:'PRIVATE_ARGUMENT'}},context,assertCurrent(){},
+        async send(operation, check) {
+          check();sends++;
+          expect(operation).toMatchObject({arguments:{private:'PRIVATE_ARGUMENT'}});
+          const entries = await root.entries({},100,undefined,context);
+          expect(entries.items.some(entry=>entry.kind==='piclaw.mcp-app-effect-started')).toBe(true);
+          expect(JSON.stringify(entries.items)).not.toContain('PRIVATE_ARGUMENT');
+          const {method, ...params} = operation;
+          const signal = new AbortController().signal;
+          await authority.confirmedWire(operation,signal,check,async()=>{
+            // The remote fixture does not need/use the private field. Check it is
+            // nevertheless part of the exact physical grant and cannot be changed.
+            await expect(connection.client.request(method,{...params,arguments:{}},{signal})).rejects.toThrow('not authorised');
+            await connection.client.request(method,params,{signal});
+            await expect(connection.client.request(method,params,{signal})).rejects.toThrow('not authorised');
+          });
+          if(fail)throw Error('PRIVATE_REMOTE_ERROR');
+          entered.resolve();await release.promise;
+          return {content:[{type:'text',text:'PRIVATE_RESULT'}]};
+        },
+      });
+      const running = execute();
+      try { await entered.promise;await expect(execute()).rejects.toThrow('already been consumed'); }
+      finally { release.resolve(); }
+      expect(await running).toEqual({content:[{type:'text',text:'PRIVATE_RESULT'}]});
+      await expect(execute(uncertainId,true)).rejects.toThrow('effect outcome uncertain; it was not retried');
+      expect(sends).toBe(2);
+      expect(physical).toBe(2);
+      const saved = (await root.entries({order:'ascending'},100,undefined,context)).items;
+      expect(JSON.stringify(saved)).not.toMatch(/PRIVATE_(ARGUMENT|REMOTE_ERROR|RESULT)/);
+      expect(saved.filter(entry=>entry.kind==='piclaw.mcp-app-effect-settled').map(entry=>entry.data)).toEqual([
+        {start:expect.any(Number),status:'completed'}, {start:expect.any(Number),status:'uncertain'},
+      ]);
+      await harness.close(context);
+      harness=await open();
+      await expect(execute()).rejects.toThrow('already been consumed');
+      await expect(execute(uncertainId)).rejects.toThrow('already been consumed');
+      expect(sends).toBe(2);
+      expect(physical).toBe(2);
+    } finally { await authority.cleanup(()=>connection.client.close()); }
+  } finally { await harness.close(context); }
+}, 10_000);
