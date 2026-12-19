@@ -49,7 +49,7 @@ export function createMcpAppConsentChallenges(now = Date.now) {
     issue(scope: McpAppConsentScope, operation: McpAppWireOperation): string | undefined {
       const at = now();
       for (const [token, entry] of pending) if (entry.expires <= at) pending.delete(token);
-      if (pending.size >= MAX_PENDING) return;
+      if (pending.size >= MAX_PENDING || [...pending.values()].some(entry => isDeepStrictEqual(entry.scope, scope))) return;
       const token = crypto.randomUUID();
       pending.set(token, { scope: { ...scope }, operation: structuredClone(operation), expires: at + LIFETIME_MS });
       return token;
@@ -66,6 +66,9 @@ export function createMcpAppConsentChallenges(now = Date.now) {
     },
     discard(token: string, scope: McpAppConsentScope) {
       if (isDeepStrictEqual(pending.get(token)?.scope, scope)) pending.delete(token);
+    },
+    revokeScope(scope: McpAppConsentScope) {
+      for (const [token, entry] of pending) if (isDeepStrictEqual(entry.scope, scope)) pending.delete(token);
     },
   };
 }

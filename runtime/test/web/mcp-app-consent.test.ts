@@ -50,3 +50,19 @@ test('expiry, denial and a failed authority check cannot authorise a later effec
   clock += 60_000;
   expect(store.consume(expired, scope, approved, () => {})).toBeUndefined();
 });
+
+test('one pending approval per scope, with exact revocation and bounded global capacity', () => {
+  let clock = 1;
+  const store = createMcpAppConsentChallenges(() => clock);
+  const old = store.issue(scope, approved)!;
+  expect(store.issue(scope, approved)).toBeUndefined();
+  const replacement = { ...scope, document: 'replacement' };
+  const next = store.issue(replacement, approved)!;
+  store.revokeScope(scope);
+  expect(store.consume(old, scope, approved, () => {})).toBeUndefined();
+  expect(store.consume(next, replacement, approved, () => {})).toEqual(approved);
+  for (let i = 0; i < 64; i++) expect(store.issue({ ...scope, attachment: String(i) }, approved)).toBeDefined();
+  expect(store.issue(scope, approved)).toBeUndefined();
+  clock += 60_000;
+  expect(store.issue(scope, approved)).toBeDefined();
+});
