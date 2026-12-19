@@ -194,9 +194,10 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
         const send = body => parent.postMessage({jsonrpc:'2.0',...body},'*');
         addEventListener('message', ({data}) => {
           if(data.id===1 && data.result) {
-            const {displayMode, availableDisplayModes} = data.result.hostContext;
+            const {displayMode, availableDisplayModes, containerDimensions} = data.result.hostContext;
             document.body.dataset.mode = displayMode;
             document.body.dataset.modes = availableDisplayModes.join(',');
+            document.body.dataset.width = String(containerDimensions.width);
             send({method:'ui/notifications/initialized'});
           }
           if(data.id===2 && data.result) document.body.dataset.refused = data.result.mode;
@@ -204,6 +205,7 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
           if(data.id===4 && data.result) document.body.dataset.pipFromZen = data.result.mode;
           if(data.method==='ui/notifications/host-context-changed') {
             document.body.dataset.mode=data.params.displayMode;
+            document.body.dataset.width=String(data.params.containerDimensions.width);
             if(data.params.displayMode==='fullscreen' && !document.body.dataset.pipFromZen)
               send({method:'ui/request-display-mode',id:4,params:{mode:'pip'}});
           }
@@ -257,6 +259,17 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
     await zenShell.waitFor();
     await app.locator('body[data-mode="fullscreen"][data-pip-from-zen="fullscreen"]').waitFor();
     expect(context.pages()).toEqual([page]);
+    const width = () => app.locator('body').getAttribute('data-width').then(Number);
+    expect(await width()).toBeGreaterThan(390);
+    await page.setViewportSize({width:390,height:844});
+    await expect.poll(async () => {
+      const reported = await width();
+      const outer = await page.locator('iframe[title="MCP App"]').boundingBox();
+      return reported > 0 && reported <= 390 && reported === Math.round(outer?.width ?? 0);
+    }, { timeout: 2000 }).toBe(true);
+    await app.locator('body[data-mode="fullscreen"]').waitFor();
+    await page.setViewportSize({width:1200,height:750});
+    await expect.poll(width, { timeout: 2000 }).toBeGreaterThan(390);
     // Route Escape through the Classic control. The sandbox can own keyboard
     // focus, especially when clicking a button does not focus it on WebKit.
     await zen.press('Escape');
