@@ -253,12 +253,15 @@ test('MCP App payload requires its exact committed nested SDK result', async () 
  const { join }=await import('node:path');
  const {Type,createModels,fauxProvider,fauxAssistantMessage,fauxToolCall}=await import('../../runtime/durable-engine/qualification/ai.ts');
  const {stageMcpAppPayload,publishMcpAppReceipt,readCommittedMcpApp}=await import('../../runtime/durable-engine/src/mcp/app-receipt.ts');
+ const {readRunningMcpAppTask}=await import('../../runtime/durable-engine/src/mcp/app-live-task.ts');
  const registry=createRegistry(), models=createModels(), faux=fauxProvider({tokensPerSecond:100000});models.setProvider(faux.provider);
  const binding={connectionId:'fixture',revision:1,accessEpoch:'fixture-epoch',tool:'chart',uri:'ui://fixture/chart'};
  const staged=Promise.withResolvers<void>(), finish=Promise.withResolvers<void>();
  type ReadRequest = Parameters<typeof readCommittedMcpApp>[1];
  const seen:ReadRequest[]=[];
  let beforeCommit: Promise<unknown>|undefined;
+ let liveTarget: Parameters<typeof readRunningMcpAppTask>[1] | undefined;
+ const targetReady=Promise.withResolvers<void>();
  const child=defineTool({name:'chart',description:'Synthetic chart',parameters:Type.Object({label:Type.String()}),callers:['tools'],replay:'unsafe',
   async execute(args,api,ctx){
    const id=await stageMcpAppPayload(api,ctx,binding,args,{content:[{type:'text',text:'model fallback'}],_meta:{viewOnly:`PRIVATE_${args.label}`}});
@@ -269,7 +272,11 @@ test('MCP App payload requires its exact committed nested SDK result', async () 
  const parent=defineTool({name:'run_charts',description:'Synthetic two-call parent',parameters:Type.Object({}),replay:'unsafe',async execute(_args,api,ctx){
   for(const key of ['first','second']){
    const pending=await api.executeTool(child.name,{label:key},ctx,{key,wait:false});
-   if(key==='first')beforeCommit=publishMcpAppReceipt(api,key,{taskId:pending.taskId,isError:false,details:{mcpAppTaskId:pending.taskId},diagnostics:[]},ctx);
+   if(key==='first'){
+    liveTarget={conversationId:api.conversationId,parentTaskId:api.taskId,parentCallId:api.callId,taskId:pending.taskId,key,registeredTool:child.name};
+    beforeCommit=publishMcpAppReceipt(api,key,{taskId:pending.taskId,isError:false,details:{mcpAppTaskId:pending.taskId},diagnostics:[]},ctx);
+    targetReady.resolve();
+   }
    const result=await pending.result(ctx);expect(JSON.stringify(result)).not.toContain('PRIVATE_');
    const entryId=await publishMcpAppReceipt(api,key,result,ctx);expect(entryId).toBeDefined();
    expect(await publishMcpAppReceipt(api,key,result,ctx)).toBe(entryId!);
@@ -287,9 +294,18 @@ test('MCP App payload requires its exact committed nested SDK result', async () 
   const submission=await root.submit({type:'input',content:'Show two charts'},context);
   await staged.promise;
   const read=(target:ReadRequest)=>readCommittedMcpApp(harness,target,context,()=>{});
+  await targetReady.promise;
+  const target=liveTarget!;
+  const readLive=(value=target, check=()=>{})=>readRunningMcpAppTask(harness,value,context,check);
+  expect(await readLive()).toMatchObject({arguments:{label:'first'},callId:expect.any(String)});
+  for(const wrong of [{key:'second'}, {parentCallId:'foreign'}, {taskId:target.parentTaskId}, {registeredTool:'other'},
+   {conversationId:999 as typeof target.conversationId}])expect(await readLive({...target,...wrong})).toBeUndefined();
+  let checks=0;
+  await expect(readLive(target,()=>{if(++checks===2)throw Error('View owner changed after read');})).rejects.toThrow('View owner changed after read');
   expect(await beforeCommit).toBeUndefined();
   finish.resolve();
   expect((await submission.wait(context)).status).toBe('done');
+  expect(await readLive()).toBeUndefined();
   const request=seen[0]!;
   expect(seen).toHaveLength(2);
   const history=await root.entries({},100,undefined,context);
@@ -318,6 +334,55 @@ test('MCP App payload requires its exact committed nested SDK result', async () 
   expect(seen).toHaveLength(2);
  }finally{finish.resolve();try{await harness.close(context);}finally{rmSync(directory,{recursive:true,force:true});}}
 },10_000);
+
+test('MCP App running task reference is revoked by SDK cancellation without replay', async () => {
+  const { Harness, MemoryStorage, defineExtension, defineTool } = await import('../../runtime/durable-engine/qualification/durable.ts');
+  const { Type, createModels, fauxProvider, fauxAssistantMessage, fauxToolCall } = await import('../../runtime/durable-engine/qualification/ai.ts');
+  const { readRunningMcpAppTask } = await import('../../runtime/durable-engine/src/mcp/app-live-task.ts');
+  const registry = createRegistry(), models = createModels(), faux = fauxProvider({tokensPerSecond:100000});
+  models.setProvider(faux.provider);
+  const started = Promise.withResolvers<void>(), release = Promise.withResolvers<void>();
+  const reference = Promise.withResolvers<Parameters<typeof readRunningMcpAppTask>[1]>();
+  let executions = 0;
+  const child = defineTool({ name: 'held_app', description: 'Held reference App', parameters: Type.Object({}), callers: ['tools'], replay: 'unsafe',
+    async execute(_args, _api, ctx) {
+      executions++;
+      const signal = ctx.abortSignal;
+      const abort = () => release.resolve();
+      signal?.addEventListener('abort', abort, {once:true});
+      started.resolve();
+      try { signal?.throwIfAborted(); await release.promise; signal?.throwIfAborted(); }
+      finally { signal?.removeEventListener('abort', abort); }
+      return {output: []};
+    },
+  });
+  const parent = defineTool({ name: 'app_parent', description: 'Parent tool', parameters: Type.Object({}), replay: 'unsafe',
+    async execute(_args, api, ctx) {
+      const key = 'held';
+      const pending = await api.executeTool(child.name, {}, ctx, {key, wait:false});
+      reference.resolve({conversationId:api.conversationId, parentTaskId:api.taskId, parentCallId:api.callId,
+        taskId:pending.taskId, key, registeredTool:child.name});
+      expect((await pending.result(ctx)).isError).toBe(true);
+      return {output:[]};
+    },
+  });
+  registry.install(defineExtension({name:'fixture.held-mcp-app', tools:[child,parent]}));
+  const harness = await Harness.open(new MemoryStorage(), {models,registry}, context);
+  try {
+    const root = await harness.root(context);
+    await root.configure({model:{provider:'faux',modelId:'faux-1'}},context);
+    faux.setResponses([fauxAssistantMessage([fauxToolCall(parent.name,{})],{stopReason:'toolUse'}),fauxAssistantMessage('Done')]);
+    const submitted = await root.submit({type:'input', content:'Show held view'},context);
+    const [target] = await Promise.all([reference.promise,started.promise]);
+    const read = () => readRunningMcpAppTask(harness,target,context,()=>{});
+    expect(await read()).toMatchObject({arguments:{}});
+    expect(await harness.abortTask(target.taskId, context)).toBe('marked');
+    expect((await harness.waitForTask(target.taskId,context)).state.outcome.status).toBe('aborted');
+    expect(await read()).toBeUndefined();
+    expect((await submitted.wait(context)).status).toBe('done');
+    expect(executions).toBe(1);
+  } finally { release.resolve(); await harness.close(context); }
+}, 10_000);
 
 test('current MCP App read requires the exact published declaration, with no tool dispatch', async () => {
   const db = new Database(':memory:'), store = new McpConnectionStore(db, () => {});
