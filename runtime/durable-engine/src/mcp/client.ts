@@ -26,8 +26,8 @@ export async function connectMcpHttp(config:McpHttpConnection,fetcher:McpFetch =
     const target = new URL(input instanceof Request ? input.url : String(input));
     if (target.href !== endpoint) throw new Error("MCP request left the configured endpoint.");
     const httpMethod=init?.method??(input instanceof Request?input.method:'GET');
-    const rpc=typeof init?.body==='string'?JSON.parse(init.body) as {method?:string;params?:{uri?:unknown}}:undefined;
-    authority?.assertSend(rpc?.method,httpMethod,rpc?.params);
+    const rpc=typeof init?.body==='string'?JSON.parse(init.body) as {method?:string;params?:object;id?:unknown}:undefined;
+    authority?.assertSend(rpc?.method,httpMethod,rpc?.params,rpc?.id);
     return fetcher(input,{...init,redirect:"error"});
   }});
   let closing:Promise<void>|undefined;
