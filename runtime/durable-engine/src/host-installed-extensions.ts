@@ -131,6 +131,13 @@ export function createInstalledExtensionActivation(options: {
           log.warn("Installed extension left inactive", { operation: "native.extension_inactive", addon: source.name, reason: issue });
         } finally { catalog?.runtime.invalidate("Application extension registration ended"); }
       }
+      if (owned.size > 0) {
+        // SDK registration starts an asynchronous availability pass. Join a
+        // fresh pass before the factory exposes its synchronous model snapshot.
+        try { await models.modelRuntime.getAvailable(undefined, { signal: AbortSignal.timeout(5_000) }); }
+        catch { log.warn('Installed provider catalogue could not be confirmed', { operation: 'native.extension_model_availability_unconfirmed' }); }
+        assertOwner();
+      }
     },
     close() {
       for (const [id, provider] of owned) if (registration(id) === provider) registry!.unregisterProvider(id);

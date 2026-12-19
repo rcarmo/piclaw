@@ -1,5 +1,5 @@
 import './src/test-guard.js';
-import { expect } from 'bun:test';
+import { expect, spyOn } from 'bun:test';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createRuntimeModelServices } from '../../runtime/src/agent-pool/model-services.js';
@@ -79,12 +79,19 @@ test('manifest installs admit provider factories, ordinary Pi registrations and 
   setAddonInstallTestHooksForTests({ async downloadUrlToFile(_url, target) { writeFileSync(target, readFileSync(archive)); } });
   const open = async () => {
     const models = await createRuntimeModelServices();
-    const backend = await createDefaultApplicationRuntime(owner, async () => models);
+    let availabilityChecked = false;
+    const getAvailable = models.modelRuntime.getAvailable.bind(models.modelRuntime);
+    const availability = spyOn(models.modelRuntime, 'getAvailable').mockImplementation(async (...args) => {
+      const available = await getAvailable(...args);
+      if (models.modelRegistry.getRegisteredProviderIds().includes(provider)) availabilityChecked = true;
+      return available;
+    });
+    const backend = await createDefaultApplicationRuntime(owner, async () => models).finally(() => availability.mockRestore());
     const queue = new AgentQueue();
     const pool = new AgentPool({ ...models, ...backend.sessionOptions });
     const channel = new WebChannel(backend.bind({ queue, agentPool: pool }));
     backend.attachChannel!(channel);
-    return { channel, async close() { backend.stop(); await queue.shutdown(); await backend.close(); await channel.stop(); await pool.shutdown(); } };
+    return { channel, availabilityChecked, async close() { backend.stop(); await queue.shutdown(); await backend.close(); await channel.stop(); await pool.shutdown(); } };
   };
   let runtime: Awaited<ReturnType<typeof open>> | undefined;
   const list = async () => (await (await handleGetAddons(json, url, runtime!.channel.inspectAddonInstall)).json()) as { addons: any[] };
@@ -113,6 +120,7 @@ test('manifest installs admit provider factories, ordinary Pi registrations and 
     const row = (await list()).addons.find(item => item.name === name);
     expect(row).toMatchObject({ installed: true, active: true });
     expect(row).not.toHaveProperty('installedProblem');
+    expect(runtime.availabilityChecked).toBe(true);
     const picker = await runtime.channel.handleAgentModels(new Request('https://fixture.invalid/agent/models?chat_jid=web:default'));
     expect(picker.status).toBe(200);
     expect(await picker.json()).toMatchObject({ models: expect.arrayContaining([`${provider}/test-model`]) });
