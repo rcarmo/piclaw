@@ -253,7 +253,7 @@ test('MCP App payload requires its exact committed nested SDK result', async () 
  const { join }=await import('node:path');
  const {Type,createModels,fauxProvider,fauxAssistantMessage,fauxToolCall}=await import('../../runtime/durable-engine/qualification/ai.ts');
  const {stageMcpAppPayload,publishMcpAppReceipt,readCommittedMcpApp}=await import('../../runtime/durable-engine/src/mcp/app-receipt.ts');
- const {readRunningMcpAppTask}=await import('../../runtime/durable-engine/src/mcp/app-live-task.ts');
+ const {readRunningMcpAppTask,observeMcpAppTaskOutcome}=await import('../../runtime/durable-engine/src/mcp/app-live-task.ts');
  const registry=createRegistry(), models=createModels(), faux=fauxProvider({tokensPerSecond:100000});models.setProvider(faux.provider);
  const binding={connectionId:'fixture',revision:1,accessEpoch:'fixture-epoch',tool:'chart',uri:'ui://fixture/chart'};
  const staged=Promise.withResolvers<void>(), finish=Promise.withResolvers<void>();
@@ -269,7 +269,7 @@ test('MCP App payload requires its exact committed nested SDK result', async () 
    if(args.label==='first'){staged.resolve();await finish.promise;}
    return {output:[{type:'text',text:'model fallback'}],details:{mcpAppTaskId:id!}};
   }});
- const parent=defineTool({name:'run_charts',description:'Synthetic two-call parent',parameters:Type.Object({}),replay:'unsafe',async execute(_args,api,ctx){
+ const parent=defineTool({name:'codemode',description:'Synthetic two-call parent',parameters:Type.Object({}),replay:'unsafe',async execute(_args,api,ctx){
   for(const key of ['first','second']){
    const pending=await api.executeTool(child.name,{label:key},ctx,{key,wait:false});
    if(key==='first'){
@@ -303,7 +303,9 @@ test('MCP App payload requires its exact committed nested SDK result', async () 
   let checks=0;
   await expect(readLive(target,()=>{if(++checks===2)throw Error('View owner changed after read');})).rejects.toThrow('View owner changed after read');
   expect(await beforeCommit).toBeUndefined();
+  const outcome=observeMcpAppTaskOutcome(harness,target,context,()=>{});
   finish.resolve();
+  expect(await outcome).toBe('completed');
   expect((await submission.wait(context)).status).toBe('done');
   expect(await readLive()).toBeUndefined();
   const request=seen[0]!;
@@ -338,7 +340,7 @@ test('MCP App payload requires its exact committed nested SDK result', async () 
 test('MCP App running task reference is revoked by SDK cancellation without replay', async () => {
   const { Harness, MemoryStorage, defineExtension, defineTool } = await import('../../runtime/durable-engine/qualification/durable.ts');
   const { Type, createModels, fauxProvider, fauxAssistantMessage, fauxToolCall } = await import('../../runtime/durable-engine/qualification/ai.ts');
-  const { readRunningMcpAppTask } = await import('../../runtime/durable-engine/src/mcp/app-live-task.ts');
+  const { readRunningMcpAppTask, observeMcpAppTaskOutcome } = await import('../../runtime/durable-engine/src/mcp/app-live-task.ts');
   const registry = createRegistry(), models = createModels(), faux = fauxProvider({tokensPerSecond:100000});
   models.setProvider(faux.provider);
   const started = Promise.withResolvers<void>(), release = Promise.withResolvers<void>();
@@ -356,7 +358,7 @@ test('MCP App running task reference is revoked by SDK cancellation without repl
       return {output: []};
     },
   });
-  const parent = defineTool({ name: 'app_parent', description: 'Parent tool', parameters: Type.Object({}), replay: 'unsafe',
+  const parent = defineTool({ name: 'codemode', description: 'Parent tool', parameters: Type.Object({}), replay: 'unsafe',
     async execute(_args, api, ctx) {
       const key = 'held';
       const pending = await api.executeTool(child.name, {}, ctx, {key, wait:false});
@@ -376,7 +378,15 @@ test('MCP App running task reference is revoked by SDK cancellation without repl
     const [target] = await Promise.all([reference.promise,started.promise]);
     const read = () => readRunningMcpAppTask(harness,target,context,()=>{});
     expect(await read()).toMatchObject({arguments:{}});
+    const controller = new AbortController();
+    const detached = observeMcpAppTaskOutcome(harness, target, withAbortSignal(controller.signal, context), () => {});
+    controller.abort(new Error('View closed'));
+    await expect(detached).rejects.toThrow('View closed');
+    expect(await read()).toMatchObject({arguments:{}});
+    const outcome = observeMcpAppTaskOutcome(harness, target, context, () => {});
+    expect(await observeMcpAppTaskOutcome(harness, {...target,key:'foreign'},context,()=>{})).toBeUndefined();
     expect(await harness.abortTask(target.taskId, context)).toBe('marked');
+    expect(await outcome).toBe('aborted');
     expect((await harness.waitForTask(target.taskId,context)).state.outcome.status).toBe('aborted');
     expect(await read()).toBeUndefined();
     expect((await submitted.wait(context)).status).toBe('done');
