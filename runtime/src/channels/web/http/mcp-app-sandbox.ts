@@ -19,28 +19,59 @@ export function createMcpAppSandboxHandler(config: SandboxOptions) {
 (() => {
   const host = ${JSON.stringify(host)};
   if (window.parent === window) return;
-  let inner;
+  let inner, port, bootstrap, retired = false;
   const reserved = 'ui/notifications/sandbox-';
   const validViewRpc = (${isMcpAppRpc.toString()});
+  const retire = () => {
+    if (retired) return;
+    retired = true;
+    port?.close();
+    inner?.remove();
+    window.parent.postMessage({jsonrpc:'2.0',method:reserved+'view-retired'}, host);
+  };
+  function bindInitialDocument(token, proxyOrigin) {
+    const channel = new MessageChannel();
+    const peer = window.parent;
+    const redispatch = window.dispatchEvent.bind(window);
+    const Event = MessageEvent;
+    channel.port1.onmessage = ({data}) => redispatch(new Event('message',{data,source:peer,origin:proxyOrigin}));
+    window.addEventListener('pagehide', () => {
+      channel.port1.postMessage({retired:true});
+      channel.port1.close();
+    }, {once:true});
+    peer.postMessage({jsonrpc:'2.0',method:'ui/notifications/sandbox-bind-view',token},proxyOrigin,[channel.port2]);
+  }
   window.addEventListener('message', event => {
     const rpc = event.data;
     if (!rpc || typeof rpc !== 'object' || Array.isArray(rpc) || rpc.jsonrpc !== '2.0') return;
     if (event.source === window.parent && event.origin === host) {
       if (rpc.method === reserved + 'resource-ready') {
-        if (inner || typeof rpc.params?.html !== 'string' || rpc.params.html.length > ${MAX_HTML_BYTES}
+        if (retired || inner || typeof rpc.params?.html !== 'string' || rpc.params.html.length > ${MAX_HTML_BYTES}
             || new TextEncoder().encode(rpc.params.html).length > ${MAX_HTML_BYTES}) return;
         inner = document.createElement('iframe');
         inner.title = 'MCP App';
         inner.sandbox = 'allow-scripts';
         inner.referrerPolicy = 'no-referrer';
-        inner.srcdoc = rpc.params.html;
+        bootstrap = crypto.randomUUID();
+        inner.srcdoc = '<!doctype html><script>(' + bindInitialDocument.toString() + ')(' +
+          JSON.stringify(bootstrap) + ',' + JSON.stringify(location.origin) + ');<\\/script>' + rpc.params.html;
+        let loaded = false;
+        inner.addEventListener('load', () => { if (loaded) retire(); loaded = true; });
         document.body.append(inner);
-      } else if (inner && !String(rpc.method ?? '').startsWith(reserved)) {
-        // The inner sandbox has an opaque origin; identify it by WindowProxy.
-        inner.contentWindow.postMessage(rpc, '*');
+      } else if (port && !retired && !String(rpc.method ?? '').startsWith(reserved)) {
+        // A WindowProxy survives navigation. The private port belongs only to
+        // the initial document, so a replacement cannot receive host data.
+        port.postMessage(rpc);
       }
-    } else if (inner && event.source === inner.contentWindow && event.origin === 'null' && validViewRpc(rpc) && !rpc.method?.startsWith(reserved)) {
-      window.parent.postMessage(rpc, host);
+    } else if (!retired && inner && event.source === inner.contentWindow && event.origin === 'null') {
+      if (!port && rpc.method === reserved+'bind-view' && rpc.token === bootstrap && event.ports.length === 1) {
+        port = event.ports[0]; bootstrap = undefined;
+        port.onmessage = ({data}) => { if (data?.retired === true) retire(); };
+      } else if (port && validViewRpc(rpc) && !rpc.method?.startsWith(reserved)) {
+        // Existing Apps send standard window messages. These display-only
+        // messages do not grant authority to perform a server-side effect.
+        window.parent.postMessage(rpc, host);
+      }
     }
   });
   window.parent.postMessage({jsonrpc:'2.0',method:reserved+'proxy-ready',params:{}}, host);
