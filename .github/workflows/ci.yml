@@ -91,6 +91,9 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      - name: Check the scoped Bun tooling pilot
+        run: bun run check:bun-tools
+
       - name: Prepare pinned native qualification
         uses: ./.github/actions/native-qualification-setup
 
@@ -187,6 +190,9 @@ jobs:
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
+
+      - name: Check the scoped Bun tooling pilot
+        run: bun run check:bun-tools
 
       - name: Verify native ownership and session execution
         run: |

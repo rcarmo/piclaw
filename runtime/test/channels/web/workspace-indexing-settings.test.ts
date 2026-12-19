@@ -92,7 +92,8 @@ test("workspace indexing preview is bounded, filters unsupported files and never
 
 test('indexing API rejects oversized/invalid payloads and revoked owner during body read',async()=>{
  await withTempWorkspaceEnv('index-api-body-',{PICLAW_DISABLE_BACKGROUND_WORKSPACE_INDEX:'1'},async()=>{
-  const db=await importFresh<typeof import('../../../src/db/connection.js')>('../src/db/connection.js');closeDatabase=db.closeDatabase;db.initDatabase();
+  // Initialize the same connection singleton the indexing handler imports.
+  const db=await import('../../../src/db/connection.js');closeDatabase=db.closeDatabase;db.initDatabase();
   const {handleWorkspaceIndexingSettings}=await import('../../../src/channels/web/handlers/workspace-indexing.js');
   const {getWorkspaceIndexPolicy}=await import('../../../src/core/workspace-index-policy.js');
   const base='https://local/agent/settings/workspace/indexing';

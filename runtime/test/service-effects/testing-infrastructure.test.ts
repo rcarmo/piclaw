@@ -303,7 +303,7 @@ describe("generic parameterised contract-suite lifecycle", () => {
     expect(await run(true)).toEqual([1, 2]);
 
     const disposed: number[] = [];
-    expect(
+    await expect(
       runParameterisedContractSuite(
         {
           name: "case-failure",
@@ -328,7 +328,7 @@ describe("generic parameterised contract-suite lifecycle", () => {
 
   test("restore and old-subject disposal failures still dispose the active subject", async () => {
     const restoreDisposed: number[] = [];
-    expect(
+    await expect(
       runParameterisedContractSuite(
         {
           name: "restore-failure",
@@ -351,7 +351,7 @@ describe("generic parameterised contract-suite lifecycle", () => {
     expect(restoreDisposed).toEqual([1]);
 
     const disposalAttempts: number[] = [];
-    expect(
+    await expect(
       runParameterisedContractSuite(
         {
           name: "old-dispose-failure",
@@ -381,7 +381,7 @@ describe("generic parameterised contract-suite lifecycle", () => {
 
   test("the first operational failure takes precedence over final disposal failure", async () => {
     const restoreAttempts: number[] = [];
-    expect(
+    await expect(
       runParameterisedContractSuite(
         {
           name: "restore-and-final-failure",
@@ -402,7 +402,7 @@ describe("generic parameterised contract-suite lifecycle", () => {
     expect(restoreAttempts).toEqual([1]);
 
     const caseAttempts: number[] = [];
-    expect(
+    await expect(
       runParameterisedContractSuite(
         {
           name: "case-and-final-failure",
@@ -428,7 +428,7 @@ describe("generic parameterised contract-suite lifecycle", () => {
     expect(caseAttempts).toEqual([1]);
 
     const oldAttempts: number[] = [];
-    expect(
+    await expect(
       runParameterisedContractSuite(
         {
           name: "old-and-final-disposal-failure",
@@ -452,7 +452,7 @@ describe("generic parameterised contract-suite lifecycle", () => {
     ).rejects.toThrow("old dispose failure");
     expect(oldAttempts).toEqual([1, 2]);
 
-    expect(
+    await expect(
       runParameterisedContractSuite(
         {
           name: "final-disposal-failure",
@@ -485,7 +485,7 @@ describe("generic parameterised contract-suite lifecycle", () => {
         { name: "duplicate", run: () => undefined },
         { name: "duplicate", run: () => undefined },
       ];
-    expect(
+    await expect(
       runParameterisedContractSuite(
         factory,
         duplicateCases,

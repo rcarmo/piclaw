@@ -1181,15 +1181,26 @@ export class HostConversationRuntime {
         } };
       });
     });
-    this.maintenanceResult = settlement;
-    const releaseMaintenance = () => { this.changingModel = false; this.maintenanceBinding = undefined; this.maintenanceTaskId = undefined; };
-    this.maintenance = settlement.then(releaseMaintenance, async () => {
+    const releaseMaintenance = () => {
+      this.active.delete(operation);
+      this.changingModel = false; this.maintenanceBinding = undefined; this.maintenanceTaskId = undefined;
+    };
+    // Publish the command's outcome only after its exclusion has been released
+    // or a failed inspection has explicitly retained it. Observer cancellation
+    // still detaches only the observer, never this owned settlement.
+    const result = settlement.then(value => {
+      releaseMaintenance();
+      return value;
+    }, async error => {
       try {
         const current = await this.harness.inspect(context); assertOwner();
         if (scoped ? !current.tasks.some(task => task.record.id === this.maintenanceTaskId) : !current.tasks.length && !current.submissions.length) releaseMaintenance();
       } catch { this.changingModel = true; } // An unreadable domain retains exclusion and ownership.
+      throw error;
     });
-    return awaitWithContext(settlement, withAbortSignal(signal ?? new AbortController().signal, context));
+    this.maintenanceResult = result;
+    this.maintenance = result.then(() => {}, () => {});
+    return awaitWithContext(result, withAbortSignal(signal ?? new AbortController().signal, context));
   }
   ownsMaintenance(taskId: number): boolean {
     this.fence();

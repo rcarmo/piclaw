@@ -72,7 +72,9 @@ describe("context-mode integration", () => {
     }), async () => {
       const db = await importFresh<typeof import("../src/db.js")>("../src/db.js");
       db.initDatabase();
-      const execution = await importFresh<any>("../src/extensions/model-execution-runtime.ts");
+      // Share the runtime-owned executor singleton with the extension. Bun
+      // 1.5 keeps URL-query imports separate from bare imports of the file.
+      const execution = await import("../../src/extensions/model-execution-runtime.js");
       const calls: any[][] = [];
       execution.__setRuntimeModelExecutorForTests({
         completeSimple: async (...args: any[]) => {

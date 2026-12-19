@@ -40,7 +40,11 @@ test("public manual compact: real model summary, idle admission, observer detach
     expect((await app().applyControlCommand(binding.chatJid, command)).message).toBe("Nothing to compact.");
     expect(f.host.modelCalls).toBe(0);
     stale = true;
-    expect(() => runtime.compactSession(binding)).toThrow(); stale = false;
+    try { await expect(runtime.compactSession(binding)).rejects.toThrow("stale owner"); }
+    finally { stale = false; }
+    // The failed storage fence is not a reusable owner. Join the command and
+    // reopen before exercising the independent root-transaction rejection.
+    await runtime.close(); runtime = await HostConversationRuntime.open(config, context);
     root.exec("BEGIN");
     await expect(runtime.compactSession(binding)).rejects.toThrow("Root connection transaction active");
     root.exec("ROLLBACK");
