@@ -244,7 +244,7 @@ test('MCP App open grants no payload outside the exact saved reply, request and 
   const principal = { kind: 'local', userId: 'default', username: 'local', displayName: 'Local', role: 'admin', mode: 'single-user',
     homeChatJid: 'web:default', authentication: { method: 'none', sessionId: null, expiresAt: null } } as const;
   const path = '/agent/mcp-app/open';
-  let valid = true, changeBranch = false, changeAuth = false, opens = 0;
+  let valid = true, changeBranch = false, changeAuth = false, opens = 0, operations = 0;
   let branch = 'original';
   const request = (override = {}, authenticated = true) => {
     const params = new URLSearchParams({ chat_jid: chat, message_id: String(row), step: 'tool:call-c', app: '39', ...override });
@@ -280,6 +280,11 @@ test('MCP App open grants no payload outside the exact saved reply, request and 
       if (changeAuth) valid = false;
       return { html: 'PRIVATE_FIXTURE_HTML' };
     },
+    async operation(target, identity, input, _signal, check) {
+      check(); operations++; expect(target.chatJid).toBe(chat); expect(identity).toMatchObject({kind:'saved',reference:{entryId:39,key:'nested'}});
+      if(input.phase!=='request') throw Error('unexpected phase');
+      return {challenge:crypto.randomUUID(),operation:input.packet};
+    },
   });
   for (const denied of [request({}, false), request({ chat_jid: 'web:other' }), request({ step: 'tool:wrong' }), request({ app: '40' })]) {
     expect((await handler(denied, path))?.status).toBe(404);
@@ -297,6 +302,20 @@ test('MCP App open grants no payload outside the exact saved reply, request and 
   expect(revoked?.status).toBe(404);
   expect(await revoked?.text()).not.toContain('PRIVATE_FIXTURE_HTML');
   expect(opens).toBe(2);
+
+  valid = true;
+  const operationPath='/agent/mcp-app/operation';
+  const operationRequest=(body:unknown, authenticated=true)=>{
+    const params=new URLSearchParams({chat_jid:chat,message_id:String(row),step:'tool:call-c',app:'39'});
+    const req=new Request(`http://local${operationPath}?${params}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    if(authenticated)admitAddonLocalRequest(req,principal,()=>valid);
+    return req;
+  };
+  const packet={jsonrpc:'2.0',id:7,method:'tools/call',params:{name:'fixture',arguments:{label:'exact'}}};
+  expect((await handler(operationRequest({phase:'request',packet,destination:'forged'}),operationPath))?.status).toBe(404);
+  expect((await handler(operationRequest({phase:'request',packet},false),operationPath))?.status).toBe(404);
+  expect(await (await handler(operationRequest({phase:'request',packet}),operationPath))?.json()).toMatchObject({operation:packet});
+  expect(operations).toBe(1);
 
   valid = true;
   const handle = crypto.randomUUID();

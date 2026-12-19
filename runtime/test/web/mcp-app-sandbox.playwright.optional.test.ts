@@ -148,12 +148,13 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
   const chat = 'web:default', fallback = 'Saved Code Mode text fallback';
   const sandboxRequests: string[] = [], opens: string[] = [], checks: string[] = [], fileReads: string[] = [];
   let approved = true, acknowledgeTeardown = true, generation = 'first', supportFullscreen = true;
-  let terminal = 'pending';
+  let terminal = 'pending', offerAction = true;
+  const actionPhases: string[] = [], actionChallenge = crypto.randomUUID();
   const runningHandle = crypto.randomUUID(), token = crypto.randomUUID();
   let liveOpens=0;
   let handleSandbox = (_req: Request) => new Response(null, { status: 503 });
   const sandbox = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: req => handleSandbox(req) });
-  const host = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch(req) {
+  const host = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: async (req) => {
     const url = new URL(req.url);
     if (url.pathname === '/') return new Response(Bun.file(new URL('static/classic/index.html', webRoot)));
     if (url.pathname.startsWith('/static/')) return new Response(Bun.file(new URL(url.pathname.slice(1), webRoot)));
@@ -167,6 +168,13 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
       call_id: 'saved', name: 'codemode', title: 'codemode', status: 'ok', duration_ms: 60, output_preview: fallback,
       output_chars: fallback.length, output_lines: 1, args_preview: '{}', images: 0,
     } }] });
+    if (url.pathname === '/agent/mcp-app/operation') {
+      const input = await req.json() as {phase?:string;challenge?:string};
+      actionPhases.push(input.phase ?? 'invalid');
+      if(input.phase==='request') return Response.json({challenge:actionChallenge,operation:{method:'tools/call',name:'fixture',arguments:{label:'exact'}}});
+      if(input.challenge!==actionChallenge) return new Response(null,{status:404});
+      return input.phase==='approve' ? Response.json({content:[{type:'text',text:'Approved action result'}]}) : Response.json({discarded:true});
+    }
     if (url.pathname === '/agent/mcp-app/open') {
       if (url.searchParams.get('live') === '1') {
         if (url.searchParams.get('live_view') === token) return Response.json(terminal==='result'
@@ -190,6 +198,7 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
         return approved ? Response.json({ sandboxOrigin: sandbox.url.origin, generation }) : new Response(null, { status: 404 });
       }
       opens.push(`${req.method} ${url.search}`);
+      const requestAction = offerAction; offerAction = false;
       return Response.json({ sandboxOrigin: sandbox.url.origin, generation, arguments: {}, result: { content: [{ type: 'text', text: fallback }] }, html: `<!doctype html><body><script>
         const send = body => parent.postMessage({jsonrpc:'2.0',...body},'*');
         addEventListener('message', ({data}) => {
@@ -204,7 +213,9 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
           if(data.method==='ui/notifications/tool-result') {
             document.body.textContent='Mounted saved app: '+data.params.content[0].text;
             send({method:'ui/request-display-mode',id:2,params:{mode:'fullscreen'}});
+            if(${requestAction}) send({id:'approved-action',method:'tools/call',params:{name:'fixture',arguments:{label:'exact'}}});
           }
+          if(data.id==='approved-action' && data.result) document.body.dataset.actionResult=data.result.content[0].text;
           if(${acknowledgeTeardown} && data.method==='ui/resource-teardown') send({id:data.id,result:{}});
         });
         send({method:'ui/initialize',id:1,params:{protocolVersion:'2026-01-26',appInfo:{name:'saved',version:'1'},
@@ -244,6 +255,12 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
     await open();
     const app = page.frameLocator('iframe[title="MCP App"]').frameLocator('iframe[title="MCP App"]');
     await app.locator('body[data-modes="inline,fullscreen"][data-mode="inline"][data-refused="inline"]').waitFor();
+    const confirmation=page.getByRole('dialog',{name:'Allow MCP App action'});
+    await confirmation.waitFor();
+    expect(await confirmation.locator('pre').textContent()).toContain('"label": "exact"');
+    await confirmation.getByRole('button',{name:'Allow once',exact:true}).click();
+    await app.locator('body[data-action-result="Approved action result"]').waitFor();
+    expect(actionPhases).toEqual(['request','approve']);
     const zen = page.locator('button.tab-strip-zen-toggle');
     const zenShell = page.locator('.app-shell.zen-mode');
     await page.getByRole('button', {name:'Enter zen mode', exact:true}).click();
