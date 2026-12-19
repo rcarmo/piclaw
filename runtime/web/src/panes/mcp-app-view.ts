@@ -1,4 +1,5 @@
 import { isMcpAppRpc } from '../../../src/channels/web/http/mcp-app-rpc.js';
+import { createMcpAppToolLifecycle } from './mcp-app-tool-lifecycle.js';
 
 const PROXY = 'ui/notifications/sandbox-';
 const PROTOCOL = '2026-01-26';
@@ -11,7 +12,7 @@ const validDisplayMode = (value: unknown): boolean => typeof value === 'string' 
 /** Display-only host lifecycle. The caller supplies one authorised app payload,
  * never a transcript or credentials. No RPC from this view reaches MCP. */
 export function mountMcpAppView(container: HTMLElement, options: {
-  sandboxOrigin: string; html: string; arguments: JsonObject; result: JsonObject; csp?: unknown;
+  sandboxOrigin: string; html: string; arguments: JsonObject; result?: JsonObject; csp?: unknown;
   onUnavailable?(): void;
 }) {
   const win = container.ownerDocument.defaultView!;
@@ -59,11 +60,12 @@ export function mountMcpAppView(container: HTMLElement, options: {
   const theme = new MutationObserver(updatePresentation);
   const send = (body: JsonObject) => frame.contentWindow?.postMessage({ jsonrpc: '2.0', ...body }, sandbox.origin);
   const notify = (method: string, params: JsonObject) => send({ method, params });
+  const tool = createMcpAppToolLifecycle(options.arguments, notify, options.result === undefined ? undefined : { kind: 'result', result: options.result });
   const teardownId = `close-${crypto.randomUUID()}`;
   let finishClose!: () => void;
   const closed = new Promise<void>(resolve => { finishClose = resolve; });
   const remove = () => {
-    phase = 'closed'; clearTimeout(timer); win.removeEventListener('message', receive);
+    phase = 'closed'; tool.close(); clearTimeout(timer); win.removeEventListener('message', receive);
     resize.disconnect(); theme.disconnect(); themeMedia.removeEventListener('change', updatePresentation); frame.remove();
     finishClose();
   };
@@ -71,6 +73,7 @@ export function mountMcpAppView(container: HTMLElement, options: {
     if (phase === 'closing' || phase === 'closed') return closed;
     if (phase !== 'displayed') { remove(); return closed; }
     phase = 'closing';
+    tool.close();
     timer = setTimeout(remove, 400);
     send({ id: teardownId, method: 'ui/resource-teardown', params: { reason: 'Pane closed' } });
     return closed;
@@ -110,8 +113,7 @@ export function mountMcpAppView(container: HTMLElement, options: {
     }
     if (phase === 'initialized' && method === 'ui/notifications/initialized' && id === undefined) {
       phase = 'displayed'; clearTimeout(timer);
-      notify('ui/notifications/tool-input', { arguments: options.arguments });
-      notify('ui/notifications/tool-result', options.result);
+      tool.initialized();
       resize.observe(container);
       theme.observe(doc.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme', 'style'] });
       if (canUseZen && shell) theme.observe(shell, { attributes: true, attributeFilter: ['class'] });
@@ -130,5 +132,5 @@ export function mountMcpAppView(container: HTMLElement, options: {
   win.addEventListener('message', receive);
   timer = setTimeout(() => { remove(); options.onUnavailable?.(); }, 10_000);
   container.append(frame);
-  return { close };
+  return { close, settle: tool.settle };
 }
