@@ -123,7 +123,8 @@ try{
    const headers = new Headers(request.headers);
    headers.delete('host'); headers.delete('forwarded'); headers.delete('x-forwarded-port');
    headers.set('x-forwarded-proto','https');headers.set('x-forwarded-host',host);
-   return fetch('http://127.0.0.1:35124'+url.pathname+url.search,{method:request.method,headers,body:request.body,signal:request.signal,redirect:'manual'});
+   const body = request.method==='GET'||request.method==='HEAD' ? undefined : await request.arrayBuffer();
+   return fetch('http://127.0.0.1:35124'+url.pathname+url.search,{method:request.method,headers,body,signal:request.signal,redirect:'manual'});
  }});
  const sg=await tlsFetch(sandboxOrigin+'/mcp-app-sandbox');
  assert.equal(sg.status,200);
@@ -227,8 +228,7 @@ try{
  const issue=page.waitForResponse(response=>new URL(response.url()).pathname==='/agent/mcp-app/operation'&&response.request().postDataJSON().phase==='request',{timeout:5_500});
  await timeApp.getByRole('button',{name:'Get Server Time'}).click();
  const issued=await issue;
- const issuedBody=await issued.text();
- if(!issued.ok())throw Error(`MCP App consent issue failed (${issued.status()}): ${issuedBody}`);
+ if(!issued.ok())throw Error(`MCP App consent issue failed (${issued.status()})`);
  const confirmation=page.getByRole('dialog',{name:'Allow MCP App action'});
  await confirmation.waitFor({timeout:5_000});
  assert.match(await confirmation.locator('p').textContent()??'',/MCP server “fixture”/);
