@@ -1,3 +1,4 @@
+export const MCP_APP_HTML_MIME = 'text/html;profile=mcp-app';
 const MAX_APP_URI_CHARS = 2048;
 
 function record(value: unknown): Record<string, unknown> | undefined {

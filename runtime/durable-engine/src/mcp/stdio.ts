@@ -4,7 +4,8 @@ import {spawn,type ChildProcessWithoutNullStreams} from 'node:child_process';
 import {McpClient,PipeTransport,type McpPipe,type McpPipeHandlers} from '@earendil-works/pi-mcp';
 import type {McpAuthority} from './authority.ts';
 import {mcpEnvironmentNameIssue} from './environment.ts';
-export interface McpStdioConnection {command:string[];workdir:string;timeoutSeconds:number;env?:Record<string,string>}
+import {mcpAppsClientCapabilities} from './app-negotiation.ts';
+export interface McpStdioConnection {command:string[];workdir:string;timeoutSeconds:number;env?:Record<string,string>;advertiseApps?:boolean}
 export function openMcpPipe(config:McpStdioConnection,handlers:McpPipeHandlers,assertCurrent:()=>void,authority?:Pick<McpAuthority,'assertSend'>):McpPipe{
  if(process.platform==='win32')throw Error('MCP stdio requires POSIX process-group cleanup');
  if(!config.command.length||config.command.some(arg=>arg.includes('\0'))||!config.workdir.startsWith('/'))throw Error('Invalid MCP process configuration');
@@ -39,7 +40,7 @@ export function openMcpPipe(config:McpStdioConnection,handlers:McpPipeHandlers,a
  return{write(data){if(closed||child.stdin.destroyed||child.exitCode!==null||child.signalCode!==null)throw Error('MCP process is closed');assertCurrent();const rpc=JSON.parse(typeof data==='string'?data:Buffer.from(data).toString('utf8')) as {method?:string;params?:{uri?:unknown}};authority?.assertSend(rpc.method,'POST',rpc.params);child.stdin.write(data);},closeStdin(){if(!child.stdin.destroyed&&!child.stdin.writableEnded)child.stdin.end();},close(){closed=true;try{kill();}finally{void join();}},exited:ended.promise};
 }
 export async function connectMcpStdio(config:McpStdioConnection,assertCurrent:()=>void,signal?:AbortSignal,authority?:McpAuthority){
- const client=new McpClient({name:'piclaw',version:'1',requestTimeoutMs:config.timeoutSeconds*1000});let pipe:McpPipe|undefined;
+ const client=new McpClient({name:'piclaw',version:'1',requestTimeoutMs:config.timeoutSeconds*1000,capabilities:mcpAppsClientCapabilities(config.advertiseApps)});let pipe:McpPipe|undefined;
  const transport=new PipeTransport({open:async handlers=>{assertCurrent();return pipe=openMcpPipe(config,handlers,assertCurrent,authority);},maxMessageBytes:4*1024*1024,maxStderrBytes:16*1024,closeTimeoutMs:500});
  let closing:Promise<void>|undefined;
  const close=()=>closing??=(async()=>{const body=async()=>{const results=await Promise.allSettled([client.close(),...(pipe?[pipe.exited]:[])]);const errors=results.filter((r):r is PromiseRejectedResult=>r.status==='rejected');if(errors.length)throw new AggregateError(errors.map(r=>r.reason),'MCP stdio cleanup uncertain');};await(authority?authority.cleanup(body):body());})();
