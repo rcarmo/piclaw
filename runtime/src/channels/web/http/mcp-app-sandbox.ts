@@ -2,6 +2,7 @@
 // This first policy admits self-contained HTML and grants no network or device access.
 import { parseMcpAppOrigins } from './mcp-app-origins.js';
 import { MAX_MCP_APP_HTML_BYTES as MAX_HTML_BYTES } from './mcp-app-limits.js';
+import { isMcpAppRpc } from './mcp-app-rpc.js';
 
 type SandboxOptions = { hostOrigin: string; sandboxOrigin: string; allowLocalDynamicCode?: boolean };
 const isLoopback = (origin: string) => ['localhost', '127.0.0.1', '[::1]'].includes(new URL(origin).hostname);
@@ -20,6 +21,7 @@ export function createMcpAppSandboxHandler(config: SandboxOptions) {
   if (window.parent === window) return;
   let inner;
   const reserved = 'ui/notifications/sandbox-';
+  const validViewRpc = (${isMcpAppRpc.toString()});
   window.addEventListener('message', event => {
     const rpc = event.data;
     if (!rpc || typeof rpc !== 'object' || Array.isArray(rpc) || rpc.jsonrpc !== '2.0') return;
@@ -37,7 +39,7 @@ export function createMcpAppSandboxHandler(config: SandboxOptions) {
         // The inner sandbox has an opaque origin; identify it by WindowProxy.
         inner.contentWindow.postMessage(rpc, '*');
       }
-    } else if (inner && event.source === inner.contentWindow && event.origin === 'null' && !String(rpc.method ?? '').startsWith(reserved)) {
+    } else if (inner && event.source === inner.contentWindow && event.origin === 'null' && validViewRpc(rpc) && !rpc.method?.startsWith(reserved)) {
       window.parent.postMessage(rpc, host);
     }
   });

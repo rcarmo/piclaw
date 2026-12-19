@@ -1,9 +1,12 @@
+import { isMcpAppRpc } from '../../../src/channels/web/http/mcp-app-rpc.js';
+
 const PROXY = 'ui/notifications/sandbox-';
 const PROTOCOL = '2026-01-26';
 
 type JsonObject = Record<string, unknown>;
 const object = (value: unknown): value is JsonObject => value !== null && typeof value === 'object' && !Array.isArray(value);
-const hasId = (id: unknown): id is string | number => typeof id === 'string' ? id.length <= 128 : Number.isSafeInteger(id);
+const displayModes = new Set(['inline', 'fullscreen', 'pip']);
+const validDisplayMode = (value: unknown): boolean => typeof value === 'string' && displayModes.has(value);
 
 /** Display-only host lifecycle. The caller supplies one authorised app payload,
  * never a transcript or credentials. No RPC from this view reaches MCP. */
@@ -64,7 +67,7 @@ export function mountMcpAppView(container: HTMLElement, options: {
     send({ id: teardownId, method: 'ui/resource-teardown', params: { reason: 'Pane closed' } });
   };
   function receive(event: MessageEvent) {
-    if (event.source !== frame.contentWindow || event.origin !== sandbox.origin || !object(event.data) || event.data.jsonrpc !== '2.0') return;
+    if (event.source !== frame.contentWindow || event.origin !== sandbox.origin || !isMcpAppRpc(event.data)) return;
     const { method, id, params } = event.data;
     if (phase === 'closing') { if (id === teardownId && ('result' in event.data || 'error' in event.data)) remove(); return; }
     if (phase === 'proxy' && method === `${PROXY}proxy-ready` && id === undefined) {
@@ -72,14 +75,14 @@ export function mountMcpAppView(container: HTMLElement, options: {
       notify(`${PROXY}resource-ready`, { html: options.html });
       return;
     }
-    if (phase === 'initializing' && method === 'ui/initialize' && hasId(id)) {
+    if (phase === 'initializing' && method === 'ui/initialize' && id !== undefined) {
       if (!object(params) || params.protocolVersion !== PROTOCOL || !object(params.appCapabilities) ||
           !object(params.appInfo) || typeof params.appInfo.name !== 'string' || typeof params.appInfo.version !== 'string') {
         send({ id, error: { code: -32602, message: 'Unsupported MCP App initialization' } });
         return;
       }
       const modes = params.appCapabilities.availableDisplayModes;
-      if (modes !== undefined && (!Array.isArray(modes) || !modes.includes('inline'))) {
+      if (modes !== undefined && (!Array.isArray(modes) || !modes.every(validDisplayMode) || !modes.includes('inline'))) {
         send({ id, error: { code: -32602, message: 'No shared MCP App display mode' } });
         return;
       }
@@ -99,9 +102,12 @@ export function mountMcpAppView(container: HTMLElement, options: {
       updatePresentation();
       return;
     }
-    if (phase !== 'displayed' || !hasId(id) || typeof method !== 'string') return;
+    if (phase !== 'displayed' || id === undefined || method === undefined) return;
     if (method === 'ping') send({ id, result: {} });
-    else if (method === 'ui/request-display-mode') send({ id, result: { mode: 'inline' } });
+    else if (method === 'ui/request-display-mode') {
+      if (!validDisplayMode(params?.mode)) send({ id, error: { code: -32602, message: 'Invalid MCP App display mode' } });
+      else send({ id, result: { mode: 'inline' } });
+    }
     else send({ id, error: { code: -32601, message: 'This MCP App pane is display-only' } });
   }
   win.addEventListener('message', receive);

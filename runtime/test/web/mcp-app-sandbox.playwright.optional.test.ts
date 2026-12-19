@@ -75,8 +75,19 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) for (const al
             try { compiled = new Function('return 42')() === 42; } catch {}
             document.body.textContent = JSON.stringify({parentReadable,reached,compiled,args,reply:rpc.params.content[0].text});
             send({id:2,method:'tools/call',params:{name:'forbidden',arguments:{}}});
+            send({id:'bad-params',method:'ping',params:[]});
+            send({id:'oversized',method:'ping',params:{text:'x'.repeat(17 * 1024)}});
+            const cyclic = {};
+            cyclic.self = cyclic;
+            send({id:'cyclic',method:'ping',params:cyclic});
+            send({id:'bad-mode',method:'ui/request-display-mode',params:{mode:'other'}});
+            send({id:'denied-mode',method:'ui/request-display-mode',params:{mode:'fullscreen'}});
+            send({id:'ping-barrier',method:'ping'});
           }
           if (rpc.id === 2) document.body.dataset.effectDenied = String(rpc.error?.code === -32601);
+          if (rpc.id === 'bad-mode') document.body.dataset.invalidMode = String(rpc.error?.code === -32602);
+          if (rpc.id === 'denied-mode') document.body.dataset.resultingMode = rpc.result?.mode;
+          if (rpc.id === 'ping-barrier' && rpc.result) document.body.dataset.ping = 'ok';
           if (rpc.method === 'ui/resource-teardown') send({id:rpc.id,result:{}});
         });
         send({method:'ui/initialize',id:1,params:{protocolVersion:'2026-01-26',appInfo:{name:'fixture',version:'1'},appCapabilities:{}}});
@@ -87,12 +98,18 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) for (const al
       const moduleUrl = new URL('/bridge.js', location.href).href;
       const { mcpAppTabPath, mcpAppPaneExtension } = await import(moduleUrl);
       document.documentElement.dataset.theme = 'light';
+      const packets: string[] = [];
+      window.addEventListener('message', ({ data }) => { if (typeof data?.id === 'string') packets.push(data.id); });
+      (window as any).fixturePacketIds = packets;
       const view = mcpAppPaneExtension.mount(document.body, { path: mcpAppTabPath('web:fixture', 5, 'tool:fixture', 39), mode: 'view' });
       const button = document.createElement('button'); button.textContent = 'Close fixture'; button.onclick = view.dispose;
       document.body.append(button);
     });
-    const app = page.frameLocator('iframe[title="MCP App"]').frameLocator('iframe[title="MCP App"]').locator('body[data-effect-denied=true]');
+    const app = page.frameLocator('iframe[title="MCP App"]').frameLocator('iframe[title="MCP App"]').locator('body[data-effect-denied=true][data-ping=ok]');
     await app.waitFor({ timeout: 8000 });
+    expect(await page.evaluate(() => (window as any).fixturePacketIds)).toEqual(['bad-mode', 'denied-mode', 'ping-barrier']);
+    expect(await app.getAttribute('data-invalid-mode')).toBe('true');
+    expect(await app.getAttribute('data-resulting-mode')).toBe('inline');
     expect(await app.textContent()).toBe(JSON.stringify({ parentReadable: false, reached: false, compiled: allowLocalDynamicCode, args: { label: 'a' }, reply: 'result a' }));
     expect(net).toBe(0);
     expect(opens).toBe(1);
