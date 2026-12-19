@@ -64,7 +64,8 @@ import { createHostDreamTools } from './host-dream-tools.js';
 import { buildDreamPrompt } from '../../src/agent-memory/dream-prompt.js';
 import type { NativeDreamRequest,AgentOutput } from '../../src/agent-pool/contracts.js';
 import { createApplicationMcp } from "./mcp/application.js";
-import { checkCommittedMcpApp, openCommittedMcpApp } from './mcp/app-open.ts';
+import { checkCommittedMcpApp, listRunningMcpApps, openCommittedMcpApp, openSelectedRunningMcpApp } from './mcp/app-open.ts';
+import type { LiveMcpAppTask } from './mcp/app-live-task.ts';
 import { createMcpAppOpenHandler } from '../../src/channels/web/handlers/mcp-app-open.js';
 import { classicMcpAppOrigins, readMcpAppOrigins } from '../../src/channels/web/http/security.js';
 import { createMcpSettingsHandler } from "./mcp/settings.js";
@@ -1771,6 +1772,24 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
           return {chatJid,branchId:target.branchId,conversationId:target.conversationId,incarnation:target.domain};
         },
         readTurn:(target,answerId)=>runtime().readTurnEntries(target,answerId),
+        async live(target,callId,handle,request,check){
+          const route=classicMcpAppOrigins(request);
+          if(!route)return;
+          const assertSource=()=>{check();const current=classicMcpAppOrigins(request);
+            if(current?.hostOrigin!==route.hostOrigin||current.sandboxOrigin!==route.sandboxOrigin)throw Error('MCP App sandbox pairing changed');};
+          const host=runtime(),conversationId=target.conversationId as ConversationId;
+          const authority={harness:host.coreExtensionHarness(),conversationId,parentCallId:callId,signal:request.signal,context,assertSource,
+            async authoriseParent(task:LiveMcpAppTask){
+              assertSource();
+              const capture=await host.captureToolSource(task.conversationId,task.parentTaskId,task.parentCallId);
+              if(!capture.native||capture.delegateModel||!capture.inputs.length)throw Error('MCP App source is unavailable');
+              return ()=>{assertSource();host.assertCapturedSourceCurrent(capture.inputs);};
+            },captureRunningApp:service.mcp.captureRunningApp};
+          if(handle===null)return {live_apps:await listRunningMcpApps({...authority,listRunningApps:service.mcp.listRunningApps})};
+          const app=await openSelectedRunningMcpApp({...authority,handle,selectRunningApp:service.mcp.selectRunningApp,readApp:service.mcp.readApp});
+          assertSource();
+          return app&&{sandboxOrigin:route.sandboxOrigin,generation:app.generation,html:app.resource.html,csp:app.resource.origins,arguments:app.arguments};
+        },
         async open(target,ref,signal,check,request,validateOnly){
           const route=classicMcpAppOrigins(request);
           if(!route)return;

@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "sourceParent": "23ffc75a268b078e0583b318bb519635fb15ef4c",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/mcp-app-resource-csp-retention-overlay.json",
+  "previousOverlaySha256": "bcbf3ef1362e6b4742d9bdeff4cf9a8d48cdc19597ccebb2f044158f340f71a8",
+  "scope": "Read the authorised running MCP App without publishing arguments to ordinary history, altering message retention, or initiating a tool call.",
+  "rows": [
+    {
+      "path": "runtime/durable-engine/src/default-application-runtime.ts",
+      "beforeSha256": "9b03beebeeb95cebae9727934a5151e571cd1c0d41a57ad0495f841b4e7569bf",
+      "afterSha256": "e3ac51576eaeb37422a31e19db8b48ae91809a63f87c432fad1448b6c060aea0",
+      "purpose": "Use the existing owner, pairing and native accepted-input fences to list opaque handles and open only the exact running App invocation."
+    }
+  ]
+}

@@ -67,6 +67,7 @@ export async function openRunningMcpApp(options: Omit<AppAuthority, 'source'> & 
 export async function listRunningMcpApps(options: Omit<AppAuthority, 'source'> & {
   conversationId: ConversationId;
   parentCallId: string;
+  authoriseParent(target: LiveMcpAppTask): Promise<() => void>;
   listRunningApps: ReturnType<typeof createMcpRuntime>['listRunningApps'];
   captureRunningApp: ReturnType<typeof createMcpRuntime>['captureRunningApp'];
 }) {
@@ -78,8 +79,10 @@ export async function listRunningMcpApps(options: Omit<AppAuthority, 'source'> &
   for (const { handle, identity } of listRunningApps(conversationId)) {
     if (selections.length === 16) break;
     const target = await resolveLiveMcpAppTarget(harness, identity, parentCallId, context, check);
-    if (!target || !captureRunningApp(identity)) continue;
-    selections.push(handle);
+    if (!target) continue;
+    const parent = await options.authoriseParent(target);
+    check();parent();
+    if (captureRunningApp(identity)) selections.push(handle);
   }
   check();
   return selections;
@@ -89,6 +92,7 @@ export async function listRunningMcpApps(options: Omit<AppAuthority, 'source'> &
 export async function openSelectedRunningMcpApp(options: Omit<AppAuthority, 'source'> & {
   conversationId: ConversationId;
   parentCallId: string;
+  authoriseParent(target: LiveMcpAppTask): Promise<() => void>;
   handle: string;
   selectRunningApp: ReturnType<typeof createMcpRuntime>['selectRunningApp'];
   captureRunningApp: ReturnType<typeof createMcpRuntime>['captureRunningApp'];
@@ -102,5 +106,6 @@ export async function openSelectedRunningMcpApp(options: Omit<AppAuthority, 'sou
   if (!identity) return;
   const target = await resolveLiveMcpAppTarget(harness, identity, parentCallId, context, check);
   if (!target) return;
-  return openRunningMcpApp({ ...options, target });
+  const parent = await options.authoriseParent(target);
+  return openRunningMcpApp({ ...options, target, assertSource() { check(); parent(); } });
 }

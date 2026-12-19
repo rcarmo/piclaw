@@ -297,4 +297,37 @@ test('MCP App open grants no payload outside the exact saved reply, request and 
   expect(revoked?.status).toBe(404);
   expect(await revoked?.text()).not.toContain('PRIVATE_FIXTURE_HTML');
   expect(opens).toBe(2);
+
+  valid = true;
+  const handle = crypto.randomUUID();
+  const liveReq = (change: Record<string,string> = {}, authorised = true) => {
+    const params = new URLSearchParams({chat_jid:chat,step:'tool:call-c',live:'1',...change});
+    const req = new Request(`http://local${path}?${params}`,{method:'POST'});
+    if (authorised) admitAddonLocalRequest(req, principal, () => valid);
+    return req;
+  };
+  let liveReads = 0, revokeLive = false;
+  const liveHandler = createMcpAppOpenHandler({workspaceId:workspaceId!,assertOwner(){},
+    resolveActiveTarget: id => id === chat ? {chatJid:chat,branchId:branch,conversationId:7,incarnation:'fixture'} : undefined,
+    async readTurn() { throw Error('Live discovery cannot read the saved reply'); },
+    async open() { throw Error('Live discovery cannot open a saved reply'); },
+    async live(target,callId,selected,_request,check) {
+      check();liveReads++;
+      if(target.conversationId!==7 || callId!=='call-c' || (selected!==null && selected!==handle))return;
+      if(revokeLive)valid=false;
+      return selected===null ? {live_apps:[handle]} : {html:'PRIVATE_LIVE_HTML'};
+    },
+  });
+  for (const denied of [liveReq({},false),liveReq({chat_jid:'web:foreign'}),liveReq({message_id:String(row)}),
+    liveReq({check:'1'}),liveReq({resource_uri:'ui://forged/echo'}),liveReq({live_app:'not-a-uuid'})]) {
+    expect((await liveHandler(denied,path))?.status).toBe(404);
+  }
+  expect(liveReads).toBe(0);
+  expect(await (await liveHandler(liveReq(),path))?.json()).toEqual({live_apps:[handle]});
+  expect((await liveHandler(liveReq({live_app:crypto.randomUUID()}),path))?.status).toBe(404);
+  expect(await (await liveHandler(liveReq({live_app:handle}),path))?.json()).toEqual({html:'PRIVATE_LIVE_HTML'});
+  revokeLive=true;
+  const liveRevoked=await liveHandler(liveReq({live_app:handle}),path);
+  expect(liveRevoked?.status).toBe(404);
+  expect(await liveRevoked?.text()).not.toContain('PRIVATE_LIVE_HTML');
 });

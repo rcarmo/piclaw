@@ -321,11 +321,11 @@ test('MCP App payload requires its exact committed nested SDK result', async () 
   expect(live.capture({...identity,callId:'different'})).toBeUndefined();
   expect(live.capture({...identity,registeredTool:'old-alias'})).toBeUndefined();
   const listed=()=>listRunningMcpApps({harness,conversationId:target.conversationId,parentCallId:target.parentCallId,
-    signal:new AbortController().signal,context,assertSource(){},listRunningApps:live.list,captureRunningApp:live.capture});
+    signal:new AbortController().signal,context,assertSource(){},async authoriseParent(){return ()=>{};},listRunningApps:live.list,captureRunningApp:live.capture});
   const handles=await listed();expect(handles).toHaveLength(1);
   expect(handles[0]).toMatch(/^[a-f0-9-]{36}$/);
   const selected={harness,conversationId:target.conversationId,parentCallId:target.parentCallId,handle:handles[0]!,
-   context,signal:new AbortController().signal,assertSource(){},selectRunningApp:live.select,captureRunningApp:live.capture,
+   context,signal:new AbortController().signal,assertSource(){},async authoriseParent(){return ()=>{};},selectRunningApp:live.select,captureRunningApp:live.capture,
    async readApp(current:typeof binding,_signal:AbortSignal,check:()=>void){
     expect(current).toEqual(binding);check();liveReads++;return {resource:liveResource,generation:'live',assertCurrent:check};
    }};
