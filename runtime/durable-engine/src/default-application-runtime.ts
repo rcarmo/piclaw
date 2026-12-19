@@ -1781,13 +1781,13 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
               parentTaskId:ref.parentTaskId as import('@earendil-works/pi-durable').TaskId,taskId:ref.taskId as import('@earendil-works/pi-durable').TaskId,
               conversationId:target.conversationId as ConversationId},context,signal,assertSource:assertRoute};
           if(validateOnly){
-            const valid=await checkCommittedMcpApp({...authority,checkApp:service.mcp.checkApp});
+            const generation=await checkCommittedMcpApp({...authority,checkApp:service.mcp.checkApp});
             assertRoute();
-            return valid?{sandboxOrigin:route.sandboxOrigin}:undefined;
+            return generation?{sandboxOrigin:route.sandboxOrigin,generation}:undefined;
           }
           const app=await openCommittedMcpApp({...authority,readApp:service.mcp.readApp});
           assertRoute();
-          return app&&{sandboxOrigin:route.sandboxOrigin,html:app.resource.html,arguments:app.arguments,result:app.result};
+          return app&&{sandboxOrigin:route.sandboxOrigin,generation:app.generation,html:app.resource.html,arguments:app.arguments,result:app.result};
         }});
       if(registerExtensionRoute('/agent/mcp-app/open',(request,path)=>{
         const current=classicMcpAppOrigins(request);

@@ -33,6 +33,7 @@ export const mcpAppPaneExtension: WebPaneExtension = {
       container.ownerDocument.removeEventListener('visibilitychange', recheckWhenVisible);
     };
     const unavailable = () => {
+      request.abort();
       stopChecks();
       view?.close();
       status.hidden = false;
@@ -40,6 +41,7 @@ export const mcpAppPaneExtension: WebPaneExtension = {
     };
     let checkUrl: string | undefined;
     let expectedSandbox: string | undefined;
+    let expectedGeneration: string | undefined;
     let checking = false;
     async function checkView() {
       if (!checkUrl || checking || request.signal.aborted) return;
@@ -50,7 +52,7 @@ export const mcpAppPaneExtension: WebPaneExtension = {
         const response = await fetch(checkUrl, { method: 'POST', signal, cache: 'no-store', credentials: 'same-origin' });
         if (!response.ok) throw Error('MCP App unavailable');
         const value: unknown = await response.json();
-        if (!object(value) || value.sandboxOrigin !== expectedSandbox) throw Error('MCP App sandbox pairing changed');
+        if (!object(value) || value.sandboxOrigin !== expectedSandbox || value.generation !== expectedGeneration) throw Error('MCP App sandbox pairing changed');
         if (!request.signal.aborted) timer = setTimeout(checkView, CHECK_INTERVAL_MS);
       } catch { if (!request.signal.aborted) unavailable(); }
       finally { checking = false; }
@@ -66,11 +68,12 @@ export const mcpAppPaneExtension: WebPaneExtension = {
         if (!response.ok) throw Error('MCP App unavailable');
         const data: unknown = await response.json();
         if (request.signal.aborted) return;
-        if (!object(data) || typeof data.sandboxOrigin !== 'string' || typeof data.html !== 'string' ||
+        if (!object(data) || typeof data.sandboxOrigin !== 'string' || typeof data.generation !== 'string' || typeof data.html !== 'string' ||
             !object(data.arguments) || !object(data.result)) throw Error('Invalid MCP App data');
         view = mountMcpAppView(root, { sandboxOrigin: data.sandboxOrigin, html: data.html,
           arguments: data.arguments, result: data.result, onUnavailable: unavailable });
         expectedSandbox = data.sandboxOrigin;
+        expectedGeneration = data.generation;
         checkUrl = `${OPEN}${path.slice(PATH.length)}&check=1`;
         status.hidden = true;
         timer = setTimeout(checkView, CHECK_INTERVAL_MS);

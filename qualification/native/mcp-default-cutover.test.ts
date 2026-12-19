@@ -152,12 +152,16 @@ test('default outbound MCP migrates references, preserves script values, fences 
   query.set('app',String(detailBody.mcp_apps![0]!.entry_id));
   const openApp=()=>channel!.handleRequest(new Request('https://fixture/agent/mcp-app/open?'+query,{method:'POST',headers:{Origin:'https://fixture'}}));
   const checkApp=()=>channel!.handleRequest(new Request('https://fixture/agent/mcp-app/open?'+query+'&check=1',{method:'POST',headers:{Origin:'https://fixture'}}));
+  let generation:string|undefined;
   for(let i=0;i<2;i++){
    const view=await openApp();expect(view.status).toBe(200);
-   expect(await view.json()).toMatchObject({sandboxOrigin:'https://apps.fixture.invalid',html:'<!doctype html><title>Fixture app</title>',result:{_meta:{viewOnly:appPrivate}}});
+   const payload=await view.json() as {generation:string};
+   expect(payload).toMatchObject({sandboxOrigin:'https://apps.fixture.invalid',html:'<!doctype html><title>Fixture app</title>',result:{_meta:{viewOnly:appPrivate}}});
+   expect(payload.generation).toBeString();
+   expect(generation??payload.generation).toBe(payload.generation);generation=payload.generation;
   }
   const check=await checkApp();expect(check.status).toBe(200);
-  expect(await check.json()).toEqual({sandboxOrigin:'https://apps.fixture.invalid'});
+  expect(await check.json()).toEqual({sandboxOrigin:'https://apps.fixture.invalid',generation});
   expect(appReads).toBe(2);expect(remoteCalls).toBe(1);
   const other=await channel.handleRequest(new Request('https://fixture2/agent/mcp-app/open?'+query,{method:'POST',headers:{Origin:'https://fixture2'}}));
   expect(other.status).toBe(200);

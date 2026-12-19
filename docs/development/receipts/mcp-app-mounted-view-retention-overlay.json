@@ -10,7 +10,7 @@
     {
       "path": "runtime/durable-engine/src/default-application-runtime.ts",
       "beforeSha256": "ed73ee2e7744be87dde0a92cc2e4f247a2cca9a734491d0e03f157bf9dedd5e9",
-      "afterSha256": "dc905e9025bcded6756a09551dd20d287e5fd9eda24d1e3fb4253a1c9746b25c",
+      "afterSha256": "006333970482daec57bbde32854d0bfdce07dafc568656b9cc62b68e9b16e528",
       "purpose": "Use the existing authorised open boundary to check mounted view eligibility without fetching HTML or extending receipt lifetime."
     }
   ]

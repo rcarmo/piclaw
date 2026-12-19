@@ -16,13 +16,12 @@ type AppAuthority = {
 /** Revalidate a mounted view without fetching HTML, repeating its tool, or renewing the receipt. */
 export async function checkCommittedMcpApp(options: AppAuthority & {
   checkApp: ReturnType<typeof createMcpRuntime>['checkApp'];
-}): Promise<boolean> {
+}): Promise<string | undefined> {
   const { harness, source, signal, assertSource, checkApp } = options;
   const check = () => { signal.throwIfAborted(); assertSource(); };
   const payload = await readCommittedMcpApp(harness, source, withAbortSignal(signal, options.context), check);
-  if (!payload) return false;
-  checkApp(payload.binding, signal, check);
-  return true;
+  if (!payload) return;
+  return checkApp(payload.binding, signal, check);
 }
 
 export async function openCommittedMcpApp(options: AppAuthority & {
@@ -33,10 +32,10 @@ export async function openCommittedMcpApp(options: AppAuthority & {
   const context = withAbortSignal(signal, options.context);
   const payload = await readCommittedMcpApp(harness, source, context, check);
   if (!payload) return;
-  const { resource, assertCurrent } = await readApp(payload.binding, signal, check);
+  const { resource, assertCurrent, generation } = await readApp(payload.binding, signal, check);
   // Read the current retained receipt again before returning any HTML or
   // private view data. The entry and exact nested result are immutable.
   const current = await readCommittedMcpApp(harness, { ...source, binding: payload.binding }, context, assertCurrent);
   if (!current) return;
-  return { resource, arguments: current.args, result: current.result };
+  return { resource, generation, arguments: current.args, result: current.result };
 }

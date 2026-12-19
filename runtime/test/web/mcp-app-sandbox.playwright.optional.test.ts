@@ -93,7 +93,7 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) for (const al
         send({method:'ui/initialize',id:1,params:{protocolVersion:'2026-01-26',appInfo:{name:'fixture',version:'1'},appCapabilities:{}}});
       </script>`;
     }, { network: new URL('/network-check', host.url).href });
-    fixturePayload = { sandboxOrigin: sandbox.url.origin, html: html + '<!--' + 'x'.repeat(1_208_506) + '-->', arguments: { label: 'a' }, result: { content: [{ type: 'text', text: 'result a' }] } };
+    fixturePayload = { generation:'fixture', sandboxOrigin: sandbox.url.origin, html: html + '<!--' + 'x'.repeat(1_208_506) + '-->', arguments: { label: 'a' }, result: { content: [{ type: 'text', text: 'result a' }] } };
     await page.evaluate(async () => {
       const moduleUrl = new URL('/bridge.js', location.href).href;
       const { mcpAppTabPath, mcpAppPaneExtension } = await import(moduleUrl);
@@ -126,7 +126,7 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
   const webRoot = new URL('../../web/', import.meta.url);
   const chat = 'web:default', fallback = 'Saved Code Mode text fallback';
   const sandboxRequests: string[] = [], opens: string[] = [], checks: string[] = [], fileReads: string[] = [];
-  let approved = true;
+  let approved = true, generation = 'first';
   let handleSandbox = (_req: Request) => new Response(null, { status: 503 });
   const sandbox = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: req => handleSandbox(req) });
   const host = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch(req) {
@@ -146,10 +146,10 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
     if (url.pathname === '/agent/mcp-app/open') {
       if (url.searchParams.has('check')) {
         checks.push(`${req.method} ${url.search}`);
-        return approved ? Response.json({ sandboxOrigin: sandbox.url.origin }) : new Response(null, { status: 404 });
+        return approved ? Response.json({ sandboxOrigin: sandbox.url.origin, generation }) : new Response(null, { status: 404 });
       }
       opens.push(`${req.method} ${url.search}`);
-      return Response.json({ sandboxOrigin: sandbox.url.origin, arguments: {}, result: { content: [{ type: 'text', text: fallback }] }, html: `<!doctype html><body><script>
+      return Response.json({ sandboxOrigin: sandbox.url.origin, generation, arguments: {}, result: { content: [{ type: 'text', text: fallback }] }, html: `<!doctype html><body><script>
         const send = body => parent.postMessage({jsonrpc:'2.0',...body},'*');
         addEventListener('message', ({data}) => {
           if(data.id===1 && data.result) send({method:'ui/notifications/initialized'});
@@ -206,16 +206,21 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
           document.body.dataset.mcpTeardownAcknowledged = 'true';
       });
     });
-    approved = false;
-    expect((await recheck()).status()).toBe(404);
+    generation = 'replacement';
+    expect((await recheck()).status()).toBe(200);
     await page.getByText('MCP App unavailable. The original tool result is still available in the conversation.').waitFor();
     await page.locator('iframe[title="MCP App"]').waitFor({ state: 'detached' });
     expect(await page.locator('body').getAttribute('data-mcp-teardown-acknowledged')).toBe('true');
+    await page.getByRole('button', { name: 'Close MCP App', exact: true }).click();
+    await open();
+    approved = false;
+    expect((await recheck()).status()).toBe(404);
+    await page.locator('iframe[title="MCP App"]').waitFor({ state: 'detached' });
     expect(await reply.locator('.turn-activity-output').textContent()).toBe(fallback);
     const expected = 'POST ?chat_jid=web%3Adefault&message_id=41&step=tool%3Asaved&app=39';
-    expect(opens).toEqual([expected, expected]);
-    expect(checks).toEqual([`${expected}&check=1`, `${expected}&check=1`]);
-    expect(sandboxRequests).toEqual([`${sandboxOrigin}/mcp-app-sandbox`, `${sandboxOrigin}/mcp-app-sandbox`]);
+    expect(opens).toEqual([expected, expected, expected]);
+    expect(checks).toEqual(Array(3).fill(`${expected}&check=1`));
+    expect(sandboxRequests).toEqual(Array(3).fill(`${sandboxOrigin}/mcp-app-sandbox`));
     expect(fileReads.filter(path => path.startsWith('piclaw:'))).toEqual([]);
   } finally { await browser?.close(); host.stop(true); sandbox.stop(true); }
 }, 22_000);

@@ -19,7 +19,7 @@ export interface McpRuntimeOptions {
  connect(config:McpConnection,authority:McpAuthority,signal:AbortSignal):Promise<ConnectedMcp>;
 }
 const retryDelays=[1000,5000,15000];
-type Attempt={abort:AbortController;connection?:ConnectedMcp;dispose?:()=>Promise<boolean>;publication?:Extension;unlisten?:()=>void;healthy?:ReturnType<typeof setTimeout>;apps?:ReadonlyMap<string,string>;authority?:McpAuthority};
+type Attempt={abort:AbortController;connection?:ConnectedMcp;dispose?:()=>Promise<boolean>;publication?:Extension;appGeneration?:string;unlisten?:()=>void;healthy?:ReturnType<typeof setTimeout>;apps?:ReadonlyMap<string,string>;authority?:McpAuthority};
 type Slot={config:McpConnection;failures:number;attempt?:Attempt;timer?:ReturnType<typeof setTimeout>};
 /** The SDK owns calls. This pool retries setup only and never replays a remote invocation. */
 export function createMcpRuntime(options:McpRuntimeOptions){
@@ -88,7 +88,7 @@ export function createMcpRuntime(options:McpRuntimeOptions){
      const declaration=readMcpAppDeclaration(tool._meta);
      if(declaration.model&&declaration.resourceUri)apps.set(tool.name,declaration.resourceUri);
     }
-    options.registry.install(next);attempt.publication=next;attempt.apps=apps;attempt.authority=authority;
+    options.registry.install(next);attempt.publication=next;attempt.apps=apps;attempt.authority=authority;attempt.appGeneration=options.appReceipts?crypto.randomUUID():undefined;
     statuses.set(slot.config.id,{state:'connected',tools:tools.map(t=>t.name),message:'Connected'});
    };
    let refreshing:Promise<void>|undefined,again=false;
@@ -128,8 +128,8 @@ export function createMcpRuntime(options:McpRuntimeOptions){
  }
  function appConnection(binding:AppBinding,signal:AbortSignal,assertReceipt:()=>void){
    options.assertOwner();assertReceipt();signal.throwIfAborted();
-   const slot=slots.get(binding.connectionId),attempt=slot?.attempt,publication=attempt?.publication;
-   if(!options.appReceipts?.()||!slot||!attempt?.connection||!attempt.authority||!publication)throw Error('MCP App connection unavailable');
+   const slot=slots.get(binding.connectionId),attempt=slot?.attempt,publication=attempt?.publication,generation=attempt?.appGeneration;
+   if(!options.appReceipts?.()||!slot||!attempt?.connection||!attempt.authority||!publication||!generation)throw Error('MCP App connection unavailable');
    const {client}=attempt.connection;
    const check=()=>{
     signal.throwIfAborted();assertReceipt();
@@ -137,7 +137,7 @@ export function createMcpRuntime(options:McpRuntimeOptions){
        attempt.apps?.get(binding.tool)!==binding.uri||client.connectionState!=='connected')throw Error('MCP App declaration or connection changed');
    };
    check();
-   return {slot,attempt,authority:attempt.authority,client,check};
+   return {slot,attempt,authority:attempt.authority,client,check,generation};
  }
  return{
   async attach(){options.assertOwner();if(unwatch||closed)throw Error('MCP runtime already attached or closed');unwatch=options.store.watch(async()=>refresh());refresh();},ready,
@@ -145,14 +145,14 @@ export function createMcpRuntime(options:McpRuntimeOptions){
   status(id:string){options.assertOwner();return statuses.get(id)?structuredClone(statuses.get(id)!):undefined;},
   /** The mounted view check shares the resource read's fence but makes no MCP request. */
   checkApp(binding:AppBinding,signal:AbortSignal,assertReceipt:()=>void){
-   appConnection(binding,signal,assertReceipt);
+   return appConnection(binding,signal,assertReceipt).generation;
   },
   /** Only called with a committed receipt and a current browser admission fence. */
   async readApp(binding:AppBinding,signal:AbortSignal,assertReceipt:()=>void){
-   const {slot,attempt,authority,client,check}=appConnection(binding,signal,assertReceipt);
+   const {slot,attempt,authority,client,check,generation}=appConnection(binding,signal,assertReceipt);
    const scoped=AbortSignal.any([signal,attempt.abort.signal,AbortSignal.timeout(slot.config.timeoutSeconds*1000)]);
    const resource=await authority.readAppResource(binding.uri,scoped,check,async()=>readMcpAppResource(binding.uri,await client.readResource(binding.uri,{signal:scoped})));
-   return {resource,assertCurrent:check};
+   return {resource,assertCurrent:check,generation};
   },
   async visibleAgent(id:ConversationId,agent:Agent,context:Context):Promise<Agent>{
    const identity=await options.resolveAgent(id);context.abortSignal?.throwIfAborted();options.assertOwner();
