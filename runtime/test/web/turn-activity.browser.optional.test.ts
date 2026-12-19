@@ -13,6 +13,7 @@ const enabled = process.env.PICLAW_RUN_OPTIONAL_BROWSER_TESTS === '1', browserTe
 let server: ReturnType<typeof Bun.serve>, browser: Browser;
 const requests: string[] = [];
 const liveAppHandle = '10000000-2000-4000-8000-000000000001';
+let referenceAppDiscovery = false;
 const imageRequests: string[] = [];
 let thumbnail: Uint8Array;
 const aborts: unknown[] = [];
@@ -64,6 +65,7 @@ beforeAll(async () => {
   server = Bun.serve({ hostname: '127.0.0.1', port: Number(process.env.PICLAW_BROWSER_FIXTURE_PORT ?? 0), async fetch(req) {
     const url = new URL(req.url);
     if (url.pathname === '/fixture.js') return new Response(build.outputs[0], { headers: { 'Content-Type': 'text/javascript' } });
+    if (url.pathname === '/fixture/reference-app') { referenceAppDiscovery = url.searchParams.get('on') === '1'; return new Response(null,{status:204}); }
     if (url.pathname.startsWith('/static/')) return new Response(Bun.file(join(import.meta.dir, '../../web', url.pathname)));
     if (url.pathname === '/agent/mcp-app/open' && url.searchParams.get('live') === '1') {
       if (req.method !== 'POST' || url.searchParams.get('step') !== 'tool:app-live' || url.searchParams.get('chat_jid') !== 'web:fixture')
@@ -82,7 +84,7 @@ beforeAll(async () => {
     }
     if (url.pathname === '/agent/turn-activity') {
       requests.push(url.search);
-      if (url.searchParams.get('live') === '1') return Response.json(url.searchParams.get('chat_jid') === 'web:fixture' && url.searchParams.get('reference_app_test') === '1'
+      if (url.searchParams.get('live') === '1') return Response.json(url.searchParams.get('chat_jid') === 'web:fixture' && referenceAppDiscovery
         ? { ...liveActivity, tools: 1, steps: [{ id: 'tool:app-live', kind: 'tool', tool: {
           call_id: 'app-live', name: 'codemode', title: 'codemode: running app', status: 'running', duration_ms: null,
           args_preview: '{}', output_preview: '', output_chars: 0, output_lines: 0, images: 0,
@@ -679,12 +681,7 @@ browserTest('MCP App controls open only the opaque live handle of the active Cod
   const page = await browser.newPage();
   page.setDefaultTimeout(4000);
   try {
-    await page.route('**/agent/turn-activity?**', async route => {
-      const url = new URL(route.request().url());
-      if (url.searchParams.get('live') !== '1') return route.continue();
-      url.searchParams.set('reference_app_test','1');
-      return route.continue({url:url.href});
-    });
+    await fetch(new URL('/fixture/reference-app?on=1',server.url),{method:'POST'});
     await page.goto(server.url.href);
     await page.waitForFunction(() => Boolean((window as any).turnActivityFixture));
     await page.evaluate(() => {
@@ -700,5 +697,5 @@ browserTest('MCP App controls open only the opaque live handle of the active Cod
     expect(value.origin).toBe('null');
     expect(value.hostname).toBe('mcp-app');
     expect(Object.fromEntries(value.searchParams)).toEqual({chat_jid:'web:fixture',step:'tool:app-live',live:'1',live_app:liveAppHandle});
-  } finally { await page.close(); }
+  } finally { await fetch(new URL('/fixture/reference-app?on=0',server.url),{method:'POST'}); await page.close(); }
 });
