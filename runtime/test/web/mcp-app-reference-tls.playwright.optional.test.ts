@@ -17,6 +17,8 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
   let host: ReturnType<typeof Bun.serve> | undefined;
   let proxy: ReturnType<typeof Bun.serve> | undefined;
   let browser: Awaited<ReturnType<typeof engine.launch>> | undefined;
+  let stage = 'TLS and reference setup';
+  const trace: string[] = [];
   try {
     const key = join(ws.base, 'fixture.key'), cert = join(ws.base, 'fixture.crt');
     const certificate = Bun.spawnSync(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-sha256', '-nodes', '-days', '1',
@@ -52,6 +54,10 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
         'Content-Security-Policy': paired ? CLASSIC_CONTENT_SECURITY_POLICY.replace("frame-src 'self';", `frame-src 'self' ${sandboxOrigin};`) : CLASSIC_CONTENT_SECURITY_POLICY,
       } });
       if (url.pathname.startsWith('/static/')) return new Response(Bun.file(new URL(url.pathname.slice(1), webRoot)));
+      if (url.pathname === '/editor-vendor/codemirror.js') return new Response(Bun.file(new URL('../extensions/viewers/editor/vendor/codemirror.js', webRoot)));
+      if (trace.length < 45 && (url.pathname === '/timeline' || url.pathname.startsWith('/agent/turn-activity') || url.pathname.startsWith('/agent/mcp-app/'))) {
+        trace.push(`${request.method} ${url.pathname}${url.search}`);
+      }
       if (url.pathname === '/timeline') return Response.json({ chat_jid: chat, has_more: false, posts: [{ id: 41, chat_jid: chat,
         timestamp: new Date().toISOString(), data: { type: 'agent_response', is_bot_message: true, turn_activity: true, content: 'Saved reply' } }] });
       if (url.pathname === '/agent/turn-activity') return Response.json(url.searchParams.has('step') ? {
@@ -71,7 +77,7 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
         const model = { current: 'fixture/main', available_model_count: 1, model_options: [{ id: 'fixture/main' }], oobe: { provider_ready_completed_instance: true } };
         return Response.json(url.pathname === '/agent/models' ? model : { status: { status: 'idle', state: 'idle' }, model });
       }
-      if (url.pathname === '/sse') return new Response(`event: connected\ndata: {"chat_jid":"${chat}"}\n\n`, { headers: { 'Content-Type': 'text/event-stream' } });
+      if (url.pathname === '/sse/stream') return new Response(`event: connected\ndata: {"chat_jid":"${chat}"}\n\n`, { headers: { 'Content-Type': 'text/event-stream' } });
       if (request.method === 'POST' && !['/agent/push/presence', '/agent/client-perf'].includes(url.pathname)) effects.push(url.pathname);
       return Response.json({ chats: [], entries: [], items: [], accounts: [], mode: 'single-user' });
     } });
@@ -79,40 +85,49 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
     // Trust this test certificate for the independent HTTP check. Playwright
     // uses a disposable context for the same self-signed loopback listeners.
     const ca = await Bun.file(cert).text();
-    const probe = await fetch(sandboxOrigin + path, { tls: { ca } });
+    stage = 'TLS sandbox probe';
+    const probe = await fetch(sandboxOrigin + path, { tls: { ca }, signal: AbortSignal.timeout(3_000) });
     expect(probe.status).toBe(200);
     expect(probe.headers.get('content-security-policy')).not.toContain('unsafe-eval');
     expect(probe.headers.get('set-cookie')).toBeNull();
     await probe.body?.cancel();
-    const deniedCredential = await fetch(sandboxOrigin + path, { tls: { ca }, headers: { Cookie: 'fixture=1' } });
+    const deniedCredential = await fetch(sandboxOrigin + path, { tls: { ca }, signal: AbortSignal.timeout(3_000), headers: { Cookie: 'fixture=1' } });
     expect(deniedCredential.status).toBe(404);
     await deniedCredential.body?.cancel();
-    browser = await engine.launch({ headless: true });
+    stage = 'browser launch';
+    browser = await engine.launch({ headless: true, timeout: 7_000 });
     const context = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: 'block' });
     const page = await context.newPage();
+    page.setDefaultTimeout(4_000);
+    page.on('pageerror', error => { if (trace.length < 45) trace.push(`pageerror: ${error.message}`); });
     const showSaved = async () => {
-      await page.goto(host!.url.href);
+      stage = paired ? 'navigate paired Classic' : 'navigate unpaired Classic';
+      const navigation = await page.goto(host!.url.href, { waitUntil: 'domcontentloaded', timeout: 5_000 });
+      expect(navigation?.status()).toBe(200);
       const post = page.locator('#post-41');
+      stage = paired ? 'load paired saved tool detail' : 'load unpaired saved tool detail';
       await post.locator('.turn-activity-header').click();
       const detail = page.waitForResponse(response => {
         const url = new URL(response.url());
         return url.pathname === '/agent/turn-activity' && url.searchParams.get('step') === 'tool:saved';
-      });
-      await post.getByRole('button', { name: /codemode/ }).click();
-      expect((await detail).status()).toBe(200);
+      }, { timeout: 4_000 });
+      const [response] = await Promise.all([detail, post.getByRole('button', { name: /codemode/ }).click()]);
+      expect(response.status()).toBe(200);
       expect(await post.locator('.turn-activity-output').textContent()).toBe(time);
       return post.getByRole('button', { name: 'Open app', exact: true });
     };
     const button = await showSaved();
     for (let i = 0; i < 2; i++) {
+      stage = `open and render view ${i + 1}`;
       await button.click();
       const app = page.frameLocator('iframe[title="MCP App"]').frameLocator('iframe[title="MCP App"]');
       await app.getByText(time, { exact: true }).waitFor({ timeout: 7_000 });
       if (i === 0) {
+        stage = 'verify app effect denial';
         const denied = page.waitForEvent('pageerror', { predicate: error => error.message.includes('display-only'), timeout: 5_000 });
-        await app.getByRole('button', { name: 'Get Server Time' }).click();
-        await denied;
+        await Promise.all([denied, app.getByRole('button', { name: 'Get Server Time' }).click()]);
       }
+      stage = `close view ${i + 1}`;
       await page.getByRole('button', { name: 'Close MCP App', exact: true }).click();
       await page.locator('iframe[title="MCP App"]').waitFor({ state: 'detached' });
     }
@@ -121,6 +136,8 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
     expect(effects).toEqual([]);
     paired = false;
     expect(await (await showSaved()).count()).toBe(0);
+  } catch (error) {
+    throw new Error(`Get Time TLS fixture failed at ${stage}; trace: ${JSON.stringify(trace)}`, { cause: error });
   } finally {
     try { await browser?.close(); } finally { host?.stop(true); proxy?.stop(true); sidecar?.stop(true); ws.cleanup(); }
   }
