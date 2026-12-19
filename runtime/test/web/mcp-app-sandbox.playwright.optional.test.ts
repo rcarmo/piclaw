@@ -33,6 +33,13 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) for (const al
   const script = await build.outputs[0]!.text();
   let handleSandbox = (_req: Request) => new Response(null, { status: 503 });
   const sandbox = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: req => handleSandbox(req) });
+  const resourceRequests: string[] = [];
+  const endpoint = (label: string) => Bun.serve({ hostname: 'localhost', port: 0, fetch() {
+    resourceRequests.push(label);
+    return new Response(label, { headers: { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' } });
+  } });
+  const allowed = endpoint('allowed'), undeclared = endpoint('undeclared'), unapproved = endpoint('unapproved');
+  const origins = [allowed, undeclared, unapproved].map(item => item.url.origin);
   let net = 0, opens = 0;
   let fixturePayload: unknown;
   const host = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch(req) {
@@ -47,13 +54,13 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) for (const al
     if (path === '/bridge.js') return new Response(script, { headers: { 'Content-Type': 'text/javascript' } });
     return new Response('<!doctype html><title>Host fixture</title><body>Classic host</body>', { headers: { 'Content-Type': 'text/html' } });
   } });
-  handleSandbox = createProxiedMcpAppSandboxHandler({ hostOrigin: host.url.origin, sandboxOrigin: sandbox.url.origin, allowLocalDynamicCode });
+  handleSandbox = createProxiedMcpAppSandboxHandler({ hostOrigin: host.url.origin, sandboxOrigin: sandbox.url.origin, allowLocalDynamicCode, approvedDomains: { connectDomains: origins.slice(0, 2) } });
   let browser: Awaited<ReturnType<typeof engine.launch>> | undefined;
   try {
     browser = await engine.launch({ headless: true });
     const page = await browser.newPage();
     await page.goto(host.url.href);
-    const html = await page.evaluate(({ network }) => {
+    const html = await page.evaluate(({ network, origins }) => {
       // Independent, wire-only app fixture. It never imports PiClaw’s bridge.
       return `<!doctype html><title>Fixture app</title><body><script>
         const send = body => parent.postMessage({jsonrpc:'2.0',...body},'*');
@@ -71,9 +78,10 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) for (const al
           if (rpc.method === 'ui/notifications/tool-input') args = rpc.params.arguments;
           if (rpc.method === 'ui/notifications/tool-result') {
             const reached = await fetch(${JSON.stringify(network)}).then(() => true, () => false);
+            const external = await Promise.all(${JSON.stringify(origins)}.map(url => fetch(url, {credentials:'omit'}).then(r=>r.ok,()=>false)));
             let compiled = false;
             try { compiled = new Function('return 42')() === 42; } catch {}
-            document.body.textContent = JSON.stringify({parentReadable,reached,compiled,args,reply:rpc.params.content[0].text});
+            document.body.textContent = JSON.stringify({parentReadable,reached,external,compiled,args,reply:rpc.params.content[0].text});
             send({id:2,method:'tools/call',params:{name:'forbidden',arguments:{}}});
             send({id:'bad-params',method:'ping',params:[]});
             send({id:'oversized',method:'ping',params:{text:'x'.repeat(17 * 1024)}});
@@ -92,8 +100,8 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) for (const al
         });
         send({method:'ui/initialize',id:1,params:{protocolVersion:'2026-01-26',appInfo:{name:'fixture',version:'1'},appCapabilities:{}}});
       </script>`;
-    }, { network: new URL('/network-check', host.url).href });
-    fixturePayload = { generation:'fixture', sandboxOrigin: sandbox.url.origin, html: html + '<!--' + 'x'.repeat(1_208_506) + '-->', arguments: { label: 'a' }, result: { content: [{ type: 'text', text: 'result a' }] } };
+    }, { network: new URL('/network-check', host.url).href, origins });
+    fixturePayload = { generation:'fixture', csp:{connectDomains:[origins[0],origins[2]]}, sandboxOrigin: sandbox.url.origin, html: html + '<!--' + 'x'.repeat(1_208_506) + '-->', arguments: { label: 'a' }, result: { content: [{ type: 'text', text: 'result a' }] } };
     await page.evaluate(async () => {
       const moduleUrl = new URL('/bridge.js', location.href).href;
       const { mcpAppTabPath, mcpAppPaneExtension } = await import(moduleUrl);
@@ -110,8 +118,9 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) for (const al
     expect(await page.evaluate(() => (window as any).fixturePacketIds)).toEqual(['bad-mode', 'denied-mode', 'ping-barrier']);
     expect(await app.getAttribute('data-invalid-mode')).toBe('true');
     expect(await app.getAttribute('data-resulting-mode')).toBe('inline');
-    expect(await app.textContent()).toBe(JSON.stringify({ parentReadable: false, reached: false, compiled: allowLocalDynamicCode, args: { label: 'a' }, reply: 'result a' }));
+    expect(await app.textContent()).toBe(JSON.stringify({ parentReadable: false, reached: false, external: [true, false, false], compiled: allowLocalDynamicCode, args: { label: 'a' }, reply: 'result a' }));
     expect(net).toBe(0);
+    expect(resourceRequests).toEqual(['allowed']);
     expect(opens).toBe(1);
     expect(await app.getAttribute('data-initial-theme')).toBe('light');
     expect(Number(await app.getAttribute('data-initial-width'))).toBeGreaterThan(0);
@@ -131,7 +140,7 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) for (const al
     });
     await page.getByText('MCP App unavailable. The original tool result is still available in the conversation.').waitFor({ timeout: 2000 });
     await page.locator('iframe').waitFor({ state: 'detached', timeout: 2000 });
-  } finally { await browser?.close(); host.stop(true); sandbox.stop(true); }
+  } finally { try { await browser?.close(); } finally { host.stop(true); sandbox.stop(true); allowed.stop(true); undeclared.stop(true); unapproved.stop(true); } }
 }, 15_000);
 
 for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}: Classic opens a saved MCP App through its registered pane`, async () => {

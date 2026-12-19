@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { runInNewContext } from 'node:vm';
 import { parseMcpAppCspDomains, restrictMcpAppDomains } from '../../src/channels/web/http/mcp-app-csp-policy.js';
 import { mcpAppContentPolicy } from '../../src/channels/web/http/mcp-app-csp-header.js';
 import { createMcpAppSandboxHandler } from '../../src/channels/web/http/mcp-app-sandbox.js';
@@ -61,4 +62,31 @@ test('the deployed sandbox still sends the strict policy and denies device grant
   const headers = handle(new Request('https://isolated.example.test/mcp-app-sandbox')).headers;
   expect(headers.get('content-security-policy')).toBe("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors https://classic.example.test");
   expect(headers.get('permissions-policy')).toBe('camera=(), microphone=(), geolocation=(), clipboard-write=()');
+});
+
+test('proxy puts the per-view restriction before app HTML and keeps the operator ceiling in its header', async () => {
+  const hostOrigin = 'https://classic.fixture.test', sandboxOrigin = 'https://apps.isolated.test';
+  const allowed = 'https://api.example.test', undeclared = 'https://other.example.test';
+  const handle = createMcpAppSandboxHandler({ hostOrigin, sandboxOrigin, approvedDomains: { connectDomains: [allowed, undeclared, hostOrigin] } });
+  const reply = handle(new Request(`${sandboxOrigin}/mcp-app-sandbox`));
+  const header = reply.headers.get('content-security-policy');
+  expect(header).toContain(`connect-src ${allowed} ${undeclared};`);
+  expect(header).not.toContain(`connect-src ${allowed} ${undeclared} ${hostOrigin}`);
+  const script = (await reply.text()).match(/<script>([\s\S]+)<\/script>/)?.[1];
+  expect(script).toBeString();
+  let receive: ((event: Record<string, unknown>) => void) | undefined;
+  const parent = { postMessage() {} };
+  const frame = { srcdoc: '', addEventListener() {} };
+  const window = { parent, addEventListener(_type: string, listener: typeof receive) { receive = listener; } };
+  runInNewContext(script!, { window, location: { origin: sandboxOrigin }, TextEncoder, URL, crypto,
+    document: { createElement() { return frame; }, body: { append() {} } } });
+  const html = '<!doctype html><title>Untrusted view</title>';
+  receive!({ source: parent, origin: hostOrigin, data: { jsonrpc: '2.0', method: 'ui/notifications/sandbox-resource-ready',
+    params: { html, csp: { connectDomains: [allowed, hostOrigin, 'https://unapproved.example.test'] } },
+  } });
+  expect(frame.srcdoc).toStartWith('<!doctype html><meta http-equiv="Content-Security-Policy"');
+  expect(frame.srcdoc).toContain(`connect-src ${allowed}; frame-src 'none'`);
+  expect(frame.srcdoc).not.toContain(undeclared);
+  expect(frame.srcdoc).not.toContain('https://unapproved.example.test');
+  expect(frame.srcdoc).toEndWith(html);
 });
