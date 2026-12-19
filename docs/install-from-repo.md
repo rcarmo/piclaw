@@ -2,7 +2,7 @@
 
 The Bun repository install is experimental. [Docker](../README.md#quick-start-with-docker) is the recommended deployment; [portable releases](getting-started.md#portable-releases) bundle Bun for Docker-free use.
 
-Use the Bun version pinned in [BUN_VERSION](../BUN_VERSION) for a source checkout (1.4.5 for this revision). Bun 1.3 cannot read its version 2 lockfile. Check the chosen release's requirements before installing or downgrading Bun.
+Use the Bun version pinned in [BUN_VERSION](../BUN_VERSION) for a source checkout (1.5.0 for this revision). Bun 1.3 cannot read its version 2 lockfile. Check the chosen release's requirements before installing or downgrading Bun.
 
 Install from a tagged checkout with Bun. Replace `vX.Y.Z` below with an existing tag from [GitHub Releases](https://github.com/rcarmo/piclaw/releases):
 
@@ -71,3 +71,9 @@ make build-piclaw        # rebuild vendor bundles, web app and TypeScript
 ```
 
 See [development](development.md) for tests and build targets.
+
+### Built-in Bun tooling pilot
+
+`bun run check:bun-tools` runs Bun's native linter, formatter check and type checker on two small MCP Apps origin/limit modules. Linux and macOS CI run the same check. Use `bun run format:bun` to format just those files, or pass explicit file paths to `bun fmt --no-script` for other work. `bun lint --no-script` selects Bun's linter; `bun run lint` still invokes the repository's existing Oxlint gate. The existing TypeScript checks and SDK declaration parity tests remain required. Do not format generated bundles or vendored sources.
+
+The runtime version is independent of the declaration pins. Keep the existing Bun type packages for this upgrade; update them separately when their published versions and compatibility checks line up.
