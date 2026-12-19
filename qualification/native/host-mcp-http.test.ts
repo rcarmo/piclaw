@@ -440,7 +440,7 @@ test('MCP App running task reference is revoked by SDK cancellation without repl
   } finally { release.resolve(); await harness.close(context); }
 }, 10_000);
 
-test('current MCP App read requires the exact published declaration, with no tool dispatch', async () => {
+test('current MCP App read requires the exact declaration and only an exact one-shot operation may dispatch', async () => {
   const db = new Database(':memory:'), store = new McpConnectionStore(db, () => {});
   await store.save({ id: config.id, name: config.name, url: config.url, workspaceId: 'fixture', enabled: true,
     transport: 'http', auth: 'none', allowHttp: false, timeoutSeconds: 2 });
@@ -453,12 +453,14 @@ test('current MCP App read requires the exact published declaration, with no too
       const connected = await connectMcpHttp({ ...config, auth: 'none' }, async (input, init) => {
         const request = new Request(input, init);
         if (request.method !== 'POST') return new Response(null, { status: 405 });
-        const rpc = await request.json() as { id?: number; method: string; params: { protocolVersion?: string; uri?: string } };
+        const rpc = await request.json() as { id?: number; method: string; params: { protocolVersion?: string; uri?: string; name?: string; arguments?: object } };
         if (rpc.id === undefined) return new Response(null, { status: 202 });
         if (rpc.method === 'resources/read') { reads++; expect(rpc.params.uri).toBe(uri); }
-        if (rpc.method === 'tools/call') calls++;
+        if (rpc.method === 'tools/call') { calls++; expect(rpc.params).toEqual({name:'panel',arguments:{label:'exact'}}); }
         const result = rpc.method === 'initialize' ? { protocolVersion: rpc.params.protocolVersion, capabilities: { resources: {}, tools: {} }, serverInfo: { name: 'fixture', version: '1' } }
-          : rpc.method === 'tools/list' ? { tools: [{ name: 'panel', inputSchema: { type: 'object' }, _meta: { ui: { resourceUri: uri } } }] }
+          : rpc.method === 'tools/list' ? { tools: [{ name: 'panel', inputSchema: { type: 'object', required: ['label'], properties: { label: {type:'string',enum:['exact']} }, additionalProperties:false }, _meta: { ui: { resourceUri: uri, visibility:['model','app'] } } }] }
+          : rpc.method === 'resources/list' ? { resources: [] }
+          : rpc.method === 'tools/call' ? { content: [{ type:'text', text:'private result' }] }
           : { contents: [{ uri, mimeType: 'text/html;profile=mcp-app', text: html }] };
         return Response.json({ jsonrpc: '2.0', id: rpc.id, result });
       }, undefined, signal, authority);
@@ -478,13 +480,20 @@ test('current MCP App read requires the exact published declaration, with no too
     const view = await read();
     expect(view.resource.html).toBe(html);
     expect(runtime.checkApp(binding,signal,()=>{})).toBe(view.generation);
+    await expect(runtime.appOperation(binding,{method:'tools/call',name:'panel',arguments:{label:'mutated'}},signal,()=>{})).rejects.toThrow('not declared');
+    const operation=await runtime.appOperation(binding,{method:'tools/call',name:'panel',arguments:{label:'exact'}},signal,()=>{});
+    await operation.assertCurrent();
+    await expect(operation.send({method:'tools/call',name:'panel',arguments:{label:'changed'}},()=>{})).rejects.toThrow('changed');
+    expect(await operation.send({method:'tools/call',name:'panel',arguments:{label:'exact'}},()=>{})).toMatchObject({content:[{text:'private result'}]});
+    await expect(operation.send({method:'tools/call',name:'panel',arguments:{label:'exact'}},()=>{})).rejects.toThrow('already been sent');
+    expect(calls).toBe(1);
     runtime.reconnect(config.id);
     await runtime.ready();
     expect(runtime.checkApp(binding,signal,()=>{})).not.toBe(view.generation);
     expect(()=>view.assertCurrent()).toThrow('changed');
     await expect(runtime.readApp(binding, signal, () => { throw Error('App receipt expired'); })).rejects.toThrow('App receipt expired');
     expect(reads).toBe(1);
-    expect(calls).toBe(0);
+    expect(calls).toBe(1);
   } finally { await runtime.close(); db.close(); }
 });
 

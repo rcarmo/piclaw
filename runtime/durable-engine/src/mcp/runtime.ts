@@ -9,6 +9,10 @@ import type {AppBinding} from './app-receipt.ts';
 import {readMcpAppDeclaration} from './app-declaration.ts';
 import {readMcpAppResource} from './app-resource.ts';
 import {createLiveMcpAppBindings} from './app-live-bindings.ts';
+import {selectMcpAppOperation} from './app-operation-catalogue.ts';
+import type {McpAppWireOperation} from './app-wire-grant.ts';
+import type {JsonValue} from '@earendil-works/chord/json';
+import {isDeepStrictEqual} from 'node:util';
 export interface McpConnectionStatus {state:'connecting'|'retrying'|'connected'|'unavailable';tools:string[];message:string;nextRetryAt?:number}
 export interface ConnectedMcp {client:McpClient;tools:McpTool[];close():Promise<void>;assertCurrent?():void}
 export interface McpRuntimeOptions {
@@ -20,7 +24,7 @@ export interface McpRuntimeOptions {
  connect(config:McpConnection,authority:McpAuthority,signal:AbortSignal):Promise<ConnectedMcp>;
 }
 const retryDelays=[1000,5000,15000];
-type Attempt={abort:AbortController;connection?:ConnectedMcp;dispose?:()=>Promise<boolean>;publication?:Extension;appGeneration?:string;unlisten?:()=>void;healthy?:ReturnType<typeof setTimeout>;apps?:ReadonlyMap<string,string>;authority?:McpAuthority};
+type Attempt={abort:AbortController;connection?:ConnectedMcp;dispose?:()=>Promise<boolean>;publication?:Extension;appGeneration?:string;unlisten?:()=>void;healthy?:ReturnType<typeof setTimeout>;apps?:ReadonlyMap<string,string>;tools?:readonly McpTool[];authority?:McpAuthority};
 type Slot={config:McpConnection;failures:number;attempt?:Attempt;timer?:ReturnType<typeof setTimeout>};
 /** The SDK owns calls. This pool retries setup only and never replays a remote invocation. */
 export function createMcpRuntime(options:McpRuntimeOptions){
@@ -96,7 +100,7 @@ export function createMcpRuntime(options:McpRuntimeOptions){
      const declaration=readMcpAppDeclaration(tool._meta);
      if(declaration.model&&declaration.resourceUri)apps.set(tool.name,declaration.resourceUri);
     }
-    options.registry.install(next);attempt.publication=next;attempt.apps=apps;attempt.authority=authority;attempt.appGeneration=options.appReceipts?crypto.randomUUID():undefined;
+    options.registry.install(next);attempt.publication=next;attempt.apps=apps;attempt.tools=tools;attempt.authority=authority;attempt.appGeneration=options.appReceipts?crypto.randomUUID():undefined;
     statuses.set(slot.config.id,{state:'connected',tools:tools.map(t=>t.name),message:'Connected'});
    };
    let refreshing:Promise<void>|undefined,again=false;
@@ -159,6 +163,43 @@ export function createMcpRuntime(options:McpRuntimeOptions){
    return appConnection(binding,signal,assertReceipt).generation;
   },
   /** Only called with a committed receipt and a current browser admission fence. */
+  /** Capture and revalidate a complete, schema-checked operation from the
+   * owning publication. The returned closure still needs operator consent and
+   * a committed Durable effect receipt before the host can consume it. */
+  async appOperation(binding:AppBinding,operation:McpAppWireOperation,signal:AbortSignal,assertReceipt:()=>void){
+   const {slot,attempt,authority,client,check,generation}=appConnection(binding,signal,assertReceipt);
+   const scoped=AbortSignal.any([signal,attempt.abort.signal,AbortSignal.timeout(slot.config.timeoutSeconds*1000)]);
+   const current=async()=>{
+    check();
+    const tools=attempt.tools;
+    if(!tools)throw Error('MCP App operation publication changed');
+    const resources=client.serverCapabilities?.resources?await client.listResources({signal:scoped}):[];
+    check();
+    return selectMcpAppOperation({tools,resources,appResourceUri:binding.uri},operation);
+   };
+   const selected=await current();
+   if(!selected)throw Error('MCP App operation is not declared');
+   let sent=false;
+   return {
+    generation,
+    checkCurrent:check,
+    async assertCurrent(){if(!(await current()))throw Error('MCP App operation publication changed');},
+    async send(approved:McpAppWireOperation,wireCheck:()=>void):Promise<JsonValue>{
+     if(!isDeepStrictEqual(approved,operation))throw Error('MCP App operation changed');
+     if(sent)throw Error('MCP App operation has already been sent');
+     sent=true;
+     const selection=await current();check();
+     if(!selection)throw Error('MCP App operation publication changed');
+     wireCheck();
+     return await authority.confirmedWire(approved,scoped,()=>{check();wireCheck();},async()=>{
+      const result=approved.method==='tools/call'
+       ? await client.callTool(approved.name,approved.arguments,{signal:scoped})
+       : await client.readResource(approved.uri,{signal:scoped});
+      check();return JSON.parse(JSON.stringify(result)) as JsonValue;
+     });
+    },
+   };
+  },
   async readApp(binding:AppBinding,signal:AbortSignal,assertReceipt:()=>void){
    const {slot,attempt,authority,client,check,generation}=appConnection(binding,signal,assertReceipt);
    const scoped=AbortSignal.any([signal,attempt.abort.signal,AbortSignal.timeout(slot.config.timeoutSeconds*1000)]);
