@@ -71,7 +71,7 @@ export const mcpAppPaneExtension: WebPaneExtension = {
         if (!object(data) || typeof data.sandboxOrigin !== 'string' || typeof data.generation !== 'string' || typeof data.html !== 'string' ||
             !object(data.arguments) || !object(data.result)) throw Error('Invalid MCP App data');
         view = mountMcpAppView(root, { sandboxOrigin: data.sandboxOrigin, html: data.html,
-          arguments: data.arguments, result: data.result, onUnavailable: unavailable });
+          arguments: data.arguments, result: data.result, csp: data.csp, onUnavailable: unavailable });
         expectedSandbox = data.sandboxOrigin;
         expectedGeneration = data.generation;
         checkUrl = `${OPEN}${path.slice(PATH.length)}&check=1`;

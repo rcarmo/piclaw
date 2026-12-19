@@ -1787,7 +1787,7 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
           }
           const app=await openCommittedMcpApp({...authority,readApp:service.mcp.readApp});
           assertRoute();
-          return app&&{sandboxOrigin:route.sandboxOrigin,generation:app.generation,html:app.resource.html,arguments:app.arguments,result:app.result};
+          return app&&{sandboxOrigin:route.sandboxOrigin,generation:app.generation,html:app.resource.html,csp:app.resource.origins,arguments:app.arguments,result:app.result};
         }});
       if(registerExtensionRoute('/agent/mcp-app/open',(request,path)=>{
         const current=classicMcpAppOrigins(request);

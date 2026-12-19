@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "sourceParent": "b8ccd52c6ba1bf7f9360cd5737f72c5c4d5e709d",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/mcp-app-mounted-view-retention-overlay.json",
+  "previousOverlaySha256": "595abded436b811056241e474a2ccf5d28a9a4c0ac14deb315b46f4ceb3e89d7",
+  "scope": "Carry declared MCP App origins to the existing isolated sandbox, without changing receipt retention or effect authority.",
+  "rows": [
+    {
+      "path": "runtime/durable-engine/src/default-application-runtime.ts",
+      "beforeSha256": "006333970482daec57bbde32854d0bfdce07dafc568656b9cc62b68e9b16e528",
+      "afterSha256": "9b03beebeeb95cebae9727934a5151e571cd1c0d41a57ad0495f841b4e7569bf",
+      "purpose": "Deliver only validated resource declarations with the existing authorised open payload; the separate sandbox applies its operator-owned ceiling."
+    }
+  ]
+}

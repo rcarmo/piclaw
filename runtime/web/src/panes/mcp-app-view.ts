@@ -11,7 +11,7 @@ const validDisplayMode = (value: unknown): boolean => typeof value === 'string' 
 /** Display-only host lifecycle. The caller supplies one authorised app payload,
  * never a transcript or credentials. No RPC from this view reaches MCP. */
 export function mountMcpAppView(container: HTMLElement, options: {
-  sandboxOrigin: string; html: string; arguments: JsonObject; result: JsonObject;
+  sandboxOrigin: string; html: string; arguments: JsonObject; result: JsonObject; csp?: unknown;
   onUnavailable?(): void;
 }) {
   const win = container.ownerDocument.defaultView!;
@@ -82,7 +82,7 @@ export function mountMcpAppView(container: HTMLElement, options: {
     if (phase === 'closing') { if (id === teardownId && ('result' in event.data || 'error' in event.data)) remove(); return; }
     if (phase === 'proxy' && method === `${PROXY}proxy-ready` && id === undefined) {
       phase = 'initializing';
-      notify(`${PROXY}resource-ready`, { html: options.html });
+      notify(`${PROXY}resource-ready`, { html: options.html, ...(options.csp === undefined ? {} : { csp: options.csp }) });
       return;
     }
     if (phase === 'initializing' && method === 'ui/initialize' && id !== undefined) {

@@ -1,10 +1,12 @@
-import { parseMcpAppCspDomains } from './mcp-app-csp-policy.js';
+import { parseMcpAppCspDomains, type McpAppDomains } from './mcp-app-csp-policy.js';
 
-/** Serialize an already approved exact-origin policy, revalidating at the CSP
- * sink as well. This function does not confer approval. The sandbox currently
- * calls it without a grant until the browser boundary qualifies grants. */
+/** Validate approved domains at the HTTP CSP sink. */
 export function mcpAppContentPolicy(granted?: unknown, allowLocalDynamicCode = false): string {
-  const { resourceDomains, connectDomains, frameDomains, baseUriDomains } = parseMcpAppCspDomains(granted, false);
+  return formatExactMcpAppCsp(parseMcpAppCspDomains(granted, false), allowLocalDynamicCode);
+}
+
+/** Pure formatter for validated exact origins. Also embedded in the proxy. */
+export function formatExactMcpAppCsp({ resourceDomains, connectDomains, frameDomains, baseUriDomains }: McpAppDomains, allowLocalDynamicCode = false): string {
   const directive = (name: string, sources: readonly string[]) => `${name} ${sources.length ? sources.join(' ') : "'none'"}`;
   return [
     "default-src 'none'",
