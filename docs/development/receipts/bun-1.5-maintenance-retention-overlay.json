@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "sourceParent": "756ee6c767e3eb10d504c8e4d63d929bf8226d9c",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/classic-connection-info-retention-overlay.json",
+  "previousOverlaySha256": "e9836207485c41313508f1d7142ceed26ec135cfed607e10e54829371a5d11d2",
+  "scope": "Preserve manual compaction settlement ordering on Bun 1.5 (#2331).",
+  "rows": [
+    {
+      "path": "runtime/durable-engine/src/host-runtime.ts",
+      "beforeSha256": "df5c9d191bf690fe7036be981b9051b5251c10d6be078be355692e064d4007ce",
+      "afterSha256": "8315687ed84e7c482202f032bb8add6a8181b3643469733040523f5cd3883ad9",
+      "purpose": "Publish the outcome after resolving maintenance exclusion; retain exclusion on uncertain failure."
+    }
+  ]
+}
