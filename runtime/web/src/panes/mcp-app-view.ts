@@ -27,6 +27,11 @@ export function mountMcpAppView(container: HTMLElement, options: {
   let phase: 'proxy' | 'initializing' | 'initialized' | 'displayed' | 'closing' | 'closed' = 'proxy';
   let timer: ReturnType<typeof setTimeout>;
   const doc = container.ownerDocument;
+  const shell = container.closest('.app-shell:not(.pane-popout)');
+  let canUseZen = false;
+  // Only the existing Classic user controls can change Zen. An App request
+  // reports the resulting mode without opening a window or altering layout.
+  const displayMode = () => canUseZen && shell?.classList.contains('zen-mode') ? 'fullscreen' : 'inline';
   const themeMedia = win.matchMedia('(prefers-color-scheme: dark)');
   const styleKeys = {
     '--color-background-primary': '--bg-primary', '--color-background-secondary': '--bg-secondary',
@@ -38,7 +43,7 @@ export function mountMcpAppView(container: HTMLElement, options: {
     const rule = doc.documentElement.dataset.theme;
     const theme = rule === 'light' || rule === 'dark' ? rule : themeMedia.matches ? 'dark' : 'light';
     const box = container.getBoundingClientRect();
-    return { theme, containerDimensions: { width: Math.max(1, Math.round(box.width)), height: Math.max(1, Math.round(box.height)) },
+    return { theme, displayMode: displayMode(), containerDimensions: { width: Math.max(1, Math.round(box.width)), height: Math.max(1, Math.round(box.height)) },
       styles: { variables: Object.fromEntries(Object.entries(styleKeys).flatMap(([key, source]) => {
         const value = style.getPropertyValue(source).trim();
         return value && value.length <= 256 ? [[key, value]] : [];
@@ -96,10 +101,11 @@ export function mountMcpAppView(container: HTMLElement, options: {
         send({ id, error: { code: -32602, message: 'No shared MCP App display mode' } });
         return;
       }
+      canUseZen = !!shell?.querySelector('.tab-strip-zen-toggle') && Array.isArray(modes) && modes.includes('fullscreen');
       phase = 'initialized';
       const initial = presentation(); lastPresentation = JSON.stringify(initial);
       send({ id, result: { protocolVersion: PROTOCOL, hostInfo: { name: 'PiClaw', version: '1' },
-        hostCapabilities: {}, hostContext: { ...initial, displayMode: 'inline', availableDisplayModes: ['inline'], platform: 'web' } } });
+        hostCapabilities: {}, hostContext: { ...initial, availableDisplayModes: canUseZen ? ['inline', 'fullscreen'] : ['inline'], platform: 'web' } } });
       return;
     }
     if (phase === 'initialized' && method === 'ui/notifications/initialized' && id === undefined) {
@@ -108,6 +114,7 @@ export function mountMcpAppView(container: HTMLElement, options: {
       notify('ui/notifications/tool-result', options.result);
       resize.observe(container);
       theme.observe(doc.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme', 'style'] });
+      if (canUseZen && shell) theme.observe(shell, { attributes: true, attributeFilter: ['class'] });
       themeMedia.addEventListener('change', updatePresentation);
       updatePresentation();
       return;
@@ -116,7 +123,7 @@ export function mountMcpAppView(container: HTMLElement, options: {
     if (method === 'ping') send({ id, result: {} });
     else if (method === 'ui/request-display-mode') {
       if (!validDisplayMode(params?.mode)) send({ id, error: { code: -32602, message: 'Invalid MCP App display mode' } });
-      else send({ id, result: { mode: 'inline' } });
+      else send({ id, result: { mode: displayMode() } });
     }
     else send({ id, error: { code: -32601, message: 'This MCP App pane is display-only' } });
   }

@@ -147,7 +147,7 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
   const webRoot = new URL('../../web/', import.meta.url);
   const chat = 'web:default', fallback = 'Saved Code Mode text fallback';
   const sandboxRequests: string[] = [], opens: string[] = [], checks: string[] = [], fileReads: string[] = [];
-  let approved = true, acknowledgeTeardown = true, generation = 'first';
+  let approved = true, acknowledgeTeardown = true, generation = 'first', supportFullscreen = true;
   let handleSandbox = (_req: Request) => new Response(null, { status: 503 });
   const sandbox = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: req => handleSandbox(req) });
   const host = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch(req) {
@@ -173,11 +173,22 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
       return Response.json({ sandboxOrigin: sandbox.url.origin, generation, arguments: {}, result: { content: [{ type: 'text', text: fallback }] }, html: `<!doctype html><body><script>
         const send = body => parent.postMessage({jsonrpc:'2.0',...body},'*');
         addEventListener('message', ({data}) => {
-          if(data.id===1 && data.result) send({method:'ui/notifications/initialized'});
-          if(data.method==='ui/notifications/tool-result') document.body.textContent='Mounted saved app: '+data.params.content[0].text;
+          if(data.id===1 && data.result) {
+            const {displayMode, availableDisplayModes} = data.result.hostContext;
+            document.body.dataset.mode = displayMode;
+            document.body.dataset.modes = availableDisplayModes.join(',');
+            send({method:'ui/notifications/initialized'});
+          }
+          if(data.id===2 && data.result) document.body.dataset.refused = data.result.mode;
+          if(data.method==='ui/notifications/host-context-changed') document.body.dataset.mode=data.params.displayMode;
+          if(data.method==='ui/notifications/tool-result') {
+            document.body.textContent='Mounted saved app: '+data.params.content[0].text;
+            send({method:'ui/request-display-mode',id:2,params:{mode:'fullscreen'}});
+          }
           if(${acknowledgeTeardown} && data.method==='ui/resource-teardown') send({id:data.id,result:{}});
         });
-        send({method:'ui/initialize',id:1,params:{protocolVersion:'2026-01-26',appInfo:{name:'saved',version:'1'},appCapabilities:{}}});
+        send({method:'ui/initialize',id:1,params:{protocolVersion:'2026-01-26',appInfo:{name:'saved',version:'1'},
+          appCapabilities:{availableDisplayModes:${supportFullscreen ? "['inline','fullscreen']" : "['inline']"}}}});
       </script>` });
     }
     if (url.pathname === '/agent/status' || url.pathname === '/agent/models') {
@@ -195,6 +206,7 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
     browser = await engine.launch({ headless: true });
     const context = await browser.newContext({ viewport: { width: 1200, height: 750 }, serviceWorkers: 'block' });
     const page = await context.newPage();
+    page.setDefaultTimeout(4_000);
     await page.goto(host.url.href);
     const reply = page.locator('#post-41');
     await reply.locator('.turn-activity-header').click();
@@ -210,6 +222,18 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
         .getByText(`Mounted saved app: ${fallback}`, { exact: true }).waitFor({ timeout: 5000 });
     };
     await open();
+    const app = page.frameLocator('iframe[title="MCP App"]').frameLocator('iframe[title="MCP App"]');
+    await app.locator('body[data-modes="inline,fullscreen"][data-mode="inline"][data-refused="inline"]').waitFor();
+    const zen = page.locator('button.tab-strip-zen-toggle');
+    const zenShell = page.locator('.app-shell.zen-mode');
+    await page.getByRole('button', {name:'Enter zen mode', exact:true}).click();
+    await zenShell.waitFor();
+    await app.locator('body[data-mode="fullscreen"]').waitFor();
+    // Route Escape through the Classic control. The sandbox can own keyboard
+    // focus, especially when clicking a button does not focus it on WebKit.
+    await zen.press('Escape');
+    await zenShell.waitFor({ state: 'detached' });
+    await app.locator('body[data-mode="inline"]').waitFor();
     const frame = page.locator('iframe[title="MCP App"]');
     await page.evaluate(() => {
       document.body.dataset.mcpTeardownCount = '0';
@@ -221,7 +245,17 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
     await page.getByRole('button', { name: 'Close MCP App', exact: true }).click();
     await frame.waitFor({ state: 'detached' });
     expect(await page.locator('body').getAttribute('data-mcp-teardown-count')).toBe('1');
+    supportFullscreen = false;
     await open();
+    await app.locator('body[data-modes="inline"][data-refused="inline"]').waitFor();
+    await page.getByRole('button', {name:'Enter zen mode', exact:true}).click();
+    await page.locator('.app-shell.zen-mode').waitFor();
+    expect(await app.locator('body').getAttribute('data-mode')).toBe('inline');
+    // This is the incompatible-mode case, not a second Escape test. Use the
+    // same user-visible pointer path as the Classic Zen toolbar.
+    await page.locator('.zen-hover-zone').hover();
+    await page.getByRole('button', {name:'Exit zen mode', exact:true}).click();
+    await zenShell.waitFor({ state: 'detached' });
     // Route another registered Classic tab through the same tab-event bridge.
     await page.evaluate(() => document.dispatchEvent(new CustomEvent('pane:open-tab', {
       detail: { path: 'piclaw://plan', label: 'Plan' },
