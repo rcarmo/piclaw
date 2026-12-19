@@ -162,6 +162,10 @@ test('default outbound MCP migrates references, preserves script values, fences 
   }
   const check=await checkApp();expect(check.status).toBe(200);
   expect(await check.json()).toEqual({sandboxOrigin:'https://apps.fixture.invalid',generation});
+  const expiry = spyOn(Date, 'now').mockReturnValue(Date.now() + 3_600_001);
+  try {
+   expect((await checkApp()).status).toBe(404);
+  } finally { expiry.mockRestore(); }
   expect(appReads).toBe(2);expect(remoteCalls).toBe(1);
   const other=await channel.handleRequest(new Request('https://fixture2/agent/mcp-app/open?'+query,{method:'POST',headers:{Origin:'https://fixture2'}}));
   expect(other.status).toBe(200);
