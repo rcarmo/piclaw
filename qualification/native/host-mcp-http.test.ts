@@ -708,3 +708,42 @@ test('a committed App effect approval admits one send across duplicates, private
     } finally { await authority.cleanup(()=>connection.client.close()); }
   } finally { await harness.close(context); }
 }, 10_000);
+
+test('MCP App host consent stores the exact operation and authorises only one Durable send', async () => {
+  const { Harness } = await import('../../runtime/durable-engine/qualification/durable.ts');
+  const { SqliteStorage } = await import('../../runtime/durable-engine/qualification/sqlite.ts');
+  const { BunSqliteDatabase } = await import('../../runtime/durable-engine/src/index.ts');
+  const { createModels } = await import('../../runtime/durable-engine/qualification/ai.ts');
+  const { createMcpAppConsentChallenges } = await import('../../runtime/durable-engine/src/mcp/app-consent.ts');
+  const { issueMcpAppOperation, approveMcpAppOperation, discardMcpAppOperation } = await import('../../runtime/durable-engine/src/mcp/app-operation.ts');
+  const { join } = await import('node:path');
+  const file = join(process.env.PICLAW_WORKSPACE!, 'effect-consent.sqlite');
+  const harness = await Harness.open(await SqliteStorage.open(new BunSqliteDatabase(file)), {models:createModels(),registry:createRegistry()}, context);
+  const consent = createMcpAppConsentChallenges();
+  let sends = 0, captures = 0, current = true;
+  const scope = {owner:'operator',workspace:'fixture',chat:'web:fixture',branch:'branch',scopeEpoch:'epoch',origin:'https://classic.test',
+    sandbox:'https://apps.test',attachment:'view',document:'document',connection:'fixture',generation:'generation'};
+  const base = {harness,conversationId:(await harness.root(context)).id,context,scope,consent,
+    async capture(operation: any) {
+      captures++;
+      return {generation:'generation',checkCurrent(){if(!current)throw Error('publication retired');},async assertCurrent(){if(!current)throw Error('publication retired');},
+        async send(approved:any,check:()=>void){check();if(approved.arguments.label!=='exact')throw Error('operation changed');sends++;return {content:[{type:'text',text:'private'}]};}};
+    }};
+  try {
+    const pending=await issueMcpAppOperation({...base,packet:{jsonrpc:'2.0',id:7,method:'tools/call',params:{name:'fixture',arguments:{label:'exact'}}}});
+    expect(pending.operation).toEqual({method:'tools/call',name:'fixture',arguments:{label:'exact'}});
+    expect(await approveMcpAppOperation({...base,scope:{...scope,attachment:'foreign'},challenge:pending.challenge})).toBeUndefined();
+    expect(sends).toBe(0);
+    current=false;
+    await expect(approveMcpAppOperation({...base,challenge:pending.challenge})).rejects.toThrow('publication retired');
+    current=true;
+    expect(await approveMcpAppOperation({...base,challenge:pending.challenge})).toEqual({content:[{type:'text',text:'private'}]});
+    expect(await approveMcpAppOperation({...base,challenge:pending.challenge})).toBeUndefined();
+    expect(sends).toBe(1);
+    expect(captures).toBe(3);
+    const cancelled=await issueMcpAppOperation({...base,packet:{jsonrpc:'2.0',id:8,method:'resources/read',params:{uri:'memory://private/result'}}});
+    discardMcpAppOperation({...base,challenge:cancelled.challenge});
+    expect(await approveMcpAppOperation({...base,challenge:cancelled.challenge})).toBeUndefined();
+    expect(sends).toBe(1);
+  } finally { await harness.close(context); }
+});
