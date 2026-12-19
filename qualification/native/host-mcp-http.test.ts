@@ -589,7 +589,7 @@ for (const retry of ['header mismatch', 'input required'] as const) {
       assertSend(method, verb, params, id) {
         if (!active) return;
         gated.push(method ?? 'unknown');
-        grant.assertSend(method, verb, params, id);
+        grant.assertSend(method, verb ?? 'POST', params, id);
       },
       cleanup: body => body(),
     });

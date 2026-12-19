@@ -6,8 +6,8 @@ import { join } from "node:path";
 import { SqliteStorage, applySqliteMigrations, SQLITE_MIGRATIONS, type SqliteExecutor } from "../../runtime/durable-engine/qualification/sqlite.ts";
 import {commitWrites} from "../../runtime/durable-engine/qualification/testing.ts";
 import { registerStorageConformance } from "../../runtime/durable-engine/qualification/testing.ts";
-import { AssistantEntry, Harness, defineTask, defineExtension, type TaskId, type ConversationId, type EntryId, type StorageWrite } from "../../runtime/durable-engine/qualification/durable.ts";
-import { readCommittedEntryPage, SqliteEntryReader } from '../../runtime/durable-engine/src/sqlite-entry-reader.js';
+import { AssistantEntry, Harness, createRegistry, StorageRequestError, defineTask, defineExtension, type TaskId, type ConversationId, type EntryId, type StorageWrite } from "../../runtime/durable-engine/qualification/durable.ts";
+import { readCommittedEntryPage, SqliteEntryReader, type EntryPageRequest } from '../../runtime/durable-engine/src/sqlite-entry-reader.js';
 import { readSchemaInventory } from "../../runtime/scripts/lib/schema-ownership.js";
 import { BunSqliteDatabase } from "../../runtime/durable-engine/src/index.js";
 import { barrier, context, openFixture } from "./src/fixture.js";
@@ -594,6 +594,62 @@ test('committed reader rejects writes, replaced files and revoked owner without 
     } finally { await rm(path); await rename(path+'.old', path); }
     expect(root.query('SELECT record FROM entries ORDER BY id').all()).toEqual([{record:'{"id":1,"text":"original"}'},{record:'{"id":2}'}]);
   } finally { await db.close(); root.close(); }
+}), 15_000);
+
+test('a timed-out committed history read does not fail the native session or queue another worker read', () => disk(async path => {
+  using root = new Database(path);
+  root.exec('PRAGMA journal_mode=WAL');
+  const db = new BunSqliteDatabase(path, {root, assertOwner() {}, fenceTransactions:true}, {committedEntryWorker:true, checkpoint:'builtin'});
+  const storage = await SqliteStorage.open(db);
+  const f = await openFixture({ acquired: true });
+  await f.close();
+  const harness = await Harness.open(storage, {models:f.models, registry:createRegistry()}, context);
+  const conversation = await harness.root(context);
+  const sent = barrier();
+  const send = Worker.prototype.postMessage;
+  let releaseRead: (() => void) | undefined;
+  let deadline: (() => void) | undefined;
+  const timer = globalThis.setTimeout;
+  const timers = spyOn(globalThis, 'setTimeout').mockImplementation(((fn: () => void, ms?: number, ...args: unknown[]) => {
+    if (ms === 30_000 && !deadline) { deadline = fn; return timer(() => {}, ms); }
+    return timer(fn, ms, ...args);
+  }) as typeof setTimeout);
+  const posts = spyOn(Worker.prototype, 'postMessage').mockImplementation(function(this: Worker, msg: EntryPageRequest) {
+    if (msg.type === 'read' && !releaseRead) {
+      let released = false;
+      releaseRead = () => { if (!released) { released = true; send.call(this,msg); } };
+      sent.release();
+      return;
+    }
+    send.call(this,msg);
+  });
+  try {
+    const first = conversation.entries({}, 24, undefined, context).catch(error => error);
+    await sent.promise;
+    expect(deadline).toBeFunction();
+    deadline!();
+    const error = await first;
+    expect(error.message).toBe('Committed entry page exceeded its read deadline');
+    expect((await conversation.entries({}, 1, undefined, context)).items).toEqual([]);
+    expect(error).toBeInstanceOf(StorageRequestError);
+    await expect(conversation.entries({}, 24, undefined, context)).rejects.toThrow('Previous committed entry page is still finishing');
+    expect(posts.mock.calls.map(([msg]) => msg.type)).toEqual(['read']);
+    releaseRead!();
+    // Wait for the late reply to drain, then prove this worker can serve a new page.
+    let recovered = false;
+    for (let attempt = 0; attempt < 100; attempt++) {
+      try {
+        expect((await conversation.entries({}, 24, undefined, context)).items).toEqual([]);
+        recovered = true;
+        break;
+      } catch (error) {
+        if (!(error instanceof StorageRequestError) || error.message !== 'Previous committed entry page is still finishing') throw error;
+        await Bun.sleep(5);
+      }
+    }
+    expect(recovered).toBe(true);
+    expect(posts.mock.calls.map(([msg]) => msg.type)).toEqual(['read', 'read']);
+  } finally { releaseRead?.(); posts.mockRestore(); timers.mockRestore(); await harness.close(context); }
 }), 15_000);
 
 // Upgrade qualification only: the immutable v1 migration is the real 1.3

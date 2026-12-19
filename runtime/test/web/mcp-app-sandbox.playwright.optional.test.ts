@@ -226,6 +226,7 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
     browser = await engine.launch({ headless: true });
     const context = await browser.newContext({ viewport: { width: 1200, height: 750 }, serviceWorkers: 'block' });
     const page = await context.newPage();
+    page.setDefaultTimeout(4_000);
     await page.goto(host.url.href);
     const reply = page.locator('#post-41');
     await reply.locator('.turn-activity-header').click();
@@ -243,9 +244,15 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
     await open();
     const app = page.frameLocator('iframe[title="MCP App"]').frameLocator('iframe[title="MCP App"]');
     await app.locator('body[data-modes="inline,fullscreen"][data-mode="inline"][data-refused="inline"]').waitFor();
+    const zen = page.locator('button.tab-strip-zen-toggle');
+    const zenShell = page.locator('.app-shell.zen-mode');
     await page.getByRole('button', {name:'Enter zen mode', exact:true}).click();
+    await zenShell.waitFor();
     await app.locator('body[data-mode="fullscreen"]').waitFor();
-    await page.keyboard.press('Escape');
+    // Route Escape through the Classic control. The sandbox can own keyboard
+    // focus, especially when clicking a button does not focus it on WebKit.
+    await zen.press('Escape');
+    await zenShell.waitFor({ state: 'detached' });
     await app.locator('body[data-mode="inline"]').waitFor();
     const frame = page.locator('iframe[title="MCP App"]');
     await page.evaluate(() => {
@@ -264,8 +271,8 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
     await page.getByRole('button', {name:'Enter zen mode', exact:true}).click();
     await page.locator('.app-shell.zen-mode').waitFor();
     expect(await app.locator('body').getAttribute('data-mode')).toBe('inline');
-    await page.keyboard.press('Escape');
-    await page.locator('.app-shell.zen-mode').waitFor({ state: 'detached' });
+    await zen.press('Escape');
+    await zenShell.waitFor({ state: 'detached' });
     // Route another registered Classic tab through the same tab-event bridge.
     await page.evaluate(() => document.dispatchEvent(new CustomEvent('pane:open-tab', {
       detail: { path: 'piclaw://plan', label: 'Plan' },
