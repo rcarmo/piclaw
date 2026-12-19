@@ -152,6 +152,8 @@ export function createMcpRuntime(options:McpRuntimeOptions){
   reconnect(id:string){options.assertOwner();const slot=slots.get(id);if(slot){slots.delete(id);withdraw(slot);statuses.delete(id);}refresh();},
   status(id:string){options.assertOwner();return statuses.get(id)?structuredClone(statuses.get(id)!):undefined;},
   captureRunningApp: liveApps.capture,
+  listRunningApps: liveApps.list,
+  selectRunningApp: liveApps.select,
   /** The mounted view check shares the resource read's fence but makes no MCP request. */
   checkApp(binding:AppBinding,signal:AbortSignal,assertReceipt:()=>void){
    return appConnection(binding,signal,assertReceipt).generation;

@@ -1,8 +1,8 @@
 import { withAbortSignal, type Context } from '@earendil-works/chord/context';
-import type { Harness } from '@earendil-works/pi-durable';
+import type { ConversationId, Harness } from '@earendil-works/pi-durable';
 import { readCommittedMcpApp, type AppReceiptSource } from './app-receipt.ts';
 import type { createMcpRuntime } from './runtime.ts';
-import { readRunningMcpAppTask, type LiveMcpAppTask } from './app-live-task.ts';
+import { readRunningMcpAppTask, resolveLiveMcpAppTarget, type LiveMcpAppTask } from './app-live-task.ts';
 
 /** Internal composition port. The authenticated Classic route must
  * supply the current chat/branch/request fence; it cannot ask for a URL or tool. */
@@ -61,4 +61,46 @@ export async function openRunningMcpApp(options: Omit<AppAuthority, 'source'> & 
   const confirmed = await readRunningMcpAppTask(harness, target, context, assertCurrent);
   if (!confirmed || confirmed.callId !== call.callId) return;
   return { resource, generation, arguments: confirmed.arguments };
+}
+
+/** Enumerate opaque handles for one already-authorised Code Mode step. */
+export async function listRunningMcpApps(options: Omit<AppAuthority, 'source'> & {
+  conversationId: ConversationId;
+  parentCallId: string;
+  listRunningApps: ReturnType<typeof createMcpRuntime>['listRunningApps'];
+  captureRunningApp: ReturnType<typeof createMcpRuntime>['captureRunningApp'];
+}) {
+  const { harness, signal, conversationId, parentCallId, assertSource, listRunningApps, captureRunningApp } = options;
+  const context = withAbortSignal(signal, options.context);
+  const check = () => { signal.throwIfAborted(); assertSource(); };
+  const selections: string[] = [];
+  check();
+  for (const { handle, identity } of listRunningApps(conversationId)) {
+    if (selections.length === 16) break;
+    const target = await resolveLiveMcpAppTarget(harness, identity, parentCallId, context, check);
+    if (!target || !captureRunningApp(identity)) continue;
+    selections.push(handle);
+  }
+  check();
+  return selections;
+}
+
+/** Open only an opaque, current selection belonging to the requested step. */
+export async function openSelectedRunningMcpApp(options: Omit<AppAuthority, 'source'> & {
+  conversationId: ConversationId;
+  parentCallId: string;
+  handle: string;
+  selectRunningApp: ReturnType<typeof createMcpRuntime>['selectRunningApp'];
+  captureRunningApp: ReturnType<typeof createMcpRuntime>['captureRunningApp'];
+  readApp: ReturnType<typeof createMcpRuntime>['readApp'];
+}) {
+  const { harness, signal, conversationId, parentCallId, handle, selectRunningApp, assertSource } = options;
+  const context = withAbortSignal(signal, options.context);
+  const check = () => { signal.throwIfAborted(); assertSource(); };
+  check();
+  const identity = selectRunningApp(conversationId, handle);
+  if (!identity) return;
+  const target = await resolveLiveMcpAppTarget(harness, identity, parentCallId, context, check);
+  if (!target) return;
+  return openRunningMcpApp({ ...options, target });
 }

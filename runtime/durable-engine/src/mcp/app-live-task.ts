@@ -1,5 +1,6 @@
 import { AssistantEntry, ToolTask, type ConversationId, type Harness, type TaskId, type ToolTaskInput, type Tx } from '@earendil-works/pi-durable';
 import type { Context } from '@earendil-works/chord/context';
+import type { McpAppInvocation } from './app-live-bindings.ts';
 
 /** Internal selection of a known nested invocation. The caller separately
  * proves the current browser/branch and that this registration owns the app. */
@@ -29,6 +30,27 @@ async function exactTask(tx: Tx, target: LiveMcpAppTask) {
   return { task, input, parent };
 }
 
+function isCurrent(matched: NonNullable<Awaited<ReturnType<typeof exactTask>>>) {
+  const { task, parent } = matched;
+  return !task.abortRequested && !parent.abortRequested && task.state.status === 'running' && parent.state.status === 'running';
+}
+
+/** Resolve an internal registry selection against the requested Code Mode step.
+ * Public discovery never returns the identifiers in this resolved target. */
+export async function resolveLiveMcpAppTarget(harness: Harness, identity: McpAppInvocation, parentCallId: string, context: Context, check: () => void) {
+  check();
+  const result = await harness.commit(async tx => {
+    const task = await tx.task(identity.taskId);
+    const input = task?.input as ToolTaskInput | undefined;
+    if (input?.kind !== 'nested' || input.parentCallId !== parentCallId || input.call?.id !== identity.callId) return;
+    const target = { ...identity, parentTaskId: input.parent, parentCallId, key: input.key };
+    const matched = await exactTask(tx, target);
+    if (matched && isCurrent(matched)) return target;
+  }, context);
+  check();
+  return result;
+}
+
 /** Read the exact running SDK task and its parent on the same mutation line.
  * No task/doc creation, clocks, replay or cross-chat lookup. Never publish the
  * input as turn metadata; only the authorised view may receive it. */
@@ -36,11 +58,10 @@ export async function readRunningMcpAppTask(harness: Harness, target: LiveMcpApp
   check();
   const result = await harness.commit(async tx => {
     const matched = await exactTask(tx, target);
-    if (!matched) return;
-    const {task, input, parent} = matched;
-    if (task.abortRequested || parent.abortRequested || task.state.status !== 'running' || parent.state.status !== 'running') return;
-    if (Buffer.byteLength(JSON.stringify(input.call.arguments)) > 64 * 1024) return;
-    return { callId: input.call.id, arguments: structuredClone(input.call.arguments) };
+    if (!matched || !isCurrent(matched)) return;
+    const { call } = matched.input;
+    if (Buffer.byteLength(JSON.stringify(call.arguments)) > 64 * 1024) return;
+    return { callId: call.id, arguments: structuredClone(call.arguments) };
   }, context);
   check();
   return result;

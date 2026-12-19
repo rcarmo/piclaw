@@ -303,7 +303,7 @@ test('MCP App payload requires its exact committed nested SDK result', async () 
   let checks=0;
   await expect(readLive(target,()=>{if(++checks===2)throw Error('View owner changed after read');})).rejects.toThrow('View owner changed after read');
   expect(await beforeCommit).toBeUndefined();
-  const {openRunningMcpApp}=await import('../../runtime/durable-engine/src/mcp/app-open.ts');
+  const {openRunningMcpApp,listRunningMcpApps,openSelectedRunningMcpApp}=await import('../../runtime/durable-engine/src/mcp/app-open.ts');
   const {createLiveMcpAppBindings}=await import('../../runtime/durable-engine/src/mcp/app-live-bindings.ts');
   const {readMcpAppResource:decode}=await import('../../runtime/durable-engine/src/mcp/app-resource.ts');
   const live=createLiveMcpAppBindings();
@@ -320,9 +320,24 @@ test('MCP App payload requires its exact committed nested SDK result', async () 
   const retire=live.begin(identity,binding,()=>{if(!authorised)throw Error('Connection replaced');});
   expect(live.capture({...identity,callId:'different'})).toBeUndefined();
   expect(live.capture({...identity,registeredTool:'old-alias'})).toBeUndefined();
-  expect(await openLive()).toEqual({resource:liveResource,generation:'live',arguments:{label:'first'}});
+  const listed=()=>listRunningMcpApps({harness,conversationId:target.conversationId,parentCallId:target.parentCallId,
+    signal:new AbortController().signal,context,assertSource(){},listRunningApps:live.list,captureRunningApp:live.capture});
+  const handles=await listed();expect(handles).toHaveLength(1);
+  expect(handles[0]).toMatch(/^[a-f0-9-]{36}$/);
+  const selected={harness,conversationId:target.conversationId,parentCallId:target.parentCallId,handle:handles[0]!,
+   context,signal:new AbortController().signal,assertSource(){},selectRunningApp:live.select,captureRunningApp:live.capture,
+   async readApp(current:typeof binding,_signal:AbortSignal,check:()=>void){
+    expect(current).toEqual(binding);check();liveReads++;return {resource:liveResource,generation:'live',assertCurrent:check};
+   }};
+  expect(await openSelectedRunningMcpApp({...selected,parentCallId:'foreign'})).toBeUndefined();
+  expect(await openSelectedRunningMcpApp({...selected,conversationId:999 as typeof target.conversationId})).toBeUndefined();
+  expect(await openSelectedRunningMcpApp({...selected,handle:crypto.randomUUID()})).toBeUndefined();
+  expect(liveReads).toBe(0);
+  expect(await openSelectedRunningMcpApp(selected)).toEqual({resource:liveResource,generation:'live',arguments:{label:'first'}});
   await expect(openLive(()=>{authorised=false;})).rejects.toThrow('Connection replaced');
   retire();
+  expect(await listed()).toEqual([]);
+  expect(await openSelectedRunningMcpApp(selected)).toBeUndefined();
   expect(await openLive()).toBeUndefined();expect(liveReads).toBe(2);
   const outcome=observeMcpAppTaskOutcome(harness,target,context,()=>{});
   finish.resolve();
