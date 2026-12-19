@@ -10,9 +10,13 @@ for await (const line of createInterface({ input: process.stdin })) {
   let result: unknown = {};
   if (message.method === "initialize") {
     apps = message.params.capabilities?.extensions?.['io.modelcontextprotocol/ui']?.mimeTypes?.includes('text/html;profile=mcp-app') === true;
-    result = { protocolVersion: "2025-03-26", capabilities: { tools: {} }, serverInfo: { name: "fixture", version: "1" } };
+    result = { protocolVersion: "2025-03-26", capabilities: { tools: {}, ...(apps ? { resources: {} } : {}) }, serverInfo: { name: "fixture", version: "1" } };
   }
   else if (message.method === "tools/list") result = { tools: [{ name: "echo", description: "Echo fixture", inputSchema: { type: "object", properties: { message: { type: "string" } }, required: ["message"] }, annotations: { readOnlyHint: true }, ...(apps ? { _meta: { ui: { resourceUri: 'ui://fixture/echo' } } } : {}) }] };
+  else if (apps && message.method === "resources/read") {
+    appendFileSync(marker!, "resource\n");
+    result = { contents: [{uri: 'ui://fixture/echo', mimeType: 'text/html;profile=mcp-app', text: '<!doctype html><title>Echo</title>'}] };
+  }
   else if (message.method === "tools/call") { appendFileSync(marker!, "call\n"); result = { content: [{ type: "text", text: message.params.arguments.message }], ...(message.params.arguments.message === "MCP_ERROR_SENTINEL" ? { isError: true } : {}) }; }
   if (message.method === "tools/call" && message.params.arguments.message === "MCP_DISCONNECT") process.exit(0);
   if (message.method === "tools/call" && message.params.arguments.message === "MCP_FIRST") {

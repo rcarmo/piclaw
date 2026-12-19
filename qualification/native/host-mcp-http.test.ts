@@ -484,3 +484,29 @@ for (const retry of ['header mismatch', 'input required'] as const) {
     }
   });
 }
+
+test('MCP App one-shot resource grant admits exactly one stdio write even in a concurrent SDK read', async () => {
+  const { connectMcpStdio } = await import('../../runtime/durable-engine/src/mcp/stdio.ts');
+  const { join } = await import('node:path');
+  const { readFileSync, existsSync } = await import('node:fs');
+  const workspace = process.env.PICLAW_WORKSPACE!;
+  const marker = join(workspace, 'mcp-app-one-shot-stdio');
+  const uri = 'ui://fixture/echo';
+  const authority = createMcpAuthority({ assertOwner() {}, assertConnection() {}, captureSource: async () => () => {} });
+  const connection = await connectMcpStdio({
+    command: [process.execPath, join(import.meta.dir, 'mcp-stdio-fixture.ts'), marker, join(workspace, 'mcp-app-stdio-pid')],
+    workdir: workspace, timeoutSeconds: 3, advertiseApps: true,
+  }, () => {}, undefined, authority);
+  try {
+    const signal = new AbortController().signal;
+    const grant = <T>(body: () => Promise<T>) => authority.readAppResource(uri, signal, () => {}, body);
+    await expect(connection.client.readResource(uri)).rejects.toThrow('MCP invocation source authority is required');
+    await expect(grant(() => connection.client.readResource('ui://other/echo'))).rejects.toThrow('MCP App wire request not authorised');
+    expect(existsSync(marker)).toBe(false);
+    const results = await grant(() => Promise.allSettled([connection.client.readResource(uri), connection.client.readResource(uri)]));
+    expect(results.map(result => result.status).sort()).toEqual(['fulfilled', 'rejected']);
+    expect(results.find(result => result.status === 'fulfilled')).toMatchObject({ value: { contents: [{ uri }] } });
+    expect(results.find(result => result.status === 'rejected')).toMatchObject({ reason: { message: 'MCP App wire request not authorised' } });
+    expect(readFileSync(marker, 'utf8')).toBe('resource\n');
+  } finally { await connection.close(); }
+});
