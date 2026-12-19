@@ -1,16 +1,14 @@
 import { copyJson, type JsonValue } from '@earendil-works/chord/json';
 import type { Context } from '@earendil-works/chord/context';
-import { defineDoc, defineEntry, type ConversationId, type EntryId, type Harness } from '@earendil-works/pi-durable';
+import { defineDoc, type ConversationId, type Harness } from '@earendil-works/pi-durable';
 import type { McpAppWireOperation } from './app-wire-grant.ts';
 
 const MAX_EFFECT_RECEIPTS = 64;
 const Effect = defineDoc({
   kind: 'piclaw.mcp-app-effect', version: 1, scope: 'conversation',
   history: 'latest', fork: 'initial', checkpointWhen: () => true,
-  initial: (): { recent: string[] } => ({ recent: [] }),
+  initial: (): { recent: { approvalId: string; status: 'started' | 'completed' | 'uncertain' }[] } => ({ recent: [] }),
 });
-const EffectStarted = defineEntry<{ operation: McpAppWireOperation['method'] }>('piclaw.mcp-app-effect-started');
-const EffectSettled = defineEntry<{ start: EntryId; status: 'completed' | 'uncertain' }>('piclaw.mcp-app-effect-settled');
 
 /** Internal primitive: the trusted confirmation handler supplies its current
  * consent fence and a one-shot SDK transport grant. A persisted start without
@@ -32,21 +30,23 @@ export async function runConfirmedMcpAppEffect(options: {
   if (Buffer.byteLength(JSON.stringify(operation)) > limit) throw Error('MCP App operation too large');
   const check = () => { context.abortSignal?.throwIfAborted(); options.assertCurrent(); };
   check();
-  const start = await harness.commit(async tx => {
+  const started = await harness.commit(async tx => {
     check();
     const receipt = await tx.doc(Effect, conversationId);
     check();
-    if (receipt.recent.includes(approvalId)) return;
-    receipt.recent.push(approvalId);
+    if (receipt.recent.some(item => item.approvalId === approvalId)) return false;
+    receipt.recent.push({ approvalId, status: 'started' });
     if (receipt.recent.length > MAX_EFFECT_RECEIPTS) receipt.recent.splice(0, receipt.recent.length - MAX_EFFECT_RECEIPTS);
-    const entry = await tx.appendEntry(EffectStarted, conversationId, { data: { operation: operation.method } });
     check();
-    return entry.id;
+    return true;
   }, context);
-  if (start === undefined) throw Error('MCP App approval has already been consumed');
+  if (!started) throw Error('MCP App approval has already been consumed');
   const settle = (status: 'completed' | 'uncertain') => harness.commit(async tx => {
     check();
-    await tx.appendEntry(EffectSettled, conversationId, { data: { start, status } });
+    const receipt = await tx.doc(Effect, conversationId);
+    const item = receipt.recent.find(candidate => candidate.approvalId === approvalId);
+    if (!item || item.status !== 'started') throw Error('MCP App effect receipt changed');
+    item.status = status;
     check();
   }, context);
   let result: JsonValue;

@@ -676,7 +676,7 @@ test('a committed App effect approval admits one send across duplicates, private
           check();sends++;
           expect(operation).toMatchObject({arguments:{private:'PRIVATE_ARGUMENT'}});
           const entries = await root.entries({},100,undefined,context);
-          expect(entries.items.some(entry=>entry.kind==='piclaw.mcp-app-effect-started')).toBe(true);
+          expect(entries.items.some(entry=>entry.kind.startsWith('piclaw.mcp-app-effect'))).toBe(false);
           expect(JSON.stringify(entries.items)).not.toContain('PRIVATE_ARGUMENT');
           const {method, ...params} = operation;
           const signal = new AbortController().signal;
@@ -701,9 +701,7 @@ test('a committed App effect approval admits one send across duplicates, private
       expect(physical).toBe(2);
       const saved = (await root.entries({order:'ascending'},100,undefined,context)).items;
       expect(JSON.stringify(saved)).not.toMatch(/PRIVATE_(ARGUMENT|REMOTE_ERROR|RESULT)/);
-      expect(saved.filter(entry=>entry.kind==='piclaw.mcp-app-effect-settled').map(entry=>entry.data)).toEqual([
-        {start:expect.any(Number),status:'completed'}, {start:expect.any(Number),status:'uncertain'},
-      ]);
+      expect(saved.some(entry=>entry.kind.startsWith('piclaw.mcp-app-effect'))).toBe(false);
       await harness.close(context);
       harness=await open();
       await expect(execute()).rejects.toThrow('already been consumed');
