@@ -1,12 +1,13 @@
 import { copyJson, type JsonValue } from '@earendil-works/chord/json';
 import type { Context } from '@earendil-works/chord/context';
-import { defineDocFamily, defineEntry, type ConversationId, type EntryId, type Harness } from '@earendil-works/pi-durable';
+import { defineDoc, defineEntry, type ConversationId, type EntryId, type Harness } from '@earendil-works/pi-durable';
 import type { McpAppWireOperation } from './app-wire-grant.ts';
 
-const Effect = defineDocFamily({
-  kind: 'piclaw.mcp-app-effect', version: 1, scope: 'conversation', family: true,
+const MAX_EFFECT_RECEIPTS = 64;
+const Effect = defineDoc({
+  kind: 'piclaw.mcp-app-effect', version: 1, scope: 'conversation',
   history: 'latest', fork: 'initial', checkpointWhen: () => true,
-  initial: (_seed: null): { started: boolean } => ({ started: false }),
+  initial: (): { recent: string[] } => ({ recent: [] }),
 });
 const EffectStarted = defineEntry<{ operation: McpAppWireOperation['method'] }>('piclaw.mcp-app-effect-started');
 const EffectSettled = defineEntry<{ start: EntryId; status: 'completed' | 'uncertain' }>('piclaw.mcp-app-effect-settled');
@@ -33,10 +34,11 @@ export async function runConfirmedMcpAppEffect(options: {
   check();
   const start = await harness.commit(async tx => {
     check();
-    const receipt = await tx.doc(Effect, conversationId, approvalId, null);
+    const receipt = await tx.doc(Effect, conversationId);
     check();
-    if (receipt.started) return;
-    receipt.started = true;
+    if (receipt.recent.includes(approvalId)) return;
+    receipt.recent.push(approvalId);
+    if (receipt.recent.length > MAX_EFFECT_RECEIPTS) receipt.recent.splice(0, receipt.recent.length - MAX_EFFECT_RECEIPTS);
     const entry = await tx.appendEntry(EffectStarted, conversationId, { data: { operation: operation.method } });
     check();
     return entry.id;
