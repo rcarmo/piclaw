@@ -148,7 +148,7 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
   const chat = 'web:default', fallback = 'Saved Code Mode text fallback';
   const sandboxRequests: string[] = [], opens: string[] = [], checks: string[] = [], fileReads: string[] = [];
   let approved = true, acknowledgeTeardown = true, generation = 'first', supportFullscreen = true;
-  let terminal = 'pending', offerAction = true;
+  let terminal = 'pending', actionOffers = 2;
   const actionPhases: string[] = [], actionChallenge = crypto.randomUUID();
   const runningHandle = crypto.randomUUID(), token = crypto.randomUUID();
   let liveOpens=0;
@@ -198,7 +198,7 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
         return approved ? Response.json({ sandboxOrigin: sandbox.url.origin, generation }) : new Response(null, { status: 404 });
       }
       opens.push(`${req.method} ${url.search}`);
-      const requestAction = offerAction; offerAction = false;
+      const requestAction = actionOffers > 0; actionOffers--;
       return Response.json({ sandboxOrigin: sandbox.url.origin, generation, arguments: {}, result: { content: [{ type: 'text', text: fallback }] }, html: `<!doctype html><body><script>
         const send = body => parent.postMessage({jsonrpc:'2.0',...body},'*');
         addEventListener('message', ({data}) => {
@@ -216,6 +216,7 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
             if(${requestAction}) send({id:'approved-action',method:'tools/call',params:{name:'fixture',arguments:{label:'exact'}}});
           }
           if(data.id==='approved-action' && data.result) document.body.dataset.actionResult=data.result.content[0].text;
+          if(data.id==='approved-action' && data.error) document.body.dataset.actionDenied='true';
           if(${acknowledgeTeardown} && data.method==='ui/resource-teardown') send({id:data.id,result:{}});
         });
         send({method:'ui/initialize',id:1,params:{protocolVersion:'2026-01-26',appInfo:{name:'saved',version:'1'},
@@ -286,6 +287,10 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) run(`${name}:
     supportFullscreen = false;
     await open();
     await app.locator('body[data-modes="inline"][data-refused="inline"]').waitFor();
+    await confirmation.waitFor();
+    await confirmation.getByRole('button',{name:'Cancel',exact:true}).click();
+    await app.locator('body[data-action-denied="true"]').waitFor();
+    expect(actionPhases).toEqual(['request','approve','request','discard']);
     await page.getByRole('button', {name:'Enter zen mode', exact:true}).click();
     await page.locator('.app-shell.zen-mode').waitFor();
     expect(await app.locator('body').getAttribute('data-mode')).toBe('inline');
