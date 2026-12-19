@@ -1626,3 +1626,7 @@ a.post-chat-agent-tag:focus-visible {
     padding: 16px;
 }
 .a2ui-private-dialog img { align-self: center; }
+.mcp-app-operation-dialog h2 { margin: 0; }
+.mcp-app-operation-dialog p { margin: 8px 0; }
+.mcp-app-operation-dialog pre { margin: 0; max-height: 42vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.45 var(--font-mono, monospace); }
+.mcp-app-operation-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }

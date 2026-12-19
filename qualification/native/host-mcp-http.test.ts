@@ -440,26 +440,29 @@ test('MCP App running task reference is revoked by SDK cancellation without repl
   } finally { release.resolve(); await harness.close(context); }
 }, 10_000);
 
-test('current MCP App read requires the exact published declaration, with no tool dispatch', async () => {
+test('current MCP App read requires the exact declaration and only an exact one-shot operation may dispatch', async () => {
   const db = new Database(':memory:'), store = new McpConnectionStore(db, () => {});
   await store.save({ id: config.id, name: config.name, url: config.url, workspaceId: 'fixture', enabled: true,
     transport: 'http', auth: 'none', allowHttp: false, timeoutSeconds: 2 });
   const row = store.credential(config.id)!;
   const uri = 'ui://fixture/panel', html = '<!doctype html><title>Fixture</title>';
-  let reads = 0, calls = 0;
+  let reads = 0, calls = 0, resourceReads = 0;
   const runtime = createMcpRuntime({ registry: createRegistry(), store, assertOwner() {}, appReceipts: () => true,
     resolveAgent: async () => ({ readOnly: false }), captureSource: async () => () => {},
     async connect(_row, authority, signal) {
       const connected = await connectMcpHttp({ ...config, auth: 'none' }, async (input, init) => {
         const request = new Request(input, init);
         if (request.method !== 'POST') return new Response(null, { status: 405 });
-        const rpc = await request.json() as { id?: number; method: string; params: { protocolVersion?: string; uri?: string } };
+        const rpc = await request.json() as { id?: number; method: string; params: { protocolVersion?: string; uri?: string; name?: string; arguments?: object } };
         if (rpc.id === undefined) return new Response(null, { status: 202 });
-        if (rpc.method === 'resources/read') { reads++; expect(rpc.params.uri).toBe(uri); }
-        if (rpc.method === 'tools/call') calls++;
+        if (rpc.method === 'resources/read' && rpc.params.uri===uri) reads++;
+        if (rpc.method === 'resources/read' && rpc.params.uri==='memory://fixture/private') resourceReads++;
+        if (rpc.method === 'tools/call') { calls++; expect(rpc.params).toEqual({name:'panel',arguments:{label:'exact'}}); }
         const result = rpc.method === 'initialize' ? { protocolVersion: rpc.params.protocolVersion, capabilities: { resources: {}, tools: {} }, serverInfo: { name: 'fixture', version: '1' } }
-          : rpc.method === 'tools/list' ? { tools: [{ name: 'panel', inputSchema: { type: 'object' }, _meta: { ui: { resourceUri: uri } } }] }
-          : { contents: [{ uri, mimeType: 'text/html;profile=mcp-app', text: html }] };
+          : rpc.method === 'tools/list' ? { tools: [{ name: 'panel', inputSchema: { type: 'object', required: ['label'], properties: { label: {type:'string',enum:['exact']} }, additionalProperties:false }, _meta: { ui: { resourceUri: uri, visibility:['model','app'] } } }] }
+          : rpc.method === 'resources/list' ? { resources: [{uri:'memory://fixture/private',name:'Private result'}] }
+          : rpc.method === 'tools/call' ? { content: [{ type:'text', text:'private result' }] }
+          : { contents: [{ uri:rpc.params.uri??uri, mimeType:rpc.params.uri===uri?'text/html;profile=mcp-app':'text/plain', text:rpc.params.uri===uri?html:'private value' }] };
         return Response.json({ jsonrpc: '2.0', id: rpc.id, result });
       }, undefined, signal, authority);
       return { ...connected, close: () => connected.client.close() };
@@ -478,13 +481,24 @@ test('current MCP App read requires the exact published declaration, with no too
     const view = await read();
     expect(view.resource.html).toBe(html);
     expect(runtime.checkApp(binding,signal,()=>{})).toBe(view.generation);
+    await expect(runtime.appOperation(binding,{method:'tools/call',name:'panel',arguments:{label:'mutated'}},signal,()=>{})).rejects.toThrow('not declared');
+    const operation=await runtime.appOperation(binding,{method:'tools/call',name:'panel',arguments:{label:'exact'}},signal,()=>{});
+    await operation.assertCurrent();
+    await expect(operation.send({method:'tools/call',name:'panel',arguments:{label:'changed'}},()=>{})).rejects.toThrow('changed');
+    expect(await operation.send({method:'tools/call',name:'panel',arguments:{label:'exact'}},()=>{})).toMatchObject({content:[{text:'private result'}]});
+    await expect(operation.send({method:'tools/call',name:'panel',arguments:{label:'exact'}},()=>{})).rejects.toThrow('already been sent');
+    expect(calls).toBe(1);
+    const resourceOperation=await runtime.appOperation(binding,{method:'resources/read',uri:'memory://fixture/private'},signal,()=>{});
+    await expect(resourceOperation.send({method:'resources/read',uri:'memory://fixture/private'},()=>{})).resolves.toMatchObject({contents:expect.any(Array)});
+    await expect(resourceOperation.send({method:'resources/read',uri:'memory://fixture/private'},()=>{})).rejects.toThrow('already been sent');
+    expect(resourceReads).toBe(1);
     runtime.reconnect(config.id);
     await runtime.ready();
     expect(runtime.checkApp(binding,signal,()=>{})).not.toBe(view.generation);
     expect(()=>view.assertCurrent()).toThrow('changed');
     await expect(runtime.readApp(binding, signal, () => { throw Error('App receipt expired'); })).rejects.toThrow('App receipt expired');
     expect(reads).toBe(1);
-    expect(calls).toBe(0);
+    expect(calls).toBe(1);
   } finally { await runtime.close(); db.close(); }
 });
 
@@ -630,4 +644,111 @@ test('MCP App one-shot resource grant admits exactly one stdio write even in a c
     expect(results.find(result => result.status === 'rejected')).toMatchObject({ reason: { message: 'MCP App wire request not authorised' } });
     expect(readFileSync(marker, 'utf8')).toBe('resource\n');
   } finally { await connection.close(); }
+});
+
+test('a committed App effect approval admits one send across duplicates, private errors and cold reopen', async () => {
+  const { Harness } = await import('../../runtime/durable-engine/qualification/durable.ts');
+  const { SqliteStorage } = await import('../../runtime/durable-engine/qualification/sqlite.ts');
+  const { BunSqliteDatabase } = await import('../../runtime/durable-engine/src/index.ts');
+  const { createModels } = await import('../../runtime/durable-engine/qualification/ai.ts');
+  const { readMcpAppEffectReceipt, runConfirmedMcpAppEffect } = await import('../../runtime/durable-engine/src/mcp/app-effect-receipt.ts');
+  const { join } = await import('node:path');
+  const file = join(process.env.PICLAW_WORKSPACE!, 'effect-receipts.sqlite');
+  const open = async () => Harness.open(await SqliteStorage.open(new BunSqliteDatabase(file)), {models:createModels(),registry:createRegistry()}, context);
+  let harness = await open();
+  const approvalId = crypto.randomUUID(), uncertainId = crypto.randomUUID();
+  try {
+    const root = await harness.root(context);
+    const conversationId = root.id;
+    let sends = 0;
+    const authority = createMcpAuthority({assertOwner(){},assertConnection(){},captureSource:async()=>()=>{}});
+    let physical = 0;
+    const restore = endpoint(async () => { physical++; });
+    let connection: Awaited<ReturnType<typeof connectMcpHttp>>;
+    try { connection=await connectMcpHttp(config,fetch,undefined,undefined,authority); }
+    finally { restore(); }
+    try {
+
+      const entered = Promise.withResolvers<void>(), release = Promise.withResolvers<void>();
+      const execute = (approval = approvalId, fail = false) => runConfirmedMcpAppEffect({
+        harness, conversationId, approvalId: approval, operation:{method:'tools/call',name:'fixture',arguments:{private:'PRIVATE_ARGUMENT'}},context,assertCurrent(){},
+        async send(operation, check) {
+          check();sends++;
+          expect(operation).toMatchObject({arguments:{private:'PRIVATE_ARGUMENT'}});
+          const effect=await readMcpAppEffectReceipt(harness,conversationId,context);
+          expect(effect?.recent).toContainEqual({approvalId:approval,status:'started'});
+          const entries = await root.entries({},100,undefined,context);
+          expect(entries.items.some(entry=>entry.kind.startsWith('piclaw.mcp-app-effect'))).toBe(false);
+          expect(JSON.stringify(entries.items)).not.toContain('PRIVATE_ARGUMENT');
+          const {method, ...params} = operation;
+          const signal = new AbortController().signal;
+          await authority.confirmedWire(operation,signal,check,async()=>{
+            // The remote fixture does not need/use the private field. Check it is
+            // nevertheless part of the exact physical grant and cannot be changed.
+            await expect(connection.client.request(method,{...params,arguments:{}},{signal})).rejects.toThrow('not authorised');
+            await connection.client.request(method,params,{signal});
+            await expect(connection.client.request(method,params,{signal})).rejects.toThrow('not authorised');
+          });
+          if(fail)throw Error('PRIVATE_REMOTE_ERROR');
+          entered.resolve();await release.promise;
+          return {content:[{type:'text',text:'PRIVATE_RESULT'}]};
+        },
+      });
+      const running = execute();
+      try { await entered.promise;await expect(execute()).rejects.toThrow('already been consumed'); }
+      finally { release.resolve(); }
+      expect(await running).toEqual({content:[{type:'text',text:'PRIVATE_RESULT'}]});
+      await expect(execute(uncertainId,true)).rejects.toThrow('effect outcome uncertain; it was not retried');
+      expect(sends).toBe(2);
+      expect(physical).toBe(2);
+      const saved = (await root.entries({order:'ascending'},100,undefined,context)).items;
+      expect(JSON.stringify(saved)).not.toMatch(/PRIVATE_(ARGUMENT|REMOTE_ERROR|RESULT)/);
+      expect(saved.some(entry=>entry.kind.startsWith('piclaw.mcp-app-effect'))).toBe(false);
+      await harness.close(context);
+      harness=await open();
+      await expect(execute()).rejects.toThrow('already been consumed');
+      await expect(execute(uncertainId)).rejects.toThrow('already been consumed');
+      expect(sends).toBe(2);
+      expect(physical).toBe(2);
+    } finally { await authority.cleanup(()=>connection.client.close()); }
+  } finally { await harness.close(context); }
+}, 10_000);
+
+test('MCP App host consent stores the exact operation and authorises only one Durable send', async () => {
+  const { Harness } = await import('../../runtime/durable-engine/qualification/durable.ts');
+  const { SqliteStorage } = await import('../../runtime/durable-engine/qualification/sqlite.ts');
+  const { BunSqliteDatabase } = await import('../../runtime/durable-engine/src/index.ts');
+  const { createModels } = await import('../../runtime/durable-engine/qualification/ai.ts');
+  const { createMcpAppConsentChallenges } = await import('../../runtime/durable-engine/src/mcp/app-consent.ts');
+  const { issueMcpAppOperation, approveMcpAppOperation, discardMcpAppOperation } = await import('../../runtime/durable-engine/src/mcp/app-operation.ts');
+  const { join } = await import('node:path');
+  const file = join(process.env.PICLAW_WORKSPACE!, 'effect-consent.sqlite');
+  const harness = await Harness.open(await SqliteStorage.open(new BunSqliteDatabase(file)), {models:createModels(),registry:createRegistry()}, context);
+  const consent = createMcpAppConsentChallenges();
+  let sends = 0, captures = 0, current = true;
+  const scope = {owner:'operator',workspace:'fixture',chat:'web:fixture',branch:'branch',scopeEpoch:'epoch',origin:'https://classic.test',
+    sandbox:'https://apps.test',attachment:'view',document:'document',connection:'fixture',generation:'generation'};
+  const base = {harness,conversationId:(await harness.root(context)).id,context,scope,consent,
+    async capture(operation: any) {
+      captures++;
+      return {generation:'generation',checkCurrent(){if(!current)throw Error('publication retired');},async assertCurrent(){if(!current)throw Error('publication retired');},
+        async send(approved:any,check:()=>void){check();if(approved.arguments.label!=='exact')throw Error('operation changed');sends++;return {content:[{type:'text',text:'private'}]};}};
+    }};
+  try {
+    const pending=await issueMcpAppOperation({...base,packet:{jsonrpc:'2.0',id:7,method:'tools/call',params:{name:'fixture',arguments:{label:'exact'}}}});
+    expect(pending).toMatchObject({connection:'fixture',operation:{method:'tools/call',name:'fixture',arguments:{label:'exact'}}});
+    expect(await approveMcpAppOperation({...base,scope:{...scope,attachment:'foreign'},challenge:pending.challenge})).toBeUndefined();
+    expect(sends).toBe(0);
+    current=false;
+    await expect(approveMcpAppOperation({...base,challenge:pending.challenge})).rejects.toThrow('publication retired');
+    current=true;
+    expect(await approveMcpAppOperation({...base,challenge:pending.challenge})).toEqual({content:[{type:'text',text:'private'}]});
+    expect(await approveMcpAppOperation({...base,challenge:pending.challenge})).toBeUndefined();
+    expect(sends).toBe(1);
+    expect(captures).toBe(3);
+    const cancelled=await issueMcpAppOperation({...base,packet:{jsonrpc:'2.0',id:8,method:'resources/read',params:{uri:'memory://private/result'}}});
+    discardMcpAppOperation({...base,challenge:cancelled.challenge});
+    expect(await approveMcpAppOperation({...base,challenge:cancelled.challenge})).toBeUndefined();
+    expect(sends).toBe(1);
+  } finally { await harness.close(context); }
 });

@@ -89,6 +89,7 @@ let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
 let stage = 'setup';
 const errors: string[] = [];
 const openResponses: import('playwright').Response[] = [];
+const operationBodies: {phase?:string;challenge?:string}[] = [];
 const config=(paired:boolean)=>writeFileSync(getConfigPath(),JSON.stringify({domains:{access:{mode:'single-user'}},...(paired?{mcpAppsPreview:{hostOrigin,sandboxOrigin},mcpAppsNegotiation:['fixture']}:{})}));
 const origin=process.env.TEST_ENGINE==='chromium'?chromium:webkit;
 try{
@@ -181,7 +182,11 @@ try{
   const url = new URL(response.url());
   return url.origin === hostOrigin && url.pathname === '/agent/mcp-app/open' && !url.searchParams.has('check');
  };
- page.on('response',response=>{if(isOpen(response))openResponses.push(response);});
+ page.on('response',response=>{
+  if(isOpen(response))openResponses.push(response);
+  const url=new URL(response.url());
+  if(url.origin===hostOrigin&&url.pathname==='/agent/mcp-app/operation') operationBodies.push(response.request().postDataJSON() as {phase?:string;challenge?:string});
+ });
  stage = 'navigate paired Classic';
  const matched=await page.goto(hostOrigin,{waitUntil:'domcontentloaded',timeout:10_000});assert.equal(matched?.status(),200);
  await page.locator('.compose-box textarea').waitFor({timeout:10000});
@@ -218,18 +223,24 @@ try{
  stage = 'open and render the first saved view';
  const timeApp=await open(timeRow);
  await timeApp.getByText(time,{exact:true}).waitFor({timeout:9000});
- stage = 'verify app-initiated effect denial';
- await Promise.all([
-  page.waitForEvent('pageerror',{predicate:error=>error.message.includes('display-only'),timeout:5_000}),
-  timeApp.getByRole('button',{name:'Get Server Time'}).click(),
- ]);
- assert.deepEqual(toolCalls,[toolTime]);
+ stage = 'approve one app-initiated same-server effect over TLS';
+ await timeApp.getByRole('button',{name:'Get Server Time'}).click();
+ const confirmation=page.getByRole('dialog',{name:'Allow MCP App action'});
+ await confirmation.waitFor({timeout:5_000});
+ assert.match(await confirmation.locator('p').textContent()??'',/MCP server “fixture”/);
+ assert.match(await confirmation.locator('pre').textContent()??'',/"name": "get-time"/);
+ const approved=page.waitForResponse(response=>new URL(response.url()).pathname==='/agent/mcp-app/operation'&&response.request().postDataJSON().phase==='approve', {timeout:5_500});
+ await confirmation.getByRole('button',{name:'Allow once',exact:true}).click();
+ assert.equal((await approved).status(),200);
+ await timeApp.getByText(time,{exact:true}).waitFor({timeout:9_000});
+ assert.deepEqual(toolCalls,[toolTime,toolTime]);
+ assert.deepEqual(operationBodies.map(body=>body.phase),['request','approve']);
  stage = 'close and reopen without replay';
  await closePane();
  const reopened=await open(timeRow);await reopened.getByText(time,{exact:true}).waitFor({timeout:9000});
- assert.deepEqual(toolCalls,[toolTime]);assert.equal(reads.filter(r=>r===resourceUri).length,2);
+ assert.deepEqual(toolCalls,[toolTime,toolTime]);assert.equal(reads.filter(r=>r===resourceUri).length,2);
  await closePane();
- console.log('GET_TIME saved result → explicit Open app → official timestamp; refresh denied; close/reopen 2 resource reads, 1 tool call');
+ console.log('GET_TIME saved result → explicit Open app → official timestamp; trusted approval sent one refresh; close/reopen used 2 resource reads and no replay');
  assert.deepEqual(sandboxHeaders.slice(sandboxRequestsBeforeBrowser), ['GET','GET'], 'Each open must reach the separate cookie-free sidecar');
  assert.deepEqual(frameWrites,[],'A sandbox frame attempted an HTTP write');
  assert.equal(openResponses.length,2);
