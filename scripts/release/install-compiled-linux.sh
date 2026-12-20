@@ -19,11 +19,11 @@ esac
 source_dir=$(cd -- "$(dirname -- "$0")" && pwd -P)
 if [[ $1 == --install ]]; then
   name=$(<"$source_dir/RELEASE")
-  [[ $name == *-linux-x64-compiled ]] || fail 'Not a compiled Linux release.'
+  [[ $name == *-linux-x64-compiled || $name == *-linux-x64-compiled-aot ]] || fail 'Not a compiled Linux release.'
 else
   name=$3
 fi
-[[ $name =~ ^piclaw-[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9][A-Za-z0-9.-]*)?-linux-x64(-baseline|-compiled)?$ ]] || fail 'Invalid release name.'
+[[ $name =~ ^piclaw-[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9][A-Za-z0-9.-]*)?-linux-x64(-baseline|-compiled|-compiled-aot)?$ ]] || fail 'Invalid release name.'
 
 mkdir -p -- "$2"
 prefix=$(cd -- "$2" && pwd -P)
@@ -68,7 +68,7 @@ if [[ $1 == --install ]]; then
   fi
 else
   [[ -d $dest && ! -L $dest && -x $dest/bin/piclaw ]] || fail 'Release is not installed.'
-  if [[ $name == *-compiled ]]; then verify "$dest"; fi
+  if [[ $name == *-compiled || $name == *-compiled-aot ]]; then verify "$dest"; fi
 fi
 
 switch=$(mktemp -d -- "$prefix/.switch.XXXXXX")

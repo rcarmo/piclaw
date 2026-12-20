@@ -1,0 +1,68 @@
+name: Experimental compiled Linux qualification
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/compiled-linux.yml'
+      - 'scripts/qualification/compiled-core-*'
+      - 'scripts/release/build-compiled-linux-artifact.ts'
+      - 'scripts/release/build-portable-artifact.ts'
+      - 'scripts/release/install-compiled-linux.sh'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    name: Compiled Linux x64 (${{ matrix.mode }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [jit, aot]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Resolve Bun version
+        id: bun-version
+        run: echo "version=$(tr -d '[:space:]' < BUN_VERSION)" >> "$GITHUB_OUTPUT"
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ steps.bun-version.outputs.version }}
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y sqlite3 fd-find ripgrep
+          bun install --frozen-lockfile
+      - name: Build Classic assets
+        run: bun run build:web
+      - name: Qualify compiled server in an isolated root
+        env:
+          COMPILED_MODE: ${{ matrix.mode }}
+        run: |
+          args=()
+          if [[ "$COMPILED_MODE" == aot ]]; then args+=(--aot); fi
+          bash scripts/qualification/compiled-core-smoke.sh "${args[@]}" "$(command -v bun)" "$RUNNER_TEMP/compiled-$COMPILED_MODE"
+          jq '{revision, bun, build: (.build | {command, bytes, sha256}), boot, reopen, workers}' "$RUNNER_TEMP/compiled-$COMPILED_MODE/inventory.json" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Verify the packaged archive installs and reports its identity
+        env:
+          COMPILED_MODE: ${{ matrix.mode }}
+        run: |
+          out="$RUNNER_TEMP/archive-$COMPILED_MODE"
+          variant=compiled
+          if [[ "$COMPILED_MODE" == aot ]]; then variant=compiled-aot; fi
+          bun run release:build-portable "--experimental-$COMPILED_MODE-linux" --output-dir "$out"
+          cd "$out"
+          archive="piclaw-$(jq -r .version "$GITHUB_WORKSPACE/package.json")-linux-x64-$variant.tar.gz"
+          sha256sum --strict -c "$archive.sha256"
+          tar -xzf "$archive"
+          stage="${archive%.tar.gz}"
+          jq -e --arg mode "$COMPILED_MODE" '.compilation == $mode' "$stage/MANIFEST.json"
+          bash "$stage/install.sh" --install "$out/install"
+          "$out/install/current/bin/piclaw" --version
+          printf 'Archive bytes: %s\nInstalled bytes: %s\n' "$(stat -c %s "$archive")" "$(du -sb "$out/install/current/" | cut -f1)" | tee -a "$GITHUB_STEP_SUMMARY"
