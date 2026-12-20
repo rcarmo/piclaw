@@ -48,4 +48,21 @@ jobs:
           args=()
           if [[ "$COMPILED_MODE" == aot ]]; then args+=(--aot); fi
           bash scripts/qualification/compiled-core-smoke.sh "${args[@]}" "$(command -v bun)" "$RUNNER_TEMP/compiled-$COMPILED_MODE"
-          jq '{revision, bun, buildBytes: .build.bytes, boot, reopen, workers}' "$RUNNER_TEMP/compiled-$COMPILED_MODE/inventory.json" >> "$GITHUB_STEP_SUMMARY"
+          jq '{revision, bun, build: (.build | {command, bytes, sha256}), boot, reopen, workers}' "$RUNNER_TEMP/compiled-$COMPILED_MODE/inventory.json" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Verify the packaged archive installs and reports its identity
+        env:
+          COMPILED_MODE: ${{ matrix.mode }}
+        run: |
+          out="$RUNNER_TEMP/archive-$COMPILED_MODE"
+          variant=compiled
+          if [[ "$COMPILED_MODE" == aot ]]; then variant=compiled-aot; fi
+          bun run release:build-portable "--experimental-$COMPILED_MODE-linux" --output-dir "$out"
+          cd "$out"
+          archive="piclaw-$(jq -r .version "$GITHUB_WORKSPACE/package.json")-linux-x64-$variant.tar.gz"
+          sha256sum --strict -c "$archive.sha256"
+          tar -xzf "$archive"
+          stage="${archive%.tar.gz}"
+          jq -e --arg mode "$COMPILED_MODE" '.compilation == $mode' "$stage/MANIFEST.json"
+          bash "$stage/install.sh" --install "$out/install"
+          "$out/install/current/bin/piclaw" --version
+          printf 'Archive bytes: %s\nInstalled bytes: %s\n' "$(stat -c %s "$archive")" "$(du -sb "$out/install/current/" | cut -f1)" | tee -a "$GITHUB_STEP_SUMMARY"
