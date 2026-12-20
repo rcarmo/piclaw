@@ -1,2 +1,5 @@
 # Keep the measured Earendil patch bytes stable on all platforms.
 /patches/pi-*.patch text eol=lf
+
+# Preserve the upstream image codec redistribution notice verbatim.
+/runtime/src/utils/raster-codec-notices/NOTICE -text whitespace=-blank-at-eol,-blank-at-eof

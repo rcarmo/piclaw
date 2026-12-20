@@ -23,6 +23,7 @@ const wasm = "node_modules/quickjs-wasi/quickjs.wasm";
 if (!WebAssembly.validate(readFileSync(join(repo, wasm)))) throw Error("Invalid installed QuickJS WASM");
 copy(wasm, "wasm/quickjs.wasm");
 copy("node_modules/quickjs-wasi/LICENSE", "wasm/LICENSE");
+copy("runtime/src/utils/raster-codec-notices", "notices/raster-codec");
 for (const name of ["sharp-linux-x64", "sharp-libvips-linux-x64"]) {
   const from = `node_modules/@img/${name}`;
   const pkg = JSON.parse(readFileSync(join(repo, from, "package.json"), "utf8"));
