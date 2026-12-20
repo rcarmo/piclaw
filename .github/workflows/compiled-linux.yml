@@ -355,3 +355,64 @@ jobs:
           docker run --rm --network none --read-only --tmpfs /tmp --entrypoint bun \
             -e TMPDIR=/tmp -i piclaw-image-qualification run - /usr/local/lib/bun/install/global/node_modules/piclaw \
             < scripts/qualification/compiled-core-image-distribution.ts
+
+  image-recombination:
+    name: Rebuild and install with modified libheif wasm32
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'refactor/pack-without-sharp' && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - id: version
+        run: echo "bun=$(tr -d '[:space:]' < BUN_VERSION)" >> "$GITHUB_OUTPUT"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ steps.version.outputs.bun }}
+      - name: Compile the replacement codec from pinned source
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/image-recombined"
+          mkdir -p "$out"
+          docker run --rm --cpus=2 \
+            --mount "type=bind,src=$PWD/scripts/qualification/compiled-core-image-recombine.sh,dst=/recombine.sh,readonly" \
+            --mount "type=bind,src=$out,dst=/output" \
+            emscripten/emsdk:6.0.6 bash -euc '
+              apt-get update -qq
+              apt-get install -y -qq autogen autoconf ca-certificates curl git gperf libtool locales pkg-config shtool unzip
+              locale-gen en_US.UTF-8
+              pip3 install --break-system-packages cmake==4.3.4
+              bash /recombine.sh /output
+            '
+      - name: Build, install and test an AOT archive linked to the replacement
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/image-recombined"
+          bun install --frozen-lockfile
+          original="$(realpath node_modules/@imagemagick/magick-wasm/dist/x86/magick.wasm)"
+          test -f "$original"
+          if cmp -s "$out/magick.wasm" "$original"; then echo 'The replacement must differ from the stock codec' >&2; exit 1; fi
+          replacement="$(mktemp "$(dirname "$original")/.magick-replacement.XXXXXX")"
+          cat "$out/magick.wasm" > "$replacement"
+          mv -f "$replacement" "$original"
+          sha256sum "$original"
+          bun run release:build-portable --experimental-aot-linux --output-dir "$out/compiled"
+          cd "$out/compiled"
+          sha256sum --strict -c ./*.tar.gz.sha256
+          tar -xf ./*.tar.gz
+          bash ./piclaw-*-linux-x64-compiled-aot/install.sh --install "$out/install"
+          sudo -n unshare --net setpriv --reuid "$(id -u)" --regid "$(id -g)" --clear-groups --no-new-privs \
+            "$out/install/current/bin/piclaw" --verify-compiled-install
+          sha256sum ./*.tar.gz | tee "$out/archive-sha256.txt"
+      - name: Preserve rebuild receipts
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: image-codec-recombination-receipts
+          path: |
+            ${{ runner.temp }}/image-recombined/provenance.txt
+            ${{ runner.temp }}/image-recombined/libheif-probe.patch
+            ${{ runner.temp }}/image-recombined/archive-sha256.txt
+          if-no-files-found: warn

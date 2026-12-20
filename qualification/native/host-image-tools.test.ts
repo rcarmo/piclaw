@@ -6,6 +6,7 @@ import { createHostImageTools } from "../../runtime/durable-engine/src/host-imag
 import { createHostListToolsTool } from "../../runtime/durable-engine/src/host-list-tools-tool.js";
 import { isolatedApplicationTest } from "./src/isolated-application-test.js";
 import { nativeGoalFixture } from "./src/native-goal-default-fixture.js";
+import { decodeFixturePng, fixtureStrip } from "../../runtime/test/fixtures/raster.js";
 
 const input = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADUlEQVQImWP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==", "base64");
 const api = { conversationId: 7, taskId: 9, callId: "image-call" } as any;
@@ -74,6 +75,39 @@ applicationTest("SDK model can discover image tools, get a recipe and execute it
     expect(seen.get("image_help")?.isError).toBe(false);
     expect(seen.get("image_process")?.isError).toBe(false);
     expect(await Bun.file(join(cwd, "thumbnail.webp")).image().metadata()).toMatchObject({ width: 1, height: 1, format: "webp" });
+  } finally { await f.close(); }
+}, 35_000);
+
+applicationTest("SDK recipes produce a looped GIF and distinct extracted frames", async () => {
+  const cwd = process.env.PICLAW_WORKSPACE!;
+  writeFileSync(join(cwd, "strip.png"), fixtureStrip(false, ["red", "blue", "black", "#00ff00"]));
+  const seen = new Map<string, { content: { text: string }[]; isError: boolean }>();
+  const call = (id: string, name: string, args: object) => [{ type: "toolCall", id, name, arguments: args }];
+  const recipe = (id: string) => JSON.parse(seen.get(id)?.content[0]?.text ?? "{}").calls ?? [];
+  const f = await nativeGoalFixture(false, false, (attempt, transcript) => {
+    for (const entry of transcript.messages) if (entry.role === "toolResult") seen.set(entry.toolCallId, entry);
+    if (attempt === 1) return call("gif-recipe", "image_help", { workflow: "spritesheet_gif" });
+    if (attempt === 2) return call("write-gif", "image_process", recipe("gif-recipe")[0] ?? {});
+    if (attempt === 3) return call("frames-recipe", "image_help", { workflow: "inspect_animation" });
+    if (attempt === 4) return call("inspect-gif", "image_process", recipe("frames-recipe")[0] ?? {});
+    if (attempt === 5) return call("extract-frames", "image_process", recipe("frames-recipe")[1] ?? {});
+    return [{ type: "text", text: "Animation workflow finished" }];
+  });
+  try {
+    await f.send("Create a looping animation from strip.png, inspect it and extract the frames");
+    f.held.release();
+    await f.until(() => f.root.query("SELECT 1 FROM messages WHERE content=?").get("Animation workflow finished") !== null);
+    for (const id of ["gif-recipe", "write-gif", "frames-recipe", "inspect-gif", "extract-frames"]) expect(seen.get(id)?.isError).toBe(false);
+    const details = (id: string) => JSON.parse(seen.get(id)!.content[0]!.text);
+    expect(details("write-gif")).toMatchObject({ output: "animation.gif", frameCount: 4, loop: 0 });
+    expect(details("inspect-gif")).toMatchObject({ format: "gif", width: 50, height: 50, pages: 4 });
+    expect(details("extract-frames")).toMatchObject({ outputDir: "animation-frames", frameCount: 4 });
+    const colors = [[255, 0, 0, 255], [0, 0, 255, 255], [0, 0, 0, 255], [0, 255, 0, 255]];
+    for (const [i, color] of colors.entries()) {
+      const image = decodeFixturePng(await Bun.file(join(cwd, "animation-frames", `frame-000${i}.png`)).bytes());
+      expect([image.width, image.height]).toEqual([50, 50]);
+      expect([...image.data.subarray(0, 4)]).toEqual(color);
+    }
   } finally { await f.close(); }
 }, 35_000);
 
