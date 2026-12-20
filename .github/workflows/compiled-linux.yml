@@ -187,7 +187,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends python3-pil fd-find ripgrep
+          sudo apt-get install -y --no-install-recommends python3-pil libavif-bin fonts-noto-cjk fonts-noto-core fd-find ripgrep
           input="$RUNNER_TEMP/image-release-inputs"
           out="$RUNNER_TEMP/image-release-profile"
           mkdir -p "$out" "$input"/{supported,portable,jit,aot}
@@ -253,6 +253,21 @@ jobs:
                       assert pixels.getchannel('A').getextrema() == (255,255), path
                   print(path.name, image.size, center, corner)
           PY
+      - name: Compare legacy image operations with independent decoders
+        shell: bash
+        run: |
+          set -euo pipefail
+          input="$RUNNER_TEMP/image-release-inputs"
+          out="$RUNNER_TEMP/image-release-profile/operations"
+          mkdir -p "$out"
+          /usr/bin/python3 scripts/qualification/compiled-core-image-operations.py prepare "$input/operations"
+          for variant in supported portable; do
+            sudo -n unshare --net setpriv --reuid "$(id -u)" --regid "$(id -g)" --clear-groups --no-new-privs \
+              "$(command -v bun)" runtime/scripts/local-test-priority.ts -- \
+              "$input/$variant/install/current/bun/bin/bun" scripts/qualification/compiled-core-image-operations.ts \
+              "$input" "$out" "$variant" > "$out/$variant.ndjson"
+          done
+          /usr/bin/python3 scripts/qualification/compiled-core-image-operations.py compare "$out" | tee "$out/comparison.ndjson"
       - name: Preserve image release profile
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

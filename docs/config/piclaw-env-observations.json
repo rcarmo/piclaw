@@ -80,11 +80,11 @@
     "tooling": {
       "referencedNames": 96,
       "directReaderNames": 40,
-      "directReaderOccurrences": 59,
+      "directReaderOccurrences": 60,
       "helperReaderNames": 0,
       "helperReaderOccurrences": 0,
       "semanticReaderNames": 40,
-      "semanticReaderOccurrences": 59
+      "semanticReaderOccurrences": 60
     },
     "docsDeploy": {
       "referencedNames": 156,
@@ -7028,9 +7028,9 @@
         },
         "tooling": {
           "referenced": true,
-          "directReaders": 1,
+          "directReaders": 2,
           "helperReaders": 0,
-          "semanticReaders": 1,
+          "semanticReaders": 2,
           "files": [
             "runtime/scripts/lib/native-recovery-unit.ts",
             "runtime/scripts/note-retrieval-baseline.ts",
@@ -7039,6 +7039,7 @@
             "scripts/audit-piclaw-env-surface.ts",
             "scripts/check-actions-workflows.ts",
             "scripts/qualification/compiled-core-addon-probe.sh",
+            "scripts/qualification/compiled-core-image-operations.ts",
             "scripts/qualification/compiled-core-image-profile.ts",
             "scripts/qualification/compiled-core-recovery.sh",
             "scripts/qualification/compiled-core-smoke.sh",
@@ -7046,7 +7047,8 @@
             "scripts/smoke-install-from-repo.sh"
           ],
           "readerFiles": [
-            "runtime/scripts/lib/native-recovery-unit.ts"
+            "runtime/scripts/lib/native-recovery-unit.ts",
+            "scripts/qualification/compiled-core-image-operations.ts"
           ]
         },
         "production": {
