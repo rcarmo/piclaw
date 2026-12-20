@@ -102,6 +102,14 @@ jobs:
       - name: Check the scoped Bun tooling pilot
         run: bun run check:bun-tools
 
+      - name: Compare Bun tooling against the PR base (web login pilot)
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$PR_BASE"
+          bun run test:local -- bun runtime/scripts/bun-pr-tooling-pilot.ts "$PR_BASE" | tee -a "$GITHUB_STEP_SUMMARY"
+
       - name: Prepare pinned native qualification
         uses: ./.github/actions/native-qualification-setup
 
