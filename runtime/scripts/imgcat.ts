@@ -210,15 +210,17 @@ function rgbKey(r: number, g: number, b: number): string {
 }
 
 async function pngToSixelRaster(data: Uint8Array, cols: number, rows: number): Promise<{ width: number; height: number; rgba: Uint8Array }> {
-  const { default: sharp } = await import("sharp");
+  const { PNG } = await import("pngjs");
   const width = Math.max(1, cols * SIXEL_CELL_PIXEL_WIDTH);
   const height = Math.max(1, rows * SIXEL_CELL_PIXEL_HEIGHT);
-  const raw = await sharp(Buffer.from(data))
-    .resize(width, height, { fit: "fill" })
-    .ensureAlpha()
-    .raw()
-    .toBuffer();
-  return { width, height, rgba: new Uint8Array(raw) };
+  const source = parsePngDimensions(data);
+  if (!source || source.width * source.height > 16_000_000 || !Number.isSafeInteger(width * height) || width * height > 16_000_000) {
+    throw Error("imgcat: invalid or oversized SIXEL raster");
+  }
+  const resized = await new Bun.Image(Buffer.from(data), { maxPixels: 16_000_000, autoOrient: false })
+    .resize(width, height, { fit: "fill" }).png().buffer();
+  const { data: rgba } = PNG.sync.read(resized);
+  return { width, height, rgba };
 }
 
 export async function buildSixelImageOutput(data: Uint8Array, cols: number, rows: number): Promise<string> {
