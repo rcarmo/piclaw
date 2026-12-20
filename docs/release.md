@@ -48,7 +48,7 @@ Follow the repository [AGENTS.md](../AGENTS.md#release-process) and workflow def
 
 ### Phase 2: publish the verified candidate
 
-Create the final `vX.Y.Z` tag only after UX validation for the same source commit. Publishing runs the reusable integration gate against that immutable tag SHA before Docker/portable builds. Monitor the gate and publish jobs, then attach the UX report assets.
+Create the final `vX.Y.Z` tag only after UX validation and [release profiling](#release-profiling) for the same source commit. Publishing runs the reusable integration gate against that immutable tag SHA before Docker/portable builds. Monitor the gate and publish jobs, then attach the UX report assets.
 
 | Ref/event | CI | E2E UX | Publish |
 |---|---|---|---|
@@ -57,6 +57,13 @@ Create the final `vX.Y.Z` tag only after UX validation for the same source commi
 | Final `v*` tag | Integration gate called by publish | No automatic UX run | Only after integration passes |
 
 The Makefile's `bump-*` targets create a final tag locally, and `make push` pushes the current branch with tags. They do not replace the UX prerequisite; do not use them as an unchecked shortcut. Do not move a published final tag to hide a failed release; use a separately verified corrective release.
+
+### Release profiling
+
+1. Compare the exact candidate artifact with the previous supported release. Use the same disposable host class, runtime settings, fixture store and synthetic workload. Keep production stores, credentials and services out of the run.
+2. Repeat each variant. Record the source SHA and artifact digest, toolchain, hardware and workload, plus cold startup, first turn, steady-state latency and throughput, idle and loaded CPU, peak and steady RSS, and download and installed size. Include spread and label any platform or workload gaps.
+3. Keep the results and an explicit regression decision with the release evidence. Investigate material regressions before the final tag; record the reason and approval for any exception. A change to the candidate invalidates its receipt.
+4. After the release PR lands and receipts are saved, remove the clean, unused release worktree with `git worktree remove <path>` without force and check `git worktree list`. During weekly maintenance and before a large release build, use `make policy-config` to locate build caches and scratch. Remove only unused, regenerable output; retain rollback inputs and release evidence.
 
 ### Access-mode release constraint
 
