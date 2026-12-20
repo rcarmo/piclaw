@@ -37,6 +37,7 @@ interface Options {
   keepWorkdir: boolean;
   bunTarget: string | null;
   experimentalAot: boolean;
+  compiledMode: "jit" | "aot" | null;
 }
 
 interface PlatformInfo {
@@ -60,6 +61,7 @@ export function parsePortableBuildOptions(argv: string[]): Options {
     keepWorkdir: false,
     bunTarget: null,
     experimentalAot: false,
+    compiledMode: null,
   };
 
   for (let index = 0; index < argv.length; index += 1) {
@@ -73,8 +75,10 @@ export function parsePortableBuildOptions(argv: string[]): Options {
       options.outputDir = resolve(arg.slice("--output-dir=".length));
       continue;
     }
-    if (arg === "--experimental-aot") {
+    if (arg === "--experimental-aot" || arg === "--experimental-aot-linux" || arg === "--experimental-jit-linux") {
+      if (options.compiledMode) throw Error("Select one experimental compiled mode");
       options.experimentalAot = true;
+      options.compiledMode = arg === "--experimental-aot-linux" ? "aot" : "jit";
       continue;
     }
     if (arg === "--compiled") throw Error('AOT packaging requires --experimental-aot');
@@ -105,7 +109,7 @@ export function parsePortableBuildOptions(argv: string[]): Options {
 }
 
 function printHelpAndExit(): never {
-  console.log(`Usage: bun run scripts/release/build-portable-artifact.ts [options]\n\nOptions:\n  --output-dir DIR       Output directory (standard default: artifacts/release)\n  --bun-target TARGET    Bundle a specific Bun release target instead of process.execPath\n                         Supported today: linux-x64-baseline (non-AVX x64 Linux)\n  --experimental-aot     Build the experimental Linux glibc x64 server-only archive\n                         Default output: artifacts/experimental-aot\n  --keep-workdir         Keep the temporary build directory for inspection\n  -h, --help             Show this help\n`);
+  console.log(`Usage: bun run scripts/release/build-portable-artifact.ts [options]\n\nOptions:\n  --output-dir DIR       Output directory (standard default: artifacts/release)\n  --bun-target TARGET    Bundle a specific Bun release target instead of process.execPath\n                         Supported today: linux-x64-baseline (non-AVX x64 Linux)\n  --experimental-aot-linux  Build the true AOT Linux glibc x64 server archive\n  --experimental-jit-linux  Build the JIT bytecode Linux glibc x64 server archive\n  --experimental-aot        Legacy alias for --experimental-jit-linux\n                         Default output: artifacts/experimental-aot\n  --keep-workdir         Keep the temporary build directory for inspection\n  -h, --help             Show this help\n`);
   process.exit(0);
 }
 
@@ -488,10 +492,10 @@ async function buildPortableArtifact(options: Options): Promise<void> {
 
   try {
     mkdirSync(options.outputDir, { recursive: true });
-    if (options.experimentalAot) {
+    if (options.compiledMode) {
       const { buildCompiledLinuxArtifact } = await import('./build-compiled-linux-artifact.js');
       const baseline = downloadBunReleaseBinary('linux-x64-baseline', workdir);
-      buildCompiledLinuxArtifact(repoRoot, workdir, options.outputDir, baseline, run);
+      buildCompiledLinuxArtifact(repoRoot, workdir, options.outputDir, baseline, run, options.compiledMode);
       return;
     }
     mkdirSync(packDir, { recursive: true });

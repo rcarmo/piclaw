@@ -73,6 +73,12 @@ probe() {
     if observe_workers "$cwd" "$owner" "$store"; then workers_ok=true; fi
     if observe_assets "$cwd"; then assets_ok=true; fi
   fi
+  local startup_peak_rss_kib=null
+  if [[ ${owner:-} =~ ^[0-9]+$ && -r $root/proc/$owner/status ]]; then
+    local measured
+    measured=$(awk '/^VmHWM:/ { print $2 }' "$root/proc/$owner/status")
+    [[ $measured =~ ^[0-9]+$ ]] && startup_peak_rss_kib=$measured
+  fi
   local timed_out=false
   if kill -0 "$pid" 2>/dev/null; then
     [[ $http != 000 ]] || timed_out=true
@@ -86,8 +92,8 @@ probe() {
   status=$(sed -n '1p' "$cwd/version.log")
   jq -n --arg variant "$mode" --arg version "$status" --arg http "$http" --arg asset "$asset" \
     --argjson versionExit "$version_exit" --argjson startExit "$start_exit" --argjson elapsedMs "$elapsed" \
-    --argjson timedOut "$timed_out" --argjson ownsStore "$owns_store" \
-    '{variant:$variant, version:$version, versionExit:$versionExit, startExit:$startExit, http:$http, asset:$asset, elapsedMs:$elapsedMs, timedOut:$timedOut, ownsStore:$ownsStore}' > "$cwd/result.json"
+    --argjson timedOut "$timed_out" --argjson ownsStore "$owns_store" --argjson peakRssKiB "$startup_peak_rss_kib" \
+    '{variant:$variant, version:$version, versionExit:$versionExit, startExit:$startExit, http:$http, asset:$asset, elapsedMs:$elapsedMs, timedOut:$timedOut, ownsStore:$ownsStore, peakRssKiB:$peakRssKiB}' > "$cwd/result.json"
 }
 
 mount_companion() {
@@ -198,12 +204,14 @@ if [[ ${1:-} == --namespace ]]; then
 fi
 
 qualification=baseline
+mode=jit
+if [[ ${1:-} == --aot ]]; then mode=aot; shift; fi
 case ${1:-} in
   --recovery-zfs) qualification=recovery; shift ;;
   --codex-wire) qualification=codex; shift ;;
 esac
 [[ $(id -u) != 0 && $(uname -sm) == 'Linux x86_64' && $# == 2 ]] || {
-  echo 'Usage: compiled-core-smoke.sh [--recovery-zfs|--codex-wire] /absolute/path/to/bun /absolute/path/to/new-output-directory' >&2; exit 2;
+  echo 'Usage: compiled-core-smoke.sh [--aot] [--recovery-zfs|--codex-wire] /absolute/path/to/bun /absolute/path/to/new-output-directory' >&2; exit 2;
 }
 bun=$(realpath -e -- "$1")
 [[ -f $bun && -x $bun && $2 == /* && ! -e $2 && ! -L $2 ]] || exit 2
@@ -227,7 +235,7 @@ export TMPDIR="$out/tmp"
 cc -std=c99 -Wall -Wextra -Werror -fPIC -shared -o "$out/libnvidia-ml.so.1" scripts/qualification/compiled-core-nvml-fixture.c
 "$bun" --no-env-file scripts/qualification/compiled-core-identity.ts "$out/piclaw-assets/manifest.json" > "$out/identity.json"
 identity=$(jq -ec . "$out/identity.json")
-nice -n 10 "$bun" --no-env-file scripts/qualification/compiled-core-build.ts "$out" "$bun" > "$out/build.log" 2>&1
+nice -n 10 "$bun" --no-env-file scripts/qualification/compiled-core-build.ts "$out" "$bun" bun-linux-x64-baseline "$mode" > "$out/build.log" 2>&1 || { tail -100 "$out/build.log" >&2; exit 1; }
 nice -n 10 "$bun" --no-env-file build --compile --target=bun-linux-x64 --format=esm --bytecode \
   --define "__PICLAW_COMPILED_IDENTITY__=$identity" --no-compile-autoload-dotenv --no-compile-autoload-bunfig \
   --compile-executable-path="$bun" --outfile="$out/addon-probe" scripts/qualification/compiled-core-addon-probe.ts > "$out/addon-probe-build.log" 2>&1

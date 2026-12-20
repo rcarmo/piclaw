@@ -2,9 +2,9 @@ import { readFileSync, realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { listCompanionFiles } from "../../runtime/src/runtime/compiled-companion.js";
 
-const [out, bun, target = 'bun-linux-x64', ...extra] = process.argv.slice(2);
-if (!out || !bun || extra.length || (target !== 'bun-linux-x64' && target !== 'bun-linux-x64-baseline')) {
-  throw Error('Expected the output directory, pinned Bun executable and optional Linux x64 compile target');
+const [out, bun, target = 'bun-linux-x64', mode = 'jit', ...extra] = process.argv.slice(2);
+if (!out || !bun || extra.length || (mode !== 'jit' && mode !== 'aot') || (target !== 'bun-linux-x64' && target !== 'bun-linux-x64-baseline')) {
+  throw Error('Expected the output directory, pinned Bun executable and optional Linux x64 compile target and mode (jit or aot)');
 }
 const repo = resolve(import.meta.dir, "../..");
 process.chdir(repo);
@@ -17,10 +17,12 @@ const entrypoints = ["runtime/src/index.ts", "runtime/src/db/sqlite-checkpoint-w
   "runtime/durable-engine/src/sqlite-entry-reader-worker.ts"];
 const sharpLoader = realpathSync(resolve(repo, "node_modules/sharp/dist/sharp.mjs"));
 const companionModule = resolve(repo, "runtime/src/runtime/compiled-companion.ts");
+// Installed add-on code remains behind the existing verified loader.
+const aotOptions = mode === 'aot' ? { aot: true, aotAllowCodeFromDisk: true } : {};
 const build: Bun.BuildConfig = {
-  entrypoints, format: "esm", bytecode: true, naming: { entry: "[name].[ext]" }, metafile: true,
+  entrypoints, format: "esm", ...(mode === 'jit' ? { bytecode: true } : {}), naming: { entry: "[name].[ext]" }, metafile: true,
   define: { __PICLAW_COMPILED_IDENTITY__: identity },
-  compile: { target, outfile: resolve(out, "piclaw"), executablePath: bun,
+  compile: { ...aotOptions, target, outfile: resolve(out, "piclaw"), executablePath: bun,
     autoloadDotenv: false, autoloadBunfig: false },
   plugins: [{ name: "load verified Sharp binding", setup(builder) {
     builder.onLoad({ filter: /[/\\]sharp[/\\]dist[/\\]sharp\.mjs$/ }, ({ path }) => {
@@ -41,4 +43,4 @@ const result = await Bun.build(build);
 if (!result.success || !result.metafile) throw Error("Compiled Core build failed");
 await Bun.write(resolve(out, "build.json"), JSON.stringify(result.metafile));
 const quote = (arg: string) => `'${arg.replaceAll("'", "'\\''")}'`;
-await Bun.write(resolve(out, "build-command.txt"), `${[process.execPath, "--no-env-file", "scripts/qualification/compiled-core-build.ts", out, bun, target].map(quote).join(" ")}\n`);
+await Bun.write(resolve(out, "build-command.txt"), `${[process.execPath, "--no-env-file", "scripts/qualification/compiled-core-build.ts", out, bun, target, mode].map(quote).join(" ")}\n`);

@@ -7,14 +7,17 @@ import { assertBundledPiCli, buildWindowsInstallScript, parsePortableBuildOption
 
 const repoRoot = resolve(import.meta.dir, "../../..");
 
-test("AOT needs the experimental flag and defaults outside release artifacts", () => {
+test("JIT and AOT use explicit experimental variants outside release artifacts", () => {
   expect(parsePortableBuildOptions([])).toMatchObject({ experimentalAot: false, outputDir: join(repoRoot, "artifacts/release") });
   expect(() => parsePortableBuildOptions(["--compiled"])).toThrow("requires --experimental-aot");
   if (process.platform !== "linux" || process.arch !== "x64") {
     expect(() => parsePortableBuildOptions(["--experimental-aot"])).toThrow("requires Linux x64");
     return;
   }
-  expect(parsePortableBuildOptions(["--experimental-aot"])).toMatchObject({ experimentalAot: true, outputDir: join(repoRoot, "artifacts/experimental-aot") });
+  expect(parsePortableBuildOptions(["--experimental-aot"])).toMatchObject({ experimentalAot: true, compiledMode: "jit", outputDir: join(repoRoot, "artifacts/experimental-aot") });
+  expect(parsePortableBuildOptions(["--experimental-jit-linux"])).toMatchObject({ compiledMode: "jit" });
+  expect(parsePortableBuildOptions(["--experimental-aot-linux"])).toMatchObject({ compiledMode: "aot", outputDir: join(repoRoot, "artifacts/experimental-aot") });
+  expect(() => parsePortableBuildOptions(["--experimental-aot-linux", "--experimental-jit-linux"])).toThrow("Select one");
   expect(() => parsePortableBuildOptions(["--experimental-aot", "--bun-target", "linux-x64-baseline"])).toThrow("selects its own baseline Bun target");
 });
 

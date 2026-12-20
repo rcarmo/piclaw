@@ -6,7 +6,14 @@ The archive contains the server only. Use the existing portable for the bundled 
 
 ## Build and install
 
-Build from a checkout with pinned Bun and frozen root dependencies. The Make target requires `EXPERIMENTAL_AOT=1`. For a checkout with current Classic assets, the direct equivalent is `bun run release:build-portable --experimental-aot`. Both put the archive and its `.sha256` file in `artifacts/experimental-aot/` by default, outside the release output directory. The builder verifies the published digest of the downloaded Bun baseline executable. Installation does not download anything.
+Build from a checkout with pinned Bun and frozen root dependencies. Both experimental targets require `EXPERIMENTAL_AOT=1` and write outside the release directory.
+
+| Target | Compiler | Archive suffix |
+| --- | --- | --- |
+| `make portable-compiled-linux EXPERIMENTAL_AOT=1` | JIT with bundled bytecode | `-linux-x64-compiled.tar.gz` |
+| `make portable-aot-linux EXPERIMENTAL_AOT=1` | Bun machine-code AOT | `-linux-x64-compiled-aot.tar.gz` |
+
+With current Classic assets, run `bun run release:build-portable --experimental-jit-linux` or `--experimental-aot-linux` directly. The old `--experimental-aot` spelling still selects JIT bytecode. Both include the verified Sharp/libvips companion and preserve the existing add-on loader. AOT allows runtime code loading for installed add-ons through that loader. The builder verifies the downloaded Bun executable; installing the artifact requires no download.
 
 ```sh
 make portable-compiled-linux EXPERIMENTAL_AOT=1
