@@ -1,5 +1,5 @@
 import { Resvg, initWasm, type ResvgRenderOptions } from "@resvg/resvg-wasm";
-import { wasmPath, regularPath, boldPath, arabicPath, cjkPath } from "./svg-embedded-assets.mjs";
+import { wasmPath, regularPath, boldPath, arabicPath, cjkPath, devanagariPath, thaiPath } from "./svg-embedded-assets.mjs";
 import type { SvgRasterRequest } from "./svg-raster.js";
 
 const MAX_PIXELS = 16_000_000;
@@ -93,16 +93,17 @@ function renderText(request: Extract<SvgRasterRequest, { kind: "text" }>, option
 }
 
 function fontsFor(request: SvgRasterRequest) {
-  if (request.kind === "text") {
-    const paths = [regularPath, boldPath];
-    if (/\p{Script=Arabic}/u.test(request.text)) paths.push(arabicPath);
-    if (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(request.text)) paths.push(cjkPath);
-    return paths;
-  }
-  // Shape-only SVGs need no fonts. Text may be entity-encoded, so make both
-  // fallbacks available to the renderer for SVGs that contain text elements.
-  const markup = Buffer.from(request.bytes.buffer, request.bytes.byteOffset, request.bytes.byteLength).toString("utf8");
-  return /<(?:[\w.-]+:)?(?:text|textPath|tspan)(?=[\s/>])/.test(markup) ? [regularPath, boldPath, arabicPath, cjkPath] : [];
+  const text = request.kind === "text" ? request.text : Buffer.from(request.bytes.buffer, request.bytes.byteOffset, request.bytes.byteLength).toString("utf8");
+  if (request.kind !== "text" && !/<(?:[^\s<>/:]+:)?(?:text|textPath|tspan)(?=[\s/>])/.test(text)) return [];
+  // A character reference, entity or explicit fallback family can use a
+  // script not visible in the raw markup. Do not fetch any external fonts.
+  const escaped = request.kind !== "text" && /&#|<!ENTITY\b/.test(text);
+  const paths = [regularPath, boldPath];
+  if (escaped || /\p{Script=Arabic}|Noto Naskh Arabic/u.test(text)) paths.push(arabicPath);
+  if (escaped || /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]|Noto Sans CJK/u.test(text)) paths.push(cjkPath);
+  if (escaped || /\p{Script=Devanagari}|Noto Sans Devanagari/u.test(text)) paths.push(devanagariPath);
+  if (escaped || /\p{Script=Thai}|Noto Sans Thai/u.test(text)) paths.push(thaiPath);
+  return paths;
 }
 
 self.addEventListener("message", async ({ data }: MessageEvent<SvgRasterRequest>) => {

@@ -96,8 +96,10 @@ self.addEventListener("message", async ({ data }: MessageEvent<RasterCodecReques
     ResourceLimits.height = BigInt(MAX_EDGE);
     ResourceLimits.area = BigInt(data.maxPixels);
     ResourceLimits.disk = 0n;
-    ResourceLimits.memory = 128n * 1024n * 1024n;
-    ResourceLimits.maxMemoryRequest = 64n * 1024n * 1024n;
+    // The host reserves both decode slots for a camera-size workspace JPEG.
+    const camera = data.maxPixels > 16_000_000;
+    ResourceLimits.memory = (camera ? 256n : 128n) * 1024n * 1024n;
+    ResourceLimits.maxMemoryRequest = (camera ? 192n : 64n) * 1024n * 1024n;
     ResourceLimits.maxProfileSize = 5n * 1024n * 1024n;
     ResourceLimits.listLength = BigInt(MAX_FRAMES + 1);
     ResourceLimits.time = 5n;

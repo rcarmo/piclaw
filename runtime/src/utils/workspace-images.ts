@@ -2,7 +2,7 @@ import { closeSync, constants, fstatSync, linkSync, lstatSync, mkdirSync, mkdtem
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
 import type { ImageProcessParams } from "./image-operation-schema.js";
 import { detectRasterFormat, looksLikeSvg } from "./raster-format.js";
-import { runRasterCodec, type RasterFormat } from "./raster-codec.js";
+import { MAX_WORKSPACE_JPEG_PIXELS, runRasterCodec, type RasterFormat } from "./raster-codec.js";
 import { renderSvgPng } from "./svg-raster.js";
 import { MAX_PREVIEW_PIXELS } from "./bun-image-preview.js";
 
@@ -123,9 +123,15 @@ export async function processWorkspaceImage(options: { cwd: string; args: ImageP
       if (!args.text?.trim()) throw Error("Text overlay requires text");
       layer = { bytes: await renderSvgPng({ kind: "text", text: args.text, size: args.text_size ?? 24, color: args.text_color ?? "#FFFFFF" }, signal), input: "png" };
     }
+    let maxPixels = MAX_PREVIEW_PIXELS;
+    if (input === "jpeg") {
+      const { width, height } = await new Bun.Image(raw, { maxPixels: MAX_WORKSPACE_JPEG_PIXELS, autoOrient: false }).metadata();
+      if (width * height > MAX_WORKSPACE_JPEG_PIXELS) throw Error("Camera JPEG exceeds the workspace pixel budget");
+      if (width * height > MAX_PREVIEW_PIXELS) maxPixels = MAX_WORKSPACE_JPEG_PIXELS;
+    }
     check();
     const { input: _inputPath, output: _outputPath, overlay: _overlayPath, text: _text, ...fields } = args;
-    return runRasterCodec({ action: "edit", bytes, input, maxPixels: MAX_PREVIEW_PIXELS, format, layer, autoOrient,
+    return runRasterCodec({ action: "edit", bytes, input, maxPixels, format, layer, autoOrient,
       operation: { ...fields, action: name } }, signal);
   })();
   check();

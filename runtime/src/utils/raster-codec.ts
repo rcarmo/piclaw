@@ -26,6 +26,8 @@ export type RasterCodecResult = {
 };
 type Reply = { ok: true; result: RasterCodecResult } | { ok: false; phase: string };
 
+export const MAX_WORKSPACE_JPEG_PIXELS = 32_000_000;
+const MAX_PIXELS = 16_000_000;
 const MAX_WORKERS = 2;
 let active = 0;
 
@@ -34,9 +36,12 @@ export async function runRasterCodec(request: RasterCodecRequest, signal?: Abort
   signal?.throwIfAborted();
   const inputBytes = request.bytes.length + (request.action === "edit" ? request.layer?.bytes.length ?? 0 : 0);
   if (!request.bytes.length || inputBytes > 32 * 1024 * 1024) throw Error("Raster input exceeds the byte limit");
-  if (!Number.isSafeInteger(request.maxPixels) || request.maxPixels < 1 || request.maxPixels > 16_000_000) throw Error("Invalid raster pixel budget");
-  if (active >= MAX_WORKERS) throw Error("Raster workers are busy");
-  active++;
+  const maxAllowed = request.action === "edit" && request.input === "jpeg" ? MAX_WORKSPACE_JPEG_PIXELS : MAX_PIXELS;
+  if (!Number.isSafeInteger(request.maxPixels) || request.maxPixels < 1 || request.maxPixels > maxAllowed) throw Error("Invalid raster pixel budget");
+  // One camera-size decode reserves the budget of both normal workers.
+  const slots = request.maxPixels > MAX_PIXELS ? MAX_WORKERS : 1;
+  if (active + slots > MAX_WORKERS) throw Error("Raster workers are busy");
+  active += slots;
   try {
     const worker = new Worker(new URL("./raster-codec-worker.ts", import.meta.url).href, { smol: true });
     const abort = new AbortController();
@@ -57,5 +62,5 @@ export async function runRasterCodec(request: RasterCodecRequest, signal?: Abort
         worker.postMessage(request);
       });
     } finally { abort.abort(); worker.terminate(); }
-  } finally { active--; }
+  } finally { active -= slots; }
 }
