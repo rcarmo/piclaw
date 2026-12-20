@@ -119,6 +119,16 @@ for(const path of ['/agent/settings/mcp','/agent/settings/mcp/oauth/callback'])t
  await withAddonLocalRequest(request,async context=>{expect(context?.kind).toBe('operator');expect(context?.ownerId).toBe('default');principal={...operator,role:'member'};await expect(context!.listTargets()).rejects.toThrow('unavailable');});
  await withAddonLocalRequest(request,async context=>expect(context).toBeNull());
 });
+test('MCP App operation requests receive the exact operator admission',async()=>{
+ const path='/agent/mcp-app/operation';let principal:AuthenticatedPrincipal=operator;
+ const channel=createChannel({authGateway:{isInternalSecretEnabled:()=>false,getPrincipal:()=>principal}});
+ const request=new Request('https://example.com'+path,{method:'POST',headers:{origin:'https://example.com',host:'example.com'}});
+ expect(await enforceRequestGuards(channel,request,path,getRouteFlags(request,path))).toBeNull();
+ await withAddonLocalRequest(request,async context=>expect(context).toMatchObject({kind:'operator',ownerId:'default',workspaceId:expect.any(String)}));
+ const adjacent=new Request('https://example.com/agent/mcp-app/operation-other',{method:'POST',headers:{origin:'https://example.com',host:'example.com'}});
+ expect(await enforceRequestGuards(channel,adjacent,'/agent/mcp-app/operation-other',getRouteFlags(adjacent,'/agent/mcp-app/operation-other'))).toBeNull();
+ await withAddonLocalRequest(adjacent,async context=>expect(context).toBeNull());
+});
 test('native MCP operator admission cannot be borrowed by adjacent paths, internal access or failed CSRF',async()=>{
  for(const path of ['/agent/settings/mcp-other','/agent/settings/mcpx']){const request=new Request('https://example.com'+path),channel=createChannel({authGateway:{getPrincipal:()=>operator}});expect(await enforceRequestGuards(channel,request,path,getRouteFlags(request,path))).toBeNull();await withAddonLocalRequest(request,async context=>expect(context).toBeNull());}
  const path='/agent/settings/mcp',internal=new Request('https://example.com'+path),channel=createChannel({authGateway:{verifyInternalSecret:()=>true,getPrincipal:()=>operator}});expect(await enforceRequestGuards(channel,internal,path,getRouteFlags(internal,path))).toBeNull();await withAddonLocalRequest(internal,async context=>expect(context).toBeNull());
