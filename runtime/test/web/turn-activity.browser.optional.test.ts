@@ -354,6 +354,106 @@ browserTest('the reloading activity note stays inset inside the Working card', a
   }
 }, 20000);
 
+browserTest('long live activity opens and refreshes despite continuous status changes', async () => {
+  const page = await browser.newPage();
+  page.setDefaultTimeout(4000);
+  const base = `http://127.0.0.1:${server.port}`;
+  const first = Promise.withResolvers<void>(), second = Promise.withResolvers<void>();
+  let reads = 0;
+  await page.route('**/*', async route => {
+    const url = new URL(route.request().url());
+    if (url.origin !== base) return route.abort();
+    if (url.pathname !== '/agent/turn-activity' || url.searchParams.get('live') !== '1') return route.continue();
+    if (++reads === 1) {
+      await first.promise;
+      return route.fulfill({ json: liveActivity });
+    }
+    await second.promise;
+    return route.fulfill({ json: { ...liveActivity, steps: [...liveActivity.steps,
+      { id: 'text:23:0', kind: 'text', text: 'New committed step.', chars: 19 }] } });
+  });
+  try {
+    await page.goto(base);
+    await page.waitForFunction(() => Boolean((window as any).turnActivityFixture));
+    await page.evaluate(() => {
+      const fixture = (window as any).turnActivityFixture;
+      const started = Date.now() - 22 * 60 * 1000;
+      let entry = 20;
+      const publish = () => fixture.live({ turnId: 'long-turn', withStatusPane: true, status: {
+        type: 'tool_call', title: 'bash: long scan', tool_call_id: 'call-live', status: 'running',
+        activity_entry: entry++, started_at: new Date(started).toISOString(),
+      } });
+      publish();
+      fixture.stopActivityUpdates = () => clearInterval(timer);
+      const timer = setInterval(publish, 30);
+    });
+    const card = page.locator('.turn-activity.is-live');
+    const header = card.locator('.turn-activity-header');
+    await header.waitFor();
+    expect(await header.innerText()).toContain('Working · 22m');
+    const requested = page.waitForRequest(req => new URL(req.url()).searchParams.get('live') === '1', { timeout: 2000 });
+    if (await header.getAttribute('aria-expanded') === 'false') await header.press('Enter');
+    await requested;
+    // Status changes during a slow read should neither discard it nor start competing reads.
+    await page.waitForTimeout(400);
+    expect(reads).toBe(1);
+    first.resolve();
+    await card.locator('.turn-activity-tool-title', { hasText: 'bash: long scan' }).waitFor();
+    await page.evaluate(() => (window as any).turnActivityFixture.stopActivityUpdates());
+    second.resolve();
+    await card.getByText('New committed step.').waitFor();
+    await page.waitForTimeout(400);
+    expect(reads).toBe(2);
+    expect(await card.getByText('Loading…', { exact: true }).count()).toBe(0);
+  } finally {
+    first.resolve();
+    second.resolve();
+    await page.close();
+  }
+}, 20000);
+
+browserTest('long live activity reports read failures and retries without a status update', async () => {
+  const page = await browser.newPage();
+  page.setDefaultTimeout(4000);
+  const base = `http://127.0.0.1:${server.port}`;
+  let fail = true;
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    if (url.origin !== base) return route.abort();
+    if (url.pathname !== '/agent/turn-activity' || url.searchParams.get('live') !== '1') return route.continue();
+    return fail ? route.fulfill({ status: 404, json: { error: 'Not found' } }) : route.fulfill({ json: liveActivity });
+  });
+  try {
+    await page.goto(base);
+    await page.waitForFunction(() => Boolean((window as any).turnActivityFixture));
+    await page.evaluate(() => {
+      const fixture = (window as any).turnActivityFixture;
+      fixture.publishLongActivity = (entry: number) => fixture.live({ turnId: 'long-turn', withStatusPane: true, status: {
+        type: 'tool_call', tool_call_id: 'call-live', status: 'running', activity_entry: entry,
+      } });
+      fixture.publishLongActivity(20);
+    });
+    const card = page.locator('.turn-activity.is-live');
+    const header = card.locator('.turn-activity-header');
+    await header.waitFor();
+    if (await header.getAttribute('aria-expanded') === 'false') await header.press('Enter');
+    const retry = card.getByRole('button', { name: 'Retry', exact: true });
+    await retry.waitFor();
+    expect(await card.getByText('Loading…', { exact: true }).count()).toBe(0);
+    fail = false;
+    await retry.click();
+    const step = card.locator('.turn-activity-tool-title', { hasText: 'bash: long scan' });
+    await step.waitFor();
+    expect(await retry.count()).toBe(0);
+    fail = true;
+    await page.evaluate(() => (window as any).turnActivityFixture.publishLongActivity(21));
+    await retry.waitFor();
+    expect(await step.isVisible()).toBe(true);
+  } finally {
+    await page.close();
+  }
+}, 20000);
+
 browserTest('committed reasoning and the current native preview each appear once in Working', async () => {
   using database = new Database(':memory:');
   database.exec(`CREATE TABLE piclaw_durable_bindings_v1(operation_id,source_id,chat_jid,conversation_id,submission_id);

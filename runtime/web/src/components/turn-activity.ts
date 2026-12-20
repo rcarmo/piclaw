@@ -507,26 +507,57 @@ export function LiveTurnActivity({ chatJid, status, draft, thought, turnId, stat
     const active = isLiveTurnActive(status, draft, thought);
     const [expanded, setExpanded] = useState(liveExpandedPreference);
     const [activity, setActivity] = useState(null);
+    const [readFailed, setReadFailed] = useState(false);
     const [now, setNow] = useState(() => Date.now());
+    const refreshActivity = useRef<(() => void) | null>(null);
 
-    useEffect(() => { setActivity(null); }, [turnId, chatJid]);
+    useEffect(() => { setActivity(null); setReadFailed(false); }, [turnId, chatJid]);
     useEffect(() => {
         if (!active) return undefined;
         const timer = setInterval(() => setNow(Date.now()), 1000);
         return () => clearInterval(timer);
     }, [active]);
 
-    // Refetch the committed steps when the visible activity changes, only while open.
-    const signature = JSON.stringify([turnId, status?.type, status?.tool_call_id, status?.status, status?.phase, status?.activity_entry, status?.optimizer_activity_entry,
-        (status?.active_tools || []).map((tool) => [tool?.tool_call_id, tool?.status])]);
+    // Status changes coalesce into one follow-up read, not cancellation of
+    // the current one. Only leaving this open turn ends its request lifetime.
     useEffect(() => {
         if (!active || !expanded) return undefined;
-        let cancelled = false;
-        const timer = setTimeout(() => {
-            getTurnActivity(chatJid, null).then((next) => { if (!cancelled) setActivity(next); }).catch((error) => { console.debug('[turn-activity] Live activity unavailable; retrying on the next change.', error); });
-        }, 300);
-        return () => { cancelled = true; clearTimeout(timer); };
-    }, [active, expanded, signature, chatJid]);
+        const lifetime = new AbortController();
+        let scheduled: ReturnType<typeof setTimeout> | undefined;
+        let inFlight = false, dirty = false;
+        const refresh = () => {
+            if (lifetime.signal.aborted || scheduled !== undefined) return;
+            if (inFlight) { dirty = true; return; }
+            scheduled = setTimeout(async () => {
+                scheduled = undefined;
+                inFlight = true;
+                try {
+                    const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(45000)]);
+                    const next = await getTurnActivity(chatJid, null, null, 0, 0, signal);
+                    if (!next) throw new Error('Empty live activity response');
+                    if (lifetime.signal.aborted) return;
+                    setActivity(next);
+                    setReadFailed(false);
+                } catch (error) {
+                    if (lifetime.signal.aborted) return;
+                    setReadFailed(true);
+                    console.debug('[turn-activity] Could not load live activity.', error);
+                } finally {
+                    inFlight = false;
+                    if (dirty) { dirty = false; refresh(); }
+                }
+            }, 300);
+        };
+        refreshActivity.current = refresh;
+        return () => {
+            refreshActivity.current = null;
+            clearTimeout(scheduled);
+            lifetime.abort();
+        };
+    }, [active, expanded, chatJid, turnId]);
+    const signature = JSON.stringify([status?.type, status?.tool_call_id, status?.status, status?.phase, status?.activity_entry, status?.optimizer_activity_entry,
+        (status?.active_tools || []).map((tool) => [tool?.tool_call_id, tool?.status])]);
+    useEffect(() => { refreshActivity.current?.(); }, [active, expanded, chatJid, turnId, signature]);
 
     const draftText = previewText(draft);
     const renderedDraft = useMemo(() => {
@@ -577,7 +608,8 @@ export function LiveTurnActivity({ chatJid, status, draft, thought, turnId, stat
                                     ? html`<${ToolStep} key=${step.id} step=${step} chatJid=${chatJid} messageId=${null} live=${true} liveOutput=${liveOutputs.get(step.tool.call_id) || ''} />`
                                     : html`<${TextStep} key=${step.id} step=${step} chatJid=${chatJid} messageId=${null} />`)}
                                 ${showThinkingTail && html`<li class="turn-activity-step turn-activity-thinking turn-activity-live-thinking"><div class="turn-activity-markdown">${thinkingTail}</div></li>`}
-                                ${!activity && html`<li class="turn-activity-step"><span class="turn-activity-note">Loading…</span></li>`}
+                                ${readFailed ? html`<li class="turn-activity-step"><span class="turn-activity-note is-error">Could not load live activity.</span> <button type="button" class="turn-activity-more" onClick=${() => refreshActivity.current?.()}>Retry</button></li>`
+                                    : !activity && html`<li class="turn-activity-step"><span class="turn-activity-note">Loading…</span></li>`}
                             </ol>
                         `}
                     </div>
