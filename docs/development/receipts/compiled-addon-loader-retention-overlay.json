@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "sourceParent": "f79760d9279341ef77a324ef4d7b34ce2bed0c27",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/classic-live-activity-retention-overlay.json",
+  "previousOverlaySha256": "e47d6e8c2b811333af847ae1e6d78599580df6df9a8c71f473a7336cbca7fc29",
+  "scope": "Preserve installed resource-only add-ons and native dependencies in compiled Core.",
+  "rows": [
+    {
+      "path": "runtime/durable-engine/src/host-extension-catalog.ts",
+      "beforeSha256": "300dcd2a70f10bbf2a0a6d42ec7a99ff5de30af303cdbc06580decf112e68b0a",
+      "afterSha256": "5b0f6705fc8f50cabb69d4137d05f4d151c0666e968676e95f92f6563b688274",
+      "purpose": "Skip resource-only package.json entries and preserve explicit qualified native package paths in compiled add-on loading."
+    }
+  ]
+}
