@@ -5,6 +5,7 @@
  * link preview images, and attachment thumbnails.
  */
 
+import { encodeBunImagePreview, MAX_PREVIEW_PIXELS, usesBunImagePreview } from "./bun-image-preview.js";
 import { createLogger, debugSuppressedError } from "./logger.js";
 import type sharp from "sharp";
 
@@ -15,6 +16,7 @@ export interface ResizeOptions {
   maxHeight?: number;
   quality?: number;
   format?: "webp" | "jpeg" | "png";
+  limitInputPixels?: number;
 }
 
 export interface ProcessedImage {
@@ -47,11 +49,12 @@ export async function resizeImage(
     maxHeight = 800,
     quality = 80,
     format = "webp",
+    limitInputPixels,
   } = options;
 
   try {
     const sharp = await getSharp();
-    const pipeline = sharp(Buffer.from(input))
+    const pipeline = sharp(Buffer.from(input), { limitInputPixels })
       .rotate() // auto-rotate from EXIF
       .resize(maxWidth, maxHeight, {
         fit: "inside",
@@ -123,6 +126,38 @@ export async function processAvatar(
   });
 }
 
+const MAX_ACTIVE_PREVIEWS = 2;
+const MAX_WAITING_PREVIEWS = 4;
+let activePreviews = 0;
+const waitingPreviews: Array<() => void> = [];
+
+/** Share the decode budget between thumbnail and link-preview requests. */
+export async function resizeWebpPreview(
+  input: Buffer,
+  width: number,
+  height: number,
+  quality: number,
+): Promise<ProcessedImage | null> {
+  if (activePreviews < MAX_ACTIVE_PREVIEWS) activePreviews++;
+  else {
+    if (waitingPreviews.length >= MAX_WAITING_PREVIEWS) return null;
+    await new Promise<void>(resolve => waitingPreviews.push(resolve));
+  }
+  try {
+    if (usesBunImagePreview(input)) return await encodeBunImagePreview(input, width, height, quality);
+    // Keep previously supported uncommon formats on Sharp. A failed or
+    // oversized Bun decode must not be retried on an alternate decoder.
+    return await resizeImage(input, { maxWidth: width, maxHeight: height, quality, limitInputPixels: MAX_PREVIEW_PIXELS });
+  } catch (error) {
+    debugSuppressedError(log, "Preview image processing failed; returning null.", error);
+    return null;
+  } finally {
+    const next = waitingPreviews.shift();
+    if (next) next();
+    else activePreviews--;
+  }
+}
+
 /**
  * Optimize a link preview OG image: resize to timeline-friendly dimensions.
  * Returns null if processing fails.
@@ -131,10 +166,5 @@ export async function optimizeLinkPreviewImage(
   input: Buffer | Uint8Array,
   options: { maxWidth?: number; quality?: number } = {},
 ): Promise<ProcessedImage | null> {
-  return resizeImage(input, {
-    maxWidth: options.maxWidth ?? 400,
-    maxHeight: 400,
-    quality: options.quality ?? 75,
-    format: "webp",
-  });
+  return resizeWebpPreview(Buffer.isBuffer(input) ? input : Buffer.from(input), options.maxWidth ?? 400, 400, options.quality ?? 75);
 }
