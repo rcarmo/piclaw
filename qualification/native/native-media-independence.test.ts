@@ -14,7 +14,7 @@ import { Harness, createRegistry, type ConversationId, type EntryId, type EntryR
 import { createModels } from '../../runtime/durable-engine/qualification/ai.js';
 import { context } from './src/fixture.js';
 import { get } from 'node:http';
-import { existsSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, readlinkSync, readdirSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Database } from 'bun:sqlite';
 import { attachMediaToMessageInDatabase, createMediaInDatabase } from '../../runtime/src/db/media.js';
@@ -282,6 +282,21 @@ applicationTest('authenticated workspace ranges preserve bytes and authority on 
         const resume = await get('range.bin', undefined, {validator:'"old"'});
         expect(resume.status).toBe(200);
         expect(await resume.text()).toBe('changed');
+        if (process.platform === 'linux') {
+          truncateSync(payload, 32 * 1024 * 1024);
+          const abort = new AbortController();
+          const transfer = await get('range.bin', 'bytes=0-', {signal:abort.signal});
+          expect(transfer.status).toBe(206);
+          const reader = transfer.body!.getReader();
+          const first = await reader.read();
+          expect(first.done).toBe(false);
+          expect(first.value!.byteLength).toBeLessThan(32 * 1024 * 1024);
+          abort.abort();
+          await reader.cancel().catch(() => undefined);
+          await f.until(() => !readdirSync('/proc/self/fd').some(fd => {
+            try { return readlinkSync(`/proc/self/fd/${fd}`) === payload; } catch { return false; }
+          }));
+        }
       } finally {server.stop(true);}
     }
   } finally {await f.close();}
