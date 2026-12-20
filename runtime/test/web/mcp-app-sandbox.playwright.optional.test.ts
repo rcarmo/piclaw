@@ -90,11 +90,18 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) for (const al
             send({id:'cyclic',method:'ping',params:cyclic});
             send({id:'bad-mode',method:'ui/request-display-mode',params:{mode:'other'}});
             send({id:'denied-mode',method:'ui/request-display-mode',params:{mode:'fullscreen'}});
+            send({id:'link-policy',method:'ui/open-link',params:{url:'https://example.test'}});
+            send({id:'message-policy',method:'ui/message',params:{role:'user',content:{type:'text',text:'private'}}});
+            send({id:'context-policy',method:'ui/update-model-context',params:{content:[{type:'text',text:'private'}]}});
+            for(let index=0;index<70;index++)send({method:'notifications/message',params:{level:'info',logger:'fixture',data:'private log payload'}});
             send({id:'ping-barrier',method:'ping'});
           }
           if (rpc.id === 2) document.body.dataset.effectDenied = String(rpc.error?.code === -32603);
           if (rpc.id === 'bad-mode') document.body.dataset.invalidMode = String(rpc.error?.code === -32602);
           if (rpc.id === 'denied-mode') document.body.dataset.resultingMode = rpc.result?.mode;
+          if (rpc.id === 'link-policy') document.body.dataset.linkPolicy=String(rpc.error?.message==='Link opening is disabled by host policy');
+          if (rpc.id === 'message-policy') document.body.dataset.messagePolicy=String(rpc.error?.message==='App message sending is disabled by host policy');
+          if (rpc.id === 'context-policy') document.body.dataset.contextPolicy=String(rpc.error?.message==='App model-context updates are disabled by host policy');
           if (rpc.id === 'ping-barrier' && rpc.result) document.body.dataset.ping = 'ok';
           if (rpc.method === 'ui/resource-teardown') send({id:rpc.id,result:{}});
         });
@@ -115,7 +122,15 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) for (const al
     });
     const app = page.frameLocator('iframe[title="MCP App"]').frameLocator('iframe[title="MCP App"]').locator('body[data-effect-denied=true][data-ping=ok]');
     await app.waitFor({ timeout: 8000 });
-    expect(await page.evaluate(() => (window as any).fixturePacketIds)).toEqual(['bad-mode', 'denied-mode', 'ping-barrier']);
+    expect(await page.evaluate(() => (window as any).fixturePacketIds)).toEqual(['bad-mode', 'denied-mode', 'link-policy', 'message-policy', 'context-policy', 'ping-barrier']);
+    const logMetadata=page.locator('[data-mcp-log-count="64"]');
+    await logMetadata.waitFor();
+    expect(await logMetadata.getAttribute('data-mcp-log-level')).toBe('info');
+    expect(await page.locator('body').textContent()).not.toContain('private log payload');
+    expect(await page.locator('body').textContent()).not.toContain('private');
+    expect(await app.getAttribute('data-link-policy')).toBe('true');
+    expect(await app.getAttribute('data-message-policy')).toBe('true');
+    expect(await app.getAttribute('data-context-policy')).toBe('true');
     expect(await app.getAttribute('data-invalid-mode')).toBe('true');
     expect(await app.getAttribute('data-resulting-mode')).toBe('inline');
     expect(await app.textContent()).toBe(JSON.stringify({ parentReadable: false, reached: false, external: [true, false, false], compiled: allowLocalDynamicCode, args: { label: 'a' }, reply: 'result a' }));
