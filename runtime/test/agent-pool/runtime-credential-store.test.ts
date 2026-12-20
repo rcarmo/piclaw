@@ -5,7 +5,7 @@ import type { CredentialStore } from "@earendil-works/pi-ai";
 import { captureCredentialStorageFailure, createRuntimeCredentialStore } from "../../src/agent-pool/runtime-credential-store.js";
 import { CredentialStorageFullError } from "../../src/agent-pool/credential-storage-full.js";
 import { classifyOpaqueAgentFailure } from "../helpers/recovery-classification.js";
-import { FileCredentialStore } from "../../src/agent-pool/credential-store.js";
+import { FileCredentialStore, isTransientOAuthRefreshError } from "../../src/agent-pool/credential-store.js";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -15,6 +15,11 @@ beforeEach(() => { logs.length = 0; addLogSink(sink); });
 afterEach(() => { removeLogSink(sink); });
 
 const sentinel = "PRIVATE-CREDENTIAL-ERROR-SENTINEL";
+test("OAuth retry recognizes a socket cause but not an authoritative DNS no-data response", () => {
+  expect(isTransientOAuthRefreshError(new Error("request failed", { cause: { code: "EHOSTUNREACH" } }))).toBe(true);
+  expect(isTransientOAuthRefreshError(new TypeError("fetch failed", { cause: { code: "ENODATA" } }))).toBe(false);
+});
+
 const genericError = "Model credential resolution unavailable.";
 const storageError = "Model credential storage unavailable.";
 for (const [name, thrown, expected, category] of [
@@ -101,6 +106,8 @@ for (const [thrown, category, code, status] of [
   [{ code: "ECONNRESET", message: sentinel }, "transient_oauth", "ECONNRESET", undefined],
   [{ code: "EAI_AGAIN", message: sentinel }, "transient_oauth", "EAI_AGAIN", undefined],
   [{ code: "ENETUNREACH", message: sentinel }, "transient_oauth", "ENETUNREACH", undefined],
+  [new Error(sentinel, { cause: { code: "EHOSTUNREACH" } }), "transient_oauth", "EHOSTUNREACH", undefined],
+  [new TypeError("fetch failed", { cause: { code: "ENODATA" } }), "unknown", "ENODATA", undefined],
   [{ status: 503, error_description: sentinel }, "transient_oauth", undefined, 503],
   [{ status: 403, message: sentinel }, "unknown", undefined, 403],
   [{ code: "invalid_grant", message: sentinel }, "auth_rejected", "invalid_grant", undefined],

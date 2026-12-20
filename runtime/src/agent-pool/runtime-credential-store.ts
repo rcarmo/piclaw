@@ -4,6 +4,7 @@ import { isTransientOAuthRefreshError } from "./credential-store.js";
 import { CredentialStorageFullError } from "./credential-storage-full.js";
 
 import { createLogger } from "../utils/logger.js";
+import { isRetryableSocketCode } from "../utils/network-error-code.js";
 
 const log = createLogger("agent-pool.runtime-credential-store");
 const storageFailure = new AsyncLocalStorage<{ diskFull: boolean }>();
@@ -26,7 +27,6 @@ const storageCodes: Record<string, Category> = {
   ENOSPC: "storage_io", EIO: "storage_io", EROFS: "storage_io",
   ENOENT: "storage_io", ENOTDIR: "storage_io", EISDIR: "storage_io", ELOOP: "storage_io", EMFILE: "storage_io", ENFILE: "storage_io",
 };
-const networkCodes = new Set(["ECONNRESET", "ECONNREFUSED", "ETIMEDOUT", "ENOTFOUND", "EAI_AGAIN", "ENETUNREACH"]);
 const authCodes = new Set(["invalid_grant", "invalid_client", "unauthorized_client", "access_denied"]);
 const statuses = new Set([400, 401, 403, 408, 425, 429, 500, 502, 503, 504]);
 
@@ -63,7 +63,7 @@ function classifyFailure(error: unknown, signal?: AbortSignal, fromCallback = fa
       if (typeof rawCode === "string") {
         if (Object.hasOwn(storageCodes, rawCode) && !(fromCallback && rawCode === "ENOSPC"))
           return { category: storageCodes[rawCode]!, code: rawCode };
-        if (networkCodes.has(rawCode) || authCodes.has(rawCode)) code = rawCode;
+        if (isRetryableSocketCode(rawCode) || rawCode === "ENODATA" || authCodes.has(rawCode)) code = rawCode;
       }
       for (const key of ["status", "statusCode"]) {
         const value = dataProperty(current, key);
@@ -81,7 +81,7 @@ function classifyFailure(error: unknown, signal?: AbortSignal, fromCallback = fa
     }
     // The existing helper can inspect throwing properties; pass only our private
     // primitive snapshot, and keep its failure inside this sanitizing boundary.
-    if (status !== 400 && status !== 403 && ((code && networkCodes.has(code)) || isTransientOAuthRefreshError([detail, code, status].filter(value => value !== undefined).join(" | ")))) {
+    if (code !== "ENODATA" && status !== 400 && status !== 403 && ((code && isRetryableSocketCode(code)) || isTransientOAuthRefreshError([detail, code, status].filter(value => value !== undefined).join(" | ")))) {
       return { category: "transient_oauth", ...(code ? { code } : {}), ...(status ? { status } : {}) };
     }
     return { category: "unknown", ...(code ? { code } : {}), ...(status ? { status } : {}) };

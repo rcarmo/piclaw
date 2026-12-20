@@ -8,6 +8,7 @@ import lockfile from "proper-lockfile";
 
 import { getPiclawAgentDir } from "../core/agent-dir.js";
 import { createLogger } from "../utils/logger.js";
+import { readSocketErrorCode } from "../utils/network-error-code.js";
 
 const log = createLogger("agent-pool.credential-store");
 
@@ -130,6 +131,8 @@ export function isTransientOAuthRefreshError(error: unknown): boolean {
   if (/invalid[_ -]?grant|invalid[_ -]?client|unauthorized[_ -]?client|access[_ -]?denied|refresh token[^|]*(?:expired|revoked|invalid)|\b(?:400|401|403)\b/i.test(detail)) {
     return false;
   }
+  const socketCode = readSocketErrorCode(error);
+  if (socketCode !== undefined) return socketCode !== "ENODATA";
   return /\b(?:408|425|429|500|502|503|504)\b|fetch failed|network(?: error)?|socket hang up|econnreset|econnrefused|etimedout|enotfound|timed? out|timeout|temporar(?:y|ily)|rate limit|too many requests|overloaded|service unavailable|bad gateway|gateway timeout/i.test(detail);
 }
 
