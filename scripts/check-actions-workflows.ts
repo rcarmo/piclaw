@@ -177,8 +177,11 @@ expectEqual(integrationRunner.split(hostStage).length, 2, "Integration must run 
 expectTrue(integrationRunner.indexOf(hostStage) < integrationRunner.indexOf("const staticChecks") &&
   integrationRunner.indexOf(hostStage) < integrationRunner.indexOf("const hasDocker"),
   "The shared host suite must run outside advisory checks and Docker/Playwright skip handling.");
-expectTrue(/\bbun test\b[^\n]*\s--isolate(?:\s|$)/.test(pkg.scripts["ci:fast:tests"]),
+expectTrue(/\bbun test\b[^\n]*\s--isolate(?:\s|$)/.test(pkg.scripts["ci:fast:tests:serial"]),
   "The shared host suite must isolate Bun test files, not just run them serially.");
+const hostedHostRunner = readFileSync(resolve(ROOT, "runtime/scripts/host-test-shards.ts"), "utf8");
+expectEqual(pkg.scripts["ci:fast:tests"], "bun run runtime/scripts/host-test-shards.ts", "Host CI must use the bounded shard runner.");
+expectTrue(hostedHostRunner.includes("\"--isolate\", \"--max-concurrency=1\", \"--files-from\""), "Hosted shards must preserve per-file isolation and serial work inside each shard.");
 
 const publish = workflow("publish.yml");
 checkPublishSmokeGate(publish);
