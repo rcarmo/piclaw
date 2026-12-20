@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "sourceParent": "3d3d3a8ed4e2a1efc02cf4f0f73e0c61b079d94c",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/bun-1.5-network-retention-overlay.json",
+  "previousOverlaySha256": "0ba5ef8a58b21df329e3667ee7730df68e8007bb5fa240584f4d5e109c42d4e7",
+  "scope": "Add bounded existing Graphite provider and SQLite latency aggregates without changing the historical expense removal or live runtime approval.",
+  "rows": [
+    {
+      "path": "runtime/durable-engine/src/default-application-runtime.ts",
+      "beforeSha256": "9443db54a695cb76e3071e4cbf381ba7f6f9de8a465ef4e1b363fa866ff8a662",
+      "afterSha256": "51c6350b700fc14ab4d259e294e9bde84f04f649d075bd257f646f1983f27c47",
+      "purpose": "Bind only optional Graphite observation to the existing installed add-on configuration and lifecycle."
+    },
+    {
+      "path": "runtime/durable-engine/src/host-extension-catalog.ts",
+      "beforeSha256": "d195435b9cfcd1a55078fe0e210bd0cba21d39dddda3ac10b79c2b946ada9ce6",
+      "afterSha256": "300dcd2a70f10bbf2a0a6d42ec7a99ff5de30af303cdbc06580decf112e68b0a",
+      "purpose": "Capture the verified existing Graphite metric writer without granting new runtime authority."
+    },
+    {
+      "path": "runtime/durable-engine/src/host-models.ts",
+      "beforeSha256": "cb3e9853974bd14b183d9432d8059108ffcd2b6d61368de34620694d94b1f08f",
+      "afterSha256": "6742234054f63589e9e2decfa00c47ef57e52a1559268b4779b88c0beeb9cfe0",
+      "purpose": "Scope outbound diagnostics to physical provider stream setup without changing request authority, options or retries."
+    }
+  ]
+}

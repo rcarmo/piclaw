@@ -1,3 +1,4 @@
+import { observeProviderTransport } from "./runtime-latency.js";
 import type { HostCodexModelServices } from "./host-codex-model-services.js";
 import { createLogger } from "../../src/utils/logger.js";
 import { captureCredentialStorageFailure } from "../../src/agent-pool/runtime-credential-store.js";
@@ -495,9 +496,9 @@ export function createHostModels(
             ? transformMessages([message], model)[0]! : message);
         const providerContext = codex ? codex.context(request) : request;
         phase = "provider";
-        const stream = credentials.run(() => simple
+        const stream = observeProviderTransport(() => credentials.run(() => simple
           ? hostModelRuntime120.streamSimple(physical, providerContext, hostOptions)
-          : hostModelRuntime120.stream(physical, providerContext, hostOptions));
+          : hostModelRuntime120.stream(physical, providerContext, hostOptions)));
         providerResult = stream;
         let terminalReason: Extract<AssistantMessageEvent, { type: "done" }>["reason"] | undefined;
         for await (const event of stream) {
