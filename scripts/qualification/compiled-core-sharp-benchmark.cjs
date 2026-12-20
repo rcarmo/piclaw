@@ -62,8 +62,9 @@ async function main() {
   for (let i = 0; i < count; i += concurrency) {
     await Promise.all(Array.from({ length: concurrency }, async () => {
       const entry = performance.now();
-      outputBytes += await invoke();
+      const size = await invoke();
       latencies.push(performance.now() - entry);
+      outputBytes += size;
     }));
   }
   const wallMs = performance.now() - start;
