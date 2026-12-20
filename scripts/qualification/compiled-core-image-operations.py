@@ -23,6 +23,8 @@ def prepare(root):
     exif[270] = 'Piclaw fixture'
     icc = ImageCms.ImageCmsProfile(ImageCms.createProfile('sRGB')).tobytes()
     base.convert('RGB').save(root / 'profiled.jpg', exif=exif, icc_profile=icc, dpi=(144, 144), progressive=True)
+    # Ordinary 24 MP camera geometry; keep the fixture small on disk.
+    Image.new('RGB', (6000, 4000), (38, 158, 215)).save(root / 'camera.jpg', quality=85)
     red = Image.new('RGB', (32, 24), 'red')
     blue = Image.new('RGB', (32, 24), 'blue')
     for suffix in ('gif', 'webp', 'tiff'):
@@ -33,7 +35,8 @@ def prepare(root):
     sheet.save(root / 'sheet.png')
     svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="2in" height="1in" viewBox="0 0 200 100">'
            '<text x="8" y="60" font-size="36" font-family="sans-serif">{text}</text></svg>')
-    scripts = [('latin', 'Olá'), ('cjk', '漢字'), ('cjk-alt', '中文'), ('arabic', 'العربية'), ('arabic-alt', 'الكلمات'), ('mixed', 'Olá 漢字 العربية')]
+    scripts = [('latin', 'Olá'), ('cjk', '漢字'), ('cjk-alt', '中文'), ('arabic', 'العربية'), ('arabic-alt', 'الكلمات'),
+               ('devanagari', 'कदम'), ('devanagari-alt', 'नगर'), ('thai', 'ภาษา'), ('thai-alt', 'สยาม'), ('mixed', 'Olá 漢字 العربية')]
     for name, text in scripts:
         (root / f'{name}.svg').write_text(svg.format(text=text), encoding='utf-8')
     cases = []
@@ -45,6 +48,8 @@ def prepare(root):
         cases.append(request)
 
     case('info')
+    case('camera-metadata', 'metadata', 'camera.jpg')
+    case('camera-thumbnail', 'resize', 'camera.jpg', 'webp', width=320, height=320, strip_metadata=True)
     case('metadata', source='profiled.jpg')
     case('orientation', 'resize', 'profiled.jpg', width=100, height=100, strip_metadata=True)
     case('keep-profiles', 'convert', 'profiled.jpg', 'jpeg', strip_metadata=False)
@@ -165,7 +170,7 @@ def compare(root):
                 if max(after['mean_absolute_channel_delta'][:3]) > 8 or delta.getchannel('A').getextrema()[1] != 0:
                     regressions.append(f'{case}: material pixel or alpha difference')
         print(json.dumps({'id': case, 'supported': before, 'portable': after}))
-    for script in ('cjk', 'arabic'):
+    for script in ('cjk', 'arabic', 'devanagari', 'thai'):
         def equal_masks(variant):
             paths = [root / variant / f'svg-{script}{suffix}.png' for suffix in ('', '-alt')]
             if not all(path.exists() for path in paths):

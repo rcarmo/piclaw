@@ -253,7 +253,7 @@ The legacy `introspect_sql` executor is retired. Native conversations do not reg
   ![ECharts treemap widget example](echarts-treemap-widget.png)
 - `open_workspace_file` — ask the active web UI to open a workspace file in an editor tab or popout window; popout requests are blocked on small viewports so the agent does not force unusable layouts
 - `image_help` — native image operation index, focused parameter help and reusable recipes. It does not open or modify image files.
-- `image_process` — native still JPEG/PNG/WebP inspection, resize, conversion, optimization, rotation and flip. Only advertised operations are supported. Output defaults to a new file beside the input; use `overwrite: true` to replace an existing file.
+- `image_process` — workspace image inspection and editing for JPEG, PNG, WebP, GIF, TIFF, AVIF and SVG input. Use `image_help` for the supported operations and recipes, including transparency, overlays and GIF workflows. Output defaults to a new path beside the input. File replacement requires `overwrite: true`. SVG text uses bundled fonts; results do not depend on host-installed fonts.
 - `exec_batch` — run multiple shell commands and return concise summaries for each
 - `powershell` — Windows-only replacement for the default shell tool; active instead of `bash` on Windows hosts
 - `bun_run` — run a workspace Bun script directly when permitted by the current SDK execution scope
