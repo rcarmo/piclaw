@@ -830,7 +830,7 @@ test('removal/retention witness binds every original Core path through explicit 
  expect(imageTools.previousOverlay).toBe("docs/development/receipts/bun-1.5-latency-retention-overlay.json");
  expect(imageTools.previousOverlaySha256).toBe(sha(readFileSync(resolve(root,imageTools.previousOverlay))));
  const imageToolsRows=indexRows<Change>(imageTools);
- expect([...imageToolsRows.keys()]).toEqual([defaultRuntimePath]);
+ expect([...imageToolsRows.keys()]).toEqual(["docs/tools-and-skills.md",defaultRuntimePath,"runtime/src/extensions/tool-capabilities.ts"]);
  expect([...bunLatencyRows.keys()]).toEqual(["runtime/durable-engine/src/default-application-runtime.ts","runtime/durable-engine/src/host-extension-catalog.ts","runtime/durable-engine/src/host-models.ts"]);
  expect([...bunNetworkRows.keys()]).toEqual(["runtime/durable-engine/src/host-model-failure.ts"]);
  expect([...mcpAppConsentRows.keys()]).toEqual(["runtime/durable-engine/src/default-application-runtime.ts"]);
