@@ -1,8 +1,8 @@
+import { fixturePng, inspectFixtureImage } from "../fixtures/raster.js";
 // Self-isolating: forces PICLAW_DB_IN_MEMORY=1 via shared test helpers
 import "../helpers.js";
 
 import { beforeAll, describe, expect, test } from "bun:test";
-import sharp from "sharp";
 import { getDb, initDatabase } from "../../src/db/connection.js";
 import { handleTurnActivity } from "../../src/channels/web/handlers/turn-activity.js";
 import { projectTurnActivity, toolResultImage } from "../../src/channels/web/agent/turn-activity.js";
@@ -30,7 +30,7 @@ beforeAll(async () => {
   db.prepare("INSERT OR IGNORE INTO chats(jid, name) VALUES (?, ?)").run(chat, chat);
   replyId = String(db.prepare(`INSERT INTO messages(id, chat_jid, sender, sender_name, content, timestamp, is_from_me, is_bot_message, is_terminal_agent_reply)
     VALUES ('native-answer:inc:7:8', ?, 'web-agent', 'agent', 'Seen.', '2026-11-11T00:00:00.000Z', 0, 1, 1)`).run(chat).lastInsertRowid);
-  large = (await sharp({ create: { width: 1600, height: 800, channels: 3, background: "#c03030" } }).png().toBuffer()).toString("base64");
+  large = (fixturePng(1600, 800, "#c03030")).toString("base64");
 });
 const previews = () => getDb().query("SELECT i.message_rowid, i.ref, m.content_type, json_extract(m.metadata, '$.cache_kind') AS kind FROM message_inline_media i JOIN media m ON m.id = i.media_id WHERE i.kind = 'tool_image' ORDER BY i.ref").all();
 const mediaCount = () => (getDb().query("SELECT COUNT(*) AS n FROM media").get() as { n: number }).n;
@@ -57,7 +57,7 @@ describe("tool result image thumbnails", () => {
     expect(response.headers.get("Content-Type")).toBe("image/webp");
     expect(response.headers.get("Cache-Control")).toContain("private");
     const bytes = Buffer.from(await response.arrayBuffer());
-    const meta = await sharp(bytes).metadata();
+    const meta = await inspectFixtureImage(bytes);
     expect(meta.format).toBe("webp");
     expect(Math.max(meta.width!, meta.height!)).toBeLessThanOrEqual(320);
     expect(meta.width).toBe(320);

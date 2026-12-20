@@ -1,3 +1,4 @@
+import { fixturePng } from "../fixtures/raster.js";
 /**
  * test/extensions/attachments.test.ts – Tests for the file-attachments extension.
  *
@@ -301,7 +302,7 @@ test("export_attachment tool writes to workspace tmp", async () => {
   expect(typeof outputPath).toBe("string");
 });
 
-test("read_attachment validates image data with sharp and rejects corrupt images", async () => {
+test("read_attachment rejects corrupt images", async () => {
   const ws = getTestWorkspace();
   restoreEnv = setEnv({ PICLAW_WORKSPACE: ws.workspace, PICLAW_STORE: ws.store, PICLAW_DATA: ws.data });
 
@@ -322,17 +323,14 @@ test("read_attachment validates image data with sharp and rejects corrupt images
   expect(result.details.image_validation_failed).toBe(true);
 });
 
-test("read_attachment accepts valid PNG images through sharp validation", async () => {
-  const sharp = (await import("sharp")).default;
+test("read_attachment accepts valid PNG images", async () => {
   const ws = getTestWorkspace();
   restoreEnv = setEnv({ PICLAW_WORKSPACE: ws.workspace, PICLAW_STORE: ws.store, PICLAW_DATA: ws.data });
 
   const db = await import("../../src/db.js");
   db.initDatabase();
 
-  const pngData = await sharp({
-    create: { width: 2, height: 2, channels: 4, background: { r: 0, g: 128, b: 255, alpha: 1 } },
-  }).png().toBuffer();
+  const pngData = fixturePng(2, 2, "#0080ff");
   const mediaId = db.createMedia("valid.png", "image/png", pngData, null, { size: pngData.length });
 
   const { fileAttachments } = await import("../../src/extensions/file-attachments.js");
@@ -349,19 +347,15 @@ test("read_attachment accepts valid PNG images through sharp validation", async 
   expect(result.details.converted).toBe(false);
 });
 
-test("read_attachment converts unsupported image formats to JPEG via sharp", async () => {
-  const sharp = (await import("sharp")).default;
+test("read_attachment rejects unsupported image MIME types", async () => {
   const ws = getTestWorkspace();
   restoreEnv = setEnv({ PICLAW_WORKSPACE: ws.workspace, PICLAW_STORE: ws.store, PICLAW_DATA: ws.data });
 
   const db = await import("../../src/db.js");
   db.initDatabase();
 
-  // Create a TIFF image (not in VALID_IMAGE_MIMES) — sharp should convert to JPEG
-  const tiffData = await sharp({
-    create: { width: 2, height: 2, channels: 3, background: { r: 255, g: 0, b: 0 } },
-  }).tiff().toBuffer();
-  // Store it claiming image/tiff — the MIME check should reject before sharp runs
+  // TIFF is rejected before decoding on the claimed MIME.
+  const tiffData = Buffer.from([0x49, 0x49, 0x2a, 0]);
   const mediaId = db.createMedia("photo.tiff", "image/tiff", tiffData, null, { size: tiffData.length });
 
   const { fileAttachments } = await import("../../src/extensions/file-attachments.js");
@@ -371,7 +365,7 @@ test("read_attachment converts unsupported image formats to JPEG via sharp", asy
   const tool = fake.tools.get("read_attachment");
   const result = await tool.execute("call", { id: mediaId, mode: "image" });
 
-  // TIFF is not in VALID_IMAGE_MIMES, so it's rejected before sharp validation
+  // TIFF is not in VALID_IMAGE_MIMES, so it's rejected before decoding
   expect(result.content[0].text).toContain("cannot be returned as an image");
   expect(result.details.unsupported_image_mime).toBe(true);
 });

@@ -138,7 +138,7 @@ test('buildAvatarResponse crops non-square install icons to fill square surfaces
     );
 
     const script = `
-      const sharp = (await import('sharp')).default;
+      const { PNG } = await import('pngjs');
       const avatarService = await import('./src/channels/web/media/avatar-service.js');
       const response = await avatarService.buildAvatarResponse(
         'agent',
@@ -150,9 +150,9 @@ test('buildAvatarResponse crops non-square install icons to fill square surfaces
         process.exit(0);
       }
       const body = Buffer.from(await response.arrayBuffer());
-      const image = await sharp(body).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-      const { width, height, channels } = image.info;
-      const alphaAt = (x, y) => image.data[(y * width + x) * channels + 3];
+      const image = PNG.sync.read(body);
+      const { width, height } = image;
+      const alphaAt = (x, y) => image.data[(y * width + x) * 4 + 3];
       console.log(JSON.stringify({
         ok: true,
         status: response.status,

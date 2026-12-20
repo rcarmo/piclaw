@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import sharp from "sharp";
+import { decodeFixturePng } from "../fixtures/raster.js";
 import { renderSvgPng } from "../../src/utils/svg-raster.js";
 
 const avatar = (markup: string, width = 64, height = 32) => Buffer.from(
@@ -7,8 +7,8 @@ const avatar = (markup: string, width = 64, height = 32) => Buffer.from(
 );
 
 async function pixels(png: Uint8Array) {
-  const { data, info } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-  return { ...info, pixel: (x: number, y: number) => [...data.subarray((y * info.width + x) * 4, (y * info.width + x + 1) * 4)] };
+  const { data, width, height } = decodeFixturePng(png);
+  return { width, height, pixel: (x: number, y: number) => [...data.subarray((y * width + x) * 4, (y * width + x + 1) * 4)] };
 }
 
 test("SVG avatar produces a centered square crop and opaque maskable inset", async () => {
@@ -29,8 +29,8 @@ test("SVG worker rejects bad and oversized input and serves a subsequent request
 
 test("SVG worker draws Inter text with accents and literal XML characters", async () => {
   const png = await renderSvgPng({ kind: "text", text: "Olá & <São Tomé> €", size: 24, color: "#208040" });
-  const { data, info } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-  expect(info.width).toBeGreaterThan(100);
-  expect(info.height).toBeLessThan(48);
+  const { data, width, height } = decodeFixturePng(png);
+  expect(width).toBeGreaterThan(100);
+  expect(height).toBeLessThan(48);
   expect(data.some((value, offset) => offset % 4 === 3 && value > 0)).toBe(true);
 });

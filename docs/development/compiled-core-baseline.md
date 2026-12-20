@@ -13,7 +13,7 @@ bash scripts/qualification/compiled-core-smoke.sh "$(command -v bun)" /workspace
 
 The output directory must be new and outside the checkout. The probe requires Linux x64, a Debian-style glibc layout, `curl`, `jq`, `sqlite3`, a C compiler, and permission to use `sudo -n unshare` with mount, PID and network namespaces. The build verifies the pinned SDK manifests and both private patches against the checked-in provenance, then embeds the build identity. Source installs still verify the on-disk SDK before opening native storage. The compiled executable rejects absent or mismatched identity; an environment variable or installed package cannot substitute for it.
 
-The server runs without privileges in fresh disposable roots with an empty inherited environment and loopback only. Only the source root sees the checkout and Bun executable. The compiled root contains the binary, its read-only companion, and the OS libraries used by the executable and libvips. It starts at `/`, outside the installation and workspace. It contains no system Bun/Node, server source, `node_modules`, real HOME or live SQLite store. The harness keeps logs outside the roots and discards test stores as the namespace exits.
+The server runs without privileges in fresh disposable roots with an empty inherited environment and loopback only. Only the source root sees the checkout and Bun executable. The compiled root contains the binary, its read-only companion, and the OS libraries used by the executable. It starts at `/`, outside the installation and workspace. It contains no system Bun/Node, server source, `node_modules`, real HOME or live SQLite store. The harness keeps logs outside the roots and discards test stores as the namespace exits.
 
 Exit `0` requires the exact version, HTTP 200 for Classic, the expected JavaScript bundle, and clean shutdown. It checks runtime-lock/SQLite ownership and verifies the compiled process reopens the same database inode without changing the inventory of Durable conversations, tasks, submissions or documents. The default probe starts without a pending turn. A failed compiled probe exits nonzero and keeps the logs.
 
@@ -43,10 +43,10 @@ Keep `piclaw-assets` beside the actual executable and make it read-only to the s
 | --- | --- |
 | `web/`, `editor/`, `docs/` | Classic, login, fonts, browser WASM, CodeMirror and documentation. These stay on disk for existing HTTP file streaming and precompressed responses. The probe compares raw and gzip bytes, MIME types and login version substitution, and opens the built-in viewers. |
 | `skel/` | The shared workspace bootstrap entries. Compiled Core copies missing entries only before its first store is created. The probe checks that a deleted template stays deleted and edited text survives reopen. Optional add-on seeds are separate. |
-| `native/` | Linux glibc x64 Sharp N-API binding and its matching libvips shared library. The Sharp JavaScript pipeline is compiled; its loader selects just this binding. The companion retains the library's relative lookup layout. The probe requests an SVG avatar as a 32×32 PNG through Sharp and checks the response header and dimensions. |
+| `notices/` | Redistribution notices for embedded SVG rasterisation, Inter fonts and raster codecs. The smoke probe requests an SVG avatar as a 32×32 PNG and checks headers and geometry. |
 | `wasm/` | QuickJS WASM from the locked `quickjs-wasi` dependency. Core passes this path and the embedded worker entrypoint to the SDK; source Core keeps the SDK defaults. |
 
-Linux glibc x64 (x86-64-v2 for Sharp) is the qualified configuration. NVML is an optional system driver, and the test ABI shim is not a companion file. The browser decoder is a WASM static asset; the probe checks its delivered bytes and MIME, not a remote connection. Other targets, third-party add-ons, redistribution and release packaging need separate qualification.
+The smoke probe runs on Linux glibc x64. NVML is an optional system driver, and the test ABI shim is not a companion file. The browser decoder is a WASM static asset; the probe checks its delivered bytes and MIME, not a remote connection. Other targets, third-party add-ons, redistribution and release packaging need separate qualification.
 
 ## Load installed add-ons
 

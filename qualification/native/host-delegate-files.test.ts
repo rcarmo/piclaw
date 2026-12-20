@@ -1,3 +1,4 @@
+import { fixturePng } from "../../runtime/test/fixtures/raster.js";
 import "./src/test-guard.js";
 import { delegateImages } from "./delegate-image-fixtures.ts";
 import { expect, test } from "bun:test";
@@ -24,8 +25,7 @@ test("native image attachments: four raster formats, disabled models, malformed 
       writeFileSync(join(root, "image"), bytes.subarray(0, 16));
       await expect(read(["image"], allow, { modelSupportsImages: true })).rejects.toThrow("Delegate attachment unavailable");
     }
-    const sharp = (await import("sharp")).default;
-    writeFileSync(join(root, "image"), await sharp({ create: { width: 2001, height: 2000, channels: 3, background: "red" } }).png().toBuffer());
+    writeFileSync(join(root, "image"), fixturePng(2001, 2000, "red"));
     await expect(read(["image"], allow, { modelSupportsImages: true })).rejects.toThrow("Delegate attachment unavailable");
   } finally { rmSync(root, { recursive: true, force: true }); }
 });

@@ -1,8 +1,8 @@
+import { fixturePng, inspectFixtureImage } from "../fixtures/raster.js";
 import { expect, test, spyOn } from 'bun:test';
 import { dirname, join } from 'node:path';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync, symlinkSync, statSync } from 'node:fs';
 import { Database } from 'bun:sqlite';
-import sharp from 'sharp';
 import { handleCliOptions } from '../../src/cli.js';
 const timestamp = '2026-01-01T00:00:00.000Z';
 const jsonl = [
@@ -55,7 +55,7 @@ test('CLI migrates only compatible avatars from explicit config and matching arc
   const state = join(dir, 'output', '.piclaw'), destination = join(state, 'store', 'messages.db');
   mkdirSync(cache, { recursive: true }); mkdirSync(dirname(destination), { recursive: true });
   const rgba = { r: 12, g: 34, b: 56, alpha: 0.5 };
-  const image = await sharp({ create: { width: 3, height: 2, channels: 4, background: rgba } }).png().toBuffer();
+  const image = fixturePng(3, 2, rgba);
   const retiredUrl = 'http://retired.local:18081/media/5/thumbnail';
   const legacy = { assistant: { assistantAvatar: retiredUrl, assistantName: 'Do not import' },
     user: { userAvatar: `data:image/png;base64,${image.toString('base64')}`, userAvatarBackground: 'clear' },
@@ -94,7 +94,7 @@ test('CLI migrates only compatible avatars from explicit config and matching arc
     for (const key of ['assistantAvatar', 'userAvatar']) {
       const [prefix, payload] = stateConfig.domains.identity[key].split(',');
       expect(prefix).toBe('data:image/webp;base64');
-      expect(await sharp(Buffer.from(payload, 'base64')).metadata()).toMatchObject({ width: 3, height: 2, hasAlpha: true });
+      expect(await inspectFixtureImage(Buffer.from(payload, 'base64'))).toMatchObject({ width: 3, height: 2, hasAlpha: true });
     }
     expect(statSync(targetConfig).mode & 0o777).toBe(0o600);
     const db = new Database(destination, { readonly: true });

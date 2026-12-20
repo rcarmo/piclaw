@@ -37,7 +37,7 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y sqlite3 fd-find ripgrep
+          sudo apt-get install -y sqlite3 fd-find ripgrep python3-pil
           bun install --frozen-lockfile
       - name: Qualify the embedded raster worker
         if: ${{ matrix.mode == 'aot' }}
@@ -64,6 +64,7 @@ jobs:
           archive="piclaw-$(jq -r .version "$GITHUB_WORKSPACE/package.json")-linux-x64-$variant.tar.gz"
           sha256sum --strict -c "$archive.sha256"
           tar -xzf "$archive"
+          if tar -tzf "$archive" | grep -Ei "(^|/)(@img/sharp|sharp[^/]*\.node|libvips[^/]*)"; then exit 1; fi
           stage="${archive%.tar.gz}"
           jq -e --arg mode "$COMPILED_MODE" '.compilation == $mode' "$stage/MANIFEST.json"
           bash "$stage/install.sh" --install "$out/install"
@@ -86,7 +87,7 @@ jobs:
       - name: Qualify the built-in preview encoder without Sharp
         if: ${{ matrix.mode == 'aot' }}
         run: bash scripts/qualification/compiled-core-image-preview.sh "$RUNNER_TEMP/compiled-image-preview"
-      - name: Preserve the preview qualification and benchmark receipts
+      - name: Preserve the preview qualification receipts
         if: ${{ matrix.mode == 'aot' && always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
