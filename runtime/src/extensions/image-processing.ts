@@ -74,6 +74,9 @@ async function executeImageProcess(
 
 /** Register the same image primitives as the native model host. */
 export const imageProcessing: ExtensionFactory = (pi: ExtensionAPI) => {
+  pi.on("before_agent_start", async event => ({
+    systemPrompt: `${event.systemPrompt}\n\nUse image_process for workspace image edits; keep the original unless asked to overwrite it.`,
+  }));
   pi.registerTool({
     name: "image_process",
     label: "image_process",
