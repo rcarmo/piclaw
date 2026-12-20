@@ -172,6 +172,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
       - id: version
         run: echo "bun=$(tr -d '[:space:]' < BUN_VERSION)" >> "$GITHUB_OUTPUT"
@@ -259,3 +260,74 @@ jobs:
           name: image-release-profile
           path: ${{ runner.temp }}/image-release-profile
           if-no-files-found: warn
+
+  image-portable:
+    name: Verify Sharp-free portable package (${{ matrix.runner }})
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'refactor/pack-without-sharp' && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04-arm, macos-15, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - id: version
+        run: echo "bun=$(tr -d '[:space:]' < BUN_VERSION)" >> "$GITHUB_OUTPUT"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ steps.version.outputs.bun }}
+      - name: Build portable package without publishing
+        run: |
+          bun install --frozen-lockfile
+          bun run release:build-portable
+      - name: Exercise packaged codecs, font and dependency closure
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/package-smoke"
+          mkdir -p "$out"
+          shopt -s nullglob
+          for file in artifacts/release/*.run; do
+            PICLAW_SKIP_BIN_LINK=1 "$file" --install "$out/install"
+            "$out/install/current/bun/bin/bun" scripts/qualification/compiled-core-image-distribution.ts "$out/install/current/app"
+            exit 0
+          done
+          for file in artifacts/release/*.tar.gz artifacts/release/*.zip; do
+            tar -xf "$file" -C "$out"
+            for app in "$out"/*/app; do
+              bundled=("$app/../bun/bin/bun")
+              if [[ "$RUNNER_OS" == Windows ]]; then bundled=("$app/../bun/bun.exe"); fi
+              "${bundled[@]}" scripts/qualification/compiled-core-image-distribution.ts "$app"
+              exit 0
+            done
+          done
+          exit 1
+
+  image-docker:
+    name: Verify Sharp-free Docker image (${{ matrix.runner }})
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'refactor/pack-without-sharp' && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - name: Build locally without registry credentials or push
+        run: docker buildx build --load --tag piclaw-image-qualification --build-arg "BUN_VERSION=$(tr -d '[:space:]' < BUN_VERSION)" .
+      - name: Exercise packaged codecs, font and dependency closure offline
+        run: |
+          docker run --rm --network none --read-only --tmpfs /tmp --entrypoint bun \
+            -e TMPDIR=/tmp -i piclaw-image-qualification run - /usr/local/lib/bun/install/global/node_modules/piclaw \
+            < scripts/qualification/compiled-core-image-distribution.ts

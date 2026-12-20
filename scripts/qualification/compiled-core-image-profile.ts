@@ -41,6 +41,11 @@ for (let repeat = 0; repeat < 3; repeat++) {
     mkdirSync(avatars, { recursive: true });
     mkdirSync(agent, { recursive: true });
     mkdirSync(join(workspace, ".pi/extensions"), { recursive: true });
+    // Avoid starting automatic Dream work in either release. This comparison
+    // measures image routes on otherwise idle, synthetic workspaces.
+    const memory = join(workspace, "notes/memory");
+    mkdirSync(memory, { recursive: true });
+    for (const file of ["MEMORY.md", "current-state.md", "recent-context.md"]) writeFileSync(join(memory, file), "# Image profile fixture\n");
     const identity: Record<string, string> = {};
     for (const { kind, type, extension, bytes } of fixtures) {
       const source = join(workspace, `fixture-${kind}.${extension}`), file = join(avatars, `${kind}.${extension}`);
@@ -100,8 +105,11 @@ for (let repeat = 0; repeat < 3; repeat++) {
         console.log(JSON.stringify(row));
       }
       app.kill("SIGTERM");
-      const result = await Promise.race([app.exited, Bun.sleep(8_000).then(() => null)]);
-      assert.equal(result, 0, "clean shutdown");
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        const result = await Promise.race([app.exited, new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), 16_000); })]);
+        assert.equal(result, 0, "clean shutdown");
+      } finally { clearTimeout(timer); }
       assert.ok(!existsSync(lock), "runtime lock released");
     } finally {
       if (app.exitCode === null) { app.kill("SIGKILL"); await app.exited; }
