@@ -21,7 +21,7 @@ export function createHostDelegateTool(options: {
   /** Rechecked before child creation and after settlement. */
   assertModelCurrent(model: ModelRef, parent: ModelRef | undefined): void;
   modelSupportsImages?(model: ModelRef, parent: ModelRef | undefined): boolean;
-  readFiles?(files: readonly string[], assertAllowed: () => void, options?: { modelSupportsImages: boolean }): Promise<readonly (TextContent | ImageContent)[]>;
+  readFiles?(files: readonly string[], assertAllowed: () => void, options?: { modelSupportsImages: boolean; signal?: AbortSignal }): Promise<readonly (TextContent | ImageContent)[]>;
   readonlyTools: readonly ToolRegistration[];
   /** Installed, hook-free read-only capability extensions only. */
   readonlyExtensions: readonly Extension[];
@@ -102,7 +102,7 @@ export function createHostDelegateTool(options: {
         const child = prior.items[0];
         return child ? { id: child.id, submission: await tx.submissionByRequest(child.id, requestId) } : undefined;
       }, context);
-      const assertReadAllowed = () => { check(); if (expired()) throw timeoutError(); };
+      const assertReadAllowed = () => { check(); context.abortSignal?.throwIfAborted(); if (expired()) throw timeoutError(); };
       let content: string | (TextContent | ImageContent)[] = args.prompt;
       if (!owned?.submission && Array.isArray(args.files) && args.files.length) {
         assertReadAllowed();
@@ -111,9 +111,13 @@ export function createHostDelegateTool(options: {
           assertReadAllowed();
           if (modelSupportsImages && options.modelSupportsImages?.(model, parentModel) !== true) throw Error("Delegate attachment unavailable");
         };
+        const timeLimit = new AbortController();
+        const timer = setTimeout(() => timeLimit.abort(timeoutError()), Math.max(0, deadline - Date.now()));
+        const signal = context.abortSignal ? AbortSignal.any([context.abortSignal, timeLimit.signal]) : timeLimit.signal;
         let attachments: readonly (TextContent | ImageContent)[];
-        try { attachments = await readFiles!(args.files as string[], guard, { modelSupportsImages }); }
+        try { attachments = await readFiles!(args.files as string[], guard, { modelSupportsImages, signal }); }
         catch { assertReadAllowed(); throw Error("Delegate attachment unavailable"); }
+        finally { clearTimeout(timer); }
         assertReadAllowed();
         content = [{ type: "text", text: args.prompt }, ...attachments];
       }

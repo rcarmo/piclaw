@@ -41,7 +41,7 @@ jobs:
           bun install --frozen-lockfile
       - name: Qualify the embedded raster worker
         if: ${{ matrix.mode == 'aot' }}
-        run: bun run test:local --cwd runtime -- bun test --isolate test/utils/raster-codec.test.ts test/extensions/image-processing.test.ts
+        run: bun run test:local --cwd runtime -- bun test --isolate test/utils/raster-codec.test.ts test/utils/svg-raster.test.ts test/extensions/image-processing.test.ts test/channels/web/avatar-icon-audit.test.ts
       - name: Build Classic assets
         run: bun run build:web
       - name: Qualify compiled server in an isolated root
@@ -299,7 +299,11 @@ jobs:
             exit 0
           done
           for file in artifacts/release/*.tar.gz artifacts/release/*.zip; do
-            tar -xf "$file" -C "$out"
+            if [[ "$RUNNER_OS" == Windows ]]; then
+              "${ProgramFiles}/7-Zip/7z.exe" x "$file" "-o$out" -bsp0
+            else
+              tar -xf "$file" -C "$out"
+            fi
             for app in "$out"/*/app; do
               bundled=("$app/../bun/bin/bun")
               if [[ "$RUNNER_OS" == Windows ]]; then bundled=("$app/../bun/bun.exe"); fi

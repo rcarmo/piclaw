@@ -86,4 +86,10 @@ const mask = decodeFixturePng(new Uint8Array(await maskRes!.arrayBuffer()));
 const maskCorner = [...mask.data.subarray(0, 3)];
 const pngRequest = await buildAvatarResponse('agent', 'cached-jpeg', new Request('http://fixture/avatar/agent?format=png'));
 const result = {remoteRefreshed,passiveDidNotFetch,remoteFailurePreserved, commandSet:commandSet.status, commandPersisted, clearPersisted, staleReadDidNotRollback, invalidRejected, maskCorner, sameSource: { oldHash: h1, newHash: h2, unchanged: h1 === h2, updatedAtUnchanged: m1!.updatedAt === m2!.updatedAt, manifestIconsUnchanged: JSON.stringify(before.icons) === JSON.stringify(after.icons), emittedProfile: buildGeneralSettingsProfileUpdate(savedSame, 'fixture-revision') }, distinctSource: { hashChanged: h3 !== h2, manifestIconsChanged: JSON.stringify(after.icons) !== JSON.stringify(changed.icons) }, variants, headBytes, clear: { message: clear.message, commandRetainsPrevious: afterCommandClear === b, settingsClears: afterSettingsClear === '', defaultIcons: fallbackManifest.icons }, failedSource: { rejected: rejectedMissing, preservedIdentity, servedPrevious: missingCache!.source === b }, cachedJpegPngRequest: { contentType: pngRequest!.headers.get('content-type'), actualFormat: (await inspectFixtureImage(Buffer.from(await pngRequest!.arrayBuffer()))).format } };
-console.log('AUDIT_RESULT ' + JSON.stringify(result));
+// A changed cached file must produce a fresh variant even for a legacy record
+// whose URL, date and source are unchanged.
+await new Bun.Image(blue).jpeg().write(jpeg);
+const replacement = await buildAvatarResponse('agent', 'cached-jpeg', new Request('http://fixture/avatar/agent?format=png&size=192&purpose=maskable'));
+const changedMask = decodeFixturePng(new Uint8Array(await replacement!.arrayBuffer()));
+const center = (96 * 192 + 96) * 4;
+console.log('AUDIT_RESULT ' + JSON.stringify({ ...result, maskCentre: [...mask.data.subarray(center, center + 3)], changedMaskCentre: [...changedMask.data.subarray(center, center + 3)] }));

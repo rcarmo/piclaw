@@ -28,6 +28,10 @@ test('audit avatar cache, generated sizes, update and clear semantics in disposa
     }
     expect(r.headBytes).toBe(0);
     expect(r.maskCorner).toEqual([255, 255, 255]);
+    expect(r.maskCentre[0]).toBeGreaterThan(240);
+    expect(r.maskCentre[2]).toBeLessThan(15);
+    expect(r.changedMaskCentre[0]).toBeLessThan(15);
+    expect(r.changedMaskCentre[2]).toBeGreaterThan(240);
     expect(r.clear.commandRetainsPrevious).toBe(false);
     expect(r.clear.settingsClears).toBe(true);
     expect(r.failedSource.rejected).toBe(true);

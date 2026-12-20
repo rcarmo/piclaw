@@ -16,6 +16,7 @@ import { fileURLToPath } from "url";
 import { WORKSPACE_DIR } from "../../../core/config.js";
 import { getMediaById } from "../../../db/media.js";
 import { createLogger, debugSuppressedError } from "../../../utils/logger.js";
+import { renderStillMaskableAvatar } from "../../../utils/maskable-avatar.js";
 import { runRasterCodec } from "../../../utils/raster-codec.js";
 import { detectRasterFormat } from "../../../utils/raster-format.js";
 import { renderSvgPng } from "../../../utils/svg-raster.js";
@@ -39,6 +40,10 @@ const AVATAR_DIR = resolve(WORKSPACE_DIR, ".piclaw", "avatars");
 const MAX_REMOTE_AVATAR_BYTES = 5 * 1024 * 1024;
 const REMOTE_AVATAR_TIMEOUT_MS = 8000;
 const REMOTE_AVATAR_MAX_REDIRECTS = 3;
+const MAX_PNG_CACHE_ENTRIES = 8;
+const MAX_CACHED_PNG_BYTES = 512 * 1024;
+const pngVariants = new Map<string, Uint8Array>();
+let activePngTransforms = 0;
 
 const EXT_TO_TYPE: Record<string, string> = {
   ".png": "image/png",
@@ -398,17 +403,43 @@ export async function buildAvatarResponse(kind: AvatarKind, source: string, req:
       // HEAD has the same representation headers, without decoding/encoding pixels.
       const headers = { "Content-Type": "image/png", "Cache-Control": "no-cache" };
       if (req.method === "HEAD") return new Response(null, { headers });
-      if (normalizeContentType(meta.contentType) === "image/svg+xml") {
-        const png = await renderSvgPng({ kind: "avatar", bytes, size: requestedSize, maskable });
-        return new Response(new Uint8Array(png), { headers: { ...headers, "Content-Length": String(png.byteLength) } });
+      const svg = normalizeContentType(meta.contentType) === "image/svg+xml";
+      // Key by the snapshotted bytes, including for old cache records without a
+      // revision. Editing/replacing a cached avatar cannot return a stale PNG.
+      const key = `${createHash("sha256").update(bytes).digest("hex")}:${svg}:${requestedSize}:${maskable}`;
+      const pngResponse = (png: Uint8Array) => new Response(new Uint8Array(png), {
+        headers: { ...headers, "Content-Length": String(png.byteLength) },
+      });
+      const cached = pngVariants.get(key);
+      if (cached) {
+        pngVariants.delete(key);
+        pngVariants.set(key, cached);
+        return pngResponse(cached);
       }
-      const input = detectRasterFormat(bytes);
-      if (!input) return null;
-      const result = await runRasterCodec({ action: "resize", bytes, input, maxPixels: 16_000_000,
-        format: "png", width: requestedSize ?? 16_384, height: requestedSize ?? 16_384,
-        fit: requestedSize ? (maskable ? "maskable" : "cover") : "inside" }, req.signal);
-      if (!result.bytes) return null;
-      return new Response(new Uint8Array(result.bytes), { headers: { ...headers, "Content-Length": String(result.bytes.byteLength) } });
+      if (activePngTransforms >= 2) return null;
+      activePngTransforms++;
+      try {
+        let png: Uint8Array | undefined;
+        if (svg) png = await renderSvgPng({ kind: "avatar", bytes, size: requestedSize, maskable }, req.signal);
+        else {
+          if (maskable && requestedSize) png = await renderStillMaskableAvatar(bytes, requestedSize, req.signal);
+          if (!png) {
+            const input = detectRasterFormat(bytes);
+            if (!input) return null;
+            const result = await runRasterCodec({ action: "resize", bytes, input, maxPixels: 16_000_000,
+              format: "png", width: requestedSize ?? 16_384, height: requestedSize ?? 16_384,
+              fit: requestedSize ? (maskable ? "maskable" : "cover") : "inside" }, req.signal);
+            png = result.bytes;
+          }
+        }
+        if (!png) return null;
+        req.signal.throwIfAborted();
+        if (png.byteLength <= MAX_CACHED_PNG_BYTES) {
+          if (pngVariants.size >= MAX_PNG_CACHE_ENTRIES) pngVariants.delete(pngVariants.keys().next().value!);
+          pngVariants.set(key, png);
+        }
+        return pngResponse(png);
+      } finally { activePngTransforms--; }
     } catch (e) {
       // A requested PNG must never silently return a different image format.
       log.debug("Raster avatar transform unavailable", { err: e, requestedSize, requestedFormat });

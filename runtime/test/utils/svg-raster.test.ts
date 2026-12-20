@@ -27,6 +27,15 @@ test("SVG worker rejects bad and oversized input and serves a subsequent request
   expect(alpha.pixel(24, 12)).toEqual([0, 0, 0, 0]);
 });
 
+test("SVG worker cancels an active render and accepts another request", async () => {
+  const request = { kind: "avatar", bytes: avatar('<rect width="64" height="32" fill="red"/>'), size: 32, maskable: false } as const;
+  const controller = new AbortController();
+  const pending = renderSvgPng(request, controller.signal);
+  controller.abort(Error("cancel SVG render"));
+  await expect(pending).rejects.toThrow("cancel SVG render");
+  expect((await pixels(await renderSvgPng(request))).pixel(0, 0)).toEqual([255, 0, 0, 255]);
+});
+
 test("SVG worker draws Inter text with accents and literal XML characters", async () => {
   const png = await renderSvgPng({ kind: "text", text: "Olá & <São Tomé> €", size: 24, color: "#208040" });
   const { data, width, height } = decodeFixturePng(png);

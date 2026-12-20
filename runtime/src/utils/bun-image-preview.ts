@@ -42,10 +42,10 @@ export function assertStillImageEnvelope(input: Buffer) {
 
 /** Encode from bytes only. No path, package loader or Sharp dependency. */
 export async function resizeBunStillImage(input: Buffer | Uint8Array, width: number, height: number,
-  options: { format: StillFormat; quality?: number; lossless?: boolean; maxPixels?: number }) {
-  const { format, quality = 80, lossless = false, maxPixels = MAX_PREVIEW_PIXELS } = options;
+  options: { format: StillFormat; quality?: number; lossless?: boolean; maxPixels?: number; enlarge?: boolean }) {
+  const { format, quality = 80, lossless = false, maxPixels = MAX_PREVIEW_PIXELS, enlarge = false } = options;
   const pipeline = new Bun.Image(Buffer.isBuffer(input) ? input : Buffer.from(input), { maxPixels, autoOrient: true })
-    .resize(width, height, { fit: "inside", withoutEnlargement: true });
+    .resize(width, height, { fit: "inside", withoutEnlargement: !enlarge });
   if (format === "png") pipeline.png();
   else if (format === "jpeg") pipeline.jpeg({ quality });
   else pipeline.webp(lossless ? { lossless: true } : { quality });

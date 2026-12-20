@@ -71,9 +71,9 @@ function formatFromPath(path: string) {
   return ext === "jpg" ? "jpeg" : ext === "tif" ? "tiff" : formats.has(ext) ? ext as RasterFormat : undefined;
 }
 
-function rasterizeSvg(bytes: Buffer, operation: ImageProcessParams) {
+function rasterizeSvg(bytes: Buffer, operation: ImageProcessParams, signal?: AbortSignal) {
   return renderSvgPng({ kind: "image", bytes, width: operation.action === "svg_render" ? operation.width : undefined,
-    height: operation.action === "svg_render" ? operation.height : undefined, density: operation.density, enlarge: true });
+    height: operation.action === "svg_render" ? operation.height : undefined, density: operation.density, enlarge: true }, signal);
 }
 
 async function editSimpleStill(bytes: Buffer, output: RasterFormat, p: ImageProcessParams): Promise<RasterCodecResult | undefined> {
@@ -121,7 +121,7 @@ export async function processWorkspaceImage(options: { cwd: string; args: ImageP
   if (!inspect && !args.overwrite && lstatSync(output, { throwIfNoEntry: false })) return { error: "output_exists", output: relative(root, output) };
   const fast = !svg && !inspect ? await editSimpleStill(raw, format, args) : undefined;
   const result = fast ?? await (async () => {
-    const bytes = svg ? await rasterizeSvg(raw, args) : raw;
+    const bytes = svg ? await rasterizeSvg(raw, args, signal) : raw;
     check();
     let layer: { bytes: Uint8Array; input: RasterFormat } | undefined;
     if (action === "composite") {
@@ -129,11 +129,11 @@ export async function processWorkspaceImage(options: { cwd: string; args: ImageP
       const overlayData = readInput(pathWithin(root, args.overlay, allowAbsolute));
       const overlayFormat = detectRasterFormat(overlayData);
       if (overlayFormat) layer = { bytes: overlayData, input: overlayFormat };
-      else if (looksLikeSvg(overlayData)) layer = { bytes: await rasterizeSvg(overlayData, args), input: "png" };
+      else if (looksLikeSvg(overlayData)) layer = { bytes: await rasterizeSvg(overlayData, args, signal), input: "png" };
       else throw Error("Unsupported overlay image format");
     } else if (action === "text") {
       if (!args.text?.trim()) throw Error("Text overlay requires text");
-      layer = { bytes: await renderSvgPng({ kind: "text", text: args.text, size: args.text_size ?? 24, color: args.text_color ?? "#FFFFFF" }), input: "png" };
+      layer = { bytes: await renderSvgPng({ kind: "text", text: args.text, size: args.text_size ?? 24, color: args.text_color ?? "#FFFFFF" }, signal), input: "png" };
     }
     check();
     const { input: _inputPath, output: _outputPath, overlay: _overlayPath, text: _text, ...fields } = args;

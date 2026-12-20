@@ -504,7 +504,8 @@ async function buildPortableArtifact(options: Options): Promise<void> {
 
     run("bun", ["pm", "pack", "--destination", packDir]);
     const tarball = findPackedTarball(packDir);
-    run("tar", ["-xzf", tarball, "-C", extractDir]);
+    // A drive colon in an archive path is host syntax to GNU tar under Git Bash.
+    run("tar", ["-xzf", `../pack/${basename(tarball)}`], { cwd: extractDir });
 
     const appDir = join(extractDir, "package");
     if (!existsSync(join(appDir, "package.json"))) throw new Error("Pack extraction did not produce package/package.json");
