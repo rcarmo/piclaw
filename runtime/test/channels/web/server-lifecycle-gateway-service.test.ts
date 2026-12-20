@@ -36,6 +36,7 @@ function createFixture(overrides: Partial<WebServerLifecycleGatewayDeps> = {}) {
     authChecks: [] as string[],
     terminalResolveCalls: [] as boolean[],
     vncPrepareCalls: [] as string[],
+    vncDrainCalls: [] as unknown[],
     vncResolveCalls: [] as Array<{ targetId: string; allowUnauthenticated: boolean }>,
     terminalShutdownCalls: 0,
     vncShutdownCalls: 0,
@@ -134,6 +135,7 @@ function createFixture(overrides: Partial<WebServerLifecycleGatewayDeps> = {}) {
       },
       attachClient: () => {},
       handleMessage: () => {},
+      handleDrain: (ws) => { state.vncDrainCalls.push(ws); },
       detachClient: () => {},
       shutdown: () => {
         state.vncShutdownCalls += 1;
@@ -543,6 +545,19 @@ describe("web server lifecycle gateway service", () => {
     } as any)?.status).toBe(400);
   });
 
+  test("routes websocket drain only to active VNC sessions", async () => {
+    const fixture = createFixture();
+    await fixture.service.start();
+    const handlers = fixture.state.serveCalls[0].websocket;
+    const vnc = { data: { kind: "vnc" } };
+    handlers.drain({ data: { kind: "terminal" } });
+    handlers.drain(vnc);
+    expect(fixture.state.vncDrainCalls).toEqual([vnc]);
+    await fixture.service.stop();
+    handlers.drain(vnc);
+    expect(fixture.state.vncDrainCalls).toEqual([vnc]);
+  });
+
   test("vnc websocket upgrade preserves target, auth, csrf, and handoff behavior", async () => {
     const fixture = createFixture();
 
@@ -571,6 +586,7 @@ describe("web server lifecycle gateway service", () => {
         resolveOwnerFromRequest: () => null,
         attachClient: () => {},
         handleMessage: () => {},
+        handleDrain: () => {},
         detachClient: () => {},
         shutdown: () => {},
       },
@@ -586,6 +602,7 @@ describe("web server lifecycle gateway service", () => {
         resolveOwnerFromRequest: () => null,
         attachClient: () => {},
         handleMessage: () => {},
+        handleDrain: () => {},
         detachClient: () => {},
         shutdown: () => {},
       },

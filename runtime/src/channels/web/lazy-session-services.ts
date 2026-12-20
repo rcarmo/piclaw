@@ -66,6 +66,9 @@ export function createLazyVncService(factory: () => VncSessionService): VncSessi
     handleMessage(ws: Bun.ServerWebSocket<VncSocketData>, message: string | Buffer | Uint8Array) {
       return get().handleMessage(ws, message);
     },
+    handleDrain(ws: Bun.ServerWebSocket<VncSocketData>) {
+      return instance?.handleDrain(ws);
+    },
     detachClient(ws: Bun.ServerWebSocket<VncSocketData>) {
       return get().detachClient(ws);
     },

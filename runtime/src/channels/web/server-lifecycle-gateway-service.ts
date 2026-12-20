@@ -44,6 +44,7 @@ interface VncServiceLike {
   resolveOwnerFromRequest(req: Request, targetId: string, allowUnauthenticated?: boolean): VncSocketData | null;
   attachClient(ws: ServerWebSocket<VncSocketData>): void;
   handleMessage(ws: ServerWebSocket<VncSocketData>, message: string | Buffer | Uint8Array): void;
+  handleDrain(ws: ServerWebSocket<VncSocketData>): void;
   detachClient(ws: ServerWebSocket<VncSocketData>): void;
   shutdown(): void;
 }
@@ -226,6 +227,11 @@ export class WebServerLifecycleGatewayService {
                 return;
               }
               this.deps.terminalService.handleMessage(ws as ServerWebSocket<TerminalSocketData>, message as any);
+            },
+            drain: (ws) => {
+              if (this.accepting && ws.data?.kind === "vnc") {
+                this.deps.vncService.handleDrain(ws as ServerWebSocket<VncSocketData>);
+              }
             },
             close: (ws) => {
               if (ws.data?.kind === 'authenticated-addon') {
