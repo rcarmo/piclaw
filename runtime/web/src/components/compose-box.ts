@@ -1283,6 +1283,11 @@ export function ComposeBox({
         return () => window.removeEventListener(MODEL_PICKER_SCOPE_EVENT, onScopeChanged);
     }, []);
     useEffect(() => {
+        if (!showModelPopup || !agentModelsPayload || !Array.isArray(agentModelsPayload.model_options) ||
+            agentModelsPayload.available_model_count !== undefined) return;
+        setModelOptions(normaliseComposeModelCatalogue(agentModelsPayload, modelPreferenceRuntime));
+    }, [showModelPopup, agentModelsPayload, modelPreferenceRuntime]);
+    useEffect(() => {
         const applyPreferences = () => {
             const preferences = readModelCataloguePreferences(modelPreferenceRuntime);
             const pinned = new Set(preferences.pinnedKeys);

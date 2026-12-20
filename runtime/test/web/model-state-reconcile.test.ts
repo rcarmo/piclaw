@@ -30,6 +30,13 @@ test("partial updates preserve same-model thinking/capability and absent section
     resolveModelStateUpdate({ thinking_level_label: "Maximum" }),
   ).toMatchObject({ hasThinkingLevel: true, thinkingLevelLabel: "Maximum" });
 });
+test("a full catalogue replaces a compact status snapshot and clears its count marker", () => {
+  const compact = { ...known, available_model_count: 4, model_options: [known.model_options[0]] };
+  const full = { ...known, model_options: [...known.model_options, { id: 'test/two', context_window: 20000 }] };
+  const next = mergeModelStatePayload(compact, full);
+  expect(next).not.toHaveProperty('available_model_count');
+  expect(next?.model_options).toHaveLength(2);
+});
 test("new model clears model-specific fields until the new snapshot supplies them", () => {
   const next = mergeModelStatePayload(known, { model: "test/two" });
   expect(next).toMatchObject({
