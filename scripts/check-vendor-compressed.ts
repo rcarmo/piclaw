@@ -1,20 +1,23 @@
 #!/usr/bin/env bun
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve, join } from 'node:path';
-import { gunzipSync } from 'node:zlib';
+import { brotliDecompressSync, gunzipSync } from 'node:zlib';
 
 /** Check tracked and generated precompressed payloads against inventoried source. */
 export function checkCompressedVendors(root: string, paths: string[]): number {
   const tracked = new Set(paths);
   let checked = 0;
-  const compressed = new Set(paths.filter(path => path.endsWith('.gz')));
-  for (const source of paths) if (!source.endsWith('.gz') && existsSync(join(root, `${source}.gz`))) compressed.add(`${source}.gz`);
+  const suffixes = ['.gz', '.br'];
+  const compressed = new Set(paths.filter(path => suffixes.some(suffix => path.endsWith(suffix))));
+  for (const source of paths) {
+    if (compressed.has(source)) continue;
+    for (const suffix of suffixes) if (existsSync(join(root, source + suffix))) compressed.add(source + suffix);
+  }
   for (const path of [...compressed].sort()) {
-    if (!path.endsWith('.gz')) continue;
     const source = path.slice(0, -3);
     if (!tracked.has(source)) throw new Error(`Compressed vendor source missing: ${source}`);
     let decoded: Buffer;
-    try { decoded = gunzipSync(readFileSync(join(root, path))); }
+    try { decoded = (path.endsWith('.br') ? brotliDecompressSync : gunzipSync)(readFileSync(join(root, path))); }
     catch { throw new Error(`Invalid compressed vendor payload: ${path}`); }
     if (!decoded.equals(readFileSync(join(root, source)))) throw new Error(`Stale compressed vendor payload: ${path}`);
     checked++;
