@@ -53,6 +53,10 @@ package tslib 2.8.1 "$wasm"
 (cd "$wasm"; sha256sum node_modules/@img/sharp-wasm32/lib/*.wasm) > "$out/wasm.sha256"
 (cd "$native"; find node_modules/@img -type f \( -name '*.node' -o -name 'libvips*.so*' \) -exec sha256sum {} +) > "$out/native.sha256"
 copy_runtime "$bun" bun "$native"
+# Sharp is dlopen()ed; its C++ dependencies are not in Bun's ELF link map.
+for lib in libstdc++.so.6 libgcc_s.so.1; do
+  install -D -m 755 "/lib/x86_64-linux-gnu/$lib" "$native/lib/x86_64-linux-gnu/$lib"
+done
 copy_runtime "$bun" bun "$wasm"
 copy_runtime "$node" node "$wasm"
 mkdir "$native/output" "$wasm/output"
