@@ -10,7 +10,7 @@
  * - favicon.ico (multi-size PNG-compressed ICO, preserves transparency)
  */
 
-import sharp from "sharp";
+import { PNG } from "pngjs";
 import { resolve } from "node:path";
 import { writeFile } from "node:fs/promises";
 
@@ -32,11 +32,17 @@ const TARGETS = [
 
 const FAVICON_SIZES = [16, 32, 48, 64, 128, 256] as const;
 
-async function resizeToPngBuffer(sourceBuffer: Buffer, size: number): Promise<Buffer> {
-  return await sharp(sourceBuffer)
-    .resize(size, size, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } })
-    .png({ quality: 90, compressionLevel: 9 })
-    .toBuffer();
+export async function resizeToPngBuffer(sourceBuffer: Buffer, size: number): Promise<Buffer> {
+  const image = new Bun.Image(sourceBuffer, { maxPixels: 16_000_000, autoOrient: false })
+    .resize(size, size, { fit: "inside" }).png({ compressionLevel: 9 });
+  const png = await image.buffer();
+  if (image.width === size && image.height === size) return png;
+  const inset = PNG.sync.read(png);
+  const canvas = new PNG({ width: size, height: size });
+  canvas.data.fill(0);
+  PNG.bitblt(inset, canvas, 0, 0, inset.width, inset.height,
+    Math.floor((size - inset.width) / 2), Math.floor((size - inset.height) / 2));
+  return PNG.sync.write(canvas, { deflateLevel: 9 });
 }
 
 function encodeIco(images: Array<{ size: number; data: Buffer }>): Buffer {
@@ -81,22 +87,22 @@ async function writeFavicon(sourceBuffer: Buffer): Promise<void> {
 }
 
 async function main() {
-  const sourceBuffer = await Bun.file(SOURCE).arrayBuffer();
-  const source = await sharp(Buffer.from(sourceBuffer)).metadata();
+  const sourceBuffer = Buffer.from(await Bun.file(SOURCE).arrayBuffer());
+  const source = await new Bun.Image(sourceBuffer, { maxPixels: 16_000_000 }).metadata();
   console.log(`Source: ${SOURCE} (${source.width}x${source.height})`);
 
   for (const target of TARGETS) {
     const output = resolve(STATIC_DIR, target.name);
     const before = Bun.file(output).size;
-    await sharp(await resizeToPngBuffer(Buffer.from(sourceBuffer), target.size)).toFile(output);
+    await writeFile(output, await resizeToPngBuffer(sourceBuffer, target.size));
     const after = Bun.file(output).size;
     const saved = before - after;
     console.log(`  ${target.name}: ${target.size}x${target.size} (${after} bytes${saved > 0 ? `, saved ${saved} bytes` : ""})`);
   }
 
-  await writeFavicon(Buffer.from(sourceBuffer));
+  await writeFavicon(sourceBuffer);
 
   console.log("Done.");
 }
 
-await main();
+if (import.meta.main) await main();
