@@ -131,6 +131,27 @@ make_root() {
   done
 }
 
+if [[ ${1:-} == --installed-namespace ]]; then
+  [[ $(id -u) == 0 && $$ == 1 && $# == 7 && $3 =~ ^[1-9][0-9]*$ && $4 =~ ^[1-9][0-9]*$ ]] || exit 2
+  [[ $(/usr/bin/ip -o link show | wc -l) == 1 ]] || exit 2
+  /usr/bin/ip link set lo up
+  source "$repo/scripts/qualification/compiled-core-installed-aot.sh"
+  probe_installed_aot "$2" "$3" "$4" "$5" "$6" "$7"
+  exit
+fi
+
+if [[ ${1:-} == --installed-aot ]]; then
+  [[ $(id -u) != 0 && $(uname -sm) == 'Linux x86_64' && $# == 5 && $4 == /* && ! -e $4 && ! -L $4 ]] || exit 2
+  bun=$(realpath -e -- "$2"); release=$(realpath -e -- "$3"); out=$(realpath -m -- "$4"); addons=$(realpath -e -- "$5")
+  [[ $out != "$repo" && $out != "$repo/"* && $("$bun" --version) == "$(cat "$repo/BUN_VERSION")" ]] || exit 2
+  jq -e '.platform == "linux" and .arch == "x64" and .compilation == "aot"' "$release/MANIFEST.json" >/dev/null
+  (cd "$release" && sha256sum --strict --quiet -c SHA256SUMS)
+  mkdir -m 700 -- "$out"
+  /usr/bin/timeout --signal=TERM --kill-after=8s 120s sudo -n /usr/bin/unshare --mount --pid --fork --kill-child --net --propagation private /usr/bin/env -i PATH=/usr/bin:/bin \
+    /bin/bash "$repo/scripts/qualification/compiled-core-smoke.sh" --installed-namespace "$out" "$(id -u)" "$(id -g)" "$bun" "$release" "$addons"
+  exit
+fi
+
 if [[ ${1:-} == --namespace ]]; then
   [[ $(id -u) == 0 && $$ == 1 && $# == 6 && ( $6 == baseline || $6 == recovery || $6 == codex ) && $3 =~ ^[1-9][0-9]*$ && $4 =~ ^[1-9][0-9]*$ ]] || exit 2
   out=$2; uid=$3; gid=$4; bun=$5

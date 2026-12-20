@@ -66,3 +66,16 @@ jobs:
           bash "$stage/install.sh" --install "$out/install"
           "$out/install/current/bin/piclaw" --version
           printf 'Archive bytes: %s\nInstalled bytes: %s\n' "$(stat -c %s "$archive")" "$(du -sb "$out/install/current/" | cut -f1)" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run Code Mode and the add-on lifecycle from the installed AOT archive
+        if: ${{ matrix.mode == 'aot' }}
+        run: |
+          addons="$RUNNER_TEMP/compiled-addon-inputs"
+          mkdir "$addons"
+          for version in 0.1.4 0.1.5; do
+            curl --fail --silent --show-error --location --max-time 30 \
+              "https://rcarmo.github.io/piclaw-addons/packages/piclaw-addon-editable-table-$version.tgz" -o "$addons/editable-table-$version.tgz"
+          done
+          out="$RUNNER_TEMP/installed-aot-probe"
+          bash scripts/qualification/compiled-core-smoke.sh --installed-aot "$(command -v bun)" "$RUNNER_TEMP/archive-aot/install/current" "$out" "$addons"
+          archive="$RUNNER_TEMP/archive-aot/piclaw-$(jq -r .version package.json)-linux-x64-compiled-aot.tar.gz"
+          jq --arg archiveSha256 "$(sha256sum "$archive" | cut -d' ' -f1)" '. + {archiveSha256:$archiveSha256}' "$out/result.json" | tee -a "$GITHUB_STEP_SUMMARY"
