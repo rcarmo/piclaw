@@ -44,7 +44,7 @@ const ImageProcessSchema = Type.Object({
   action: Type.String({
     description: "Operation: resize | crop | convert | optimize | trim | rotate | flip | blur | sharpen | composite | " +
       "greyscale | modulate | contrast | gamma | tint | normalize | negate | clahe | threshold | median | " +
-      "extend | extract_channel | remove_alpha | unflatten | text | svg_render | affine | tile | metadata | " +
+      "extend | extract_channel | remove_alpha | unflatten | text | svg_render | affine | metadata | " +
       "frames | spritesheet_to_gif | info",
   }),
   input: Type.String({ description: "Input file path (relative to workspace or absolute)." }),
@@ -87,7 +87,6 @@ const ImageProcessSchema = Type.Object({
   text_color: Type.Optional(Type.String({ description: "Text color as hex. Default: #FFFFFF." })),
   text_size: Type.Optional(Type.Integer({ description: "Text font size in pixels. Default: 24.", minimum: 8, maximum: 200 })),
   density: Type.Optional(Type.Integer({ description: "DPI for SVG rasterization (svg_render). Default: 72.", minimum: 1, maximum: 1200 })),
-  tile_size: Type.Optional(Type.Integer({ description: "Tile size for tile output. Default: 256.", minimum: 64, maximum: 2048 })),
   affine_matrix: Type.Optional(Type.Array(Type.Number(), { description: "Affine transform matrix [a,b,c,d] for affine action.", minItems: 4, maxItems: 4 })),
   strip_metadata: Type.Optional(Type.Boolean({ description: "Strip all metadata (EXIF/ICC/XMP) from output. Default: false." })),
 });
@@ -164,7 +163,6 @@ function describeImageProcessAction(action: string, inputPath: string): string {
     case "sharpen": return `Image: sharpening ${file}…`;
     case "composite": return `Image: compositing ${file}…`;
     case "svg_render": return `Image: rendering SVG ${file}…`;
-    case "tile": return `Image: generating deep-zoom tiles for ${file}…`;
     case "frames": return `Image: extracting animation frames from ${file}…`;
     case "spritesheet_to_gif": return `Image: assembling animated GIF from ${file}…`;
     case "metadata": return `Image: inspecting metadata for ${file}…`;
@@ -179,9 +177,14 @@ async function executeImageProcess(
   _update?: unknown,
   ctx?: ImageProcessUiContext,
 ): Promise<AgentToolResult<Record<string, unknown>>> {
-  const sharp = (await import("sharp")).default;
-
   const action = (params.action || "").toLowerCase().trim();
+  if (action === "tile") {
+    return {
+      content: [{ type: "text", text: "Deep Zoom tile export has been retired. Use resize or crop for a standalone image." }],
+      details: { error: "unsupported_action", action },
+    };
+  }
+  const sharp = (await import("sharp")).default;
   const inputPath = resolveWorkspacePath(params.input);
   const showUiProgress = action !== "info";
   if (showUiProgress) startImageProcessUiProgress(ctx, describeImageProcessAction(action, inputPath));
@@ -484,23 +487,6 @@ async function executeImageProcess(
       break;
     }
 
-    case "tile": {
-      updateImageProcessUiProgress(ctx, `Image: generating deep-zoom tiles for ${basename(inputPath)}…`);
-      const tileSize = params.tile_size ?? 256;
-      const tilePath = params.output
-        ? resolveWorkspacePath(params.output)
-        : buildOutputPath(inputPath, "png", "-tiles");
-      const { mkdirSync: mkFs } = await import("node:fs");
-      mkFs(tilePath, { recursive: true });
-      await sharp(inputPath).tile({ size: tileSize, layout: "dz" }).toFile(join(tilePath, "output"));
-      const workspaceDir = getWorkspaceDir();
-      const relTile = stripBaseDirForDisplay(workspaceDir, tilePath);
-      return {
-        content: [{ type: "text", text: `Deep zoom tiles generated in ${relTile}/ (tile size: ${tileSize}px)` }],
-        details: { action: "tile", input: params.input, outputDir: relTile, tileSize },
-      };
-    }
-
     case "metadata": {
       updateImageProcessUiProgress(ctx, `Image: reading metadata for ${basename(inputPath)}…`);
       const meta = await sharp(inputPath).metadata();
@@ -641,7 +627,7 @@ async function executeImageProcess(
 
     default:
       return {
-        content: [{ type: "text", text: `Unknown action: ${action}. Use: resize, crop, convert, optimize, trim, rotate, flip, blur, sharpen, composite, greyscale, modulate, contrast, gamma, tint, normalize, negate, clahe, threshold, median, extend, extract_channel, remove_alpha, unflatten, text, svg_render, affine, tile, metadata, frames, spritesheet_to_gif, info` }],
+        content: [{ type: "text", text: `Unknown action: ${action}. Use: resize, crop, convert, optimize, trim, rotate, flip, blur, sharpen, composite, greyscale, modulate, contrast, gamma, tint, normalize, negate, clahe, threshold, median, extend, extract_channel, remove_alpha, unflatten, text, svg_render, affine, metadata, frames, spritesheet_to_gif, info` }],
         details: { error: "unknown_action", action },
       };
   }
@@ -703,7 +689,7 @@ const HINT = [
   "Prefer image_process over bash or ad-hoc scripts when the task is to edit workspace images.",
   "Use image_process for comprehensive image manipulation. 30+ operations including:",
   "- Geometry: resize, crop, rotate, flip, extend/pad, affine transform, trim",
-  "- Format: convert (PNG/JPEG/WebP/AVIF/TIFF/GIF), optimize, svg_render, tile (deep zoom)",
+  "- Format: convert (PNG/JPEG/WebP/AVIF/TIFF/GIF), optimize, svg_render",
   "- Color: greyscale, modulate, contrast, gamma, tint, normalize, negate, threshold, CLAHE",
   "- Filters: blur, sharpen, median denoise",
   "- Channels: extract_channel, remove_alpha, unflatten",
@@ -727,10 +713,10 @@ export const imageProcessing: ExtensionFactory = (pi: ExtensionAPI) => {
       "Process workspace images with sharp. Operations: resize, crop, convert, optimize, trim, rotate, flip, blur, sharpen, " +
       "composite, greyscale, modulate (brightness/saturation/hue), contrast, gamma, tint, normalize, negate, CLAHE, " +
       "threshold, median denoise, extend/pad, extract_channel, remove_alpha, unflatten, text overlay, svg_render, " +
-      "affine transform, tile (deep zoom), metadata inspection, extract frames from animated GIFs, spritesheet_to_gif. " +
+      "affine transform, metadata inspection, extract frames from animated GIFs, spritesheet_to_gif. " +
       "Useful for icons, favicons, logos, screenshots, avatars, transparent PNGs, and GIF workflows. " +
       "Non-destructive by default. Preserves transparency and animation. Quality configurable.",
-    promptSnippet: "image_process: edit workspace images/icons/screenshots — resize, crop, rotate, convert, optimize, preserve transparency, inspect metadata, and build GIF/tile assets.",
+    promptSnippet: "image_process: edit workspace images/icons/screenshots — resize, crop, rotate, convert, optimize, preserve transparency, inspect metadata, and build GIF assets.",
     promptGuidelines: [
       "Prefer image_process over bash or hand-rolled scripts for image editing tasks such as icons, favicons, logos, screenshots, avatars, transparent PNGs, and GIFs.",
       "Use action='info' or action='metadata' when you need dimensions, alpha/transparency, format, or other image properties before editing.",

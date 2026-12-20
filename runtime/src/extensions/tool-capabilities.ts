@@ -657,7 +657,7 @@ const TOOL_CAPABILITIES: Record<string, ToolCapability> = {
         "blur", "sharpen", "composite", "overlay", "denoise",
         "greyscale", "grayscale", "adjust", "tint", "negate", "invert",
         "threshold", "normalize", "level", "brighten", "darken", "saturate",
-        "render", "rasterize", "animate", "tile", "extend", "pad",
+        "render", "rasterize", "animate", "extend", "pad",
         "extract", "strip", "watermark", "label", "transform", "compress",
       ],
       nouns: [
@@ -665,7 +665,7 @@ const TOOL_CAPABILITIES: Record<string, ToolCapability> = {
         "png", "jpeg", "jpg", "webp", "avif", "gif", "tiff", "svg", "ico",
         "spritesheet", "sprite", "animation", "frame", "channel", "alpha", "transparency", "background",
         "color", "contrast", "brightness", "saturation", "gamma",
-        "metadata", "exif", "icc", "tiles", "deepzoom",
+        "metadata", "exif", "icc",
       ],
       keywords: [
         "app icon", "web app icon", "apple touch icon", "transparent png", "preserve transparency",
