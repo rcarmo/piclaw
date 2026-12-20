@@ -6,7 +6,7 @@ from sys import argv
 from tempfile import TemporaryDirectory
 from subprocess import run
 
-from PIL import Image, ImageCms, ImageDraw, ImageSequence
+from PIL import Image, ImageChops, ImageCms, ImageDraw, ImageSequence, ImageStat
 
 
 def prepare(root):
@@ -33,7 +33,8 @@ def prepare(root):
     sheet.save(root / 'sheet.png')
     svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="2in" height="1in" viewBox="0 0 200 100">'
            '<text x="8" y="60" font-size="36" font-family="sans-serif">{text}</text></svg>')
-    for name, text in [('latin', 'Olá'), ('cjk', '漢字'), ('arabic', 'العربية'), ('mixed', 'Olá 漢字 العربية')]:
+    scripts = [('latin', 'Olá'), ('cjk', '漢字'), ('cjk-alt', '中文'), ('arabic', 'العربية'), ('arabic-alt', 'الكلمات'), ('mixed', 'Olá 漢字 العربية')]
+    for name, text in scripts:
         (root / f'{name}.svg').write_text(svg.format(text=text), encoding='utf-8')
     cases = []
 
@@ -75,7 +76,7 @@ def prepare(root):
     case('remove_alpha')
     case('unflatten', source='rgb.png')
     case('text', text='Olá & café', text_size=20, text_color='#ffffff')
-    for script in ('latin', 'cjk', 'arabic', 'mixed'):
+    for script, _ in scripts:
         case(f'svg-{script}', 'svg_render', f'{script}.svg', density=96)
     case('affine', affine_matrix=[1, 0.1, 0, 1])
     case('affine-identity', 'affine', affine_matrix=[1, 0, 0, 1])
@@ -155,7 +156,24 @@ def compare(root):
         if case == 'extend' and after.get('decoded'):
             if before['decoded'][0]['frames'][0] != after['decoded'][0]['frames'][0]:
                 regressions.append('extend: padding changed source or border alpha')
+        if case in ('gamma', 'greyscale', 'modulate', 'normalize', 'threshold', 'tint') and 'decoded' in before and 'decoded' in after:
+            with Image.open(root / 'supported' / before['details']['output']) as first, Image.open(root / 'portable' / after['details']['output']) as second:
+                delta = ImageChops.difference(first.convert('RGBA'), second.convert('RGBA'))
+                after['mean_absolute_channel_delta'] = ImageStat.Stat(delta).mean
+                # The replacement can round differently. Colour operations must
+                # preserve opacity (or produce the matching binary mask for threshold).
+                if max(after['mean_absolute_channel_delta'][:3]) > 8 or delta.getchannel('A').getextrema()[1] != 0:
+                    regressions.append(f'{case}: material pixel or alpha difference')
         print(json.dumps({'id': case, 'supported': before, 'portable': after}))
+    for script in ('cjk', 'arabic'):
+        def equal_masks(variant):
+            paths = [root / variant / f'svg-{script}{suffix}.png' for suffix in ('', '-alt')]
+            if not all(path.exists() for path in paths):
+                return False
+            with Image.open(paths[0]) as first, Image.open(paths[1]) as second:
+                return first.convert('RGBA').getchannel('A').tobytes() == second.convert('RGBA').getchannel('A').tobytes()
+        if not equal_masks('supported') and equal_masks('portable'):
+            regressions.append(f'svg-{script}: distinct words collapsed to the same missing-glyph mask')
     for msg in regressions:
         print(f'Regression: {msg}')
     if regressions:

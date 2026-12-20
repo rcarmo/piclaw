@@ -1,8 +1,9 @@
 import {
   AlphaAction, Channels, ColorSpace, CompositeOperator, DensityUnit, DrawableAffine, EvaluateFunction, Gravity, ImageMagick, MagickColor,
   MagickColors, MagickFormat, MagickGeometry, MagickImage, MagickImageCollection, MagickReadSettings, Percentage,
-  type IMagickImage,
+  PixelChannel, PixelInterpolateMethod, type IMagickImage,
 } from "@imagemagick/magick-wasm";
+import { PNG } from "pngjs";
 import type { RasterCodecRequest, RasterCodecResult, RasterFormat } from "./raster-codec.js";
 
 export const rasterFormats = { jpeg: MagickFormat.Jpeg, png: MagickFormat.Png, webp: MagickFormat.WebP,
@@ -49,6 +50,71 @@ function resize(image: IMagickImage, { operation: { width, height, fit = "inside
   }
 }
 
+function greyscale(image: IMagickImage) {
+  // Use luminance in linear light and then encode it for a grey sRGB display.
+  if (image.colorSpace === ColorSpace.Gray) return;
+  image.colorSpace = ColorSpace.LinearGray;
+  image.colorSpace = ColorSpace.Gray;
+}
+
+function tint(image: IMagickImage, color: string) {
+  const tintColor = new MagickColor(color);
+  const strip = new PNG({ width: 256, height: 1 });
+  for (let i = 0; i < strip.width; i++) strip.data.set([i, i, i, 255], i * 4);
+  strip.data.set([tintColor.r, tintColor.g, tintColor.b, 255], 0);
+  ImageMagick.read(PNG.sync.write(strip, { colorType: 2 }), new MagickReadSettings({ format: MagickFormat.Png }), lut => {
+    lut.colorSpace = ColorSpace.Lab;
+    lut.getPixels(pixels => {
+      const { width } = lut, stride = lut.channelCount;
+      const row = new Uint8Array(pixels.getReadOnlyArea(0, 0, width, 1));
+      const a = pixels.getChannelIndex(PixelChannel.Green), b = pixels.getChannelIndex(PixelChannel.Blue);
+      const l = pixels.getChannelIndex(PixelChannel.Red);
+      const tintA = row[a]! - 128, tintB = row[b]! - 128;
+      row[l] = 0;
+      for (let i = 0; i < width; i++) {
+        const offset = i * stride, lightness = row[offset + l]! / 255;
+        const weight = 4 * lightness * (1 - lightness);
+        row[offset + a] = Math.round(128 + tintA * weight);
+        row[offset + b] = Math.round(128 + tintB * weight);
+      }
+      pixels.setArea(0, 0, width, 1, row);
+    });
+    lut.colorSpace = ColorSpace.sRGB;
+    greyscale(image);
+    image.colorSpace = ColorSpace.sRGB;
+    image.clut(lut, PixelInterpolateMethod.Nearest, Channels.RGB);
+  });
+}
+
+function normalize(image: IMagickImage) {
+  const originalSpace = image.colorSpace;
+  image.colorSpace = ColorSpace.Lab;
+  const histogram = new Uint32Array(256);
+  image.getPixels(pixels => {
+    const { width, height, channelCount } = image;
+    const lightness = pixels.getChannelIndex(PixelChannel.Red);
+    for (let y = 0; y < height; y++) {
+      const row = pixels.getReadOnlyArea(0, y, width, 1);
+      for (let i = lightness; i < row.length; i += channelCount) {
+        const level = row[i]!;
+        histogram[level] = histogram[level]! + 1;
+      }
+    }
+  });
+  function percentile(value: number) {
+    const target = Math.ceil(image.width * image.height * value);
+    let total = 0;
+    for (let i = 0; i < histogram.length; i++) {
+      total += histogram[i]!;
+      if (total >= target) return i;
+    }
+    throw Error("Missing luminance samples");
+  }
+  const low = percentile(.01), high = percentile(.99);
+  if (high - low > 3) image.level(new Percentage(low * 100 / 255), new Percentage(high * 100 / 255), 1, Channels.Red);
+  image.colorSpace = originalSpace;
+}
+
 function transform(image: IMagickImage, request: Request, checkSize: CheckSize) {
   const { operation: p, layer } = request;
   switch (p.action) {
@@ -60,19 +126,40 @@ function transform(image: IMagickImage, request: Request, checkSize: CheckSize) 
     case "trim": image.trim(); image.resetPage(); break;
     case "blur": image.gaussianBlur(0, p.sigma ?? 3); break;
     case "sharpen": image.unsharpMask(0, p.sigma ?? 1, 1, 0); break;
-    case "greyscale": case "grayscale": image.grayscale(); break;
-    case "modulate": image.modulate(new Percentage(100 * (p.brightness ?? 1)), new Percentage(100 * (p.saturation ?? 1)), new Percentage(100 + (p.hue ?? 0) * 100 / 180)); break;
+    case "greyscale": case "grayscale": greyscale(image); break;
+    case "modulate":
+      image.setArtifact("modulate:colorspace", "LCHab");
+      image.modulate(new Percentage(100 * (p.brightness ?? 1)), new Percentage(100 * (p.saturation ?? 1)), new Percentage(100 + (p.hue ?? 0) * 100 / 180));
+      image.removeArtifact("modulate:colorspace");
+      break;
     case "contrast": {
       const slope = p.contrast ?? 1.5;
       image.evaluate(Channels.RGB, EvaluateFunction.Polynomial, [slope, 128 * (1 - slope) / 255]);
       break;
     }
-    case "gamma": image.gammaCorrect(p.gamma ?? 2.2); break;
-    case "tint": image.tint(new MagickGeometry("100"), new MagickColor(p.tint_color ?? "#FF8800")); break;
-    case "normalize": case "normalise": image.normalize(Channels.RGB); break;
+    case "gamma": {
+      // The public operation uses the same gamma for encoding and decoding.
+      // Neither pass should modify opacity.
+      const gamma = p.gamma ?? 2.2;
+      if (gamma < 1 || gamma > 3) throw Error("Gamma must be between 1 and 3");
+      image.gammaCorrect(1 / gamma, Channels.RGB);
+      image.gammaCorrect(gamma, Channels.RGB);
+      break;
+    }
+    case "tint": tint(image, p.tint_color ?? "#FF8800"); break;
+    case "normalize": case "normalise": normalize(image); break;
     case "negate": image.negate(); break;
     case "clahe": image.clahe(p.clahe_width ?? 3, p.clahe_height ?? 3, 256, 3); break;
-    case "threshold": image.grayscale(); image.threshold(new Percentage((p.threshold_value ?? 128) * 100 / 255)); break;
+    case "threshold": {
+      const threshold = p.threshold_value ?? 128;
+      if (threshold) {
+        greyscale(image);
+        // Threshold each channel, including alpha. Match an inclusive lower
+        // bound for white with ImageMagick's inclusive upper bound for black.
+        image.threshold(new Percentage((threshold - .5) * 100 / 255), Channels.RGB | Channels.Alpha);
+      }
+      break;
+    }
     case "median": {
       const size = p.median_size ?? 3;
       if (size % 2 !== 1 || size > 99) throw Error("Median size must be odd and at most 99");
