@@ -36,6 +36,10 @@ bash "$prefix/current/install.sh" --activate "$prefix" piclaw-PREVIOUS-linux-x64
 
 This selects files only; it does not revert database changes. Use a matching store backup if a different release requires a database rollback. Keep the executable and its adjacent `piclaw-assets` together and read-only to the service account.
 
+## Installed AOT qualification
+
+The hosted Linux x64 job runs the installed archive in a disposable, loopback-only namespace without a source tree or system Bun. It forces a Code Mode timeout, executes a second QuickJS script, then installs, updates and removes two pinned releases of Editable Table across clean restarts of the same store. The synthetic provider checks whether the tool is advertised and consumes its real result; no credentials or external model are used. The job reports the archive, executable and companion manifest digests. This is coverage on Ubuntu 24.04, not qualification of the minimum CPU/glibc target or of all add-ons.
+
 ## Release limits
 
 Release automation does not build or publish this archive. Keep it experimental and off by default until the startup memory increase, minimum-platform recovery, stop-and-switch behaviour, redistribution and exact-tag qualification are resolved. Existing portable packages remain the supported outputs. See [epic #2228](https://github.com/rcarmo/piclaw/issues/2228) and [#2234](https://github.com/rcarmo/piclaw/issues/2234).
