@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "sourceParent": "723695e0ec908b62b3b102a9c012a416d182536b",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/bun-1.5-latency-retention-overlay.json",
+  "previousOverlaySha256": "c6a821078e3b135d1a0d87fa96522608e844b3624e96dc899f0e5d1349cc7cc5",
+  "scope": "Register model-facing image discovery and bounded still-image operations in the native foreground runtime.",
+  "rows": [
+    {
+      "path": "runtime/durable-engine/src/default-application-runtime.ts",
+      "beforeSha256": "51c6350b700fc14ab4d259e294e9bde84f04f649d075bd257f646f1983f27c47",
+      "afterSha256": "4e1571a8e80e6bedd879976e8404edb63fb969338dd2e50001faa8a6d9ef0187",
+      "purpose": "Register image help and still-image operations under existing single-user and SDK source authority."
+    }
+  ]
+}

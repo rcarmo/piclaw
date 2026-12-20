@@ -1,4 +1,5 @@
-import { Type, type Static, type TProperties } from "typebox";
+import { Type, type Static, type TObject } from "typebox";
+import { Value } from "typebox/value";
 
 const operations = {
   inspect: { info: "", metadata: "" },
@@ -64,11 +65,11 @@ export const ImageHelpParameters = Type.Object({
 
 export const imageHelpDescription = "Discover image operations and recipes. Omit arguments for the index, or request help for one operation or workflow. Does not read or write files.";
 
-export function describeImageHelp({ operation, workflow }: Static<typeof ImageHelpParameters>, properties: TProperties, actions?: readonly string[]) {
-  const supports = (name: string) => !actions || actions.includes(name);
+export function describeImageHelp({ operation, workflow }: Static<typeof ImageHelpParameters>, schema: TObject, actions: readonly string[]) {
+  const properties = schema.properties;
+  const supports = (name: string) => actions.includes(name);
   const supportsWorkflow = (name: keyof typeof workflows) => workflows[name].calls.every(call =>
-    supports(call.action) && Object.keys(call).every(field => Object.hasOwn(properties, field)) &&
-    (!actions || !("fit" in call) || call.fit === "inside"));
+    supports(call.action) && Value.Check(schema, call));
   let details: Record<string, unknown>;
   if (operation && workflow) {
     details = { error: "Choose either an operation or a workflow." };
@@ -80,7 +81,11 @@ export function describeImageHelp({ operation, workflow }: Static<typeof ImageHe
       const [category, list] = group;
       const specific = (list as Record<string, string>)[name];
       const fields = `input ${specific} ${category === "inspect" || category === "animation" ? "" : outputFields}`.trim().split(/\s+/);
-      details = { tool: "image_process", action: name, parameters: Object.fromEntries([...new Set(fields)].filter(field => Object.hasOwn(properties, field)).map(field => [field, properties[field].description])) };
+      details = { tool: "image_process", action: name, parameters: Object.fromEntries([...new Set(fields)].flatMap(field => {
+        if (!Object.hasOwn(properties, field)) return [];
+        const schema = properties[field];
+        return [[field, { ...schema, required: field === "input" }]];
+      })) };
     }
   } else if (workflow) {
     const name = workflow.trim().toLowerCase();

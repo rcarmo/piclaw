@@ -83,12 +83,12 @@ export function createHostImageTools(options: {
       if (!agent.tools.some(tool => tool.name === "image_process")) {
         return answer({ available: false, reason: "image_process is not offered in this turn." });
       }
-      const details = describeImageHelp(args, parameters.properties, actions);
+      const details = describeImageHelp(args, parameters, actions);
       return answer(details, "error" in details);
     },
   });
   const process = defineTool({
-    name: "image_process", description: "Inspect, resize, convert, optimize, rotate or flip a workspace JPEG, PNG or still WebP. Use image_help for focused operation help and thumbnail or conversion recipes. Does not overwrite by default.",
+    name: "image_process", description: "Read dimensions, resize, convert, optimize, rotate or flip workspace JPEG, PNG and still WebP. For focused parameters or recipes such as thumbnails, use image_help. Does not overwrite by default.",
     parameters, replay: "unsafe", callers: ["model"], executionMode: "sequential",
     async execute(args, api, context) {
       const checkOwner = () => { options.assertOwner(); context.abortSignal?.throwIfAborted(); };
