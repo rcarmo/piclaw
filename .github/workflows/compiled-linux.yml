@@ -80,6 +80,17 @@ jobs:
           archive="$RUNNER_TEMP/archive-aot/piclaw-$(jq -r .version package.json)-linux-x64-compiled-aot.tar.gz"
           jq --arg archiveSha256 "$(sha256sum "$archive" | cut -d' ' -f1)" '. + {archiveSha256:$archiveSha256}' "$out/result.json" | tee -a "$GITHUB_STEP_SUMMARY"
 
+      - name: Qualify the built-in preview encoder without Sharp
+        if: ${{ matrix.mode == 'aot' }}
+        run: bash scripts/qualification/compiled-core-image-preview.sh "$RUNNER_TEMP/compiled-image-preview"
+      - name: Preserve the preview qualification and benchmark receipts
+        if: ${{ matrix.mode == 'aot' && always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: compiled-image-preview-receipts
+          path: ${{ runner.temp }}/compiled-image-preview
+          if-no-files-found: ignore
+
   profile:
     name: Compare portable, JIT and AOT release artifacts
     if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'bun15/followup-2374' && github.event.pull_request.head.repo.full_name == github.repository) }}
