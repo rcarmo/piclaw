@@ -10,6 +10,7 @@ const cases: Record<string, { tool?: string; args?: object; receipt?: string }> 
   install: { tool: "editable_table", args: { markdown: "| Fruit | Count |\n| --- | --- |\n| Plum | 2 |" }, receipt: "Opened the editable table widget." },
   remove: {},
 };
+if (Bun.argv[3] === "--profile") for (let n = 1; n <= 16; n++) cases[`load${n}`] = {};
 const counts = new Map<string, number>();
 Bun.serve({ hostname: "127.0.0.1", port: 18150, async fetch(request) {
   const path = new URL(request.url).pathname;
@@ -17,7 +18,7 @@ Bun.serve({ hostname: "127.0.0.1", port: 18150, async fetch(request) {
   if (path !== "/v1/chat/completions" || request.method !== "POST") return new Response("unexpected request", { status: 404 });
   const body = await request.json() as { messages: { role: string; content?: string }[]; tools?: { function: { name: string } }[] };
   const input = body.messages.findLastIndex(message => message.role === "user");
-  const name = /^Installed AOT fixture: ([a-z]+)$/.exec(body.messages[input]?.content ?? "")?.[1];
+  const name = /^Installed AOT fixture: ([a-z][a-z0-9]*)$/.exec(body.messages[input]?.content ?? "")?.[1];
   if (!name || !Object.hasOwn(cases, name)) return new Response("unexpected fixture input", { status: 400 });
   const scenario = cases[name]!;
   const ordinal = (counts.get(name) ?? 0) + 1;
