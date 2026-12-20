@@ -146,6 +146,21 @@ for (const engine of ["chromium", "webkit"])
             .getByRole("button", { name: "Open model picker" })
             .textContent(),
         ).toContain("Select model");
+        const picker = page.getByRole("button", { name: "Open model picker" });
+        await picker.click();
+        await page.locator('.compose-model-catalogue-search').waitFor();
+        expect(await page.locator('.compose-model-catalogue-option-key').filter({hasText:'fixture/new'}).count()).toBe(0);
+        await page.evaluate(() => (window as any).classicFixture.apply({
+          current: null,
+          model_options: [
+            { id: 'fixture/new', provider: 'fixture', name: 'Existing New Model', context_window: 100000 },
+            { id: 'fixture/added', provider: 'fixture', name: 'Newly Available Model', context_window: 200000 },
+          ],
+          models: ['fixture/new', 'fixture/added'],
+        }));
+        await page.clock.runFor(100);
+        await page.locator('.compose-model-catalogue-option-key').filter({hasText:'fixture/added'}).waitFor();
+        expect(await page.locator('.compose-model-catalogue-option-key').filter({hasText:'fixture/new'}).count()).toBe(1);
         expect(errors).toEqual([]);
       } finally {
         await page.close();

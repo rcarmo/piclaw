@@ -54,7 +54,9 @@ export function mergeModelStatePayload(previous: Record<string, any> | null, inc
     current: null, thinking_level: null, thinking_level_label: null,
     supports_thinking: false, model_options: [], provider_usage: null,
   } : previous || {};
+  const fullCatalogue = Array.isArray(incoming.model_options) && incoming.available_model_count === undefined;
   const next = { ...base, ...Object.fromEntries(Object.entries(incoming).filter(([,value]) => value !== undefined)) };
+  if (fullCatalogue) delete next.available_model_count;
   if (update.hasModel) { next.current = update.model; delete next.model; }
   // A raw-level-only event must replace its stale human-readable label.
   if (incoming.thinking_level !== undefined && incoming.thinking_level_label === undefined) next.thinking_level_label = incoming.thinking_level;
