@@ -6,8 +6,8 @@ import * as PiTelemetry from "@earendil-works/pi-telemetry";
 import * as PiTui from "@earendil-works/pi-tui";
 import * as Typebox from "typebox";
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { isBuiltin } from "node:module";
 import { pathToFileURL } from "node:url";
 import satisfies from "semver/functions/satisfies.js";
@@ -42,6 +42,7 @@ export interface CompiledAddonSource {
 type PreparedModules = Readonly<{
   entries: ReadonlyMap<string, string>;
   hashes: ReadonlyMap<string, string>;
+  links: ReadonlyMap<string, string>;
 }>;
 const preparedSources = new WeakMap<object, PreparedModules>();
 const preparedSourceKeys = new Map<string, PreparedModules>();
@@ -101,6 +102,49 @@ function moduleOutputPath(outputDir: string, packageDir: string, source: string)
   return join(outputDir, rel.replace(/\.(?:[cm]?[jt]s|tsx)$/i, ".mjs"));
 }
 
+type NativePackage = Readonly<{ packageDir: string; manifestPath: string; entry: string; manifest: Record<string, unknown> }>;
+
+function packageName(specifier: string): string | undefined {
+  const parts = specifier.split("/");
+  return specifier.startsWith("@") && parts.length > 1 ? `${parts[0]}/${parts[1]}` : parts[0] || undefined;
+}
+
+function resolveNativePackage(specifier: string, importer: string, installedNodeModules: string): NativePackage | undefined {
+  const name = packageName(specifier);
+  if (!name || specifier.startsWith(".") || isBuiltin(specifier)) return;
+  let entry: string;
+  try { entry = realpathSync(Bun.resolveSync(specifier, dirname(importer))); }
+  catch { return; }
+  let directory = dirname(entry);
+  while (within(installedNodeModules, directory)) {
+    const manifestPath = join(directory, "package.json");
+    if (existsSync(manifestPath)) {
+      const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as Record<string, unknown>;
+      if (manifest.name === name && manifest.napi && typeof manifest.napi === "object") return { packageDir: directory, manifestPath, entry, manifest };
+    }
+    if (dirname(directory) === directory) break;
+    directory = dirname(directory);
+  }
+}
+
+function nativeBridge(entry: string): string {
+  return `const { createRequire } = require("node:module");\nmodule.exports = createRequire(__filename)(${JSON.stringify(entry)});\n`;
+}
+
+function resolveDeclaredNativePackage(name: string, packageDir: string, installedNodeModules: string): NativePackage | undefined {
+  const candidates = [join(packageDir, "node_modules", ...name.split("/")), join(installedNodeModules, ...name.split("/"))];
+  for (const candidate of candidates) {
+    const manifestPath = join(candidate, "package.json");
+    if (!existsSync(manifestPath)) continue;
+    const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as Record<string, unknown>;
+    if (manifest.name !== name || !manifest.napi || typeof manifest.napi !== "object") continue;
+    const entry = typeof manifest.main === "string" && existsSync(join(candidate, manifest.main))
+      ? realpathSync(join(candidate, manifest.main))
+      : existsSync(join(candidate, "index.js")) ? realpathSync(join(candidate, "index.js")) : manifestPath;
+    return { packageDir: realpathSync(candidate), manifestPath: realpathSync(manifestPath), entry, manifest };
+  }
+}
+
 function validateOutput(outputRoot: string, packageDir: string, sourceFiles: readonly string[], outputs: readonly Bun.BuildArtifact[]): Readonly<PreparedModules> {
   const entries = new Map<string, string>(), hashes = new Map<string, string>();
   for (const source of sourceFiles) {
@@ -110,13 +154,17 @@ function validateOutput(outputRoot: string, packageDir: string, sourceFiles: rea
     entries.set(resolve(source), resolve(expected)); hashes.set(resolve(expected), sha256(bytes));
   }
   for (const output of outputs) hashes.set(resolve(output.path), sha256(readFileSync(output.path)));
-  return Object.freeze({ entries, hashes });
+  return Object.freeze({ entries, hashes, links: new Map() });
 }
 
 async function buildModules(source: CompiledAddonSource, packageDir: string, moduleFiles: readonly string[]): Promise<Readonly<PreparedModules>> {
   const manifest = JSON.parse(source.manifest) as Record<string, unknown>;
   const realPackageDir = realpathSync(packageDir);
   if (realPackageDir !== resolve(packageDir)) throw Error("Installed add-on package directory must not be a link");
+  let installedNodeModules = realPackageDir;
+  while (basename(installedNodeModules) !== "node_modules" && dirname(installedNodeModules) !== installedNodeModules)
+    installedNodeModules = dirname(installedNodeModules);
+  if (basename(installedNodeModules) !== "node_modules") throw Error("Installed add-on package is outside node_modules");
   const files = [...new Set(moduleFiles.map(file => resolve(file)))].sort();
   for (const file of files) {
     if (!within(realPackageDir, file) || !existsSync(file) || !lstatSync(file).isFile()) throw Error(`Compiled add-on module escapes package: ${file}`);
@@ -125,7 +173,7 @@ async function buildModules(source: CompiledAddonSource, packageDir: string, mod
     ? Object.keys(manifest.peerDependencies as object) : [];
   for (const peer of declaredPeers) assertPeerDeclaration(packageDir, manifest, peer);
   if (!files.length) {
-    const empty = Object.freeze<PreparedModules>({ entries: new Map(), hashes: new Map() });
+    const empty = Object.freeze<PreparedModules>({ entries: new Map(), hashes: new Map(), links: new Map() });
     preparedSources.set(source, empty); preparedSourceKeys.set(sourceKey(source), empty);
     return empty;
   }
@@ -136,11 +184,13 @@ async function buildModules(source: CompiledAddonSource, packageDir: string, mod
   const receiptPath = join(cacheRoot, "receipt.json");
   if (existsSync(receiptPath)) {
     try {
-      const receipt = JSON.parse(readFileSync(receiptPath, "utf8")) as { entries: Record<string, string>; hashes: Record<string, string> };
+      const receipt = JSON.parse(readFileSync(receiptPath, "utf8")) as { entries: Record<string, string>; hashes: Record<string, string>; links: Record<string, string> };
       const entries = new Map(Object.entries(receipt.entries)), hashes = new Map(Object.entries(receipt.hashes));
+      const links = new Map(Object.entries(receipt.links ?? {}));
       for (const [path, hash] of hashes) if (sha256(readFileSync(path)) !== hash) throw Error(`Prepared add-on module changed: ${path}`);
+      for (const [path, target] of links) if (lstatSync(path).isSymbolicLink() !== true || realpathSync(path) !== target) throw Error(`Prepared add-on link changed: ${path}`);
       for (const file of files) if (!entries.has(file)) throw Error(`Prepared add-on entry missing: ${file}`);
-      const prepared = Object.freeze({ entries, hashes });
+      const prepared = Object.freeze({ entries, hashes, links });
       preparedSources.set(source, prepared); preparedSourceKeys.set(sourceKey(source), prepared);
       return prepared;
     } catch { rmSync(cacheRoot, { recursive: true, force: true }); }
@@ -149,6 +199,21 @@ async function buildModules(source: CompiledAddonSource, packageDir: string, mod
   const outputRoot = join(cacheRoot, "modules"), peerRoot = join(cacheRoot, "peers");
   mkdirSync(peerRoot, { recursive: true, mode: 0o700 });
   const importedPeers = new Set<string>();
+  const nativePackages = new Map<string, NativePackage>();
+  const nativeBridges = new Set<string>();
+  const declaredDependencies = manifest.dependencies && typeof manifest.dependencies === "object" && !Array.isArray(manifest.dependencies)
+    ? Object.keys(manifest.dependencies as object) : [];
+  for (const dependency of declaredDependencies) {
+    const native = resolveDeclaredNativePackage(dependency, packageDir, installedNodeModules);
+    if (native) nativePackages.set(dependency, native);
+  }
+  const externalRoot = join(outputRoot, "node_modules");
+  mkdirSync(externalRoot, { recursive: true, mode: 0o700 });
+  for (const [name, native] of nativePackages) {
+    const link = join(externalRoot, ...name.split("/"));
+    mkdirSync(dirname(link), { recursive: true, mode: 0o700 });
+    symlinkSync(native.packageDir, link, "dir");
+  }
   try {
     const result = await Bun.build({
       entrypoints: files,
@@ -163,19 +228,39 @@ async function buildModules(source: CompiledAddonSource, packageDir: string, mod
       plugins: [{ name: "piclaw-compiled-addon-peers", setup(builder) {
         builder.onResolve({ filter: /./ }, args => {
           const peer = peerPackageName(args.path);
-          if (!peer) return undefined;
-          assertPeerDeclaration(packageDir, manifest, args.path);
-          importedPeers.add(args.path);
-          const bridge = join(peerRoot, `${sha256(Buffer.from(args.path)).slice(0, 16)}.mjs`);
-          writeFileSync(bridge, bridgeCode(args.path), { mode: 0o600 });
-          return { path: pathToFileURL(bridge).href, external: true };
+          if (peer) {
+            assertPeerDeclaration(packageDir, manifest, args.path);
+            importedPeers.add(args.path);
+            const bridge = join(peerRoot, `${sha256(Buffer.from(args.path)).slice(0, 16)}.mjs`);
+            writeFileSync(bridge, bridgeCode(args.path), { mode: 0o600 });
+            return { path: pathToFileURL(bridge).href, external: true };
+          }
+          if (!args.importer) return undefined;
+          if (!args.path.startsWith(".")) {
+            const native = resolveNativePackage(args.path, args.importer, installedNodeModules);
+            if (!native) return undefined;
+            nativePackages.set(args.path, native);
+            nativeBridges.add(args.path);
+            const bridge = join(peerRoot, `${sha256(Buffer.from(`native:${args.path}`)).slice(0, 16)}.cjs`);
+            writeFileSync(bridge, nativeBridge(native.entry), { mode: 0o600 });
+            return { path: pathToFileURL(bridge).href, external: true };
+          }
+          try {
+            const resolved = Bun.resolveSync(args.path, dirname(args.importer));
+            if (!within(installedNodeModules, resolved)) return undefined;
+            return { path: resolved };
+          } catch { return undefined; }
         });
       } }],
     });
     if (!result.success) throw Error(`Installed add-on compilation failed: ${result.logs.map(log => log.message).join("; ")}`);
     const bridgeFiles = new Set<string>();
     for (const peer of importedPeers) bridgeFiles.add(pathToFileURL(join(peerRoot, `${sha256(Buffer.from(peer)).slice(0, 16)}.mjs`)).href);
-    for (const input of Object.values(result.metafile?.inputs ?? {})) for (const dependency of input.imports) {
+    for (const specifier of nativeBridges) bridgeFiles.add(pathToFileURL(join(peerRoot, `${sha256(Buffer.from(`native:${specifier}`)).slice(0, 16)}.cjs`)).href);
+    // Input graphs include unused export-condition branches and Bun's generated
+    // code-split entry points, which are not runtime imports. Validate only the
+    // actual output graph so installed dependencies remain self-contained.
+    for (const output of Object.values(result.metafile?.outputs ?? {})) for (const dependency of output.imports as Array<{ path: string; external?: boolean }>) {
       if (!dependency.external) continue;
       if (!bridgeFiles.has(dependency.path) && !isBuiltin(dependency.path)) throw Error(`Unverified add-on external import: ${dependency.path}`);
     }
@@ -185,9 +270,31 @@ async function buildModules(source: CompiledAddonSource, packageDir: string, mod
       const bridge = join(peerRoot, `${sha256(Buffer.from(peer)).slice(0, 16)}.mjs`);
       hashes.set(bridge, sha256(readFileSync(bridge)));
     }
-    const final = Object.freeze({ entries: prepared.entries, hashes });
+    for (const [specifier, native] of nativePackages) {
+      if (nativeBridges.has(specifier)) {
+        const bridge = join(peerRoot, `${sha256(Buffer.from(`native:${specifier}`)).slice(0, 16)}.cjs`);
+        hashes.set(bridge, sha256(readFileSync(bridge)));
+      }
+      hashes.set(native.entry, sha256(readFileSync(native.entry)));
+      hashes.set(native.manifestPath, sha256(readFileSync(native.manifestPath)));
+      const optional = native.manifest.optionalDependencies && typeof native.manifest.optionalDependencies === "object"
+        ? Object.keys(native.manifest.optionalDependencies as object) : [];
+      for (const dependency of optional) {
+        const nativeDir = join(installedNodeModules, ...dependency.split("/"));
+        if (!existsSync(nativeDir)) continue;
+        const manifestPath = join(nativeDir, "package.json");
+        if (existsSync(manifestPath)) hashes.set(manifestPath, sha256(readFileSync(manifestPath)));
+        for (const file of readdirSync(nativeDir, { withFileTypes: true })) {
+          const path = join(nativeDir, file.name);
+          if (file.isFile() && file.name.endsWith(".node")) hashes.set(path, sha256(readFileSync(path)));
+        }
+      }
+    }
+    const links = new Map<string, string>();
+    for (const [name, native] of nativePackages) links.set(join(externalRoot, ...name.split("/")), native.packageDir);
+    const final = Object.freeze({ entries: prepared.entries, hashes, links });
     writeFileSync(receiptPath, JSON.stringify({
-      entries: Object.fromEntries(final.entries), hashes: Object.fromEntries(final.hashes), importedPeers: [...importedPeers].sort(),
+      entries: Object.fromEntries(final.entries), hashes: Object.fromEntries(final.hashes), links: Object.fromEntries(final.links), importedPeers: [...importedPeers].sort(),
     }), { mode: 0o600 });
     preparedSources.set(source, final); preparedSourceKeys.set(sourceKey(source), final);
     return final;
@@ -224,4 +331,5 @@ export function assertPreparedAddonModulesCurrent(source: CompiledAddonSource): 
   const prepared = preparedSources.get(source) ?? preparedSourceKeys.get(sourceKey(source));
   if (!prepared) throw Error("Installed add-on modules are not prepared");
   for (const [path, hash] of prepared.hashes) if (sha256(readFileSync(path)) !== hash) throw Error(`Prepared add-on module changed: ${path}`);
+  for (const [path, target] of prepared.links) if (lstatSync(path).isSymbolicLink() !== true || realpathSync(path) !== target) throw Error(`Prepared add-on link changed: ${path}`);
 }

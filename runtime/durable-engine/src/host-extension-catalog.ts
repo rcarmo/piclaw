@@ -356,9 +356,13 @@ export async function loadApplicationExtensionCatalog(options: {
   const catalog = loader.getExtensions();
   const sources = new Map<Extension, InstalledRegistration>();
   for (const { kind, before } of snapshots) if (before && verified.has(kind)) {
+    const profile = sourceProfiles[kind];
+    const entryFile = "entry" in profile ? profile.entry : "index.ts";
+    if (!entryFile) continue;
+    const preparedEntry = preparedAddonModulePath(before, before.entry);
     for (const extension of catalog.extensions) {
       const definition = extension.tools.get(kind)?.definition;
-      if (resolve(extension.resolvedPath) === preparedAddonModulePath(before, before.entry) && (definition || kind === "observability" || kind in installedAddonProfiles)) sources.set(extension, Object.freeze({
+      if (resolve(extension.resolvedPath) === preparedEntry && (definition || kind === "observability" || kind in installedAddonProfiles)) sources.set(extension, Object.freeze({
         source: before, definition, execute: definition?.execute, declaration: JSON.stringify(definition), handlerMap: extension.handlers,
         tools: [...extension.tools].map(([name, { definition }]) => {
           const summary = readToolCallSummary(definition);
@@ -479,7 +483,9 @@ export async function qualifyInstalledAddon(catalog: LoadExtensionsResult, cwd: 
   const profile = installedAddonProfiles[kind];
   const source = loadedProfileSources.get(catalog)?.get(kind);
   if (!source) return undefined;
-  const extension = catalog.extensions.find(extension => resolve(extension.resolvedPath) === preparedAddonModulePath(source, source.entry));
+  const extension = profile.entry
+    ? catalog.extensions.find(extension => resolve(extension.resolvedPath) === preparedAddonModulePath(source, source.entry))
+    : undefined;
   if (profile.entry && !extension) throw Error(`Installed ${kind} registration missing`);
   const prior = extension && loadedInstalledSources.get(catalog)?.get(extension);
   const modules: { file: string; exports: Record<string, unknown>; functions: Readonly<Record<string, unknown>> }[] = [];
