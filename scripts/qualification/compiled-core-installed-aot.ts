@@ -15,11 +15,19 @@ const counts = new Map<string, number>();
 Bun.serve({ hostname: "127.0.0.1", port: 18150, async fetch(request) {
   const path = new URL(request.url).pathname;
   if (path === "/alive") return new Response("fixture");
-  if (path !== "/v1/chat/completions" || request.method !== "POST") return new Response("unexpected request", { status: 404 });
-  const body = await request.json() as { messages: { role: string; content?: string }[]; tools?: { function: { name: string } }[] };
+  if (path !== "/v1/chat/completions" || request.method !== "POST") {
+    console.error("Unexpected synthetic provider route", request.method, path);
+    return new Response("unexpected request", { status: 404 });
+  }
+  const body = await request.json() as { messages: { role: string; content?: string | { type: string; text?: string }[] }[]; tools?: { function: { name: string } }[] };
   const input = body.messages.findLastIndex(message => message.role === "user");
-  const name = /^Installed AOT fixture: ([a-z][a-z0-9]*)$/.exec(body.messages[input]?.content ?? "")?.[1];
-  if (!name || !Object.hasOwn(cases, name)) return new Response("unexpected fixture input", { status: 400 });
+  const content = body.messages[input]?.content;
+  const text = typeof content === "string" ? content : content?.filter(part => part.type === "text").map(part => part.text).join("\n") ?? "";
+  const name = /^Installed AOT fixture: ([a-z][a-z0-9]*)$/m.exec(text)?.[1];
+  if (!name || !Object.hasOwn(cases, name)) {
+    console.error("Unexpected synthetic input shape", typeof content, text.length, body.messages.map(message => message.role));
+    return new Response("unexpected fixture input", { status: 400 });
+  }
   const scenario = cases[name]!;
   const ordinal = (counts.get(name) ?? 0) + 1;
   counts.set(name, ordinal);

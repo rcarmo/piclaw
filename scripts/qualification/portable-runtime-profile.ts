@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { Database } from "bun:sqlite";
 import { getActiveTestFilesystemIsolationRoot } from "../../runtime/scripts/test-filesystem-isolation.js";
@@ -101,9 +101,12 @@ try {
         if (!response.ok) throw Error(`Admission ${name}: ${response.status} ${await response.text()}`);
         const { submission_id: id } = await response.json() as { submission_id: number };
         if (!Number.isSafeInteger(id) || id < 1) throw Error("Missing admitted submission");
-        await waitFor(() => db!.query("SELECT 1 FROM submissions WHERE id=? AND status='done'").get(id) || undefined, name);
-        const result = db!.query("SELECT count(*) AS n FROM messages WHERE content=? AND is_bot_message=1").get(`Installed AOT verified: ${name}`) as { n: number };
-        if (result.n !== 1) throw Error(`Missing or duplicate fixture reply: ${name}`);
+        await waitFor(() => {
+          const completed = db!.query("SELECT 1 FROM submissions WHERE id=? AND status='done'").get(id);
+          const result = db!.query("SELECT count(*) AS n FROM messages WHERE content=? AND is_bot_message=1").get(`Installed AOT verified: ${name}`) as { n: number };
+          if (result.n > 1) throw Error(`Duplicate fixture reply: ${name}`);
+          if (completed && result.n === 1) return true;
+        }, `durable fixture reply: ${name}`);
         return performance.now() - start;
       };
       const idle = async () => {
@@ -158,6 +161,19 @@ try {
         loadCpuPct, turnMedianMs: median(turnMs), turnMaxMs: Math.max(...turnMs), turnsPerSecond: turns * 1000 / loadElapsedMs, codeModeTurnMs, parity: "passed" };
       rows.push(row);
       console.log(JSON.stringify(row));
+    } catch (error) {
+      const diagnostics = join(data, "diagnostics/model-failures");
+      if (existsSync(diagnostics)) {
+        // These are already-redacted diagnostics from the isolated synthetic provider.
+        for (const file of readdirSync(diagnostics).filter(file => file.endsWith(".json")).slice(0, 3)) {
+          const receipt = readFileSync(join(diagnostics, file), "utf8");
+          writeFileSync(join(out, `${pair}-${variant}-${file}`), receipt);
+          console.error(receipt);
+        }
+      }
+      const providerLog = readFileSync(join(out, `${pair}-${variant}-provider.log`), "utf8");
+      if (providerLog) console.error(providerLog);
+      throw error;
     } finally {
       db?.close();
       if (app && app.exitCode === null) { app.kill("SIGKILL"); await app.exited; }
