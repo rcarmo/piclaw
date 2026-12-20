@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# First-operation gate only. No package scripts, host profile or production files.
+# First-operation gate and paired benchmarks. No package scripts, host profile or production files.
 set -euo pipefail
 repo=$(cd -- "$(dirname -- "$0")/../.." && pwd -P)
 [[ $# == 1 && $1 == /* && ! -e $1 && ! -L $1 && $(id -u) != 0 && $(uname -sm) == 'Linux x86_64' ]] || exit 2
@@ -104,3 +104,34 @@ if (( no_go )); then
 else
   echo 'PRELIMINARY PASS: stock WASM first operations completed; compiled and feature parity remain unqualified.' | tee "$out/decision.txt"
 fi
+
+# Bench in fresh processes, on this runner, with the same bytes and request concurrency.
+if (( no_go )); then exit 1; fi
+for root in "$native" "$wasm"; do
+  cp "$repo/scripts/qualification/compiled-core-sharp-benchmark.cjs" "$root/benchmark.cjs"
+done
+bench() {
+  local backend=$1; shift
+  timeout --signal=TERM --kill-after=2s 40s sudo -n unshare --net --pid --fork --kill-child -- \
+    env -i PATH=/usr/sbin:/usr/bin:/bin chroot --userspec="$uid:$gid" --groups="$gid" "$scratch/$backend" \
+    /bin/bun /benchmark.cjs "$backend" "$@"
+}
+bench native prepare
+for ext in jpg png; do
+  cp "$native/output/input.$ext" "$native/input.$ext"
+  cp "$native/input.$ext" "$wasm/input.$ext"
+done
+(cd "$native"; sha256sum fixture.svg input.jpg input.png) > "$out/benchmark-fixtures.sha256"
+for repetition in 1 2 3; do
+  order=(native wasm)
+  if (( repetition % 2 == 0 )); then order=(wasm native); fi
+  for operation in metadata avatar preview attachment; do
+    for concurrency in 1 4; do
+      for backend in "${order[@]}"; do
+        bench "$backend" "$operation" "$concurrency" "$repetition" | tee -a "$out/benchmark.ndjson"
+      done
+    done
+  done
+done
+jq -se 'length == 48 and (group_by([.operation, .concurrency, .backend]) | length == 16 and all(length == 3 and map(.repetition) == [1,2,3]))' "$out/benchmark.ndjson" >/dev/null
+{ lscpu | awk '/^Model name:/ {print}'; nproc; } >> "$out/environment.txt"

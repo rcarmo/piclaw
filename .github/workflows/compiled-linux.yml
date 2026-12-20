@@ -150,7 +150,7 @@ jobs:
           if-no-files-found: ignore
 
   sharp-wasm-first-operation:
-    name: Compare Sharp WASM first operations with native and Node controls
+    name: Compare native Sharp and Sharp WASM on pinned Bun
     if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'qualify/sharp-wasm-bun15-2272' && github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-24.04
     timeout-minutes: 8
@@ -166,7 +166,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22.14.0'
-      - name: Run stock loaders in separate chroots with the network disabled
+      - name: Run compatibility controls and paired image benchmarks in isolated chroots
         shell: bash
         run: |
           bash scripts/qualification/compiled-core-sharp-wasm-probe.sh "$RUNNER_TEMP/sharp-wasm-receipts"
