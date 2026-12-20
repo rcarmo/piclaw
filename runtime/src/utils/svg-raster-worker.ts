@@ -1,0 +1,91 @@
+import { Resvg, initWasm, type ResvgRenderOptions } from "@resvg/resvg-wasm";
+import wasmPath from "@resvg/resvg-wasm/index_bg.wasm" with { type: "file" };
+import regularPath from "./svg-fonts/Inter-Regular.ttf" with { type: "file" };
+import boldPath from "./svg-fonts/Inter-Bold.ttf" with { type: "file" };
+import type { SvgRasterRequest } from "./svg-raster.js";
+
+const MAX_PIXELS = 16_000_000;
+
+function checkSize(width: number, height: number) {
+  if (!Number.isFinite(width * height) || width < 1 || height < 1 || width * height > MAX_PIXELS) {
+    throw Error("SVG raster dimensions exceed the pixel limit");
+  }
+}
+
+function encode(renderer: InstanceType<typeof Resvg>): Uint8Array {
+  const image = renderer.render();
+  try { return image.asPng(); } finally { image.free(); }
+}
+
+function render(input: string | Uint8Array, options: ResvgRenderOptions): Uint8Array {
+  const renderer = new Resvg(input, options);
+  try {
+    checkSize(renderer.width, renderer.height);
+    return encode(renderer);
+  } finally { renderer.free(); }
+}
+
+function renderAvatar(request: Extract<SvgRasterRequest, { kind: "avatar" }>, options: ResvgRenderOptions): Uint8Array {
+  const { bytes, size, maskable } = request;
+  if (!size) return render(bytes, options);
+  const layout = new Resvg(bytes, options);
+  let width: number, height: number;
+  try {
+    width = layout.width;
+    height = layout.height;
+    checkSize(width, height);
+  } finally { layout.free(); }
+  if (maskable) {
+    const inner = Math.floor(size * .56);
+    const mode = width >= height ? "width" : "height";
+    const inset = render(bytes, { ...options, fitTo: { mode, value: inner }, background: "white" });
+    const insetData = Buffer.from(inset).toString("base64");
+    const insetOffset = (size - inner) / 2;
+    return render(`<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"><image x="${insetOffset}" y="${insetOffset}" width="${inner}" height="${inner}" href="data:image/png;base64,${insetData}"/></svg>`, { ...options, background: "white" });
+  }
+  const mode = width < height ? "width" : "height";
+  const scale = size / Math.min(width, height);
+  const scaledWidth = Math.round(width * scale);
+  const scaledHeight = Math.round(height * scale);
+  checkSize(scaledWidth, scaledHeight);
+  const left = Math.floor((scaledWidth - size) / 2);
+  const top = Math.floor((scaledHeight - size) / 2);
+  return render(bytes, { ...options, fitTo: { mode, value: size }, crop: { left, top, right: left + size, bottom: top + size } });
+}
+
+function escapeXml(text: string) {
+  return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+}
+
+function renderText(request: Extract<SvgRasterRequest, { kind: "text" }>, options: ResvgRenderOptions): Uint8Array {
+  const { text, size, color } = request;
+  const width = Math.min(16384, 20 + text.length * size * 2);
+  const height = size * 2;
+  checkSize(width, height);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><text x="10" y="${size}" font-family="sans-serif" font-size="${size}" fill="${escapeXml(color)}">${escapeXml(text)}</text></svg>`;
+  const layout = new Resvg(svg, options);
+  try {
+    const bounds = layout.getBBox();
+    if (!bounds) throw Error("Text has no glyphs available in the bundled font");
+    try {
+      const right = Math.min(width, Math.ceil(bounds.x + bounds.width));
+      const bottom = Math.min(height, Math.ceil(bounds.y + bounds.height));
+      if (right < 1 || bottom < 1) throw Error("Text has empty raster bounds");
+      return render(svg, { ...options, crop: { left: 0, top: 0, right, bottom } });
+    } finally { bounds.free(); }
+  } finally { layout.free(); }
+}
+
+self.addEventListener("message", async ({ data }: MessageEvent<SvgRasterRequest>) => {
+  try {
+    const [regular, bold, wasm] = await Promise.all([
+      Bun.file(regularPath).bytes(), Bun.file(boldPath).bytes(), Bun.file(wasmPath).arrayBuffer(),
+    ]);
+    await initWasm(wasm);
+    const options = { font: { fontBuffers: [regular, bold], defaultFontFamily: "Inter", sansSerifFamily: "Inter" } };
+    const png = data.kind === "avatar" ? renderAvatar(data, options) : renderText(data, options);
+    self.postMessage({ png });
+  } catch (error) {
+    self.postMessage({ error: error instanceof Error ? error.message : String(error) });
+  }
+}, { once: true });

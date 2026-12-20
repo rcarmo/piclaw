@@ -16,6 +16,7 @@ import { fileURLToPath } from "url";
 import { WORKSPACE_DIR } from "../../../core/config.js";
 import { getMediaById } from "../../../db/media.js";
 import { createLogger, debugSuppressedError } from "../../../utils/logger.js";
+import { renderSvgPng } from "../../../utils/svg-raster.js";
 import { validatePublicHttpUrl } from "./url-safety.js";
 import { contentTypeForPath } from "../workspace/file-utils.js";
 
@@ -392,9 +393,14 @@ export async function buildAvatarResponse(kind: AvatarKind, source: string, req:
   const needsRasterTransform = Boolean(requestedSize) || wantsPng;
   if (needsRasterTransform) {
     try {
-      const sharp = (await import("sharp")).default;
       // HEAD has the same representation headers, without decoding/encoding pixels.
-      if (req.method === "HEAD") return new Response(null, { headers: { "Content-Type": "image/png", "Cache-Control": "no-cache" } });
+      const headers = { "Content-Type": "image/png", "Cache-Control": "no-cache" };
+      if (req.method === "HEAD") return new Response(null, { headers });
+      if (normalizeContentType(meta.contentType) === "image/svg+xml") {
+        const png = await renderSvgPng({ kind: "avatar", bytes, size: requestedSize, maskable });
+        return new Response(new Uint8Array(png), { headers: { ...headers, "Content-Length": String(png.byteLength) } });
+      }
+      const sharp = (await import("sharp")).default;
       let pipeline = sharp(bytes).rotate();
       if (requestedSize && maskable) {
         const inner = Math.floor(requestedSize * 0.56); // Entire square fits inside the central 80%-diameter safe circle.

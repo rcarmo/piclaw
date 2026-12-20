@@ -153,6 +153,7 @@
     "@lezer/highlight": "1.2.5",
     "@noble/hashes": "2.4.0",
     "@pierre/trees": "1.1.1",
+    "@resvg/resvg-wasm": "2.6.2",
     "@simplewebauthn/server": "14.1.0",
     "@sinclair/typebox": "0.34.52",
     "chart.js": "4.6.3",

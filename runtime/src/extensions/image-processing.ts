@@ -15,6 +15,7 @@ import type {
 import { existsSync, statSync } from "node:fs";
 import { resolve, basename, extname, dirname, join } from "node:path";
 import { stripBaseDirForDisplay } from "../utils/path-safety.js";
+import { renderSvgPng } from "../utils/svg-raster.js";
 import { getWorkspaceDir as getConfiguredWorkspaceDir } from "../core/config.js";
 const SUPPORTED_OUTPUT_FORMATS = ["png", "jpeg", "webp", "avif", "tiff", "gif"] as const;
 type OutputFormat = typeof SUPPORTED_OUTPUT_FORMATS[number];
@@ -453,9 +454,8 @@ async function executeImageProcess(
       }
       const textColor = params.text_color || "#FFFFFF";
       const fontSize = params.text_size ?? 24;
-      const svgText = `<svg xmlns="http://www.w3.org/2000/svg"><text x="10" y="${fontSize}" font-family="sans-serif" font-size="${fontSize}" fill="${textColor}">${params.text.replace(/&/g,"\&amp;").replace(/</g,"\&lt;").replace(/>/g,"\&gt;")}</text></svg>`;
-      const textBuf = await sharp(Buffer.from(svgText)).png().toBuffer();
-      pipeline = pipeline.composite([{ input: textBuf, gravity: params.gravity || "southeast" }]);
+      const textBuf = await renderSvgPng({ kind: "text", text: params.text, size: fontSize, color: textColor });
+      pipeline = pipeline.composite([{ input: Buffer.from(textBuf), gravity: params.gravity || "southeast" }]);
       break;
     }
 

@@ -36,7 +36,7 @@ observe_assets() (
   # PNG signature and IHDR width/height, without a second image implementation.
   [[ $(od -An -tx1 -N8 "$cwd/avatar.png" | xargs) == '89 50 4e 47 0d 0a 1a 0a' ]] || return 1
   [[ $(od -An -tx1 -j16 -N8 "$cwd/avatar.png" | xargs) == '00 00 00 20 00 00 00 20' ]] || return 1
-  printf 'png /avatar/agent (Sharp/libvips, SVG -> 32x32 PNG)\n' >> "$cwd/routes.txt"
+  printf 'png /avatar/agent (resvg-wasm worker, SVG -> 32x32 PNG)\n' >> "$cwd/routes.txt"
 )
 
 probe_login() (
