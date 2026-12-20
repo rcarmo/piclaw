@@ -14,7 +14,7 @@ import { Harness, createRegistry, type ConversationId, type EntryId, type EntryR
 import { createModels } from '../../runtime/durable-engine/qualification/ai.js';
 import { context } from './src/fixture.js';
 import { get } from 'node:http';
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Database } from 'bun:sqlite';
 import { attachMediaToMessageInDatabase, createMediaInDatabase } from '../../runtime/src/db/media.js';
@@ -236,4 +236,53 @@ applicationTest('Classic HTTP remains responsive during a large committed SDK co
     expect(f.calls()).toBe(2);
     console.log(JSON.stringify({activeEntries:count,fixturePayloadBytes:count*bytes,receipts}));
   } finally { server.stop(true); await f.close(); }
+}, 30_000);
+
+applicationTest('authenticated workspace ranges preserve bytes and authority on HTTP and direct TLS', async () => {
+  const cookie = 'fixture-workspace-range';
+  const f = await nativeGoalFixture(false, false, undefined, channel => {
+    channel.authGateway = new WebAuthGateway({accessMode:'single-user',passkeyMode:'',totpSecret:'fixture-only',internalSecret:'',hasTls:false,sessionTtlSeconds:3600},
+      {json:channel.json.bind(channel),challenges:new WebauthnChallengeTracker(),failureTracker:new TotpFailureTracker()});
+  });
+  try {
+    createWebSession(cookie,'default',3600,'totp');
+    const workspace = process.env.PICLAW_WORKSPACE!;
+    const payload = join(workspace, 'range.bin');
+    const key = join(workspace, 'fixture.key');
+    const cert = join(workspace, 'fixture.crt');
+    const outside = join(process.env.TMPDIR!, 'workspace-range-outside');
+    writeFileSync(outside, 'outside workspace');
+    symlinkSync(outside, join(workspace, 'outside-link'));
+    const generated = Bun.spawnSync(['openssl','req','-x509','-newkey','rsa:2048','-sha256','-nodes','-days','1',
+      '-subj','/CN=localhost','-addext','subjectAltName=IP:127.0.0.1','-keyout',key,'-out',cert]);
+    if (!generated.success) throw Error(`Could not create fixture TLS certificate: ${generated.stderr.toString()}`);
+    for (const tls of [undefined, {key:Bun.file(key),cert:Bun.file(cert)}]) {
+      writeFileSync(payload, '0123456789');
+      const server = Bun.serve({hostname:'127.0.0.1',port:0,tls,fetch:req=>f.channel.handleRequest(req)});
+      const get = (path: string, range = 'bytes=2-4', init: {auth?:false; method?:string; validator?:string; signal?:AbortSignal} = {}) =>
+        fetch(new URL(`/workspace/raw?download=1&path=${encodeURIComponent(path)}`, server.url), {
+          redirect:'manual', method:init.method, signal:init.signal ?? AbortSignal.timeout(6000), tls: tls ? {ca:Bun.file(cert)} : undefined,
+          headers:{Range:range, ...(init.auth === false ? {} : {Cookie:`piclaw_session=${cookie}`}), ...(init.validator ? {'If-Range':init.validator} : {})},
+        });
+      try {
+        expect((await get('range.bin', undefined, {auth:false})).status).toBe(302);
+        expect((await get('outside-link')).status).toBe(400);
+        expect((await get('missing.bin')).status).toBe(404);
+        const partial = await get('range.bin');
+        expect(partial.status).toBe(206);
+        expect(partial.headers.get('content-range')).toBe('bytes 2-4/10');
+        expect(partial.headers.get('content-disposition')).toContain('attachment;');
+        expect(partial.headers.get('content-security-policy')).toContain("default-src 'self'");
+        expect(await partial.text()).toBe('234');
+        const head = await get('range.bin', undefined, {method:'HEAD'});
+        expect(head.status).toBe(200);
+        expect(head.headers.get('content-length')).toBe('10');
+        expect(await head.text()).toBe('');
+        writeFileSync(payload, 'changed');
+        const resume = await get('range.bin', undefined, {validator:'"old"'});
+        expect(resume.status).toBe(200);
+        expect(await resume.text()).toBe('changed');
+      } finally {server.stop(true);}
+    }
+  } finally {await f.close();}
 }, 30_000);

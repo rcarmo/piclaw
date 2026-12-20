@@ -7,7 +7,7 @@
  * Consumers: web/http/dispatch-workspace.ts routes workspace paths here.
  */
 
-import { closeSync, existsSync, openSync, readSync, statSync } from "fs";
+import { existsSync, statSync } from "fs";
 import { errorJson, jsonResponse } from "../http/http-utils.js";
 import { WorkspaceService } from "../workspace/service.js";
 import { isRealWorkspacePath, resolveWorkspacePath, toRelativePath } from "../workspace/paths.js";
@@ -170,7 +170,7 @@ export function handleWorkspaceRaw(req: Request): Response {
   const download = url.searchParams.get("download") === "1" || url.searchParams.get("download") === "true";
   const result = workspaceService.getRaw(url.searchParams.get("path"), download);
   if (result.status !== 200) {
-    return new Response(result.body as string, {
+    return new Response(req.method === "HEAD" ? null : result.body as string, {
       status: result.status,
       headers: {
         "X-Frame-Options": "SAMEORIGIN",
@@ -182,7 +182,6 @@ export function handleWorkspaceRaw(req: Request): Response {
   const contentType = result.contentType || "application/octet-stream";
   const contentSecurityPolicy = buildWorkspaceRawCsp(contentType);
   const file = result.body as ReturnType<typeof Bun.file>;
-  const filePath = result.filePath || null;
   const fileSize = typeof result.size === "number" ? result.size : (typeof file?.size === "number" ? file.size : 0);
   const downloadFilename = String(result.filename || "download").replace(/["\\]/g, "_");
   const baseHeaders: Record<string, string> = {
@@ -193,63 +192,31 @@ export function handleWorkspaceRaw(req: Request): Response {
     ...(result.download ? { "Content-Disposition": `attachment; filename="${downloadFilename}"` } : {}),
   };
 
-  const readRangeChunk = (start: number, chunkSize: number): Uint8Array | null => {
-    if (!filePath || chunkSize <= 0) return null;
-    const buffer = new Uint8Array(chunkSize);
-    let fd: number | null = null;
-    try {
-      fd = openSync(filePath, "r");
-      const bytesRead = readSync(fd, buffer, 0, chunkSize, start);
-      return bytesRead === chunkSize ? buffer : buffer.subarray(0, Math.max(0, bytesRead));
-    } catch {
-      return null;
-    } finally {
-      if (fd !== null) {
-        try { closeSync(fd); } catch { /* expected: fd may already be closed on range-read failure paths. */ }
-      }
-    }
-  };
+  const fullHeaders = { ...baseHeaders, "Content-Length": String(fileSize) };
+  if (req.method === "HEAD") return new Response(null, { headers: fullHeaders });
 
-  // Handle Range requests (required for <video>/<audio> playback)
-  const rangeHeader = req.headers.get("range");
-  if (rangeHeader && fileSize > 0) {
-    const match = rangeHeader.match(/^bytes=(\d+)-(\d*)$/);
-    if (match) {
-      const start = parseInt(match[1], 10);
-      const end = match[2] ? parseInt(match[2], 10) : fileSize - 1;
-      const clampedEnd = Math.min(end, fileSize - 1);
-      if (start >= fileSize || start > clampedEnd) {
-        return new Response("Range Not Satisfiable", {
-          status: 416,
-          headers: {
-            "Content-Range": `bytes */${fileSize}`,
-            ...baseHeaders,
-          },
-        });
-      }
-      const chunkSize = clampedEnd - start + 1;
-      const chunk = readRangeChunk(start, chunkSize);
-      if (!chunk) {
-        return new Response("Failed to read file", { status: 500, headers: baseHeaders });
-      }
-      const chunkBody = new Blob([Uint8Array.from(chunk)], { type: contentType });
-      return new Response(chunkBody, {
-        status: 206,
-        headers: {
-          ...baseHeaders,
-          "Content-Range": `bytes ${start}-${clampedEnd}/${fileSize}`,
-          "Content-Length": String(chunk.length),
-        },
+  const range = req.headers.get("range");
+  // Mutable workspace files have no strong validator. If-Range cannot match;
+  // send a full body. Keep malformed/multipart requests on the full-body path
+  // as well, without leaving Bun's automatic sendfile parser to reapply Range.
+  const match = !req.headers.has("if-range") && range?.match(/^bytes=(\d*)-(\d*)$/);
+  if (match && (match[1] || match[2])) {
+    const suffix = !match[1] ? Number(match[2]) : null;
+    const start = suffix === null ? Number(match[1]) : Math.max(0, fileSize - suffix);
+    const requestedEnd = suffix !== null || !match[2] ? fileSize - 1 : Number(match[2]);
+    const end = Math.min(requestedEnd, fileSize - 1);
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(requestedEnd) ||
+      (suffix !== null && (!Number.isSafeInteger(suffix) || suffix === 0)) || start >= fileSize || start > end) {
+      return new Response("Range Not Satisfiable", {
+        status: 416, headers: { ...baseHeaders, "Content-Range": `bytes */${fileSize}` },
       });
     }
+    return new Response(file.slice(start, end + 1, contentType), {
+      status: 206,
+      headers: { ...baseHeaders, "Content-Range": `bytes ${start}-${end}/${fileSize}`, "Content-Length": String(end - start + 1) },
+    });
   }
-
-  return new Response(file, {
-    headers: {
-      ...baseHeaders,
-      ...(fileSize > 0 ? { "Content-Length": String(fileSize) } : {}),
-    },
-  });
+  return new Response(range ? file.stream() : file, { headers: fullHeaders });
 }
 
 /**
