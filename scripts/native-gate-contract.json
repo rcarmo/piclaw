@@ -76,6 +76,7 @@
     "host-fetch.test.ts",
     "host-grep.test.ts",
     "host-handoff.test.ts",
+    "host-image-tools.test.ts",
     "host-imap-tool.test.ts",
     "host-input-handoff.test.ts",
     "host-instructions.test.ts",

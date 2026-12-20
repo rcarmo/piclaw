@@ -40,6 +40,21 @@ This selects files only; it does not revert database changes. Use a matching sto
 
 The hosted Linux x64 job runs the installed archive in a disposable, loopback-only namespace without a source tree or system Bun. It forces a Code Mode timeout and executes a second QuickJS script. On the same store, it checks that the server rejects incompatible Editable Table 0.1.4, then loads and invokes 0.1.5, and stops offering the tool after removal. The synthetic provider checks whether the tool is advertised and consumes its real result; no credentials or external model are used. The job reports the archive, executable and companion manifest digests. This is coverage on Ubuntu 24.04, not qualification of the minimum CPU/glibc target or of all add-ons.
 
+## Image backend boundary
+
+The Classic 320 px tool thumbnail and supported link-preview paths use `Bun.Image` for still JPEG, PNG and WebP. The [compiled Linux check](../../.github/workflows/compiled-linux.yml) runs the production still-image encoder as a standalone AOT probe in a filesystem without Sharp, libvips or a checkout. An independent decoder checks the output afterwards. The check also records throughput, output bytes and peak RSS for both source-mode preview implementations on the same fixtures, with a two-encode concurrency limit. This qualifies the encoder, not a Sharp-free server or every camera/web format.
+
+| Retained Sharp caller | Behaviour still required |
+| --- | --- |
+| Preview fallback (`runtime/src/utils/image-processing.ts`) | Rasterise SVG and handle uncommon or animated inputs outside the built-in still path. A failed or oversized built-in decode does not retry through Sharp. |
+| Avatar rendering (`runtime/src/channels/web/media/avatar-service.ts`) | Rasterise SVG, produce PNG, and flatten and composite the inset on a background. |
+| Model and Delegate attachments (`runtime/src/extensions/file-attachments.ts`, `runtime/durable-engine/src/host-inbound-attachment-tools.ts`, `runtime/durable-engine/src/host-delegate-files.ts`) | Inspect image metadata; keep validation, format conversion and rasterisation, and Delegate's strict decode/animation limits. |
+| Workspace `image_process` (`runtime/src/extensions/image-processing.ts`) | Keep metadata and frame extraction, crop/affine/compositing, SVG/text rasterisation, GIF/WebP animation, spritesheet frame extraction, TIFF and deep-zoom tiles. |
+| `imgcat` (`runtime/scripts/imgcat.ts`) | Resize and extract raw pixels for terminal output. This CLI is outside the compiled Linux server archive. |
+| Compiled server installer | `--verify-compiled-install` checks that the packaged native binding loads. |
+
+The full package keeps Sharp/libvips. A successful encoder probe does not justify removing the native companion libraries, broadening the decoder's input set, or shipping a reduced-feature server. See [#1021](https://github.com/rcarmo/piclaw/issues/1021), [#2234](https://github.com/rcarmo/piclaw/issues/2234) and the separate Sharp WASM evaluation [#2272](https://github.com/rcarmo/piclaw/issues/2272).
+
 ## Release limits
 
 Release automation does not build or publish this archive. Keep it experimental and off by default until the startup memory increase, minimum-platform recovery, stop-and-switch behaviour, redistribution and exact-tag qualification are resolved. Existing portable packages remain the supported outputs. See [epic #2228](https://github.com/rcarmo/piclaw/issues/2228) and [#2234](https://github.com/rcarmo/piclaw/issues/2234).
