@@ -24,8 +24,8 @@ done
 jq -e '
   (.inputs | keys | any(endswith("runtime/src/utils/bun-image-preview.ts")))
   and (.inputs | keys | all(test("(^|/)node_modules/|sharp|libvips"; "i") | not))
-  and ([.inputs[].imports[]? | select(.external) | .path] | all(startswith("node:") or . == "bun"))
-' "$out/graph.json" >/dev/null
+  and ([.inputs[].imports[]? | select(.external)] | all(.path == "path" and .original == "node:path"))
+' "$out/graph.json" >/dev/null || { echo 'Unexpected external dependency or missing preview encoder in the AOT graph' >&2; exit 1; }
 sha256sum "$root/preview" | cut -d' ' -f1 > "$out/executable.sha256"
 # The packaged executable only sees the seven system libs, input corpus and
 # writable result directory. The network namespace has no external interfaces.
