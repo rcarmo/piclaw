@@ -244,7 +244,7 @@ test('MCP App open grants no payload outside the exact saved reply, request and 
   const principal = { kind: 'local', userId: 'default', username: 'local', displayName: 'Local', role: 'admin', mode: 'single-user',
     homeChatJid: 'web:default', authentication: { method: 'none', sessionId: null, expiresAt: null } } as const;
   const path = '/agent/mcp-app/open';
-  let valid = true, changeBranch = false, changeAuth = false, opens = 0;
+  let valid = true, changeBranch = false, changeAuth = false, opens = 0, operations = 0;
   let branch = 'original';
   const request = (override = {}, authenticated = true) => {
     const params = new URLSearchParams({ chat_jid: chat, message_id: String(row), step: 'tool:call-c', app: '39', ...override });
@@ -280,6 +280,11 @@ test('MCP App open grants no payload outside the exact saved reply, request and 
       if (changeAuth) valid = false;
       return { html: 'PRIVATE_FIXTURE_HTML' };
     },
+    async operation(target, identity, input, _signal, check) {
+      check(); operations++; expect(target.chatJid).toBe(chat); expect(identity).toMatchObject({kind:'saved',reference:{entryId:39,key:'nested'}});
+      if(input.phase!=='request') throw Error('unexpected phase');
+      return {challenge:crypto.randomUUID(),operation:input.packet};
+    },
   });
   for (const denied of [request({}, false), request({ chat_jid: 'web:other' }), request({ step: 'tool:wrong' }), request({ app: '40' })]) {
     expect((await handler(denied, path))?.status).toBe(404);
@@ -299,6 +304,22 @@ test('MCP App open grants no payload outside the exact saved reply, request and 
   expect(opens).toBe(2);
 
   valid = true;
+  const operationPath='/agent/mcp-app/operation';
+  const operationRequest=(body:unknown, authenticated=true)=>{
+    const params=new URLSearchParams({chat_jid:chat,message_id:String(row),step:'tool:call-c',app:'39'});
+    const req=new Request(`http://local${operationPath}?${params}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    if(authenticated)admitAddonLocalRequest(req,principal,()=>valid);
+    return req;
+  };
+  const packet={jsonrpc:'2.0',id:7,method:'tools/call',params:{name:'fixture',arguments:{label:'exact'}}};
+  const malformedOperation=await handler(operationRequest({phase:'request',packet,destination:'forged'}),operationPath);
+  expect(malformedOperation?.status).toBe(404);
+  expect(malformedOperation?.headers.get('x-mcp-app-reason')).toBe('invalid-operation');
+  expect((await handler(operationRequest({phase:'request',packet},false),operationPath))?.status).toBe(404);
+  expect(await (await handler(operationRequest({phase:'request',packet}),operationPath))?.json()).toMatchObject({operation:packet});
+  expect(operations).toBe(1);
+
+  valid = true;
   const handle = crypto.randomUUID();
   const liveReq = (change: Record<string,string> = {}, authorised = true) => {
     const params = new URLSearchParams({chat_jid:chat,step:'tool:call-c',live:'1',...change});
@@ -306,7 +327,7 @@ test('MCP App open grants no payload outside the exact saved reply, request and 
     if (authorised) admitAddonLocalRequest(req, principal, () => valid);
     return req;
   };
-  let liveReads = 0, revokeLive = false;
+  let liveReads = 0, liveOperations = 0, revokeLive = false;
   const liveHandler = createMcpAppOpenHandler({workspaceId:workspaceId!,assertOwner(){},
     resolveActiveTarget: id => id === chat ? {chatJid:chat,branchId:branch,conversationId:7,incarnation:'fixture'} : undefined,
     async readTurn() { throw Error('Live discovery cannot read the saved reply'); },
@@ -317,6 +338,12 @@ test('MCP App open grants no payload outside the exact saved reply, request and 
       if(revokeLive)valid=false;
       return selected===null ? {live_apps:[handle]} : {html:'PRIVATE_LIVE_HTML'};
     },
+    async operation(target,identity,input,_signal,check){
+      check();liveOperations++;
+      expect(target.chatJid).toBe(chat);expect(identity.kind).toBe('live');
+      if(identity.kind!=='live'||input.phase!=='request')throw Error('unexpected live operation');
+      return {challenge:crypto.randomUUID(),connection:'fixture',operation:input.packet};
+    },
   });
   for (const denied of [liveReq({},false),liveReq({chat_jid:'web:foreign'}),liveReq({message_id:String(row)}),
     liveReq({check:'1'}),liveReq({resource_uri:'ui://forged/echo'}),liveReq({live_app:'not-a-uuid'})]) {
@@ -326,6 +353,12 @@ test('MCP App open grants no payload outside the exact saved reply, request and 
   expect(await (await liveHandler(liveReq(),path))?.json()).toEqual({live_apps:[handle]});
   expect((await liveHandler(liveReq({live_app:crypto.randomUUID()}),path))?.status).toBe(404);
   expect(await (await liveHandler(liveReq({live_app:handle}),path))?.json()).toEqual({html:'PRIVATE_LIVE_HTML'});
+  const liveView=crypto.randomUUID();
+  const liveOperation=new Request(`http://local${operationPath}?${new URLSearchParams({chat_jid:chat,step:'tool:call-c',live:'1',live_view:liveView})}`,
+    {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phase:'request',packet})});
+  admitAddonLocalRequest(liveOperation,principal,()=>valid);
+  expect(await (await liveHandler(liveOperation,operationPath))?.json()).toMatchObject({connection:'fixture',operation:packet});
+  expect(liveOperations).toBe(1);
   revokeLive=true;
   const liveRevoked=await liveHandler(liveReq({live_app:handle}),path);
   expect(liveRevoked?.status).toBe(404);

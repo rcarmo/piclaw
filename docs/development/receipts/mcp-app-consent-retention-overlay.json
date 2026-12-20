@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "sourceParent": "31341c91962601aecc0586528046fbce39388ad0",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/mcp-app-live-open-retention-overlay.json",
+  "previousOverlaySha256": "0094e30f25183397e274627fd403dd5aca62a00cf7f6889566e30758d42913e0",
+  "scope": "Request one exact same-server MCP App tool or resource operation through trusted Classic consent, retain no operation arguments or results, and cap recent private effect identities per conversation.",
+  "rows": [
+    {
+      "path": "runtime/durable-engine/src/default-application-runtime.ts",
+      "beforeSha256": "328c56cd61acc80199529c6fbf55b069b748877805ff196f1705696eecf94ed0",
+      "afterSha256": "9443db54a695cb76e3071e4cbf381ba7f6f9de8a465ef4e1b363fa866ff8a662",
+      "purpose": "Bind a trusted Classic challenge to the exact saved or live App receipt and same-server publication, then commit a private one-send effect receipt before transport."
+    }
+  ]
+}

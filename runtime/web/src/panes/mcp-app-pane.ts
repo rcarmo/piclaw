@@ -1,13 +1,20 @@
 import { mountMcpAppView } from './mcp-app-view.js';
+import { confirmMcpAppOperation } from './mcp-app-operation-dialog.js';
 import type { WebPaneExtension } from './pane-types.js';
 
 const PATH = 'piclaw://mcp-app';
 const OPEN = '/agent/mcp-app/open';
 const CHECK_INTERVAL_MS = 10_000;
 const CHECK_TIMEOUT_MS = 5_000;
+const OPERATION_TIMEOUT_MS = 30_000;
 const LIVE_INTERVAL_MS = 1_500;
 const validHandle = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f-]{36}$/.test(value);
 const object = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value);
+type McpAppOperation = { method: 'tools/call'; name: string; arguments: Record<string, unknown> } |
+  { method: 'resources/read'; uri: string };
+const operation = (value: unknown): value is McpAppOperation => object(value) &&
+  (value.method === 'resources/read' && typeof value.uri === 'string' ||
+   value.method === 'tools/call' && typeof value.name === 'string' && object(value.arguments));
 
 export function mcpAppTabPath(chat: string, messageId: number, step: string, entryId: number): string {
   return `${PATH}?${new URLSearchParams({ chat_jid: chat, message_id: String(messageId), step, app: String(entryId) })}`;
@@ -55,8 +62,39 @@ export const mcpAppPaneExtension: WebPaneExtension = {
       status.textContent = 'MCP App unavailable. The original tool result is still available in the conversation.';
     };
     let checkUrl: string | undefined;
+    let operationUrl: string | undefined;
     let expectedSandbox: string | undefined;
     let expectedGeneration: string | undefined;
+    const runOperation = async (packet: Record<string, unknown>, signal: AbortSignal) => {
+      if (!operationUrl) throw Error('MCP App operation source unavailable');
+      const post = async (body: Record<string, unknown>, current: AbortSignal) => {
+        const response = await fetch(operationUrl!, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body), signal: current, cache: 'no-store', credentials: 'same-origin' });
+        if (!response.ok) throw Error('MCP App action unavailable');
+        return response.json() as Promise<unknown>;
+      };
+      const bounded = () => AbortSignal.any([signal, request.signal, AbortSignal.timeout(OPERATION_TIMEOUT_MS)]);
+      let challenge: string | undefined;
+      try {
+        const issued: unknown = await post({ phase: 'request', packet }, bounded());
+        if (!object(issued) || !validHandle(issued.challenge) || typeof issued.connection !== 'string' || !issued.connection || issued.connection.length > 512 ||
+            !operation(issued.operation)) throw Error('Invalid MCP App action');
+        challenge = issued.challenge;
+        if (!await confirmMcpAppOperation(container.ownerDocument, issued.connection, issued.operation, AbortSignal.any([signal, request.signal]))) {
+          await post({ phase: 'discard', challenge }, AbortSignal.timeout(CHECK_TIMEOUT_MS));
+          challenge = undefined;
+          throw Error('MCP App action cancelled');
+        }
+        const result = await post({ phase: 'approve', challenge }, bounded());
+        challenge = undefined;
+        return result;
+      } catch (error) {
+        if (challenge) {
+          try { await post({ phase: 'discard', challenge }, AbortSignal.timeout(CHECK_TIMEOUT_MS)); } catch {}
+        }
+        throw error;
+      }
+    };
     let checking = false;
     let live = false;
     let liveSettled = false;
@@ -105,13 +143,15 @@ export const mcpAppPaneExtension: WebPaneExtension = {
           params.delete('live_app');
           params.set('live_view', data.live_view);
           checkUrl = `${OPEN}?${params}`;
+          operationUrl = `/agent/mcp-app/operation?${params}`;
         } else {
           if (!object(data.result)) throw Error('Invalid MCP App result');
           result = data.result;
           checkUrl = `${OPEN}${path.slice(PATH.length)}&check=1`;
+          operationUrl = `/agent/mcp-app/operation${path.slice(PATH.length)}`;
         }
         view = mountMcpAppView(root, { sandboxOrigin: data.sandboxOrigin, html: data.html,
-          arguments: data.arguments, result, csp: data.csp, onUnavailable: unavailable });
+          arguments: data.arguments, result, csp: data.csp, onUnavailable: unavailable, onOperation: runOperation });
         expectedSandbox = data.sandboxOrigin;
         expectedGeneration = data.generation;
         status.hidden = true;

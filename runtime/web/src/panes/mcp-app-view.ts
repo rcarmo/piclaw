@@ -9,11 +9,13 @@ const object = (value: unknown): value is JsonObject => value !== null && typeof
 const displayModes = new Set(['inline', 'fullscreen', 'pip']);
 const validDisplayMode = (value: unknown): boolean => typeof value === 'string' && displayModes.has(value);
 
-/** Display-only host lifecycle. The caller supplies one authorised app payload,
- * never a transcript or credentials. No RPC from this view reaches MCP. */
+/** Isolated host lifecycle. The caller supplies one authorised app payload,
+ * never a transcript or credentials. Only explicit, host-confirmed operations
+ * may leave the pane through the supplied callback. */
 export function mountMcpAppView(container: HTMLElement, options: {
   sandboxOrigin: string; html: string; arguments: JsonObject; result?: JsonObject; csp?: unknown;
   onUnavailable?(): void;
+  onOperation?(packet: JsonObject, signal: AbortSignal): Promise<unknown>;
 }) {
   const win = container.ownerDocument.defaultView!;
   const sandbox = new URL(options.sandboxOrigin);
@@ -62,10 +64,12 @@ export function mountMcpAppView(container: HTMLElement, options: {
   const notify = (method: string, params: JsonObject) => send({ method, params });
   const tool = createMcpAppToolLifecycle(options.arguments, notify, options.result === undefined ? undefined : { kind: 'result', result: options.result });
   const teardownId = `close-${crypto.randomUUID()}`;
+  const operations = new AbortController();
+  let activeOperations = 0;
   let finishClose!: () => void;
   const closed = new Promise<void>(resolve => { finishClose = resolve; });
   const remove = () => {
-    phase = 'closed'; tool.close(); clearTimeout(timer); win.removeEventListener('message', receive);
+    phase = 'closed'; tool.close(); operations.abort(); clearTimeout(timer); win.removeEventListener('message', receive);
     resize.disconnect(); theme.disconnect(); themeMedia.removeEventListener('change', updatePresentation); frame.remove();
     finishClose();
   };
@@ -123,6 +127,14 @@ export function mountMcpAppView(container: HTMLElement, options: {
     }
     if (phase !== 'displayed' || id === undefined || method === undefined) return;
     if (method === 'ping') send({ id, result: {} });
+    else if ((method === 'tools/call' || method === 'resources/read') && options.onOperation) {
+      if (activeOperations >= 4) { send({ id, error: { code: -32000, message: 'Too many pending MCP App actions' } }); return; }
+      activeOperations++;
+      void options.onOperation(event.data as unknown as JsonObject, operations.signal)
+        .then(result => { if (phase === 'displayed') send({ id, result }); })
+        .catch(() => { if (phase === 'displayed') send({ id, error: { code: -32603, message: 'MCP App action was not allowed' } }); })
+        .finally(() => { activeOperations--; });
+    }
     else if (method === 'ui/request-display-mode') {
       if (!validDisplayMode(params?.mode)) send({ id, error: { code: -32602, message: 'Invalid MCP App display mode' } });
       else send({ id, result: { mode: displayMode() } });
