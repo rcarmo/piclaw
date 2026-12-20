@@ -74,6 +74,10 @@ See [development](development.md) for tests and build targets.
 
 ### Built-in Bun tooling pilot
 
-`bun run check:bun-tools` runs Bun's native linter, formatter check and type checker on two small MCP Apps origin/limit modules. Linux and macOS CI run the same check. Use `bun run format:bun` to format just those files, or pass explicit file paths to `bun fmt --no-script` for other work. `bun lint --no-script` selects Bun's linter; `bun run lint` still invokes the repository's existing Oxlint gate. The existing TypeScript checks and SDK declaration parity tests remain required. Do not format generated bundles or vendored sources.
+`bun run check:bun:changed` runs Bun's linter and formatter check against changes from the default branch. The lint step checks for unhandled promises, including unawaited `bun:test` assertions. Run `bun run lint:bun:changed` or `bun run format:bun:changed` separately if needed. Do not format generated bundles or vendored sources.
 
-The runtime version is independent of the declaration pins. Keep the existing Bun type packages for this upgrade; update them separately when their published versions and compatibility checks line up.
+`bun run check:bun:incremental` checks the runtime and Classic TypeScript projects and reuses local Bun check results. The ignored `*.bun-check.tsbuildinfo` files are local caches; do not copy them across checkouts or into CI. Bun uses TypeScript 7.1 rules, so compare new diagnostics with `bun run typecheck`.
+
+`bun run check:bun-tools` keeps the two-file MCP Apps smoke check in Linux and macOS CI. `bun run lint` still uses Oxlint. The existing `tsc` checks and SDK declaration parity tests remain required.
+
+The runtime and both Bun declaration packages are pinned to 1.5.0. Keep the declarations and lockfile aligned when changing the runtime pin.
