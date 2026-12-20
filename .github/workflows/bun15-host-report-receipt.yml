@@ -1,0 +1,94 @@
+name: Bun 1.5 hosted shard receipt
+on:
+  push:
+    branches: [qualify/bun15-host-report-receipt]
+permissions:
+  contents: read
+jobs:
+  host:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [serial, sharded]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 49db7a07aab7ae8884a68207831003c65600888e
+          persist-credentials: false
+      - id: version
+        run: echo "bun=$(tr -d '[:space:]' < BUN_VERSION)" >> "$GITHUB_OUTPUT"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: ${{ steps.version.outputs.bun }}
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y fd-find ripgrep
+          bun install --frozen-lockfile
+      - uses: ./.github/actions/native-qualification-setup
+      - name: Time exact-head host inventory and sample total process-tree RSS
+        env:
+          SUITE_MODE: ${{ matrix.mode }}
+        run: |
+          git rev-parse HEAD
+          bun --version
+          python3 - <<'PY'
+          import os, subprocess, time
+          mode = os.environ['SUITE_MODE']
+          modes = {'serial': 'ci:fast:tests:serial', 'sharded': 'ci:fast:tests'}
+          began = time.monotonic()
+          with subprocess.Popen(['bun', 'run', modes[mode]]) as test:
+              peak = 0
+              while test.poll() is None:
+                  rows = [tuple(map(int, x.split())) for x in subprocess.check_output(['ps', '-e', '-o', 'pid=,ppid=,rss='], text=True).splitlines()]
+                  owned = {test.pid}
+                  while True:
+                      before = len(owned)
+                      owned.update(pid for pid, ppid, rss in rows if ppid in owned)
+                      if len(owned) == before: break
+                  peak = max(peak, sum(rss for pid, ppid, rss in rows if pid in owned))
+                  time.sleep(1)
+              print(f'BUN15_HOST_RECEIPT mode={mode} elapsed_s={time.monotonic()-began:.2f} peak_sampled_tree_rss_kib={peak} exit={test.returncode}', flush=True)
+              raise SystemExit(test.returncode)
+          PY
+      - name: Verify the launcher publishes reports on retries, assertion failures and load errors
+        if: ${{ matrix.mode == 'sharded' }}
+        run: |
+          probe=$(mktemp -d "$RUNNER_TEMP/bun15-fixture.XXXXXX")
+          trap 'rm -rf "$probe"' EXIT
+          cat > "$probe/retry.test.ts" <<'TS'
+          import { expect, test } from 'bun:test';
+          let attempts = 0;
+          test('controlled retry', () => expect(++attempts).toBe(2), { retry: 1 });
+          TS
+          cat > "$probe/fail.test.ts" <<'TS'
+          import { expect, test } from 'bun:test';
+          test('controlled failure', () => expect(1).toBe(2));
+          TS
+          printf '%s\n' 'throw new Error("controlled module load error");' > "$probe/load.test.ts"
+          bun run test:local --cwd runtime --copy-host-junit shard-91.xml -- bun test --isolate --max-concurrency=1 "$probe/retry.test.ts"
+          for case_name in fail load; do
+            number=92
+            if [[ "$case_name" == load ]]; then number=93; fi
+            if bun run test:local --cwd runtime --copy-host-junit "shard-$number.xml" -- bun test --isolate --max-concurrency=1 "$probe/$case_name.test.ts"; then
+              echo "unexpected successful $case_name run" >&2
+              exit 1
+            fi
+          done
+          python3 - <<'PY'
+          from pathlib import Path
+          import os, xml.etree.ElementTree as ET
+          path = Path(os.environ['RUNNER_TEMP'], 'piclaw-host-junit')
+          retry, fail, load = [ET.parse(path / f'shard-{i}.xml').getroot() for i in [91, 92, 93]]
+          assert retry.attrib['failures'] == '0' and retry.find('.//flakyFailure') is not None, retry.attrib
+          assert fail.find('.//failure') is not None, fail.attrib
+          assert 'controlled module load error' in ET.tostring(load, encoding='unicode'), load.attrib
+          assert load.find('.//error') is not None or load.find('.//failure') is not None, load.attrib
+          print('BUN15_JUNIT_RECEIPT recovered retry, assertion failure, and module load error preserved')
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: ${{ matrix.mode == 'sharded' && always() }}
+        with:
+          name: host-shard-receipt
+          path: ${{ runner.temp }}/piclaw-host-junit/*.xml
