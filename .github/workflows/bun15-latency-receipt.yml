@@ -1,0 +1,75 @@
+name: Bun 1.5 hosted latency receipt
+on:
+  push:
+    branches: [qualify/bun15-latency-receipt]
+permissions:
+  contents: read
+jobs:
+  sqlite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: b20ff7cc81af92483ae4c053e04ef42d205b2ef6
+          persist-credentials: false
+      - id: version
+        run: echo "bun=$(tr -d '[:space:]' < BUN_VERSION)" >> "$GITHUB_OUTPUT"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: ${{ steps.version.outputs.bun }}
+      - name: Measure configured and disabled sampling around an in-memory SQLite read
+        shell: bash
+        run: |
+          git rev-parse HEAD
+          bun --version
+          probe=runtime/test/core/bun15-latency-receipt.test.ts
+          trap 'rm -f -- "$probe"' EXIT
+          cat > "$probe" <<'TS'
+          import { expect, test } from 'bun:test';
+          import { Database } from 'bun:sqlite';
+          import { observeSqliteQuery, startRuntimeLatencyMetrics } from '../../durable-engine/src/runtime-latency.js';
+          const rounds = 7, iterations = 150_000;
+          test('paired SQLite sampling measurements and failed sample outcome', async () => {
+            const database = new Database(':memory:');
+            const read = database.query('SELECT ? AS value');
+            const samples: Array<[string, number]> = [];
+            const time = (wrapped: boolean) => {
+              let result: unknown;
+              const start = performance.now();
+              for (let i = 0; i < iterations; ++i) result = wrapped ? observeSqliteQuery(() => read.get(i)) : read.get(i);
+              const elapsed = performance.now() - start;
+              expect(result).toEqual({ value: iterations - 1 });
+              return elapsed;
+            };
+            const median = (series: number[]) => series.toSorted((a, b) => a - b)[Math.floor(series.length / 2)];
+            try {
+              time(false); time(true);
+              for (const enabled of [false, true]) {
+                const stop = enabled ? startRuntimeLatencyMetrics((k,v) => { samples.push([k,v]); }, { flushMs: 2000 }) : undefined;
+                try {
+                  const deltas: number[] = [];
+                  const directTimes: number[] = [];
+                  const wrappedTimes: number[] = [];
+                  for (let i = 0; i < rounds; i++) {
+                    const wrappedFirst = i % 2 === 1;
+                    const first = time(wrappedFirst), second = time(!wrappedFirst);
+                    const [direct, wrapped] = wrappedFirst ? [second, first] : [first, second];
+                    directTimes.push(direct); wrappedTimes.push(wrapped); deltas.push(wrapped - direct);
+                  }
+                  console.log(`BUN15_LATENCY_RECEIPT enabled=${enabled} n=${iterations} rounds=${rounds} direct_median_ms=${median(directTimes).toFixed(3)} wrapped_median_ms=${median(wrappedTimes).toFixed(3)} paired_delta_ns_per_query=${(median(deltas) * 1e6 / iterations).toFixed(1)}`);
+                  if (!enabled) expect(samples).toEqual([]);
+                  else {
+                    // A span of 64 consecutive executor calls contains exactly one sample.
+                    for (let i = 0; i < 64; i++) expect(() => observeSqliteQuery(() => database.query('SELECT * FROM missing_table'))).toThrow();
+                    await Bun.sleep(2050);
+                    expect(samples.filter(([k]) => k === 'runtime_latency.sqlite.error.sample_count')).toEqual([['runtime_latency.sqlite.error.sample_count', 1]]);
+                    expect(samples.every(([k,v]) => /^runtime_latency\.sqlite\.(ok|error)\.(sample_count|mean_ms)$/.test(k) && Number.isFinite(v))).toBe(true);
+                    console.log('BUN15_LATENCY_RECEIPT SQLite error sampled without retaining statement or arguments');
+                  }
+                } finally { stop?.(); }
+              }
+            } finally { database.close(); }
+          }, 15_000);
+          TS
+          bun run test:local --cwd runtime -- bun test --isolate --max-concurrency=1 ./test/core/bun15-latency-receipt.test.ts
