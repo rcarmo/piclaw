@@ -38,20 +38,29 @@ done
 timeout 30s sudo -n unshare --net --pid --fork --kill-child -- env -i PATH=/usr/sbin:/usr/bin:/bin \
   chroot --userspec="$(id -u):$(id -g)" --groups="$(id -g)" "$root" /magick-probe | tee "$out/result.json"
 cp -r "$root/output" "$out/images"
-/usr/bin/python3 - "$out/images" <<'PY' | tee "$out/decoded.txt"
+jq -e '(.outcomes as $o | ["png","jpeg","webp","tiff","avif","gif"] | all($o[.].roundtrip)) and
+  (.outcomes["animated-gif"] == {count:2,delay:[12,18],loop:3}) and
+  (.outcomes["animated-webp"] == {count:2,delay:[120,180],loop:3}) and
+  (.outcomes as $o | ["strict-png","strict-jpeg","strict-webp","strict-gif"] | all($o[.].original.accepted and ($o[.].truncated.accepted|not)))' "$out/result.json" >/dev/null
+avifdec "$out/images/still.avif" "$scratch/decoded-avif.png" > "$out/avif-decode.txt"
+/usr/bin/python3 - "$out/images" "$scratch/decoded-avif.png" <<'PY' | tee "$out/decoded.txt"
 from pathlib import Path
 from sys import argv
 from PIL import Image
 root = Path(argv[1])
-for name in ('still.png', 'still.jpeg', 'still.webp', 'still.tiff', 'still.gif', 'animated.gif', 'animated.webp', 'composite.png'):
-    path = root / name
-    if not path.exists():
-        print(f'{name}: missing')
-        continue
+red, blue = (255, 0, 0), (0, 0, 255)
+for name in ('still.png', 'still.jpeg', 'still.webp', 'still.tiff', 'still.gif', 'still.avif', 'animated.gif', 'animated.webp', 'composite.png'):
+    path = Path(argv[2]) if name.endswith('.avif') else root / name
     with Image.open(path) as image:
+        animated = name.startswith('animated.')
+        assert image.size == ((32, 24) if animated else (48, 32)), name
+        count = getattr(image, 'n_frames', 1)
+        assert count == (2 if animated else 1), name
         pixels = []
-        for frame in range(image.n_frames):
+        for frame in range(count):
             image.seek(frame)
             pixels.append(image.convert('RGB').getpixel((0, 0)))
-        print(f'{name}: {image.format} {image.size} frames={image.n_frames} pixels={pixels}')
+        expected = [red, blue] if animated else [blue] if name == 'composite.png' else [red]
+        assert all(max(abs(a-b) for a,b in zip(i,j)) <= 12 for i,j in zip(pixels, expected)), (name, pixels)
+        print(f'{name}: {image.format} {image.size} frames={count} pixels={pixels}')
 PY

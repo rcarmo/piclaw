@@ -178,7 +178,7 @@ jobs:
       - name: Install independent image decoder
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends python3-pil
+          sudo apt-get install -y --no-install-recommends python3-pil libavif-bin
       - name: Run stock ImageMagick WASM in a standalone network-disabled chroot
         run: bash scripts/qualification/compiled-core-magick-probe.sh "$RUNNER_TEMP/magick-receipts"
       - name: Preserve image backend evidence
