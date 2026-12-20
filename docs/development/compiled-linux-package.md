@@ -42,9 +42,11 @@ The hosted Linux x64 job runs the installed archive in a disposable, loopback-on
 
 ## Image backends
 
-`Bun.Image` encodes supported still previews. Embedded `resvg-wasm` and Inter render SVG and text. A separate ImageMagick WASM worker handles other admitted raster formats and image operations. The worker takes bytes, never host filenames, and limits dimensions, memory, frame count and processing time. Deep Zoom export is retired.
+`Bun.Image` encodes supported still previews. Embedded `resvg-wasm` renders SVG and text with Inter and bundled Arabic and CJK fallback fonts. A separate ImageMagick WASM worker handles other admitted raster formats and image operations. The worker takes bytes, never host filenames, and limits dimensions, memory, frame count and processing time. Deep Zoom export is retired.
 
-The installer runs a raster decode and an Inter text render before switching `current`. The compiled build checks its dependency graph and archive for Sharp/libvips. The isolated preview check compares Bun outputs with an independent Pillow decoder. Redistribution notices for the two embedded renderers and Inter are under `piclaw-assets/notices`.
+The installer checks a GIF decode, an AVIF round trip and embedded text rendering before switching `current`. The compiled build checks its dependency graph and archive for Sharp/libvips. The isolated preview check compares Bun outputs with an independent Pillow decoder. Licence texts, component sources and font provenance are under `piclaw-assets/notices`.
+
+To rebuild with a modified codec, use the `image-recombination` job in `.github/workflows/compiled-linux.yml` from the exact published source checkout. It runs `scripts/qualification/compiled-core-image-recombine.sh` in the upstream Emscripten version. It rebuilds libheif from the exact published source with a version marker, links the replacement into ImageMagick WASM and rebuilds the AOT executable from application source. The installer regenerates no executable code: the new package carries the new executable, companion manifest and archive checksums. The test uses a new install prefix and runs the normal installed verifier without network access. The recipe is a technical check of recombination, not approval to publish.
 
 See [#2382](https://github.com/rcarmo/piclaw/issues/2382) for the retirement and release qualification status. An installer or codec probe does not establish parity on its own.
 

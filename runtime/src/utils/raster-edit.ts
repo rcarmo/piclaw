@@ -115,6 +115,31 @@ function normalize(image: IMagickImage) {
   image.colorSpace = originalSpace;
 }
 
+function modulate(image: IMagickImage, { brightness = 1, saturation = 1, hue = 0 }: Request["operation"]) {
+  if (brightness === 1 && saturation === 1 && hue % 360 === 0) return;
+  const originalSpace = image.colorSpace;
+  image.colorSpace = ColorSpace.Lab;
+  const radians = (hue % 360) * Math.PI / 180;
+  const cos = Math.cos(radians) * saturation, sin = Math.sin(radians) * saturation;
+  const quantize = (value: number) => Math.round(Math.max(0, Math.min(255, value)));
+  image.getPixels(pixels => {
+    const { width, height, channelCount } = image;
+    const l = pixels.getChannelIndex(PixelChannel.Red), a = pixels.getChannelIndex(PixelChannel.Green), b = pixels.getChannelIndex(PixelChannel.Blue);
+    const row = new Uint8Array(width * channelCount);
+    for (let y = 0; y < height; y++) {
+      row.set(pixels.getReadOnlyArea(0, y, width, 1));
+      for (let i = 0; i < row.length; i += channelCount) {
+        const x = row[i + a]! - 128, y = row[i + b]! - 128;
+        row[i + l] = quantize(row[i + l]! * brightness);
+        row[i + a] = quantize(128 + x * cos - y * sin);
+        row[i + b] = quantize(128 + x * sin + y * cos);
+      }
+      pixels.setArea(0, y, width, 1, row);
+    }
+  });
+  image.colorSpace = originalSpace;
+}
+
 function transform(image: IMagickImage, request: Request, checkSize: CheckSize) {
   const { operation: p, layer } = request;
   switch (p.action) {
@@ -127,11 +152,7 @@ function transform(image: IMagickImage, request: Request, checkSize: CheckSize) 
     case "blur": image.gaussianBlur(0, p.sigma ?? 3); break;
     case "sharpen": image.unsharpMask(0, p.sigma ?? 1, 1, 0); break;
     case "greyscale": case "grayscale": greyscale(image); break;
-    case "modulate":
-      image.setArtifact("modulate:colorspace", "LCHab");
-      image.modulate(new Percentage(100 * (p.brightness ?? 1)), new Percentage(100 * (p.saturation ?? 1)), new Percentage(100 + (p.hue ?? 0) * 100 / 180));
-      image.removeArtifact("modulate:colorspace");
-      break;
+    case "modulate": modulate(image, p); break;
     case "contrast": {
       const slope = p.contrast ?? 1.5;
       image.evaluate(Channels.RGB, EvaluateFunction.Polynomial, [slope, 128 * (1 - slope) / 255]);
