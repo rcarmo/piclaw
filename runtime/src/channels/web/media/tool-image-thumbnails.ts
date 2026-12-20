@@ -15,7 +15,7 @@ import { getDb } from "../../../db/connection.js";
 import { createMediaInDatabase, getMediaByIdFromDatabase } from "../../../db/media.js";
 import { getMessageInlineMedia, putMessageInlineMedia } from "../../../db/message-inline-media.js";
 import { admitSqliteWrite } from "../../../db/sqlite-async-admission.js";
-import { resizeImage } from "../../../utils/image-processing.js";
+import { resizeWebpPreview } from "../../../utils/image-processing.js";
 
 /** Longest edge of a preview, in pixels. */
 export const TOOL_IMAGE_THUMBNAIL_EDGE = 320;
@@ -25,9 +25,7 @@ const MAX_SOURCE_BASE64 = 32 * 1024 * 1024;
 /** Downscale one base64 tool-result image to a WebP preview, or null if it cannot be decoded. */
 export async function renderToolImageThumbnail(base64: string): Promise<{ data: Uint8Array; width: number; height: number } | null> {
   if (!base64 || base64.length > MAX_SOURCE_BASE64) return null;
-  const resized = await resizeImage(Buffer.from(base64, "base64"), {
-    maxWidth: TOOL_IMAGE_THUMBNAIL_EDGE, maxHeight: TOOL_IMAGE_THUMBNAIL_EDGE, quality: 72, format: "webp",
-  });
+  const resized = await resizeWebpPreview(Buffer.from(base64, "base64"), TOOL_IMAGE_THUMBNAIL_EDGE, TOOL_IMAGE_THUMBNAIL_EDGE, 72);
   return resized ? { data: resized.data, width: resized.width, height: resized.height } : null;
 }
 
