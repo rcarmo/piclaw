@@ -154,4 +154,3 @@ export async function processWorkspaceImage(options: { cwd: string; args: ImageP
   return { ...result.info, action, input: args.input, output: rel, width, height, format, frames, mimeType: `image/${format}`,
     size: result.bytes.length, originalSize: raw.length, savings: Math.max(0, raw.length - result.bytes.length) };
 }
-EOF
