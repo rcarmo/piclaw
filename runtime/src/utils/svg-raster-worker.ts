@@ -1,5 +1,5 @@
 import { Resvg, initWasm, type ResvgRenderOptions } from "@resvg/resvg-wasm";
-import { wasmPath, regularPath, boldPath } from "./svg-embedded-assets.mjs";
+import { wasmPath, regularPath, boldPath, arabicPath, cjkPath } from "./svg-embedded-assets.mjs";
 import type { SvgRasterRequest } from "./svg-raster.js";
 
 const MAX_PIXELS = 16_000_000;
@@ -92,13 +92,26 @@ function renderText(request: Extract<SvgRasterRequest, { kind: "text" }>, option
   } finally { layout.free(); }
 }
 
+function fontsFor(request: SvgRasterRequest) {
+  if (request.kind === "text") {
+    const paths = [regularPath, boldPath];
+    if (/\p{Script=Arabic}/u.test(request.text)) paths.push(arabicPath);
+    if (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(request.text)) paths.push(cjkPath);
+    return paths;
+  }
+  // Shape-only SVGs need no fonts. Text may be entity-encoded, so make both
+  // fallbacks available to the renderer for SVGs that contain text elements.
+  const markup = Buffer.from(request.bytes.buffer, request.bytes.byteOffset, request.bytes.byteLength).toString("utf8");
+  return /<(?:[\w.-]+:)?(?:text|textPath|tspan)(?=[\s/>])/.test(markup) ? [regularPath, boldPath, arabicPath, cjkPath] : [];
+}
+
 self.addEventListener("message", async ({ data }: MessageEvent<SvgRasterRequest>) => {
   try {
-    const [regular, bold, wasm] = await Promise.all([
-      Bun.file(regularPath).bytes(), Bun.file(boldPath).bytes(), Bun.file(wasmPath).arrayBuffer(),
+    const [fontBuffers] = await Promise.all([
+      Promise.all(fontsFor(data).map(path => Bun.file(path).bytes())),
+      initWasm(Bun.file(wasmPath).arrayBuffer()),
     ]);
-    await initWasm(wasm);
-    const options = { font: { fontBuffers: [regular, bold], defaultFontFamily: "Inter", sansSerifFamily: "Inter" } };
+    const options = { font: { fontBuffers, defaultFontFamily: "Inter", sansSerifFamily: "Inter" } };
     const png = data.kind === "avatar" ? renderAvatar(data, options) : data.kind === "image" ? renderImage(data, options) : renderText(data, options);
     self.postMessage({ png });
   } catch (error) {

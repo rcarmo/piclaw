@@ -43,3 +43,16 @@ test("SVG worker draws Inter text with accents and literal XML characters", asyn
   expect(height).toBeLessThan(48);
   expect(data.some((value, offset) => offset % 4 === 3 && value > 0)).toBe(true);
 });
+
+test("bundled Arabic and CJK fonts distinguish words in text overlays and SVG text", async () => {
+  const render = async (text: string, svg: boolean) => decodeFixturePng(await renderSvgPng(svg
+    ? { kind: "image", bytes: avatar(`<text x="5" y="30" font-size="24">${text}</text>`, 240, 48) }
+    : { kind: "text", text, size: 24, color: "#123456" }));
+  for (const [first, second] of [["漢字", "中文"], ["العربية", "الكلمات"]] as const) {
+    for (const svg of [false, true]) {
+      const a = await render(first, svg), b = await render(second, svg);
+      for (const image of [a, b]) expect(image.data.some((value, offset) => offset % 4 === 3 && value > 128)).toBe(true);
+      expect(a.data.equals(b.data)).toBe(false);
+    }
+  }
+}, 15_000);

@@ -23,7 +23,7 @@ const wasm = "node_modules/quickjs-wasi/quickjs.wasm";
 if (!WebAssembly.validate(readFileSync(join(repo, wasm)))) throw Error("Invalid installed QuickJS WASM");
 copy(wasm, "wasm/quickjs.wasm");
 copy("node_modules/quickjs-wasi/LICENSE", "wasm/LICENSE");
-for (const name of ["README.md", "Inter-OFL-1.1.txt", "resvg-MPL-2.0.txt"]) {
+for (const name of ["README.md", "Inter-OFL-1.1.txt", "NotoNaskhArabic-OFL-1.1.txt", "NotoSansCJK-OFL-1.1.txt", "resvg-MPL-2.0.txt"]) {
   copy(`runtime/src/utils/svg-fonts/${name}`, `notices/svg/${name}`);
 }
 copy("runtime/src/utils/raster-codec-notices", "notices/raster-codec");

@@ -27,7 +27,10 @@ assert.deepEqual([preview.width, preview.height], [1, 1]);
 const text = Buffer.from(await renderSvgPng({ kind: "text", text: "Inter — Olá", size: 20, color: "#123456" }));
 assert.equal(text.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
 assert.ok(text.readUInt32BE(16) > 85 && text.readUInt32BE(20) > 15);
-for (const name of ["svg-fonts/Inter-OFL-1.1.txt", "svg-fonts/resvg-MPL-2.0.txt", "raster-codec-notices/NOTICE"]) {
+const glyphs = (text: string) => renderSvgPng({ kind: "text", text, size: 20, color: "#123456" });
+assert.ok(!Buffer.from(await glyphs("漢字 العربية")).equals(Buffer.from(await glyphs("中文 الكلمات"))), "Expected distinct fallback glyphs");
+for (const name of ["svg-fonts/Inter-OFL-1.1.txt", "svg-fonts/NotoNaskhArabic-OFL-1.1.txt", "svg-fonts/NotoSansCJK-OFL-1.1.txt",
+  "svg-fonts/resvg-MPL-2.0.txt", "raster-codec-notices/NOTICE"]) {
   assert.ok(Bun.file(join(app, "runtime/src/utils", name)).size > 100, name);
 }
 console.log(JSON.stringify({ platform: process.platform, arch: process.arch, bun: Bun.version, version: manifest.version, raster: "GIF -> PNG -> WebP", font: "Inter", sharp: false }));

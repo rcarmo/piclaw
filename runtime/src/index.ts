@@ -50,6 +50,9 @@ try {
     const { renderSvgPng } = await import("./utils/svg-raster.js");
     const png = await renderSvgPng({ kind: "text", text: "Inter", size: 12, color: "#000000" });
     if (!png.length) throw Error("Embedded SVG and font verification failed");
+    const multilingual = (text: string) => renderSvgPng({ kind: "text", text, size: 20, color: "#000000" });
+    const first = await multilingual("漢字 العربية"), second = await multilingual("中文 الكلمات");
+    if (Buffer.from(first).equals(Buffer.from(second))) throw Error("Embedded SVG fallback fonts did not distinguish words");
     process.exit(0);
   }
   const handled = await handleCliOptions();
