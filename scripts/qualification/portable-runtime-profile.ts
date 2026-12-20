@@ -1,13 +1,13 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { Database } from "bun:sqlite";
-import { chromium } from "playwright";
 import { getActiveTestFilesystemIsolationRoot } from "../../runtime/scripts/test-filesystem-isolation.js";
 
 const isolation = getActiveTestFilesystemIsolationRoot();
 const [artifacts, out, browserPath] = Bun.argv.slice(2).map(value => resolve(value));
 if (!isolation || process.platform !== "linux" || !artifacts || !out || !browserPath) throw Error("Run on hosted Linux in a disposable network namespace through test:local");
 process.env.PLAYWRIGHT_BROWSERS_PATH = browserPath;
+const { chromium } = await import("playwright");
 const variants = ["portable", "jit", "aot"] as const;
 const version = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")).version;
 const tag = `piclaw-${version}-linux-x64`;
