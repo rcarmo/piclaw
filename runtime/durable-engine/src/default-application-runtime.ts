@@ -86,6 +86,7 @@ import { createHostInboundAttachmentTools } from "./host-inbound-attachment-tool
 import { readForegroundMessages, searchForegroundWorkspace } from "./host-workspace-search-tool.js";
 import { createHostConnectionInfoTool } from "./host-connection-info.js";
 import { createHostListToolsTool } from "./host-list-tools-tool.js";
+import { createHostImageTools } from "./host-image-tools.js";
 import { createHostA2uiRendererTool } from './host-a2ui-renderer-tool.js';
 import { RendererRpcBroker } from '../../src/channels/web/a2ui/renderer-rpc.js';
 import { createHostAutoresearch, type AutoresearchNativeExports } from "./host-autoresearch-tool.js";
@@ -1339,6 +1340,10 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
   });
   tools.push(createHostConnectionInfoTool(queryAuthority));
   tools.push(createHostListToolsTool({ runtime, assertOwner: assert }));
+  tools.push(...createHostImageTools({ cwd: WORKSPACE_DIR, runtime, assertOwner() {
+    assert(); lifetime.signal.throwIfAborted();
+    if (readAccessConfig().mode !== "single-user") throw Error("Image tool permission denied");
+  } }));
   registry.install(defineExtension({ name: "app.host-builtins", tools:[...tools,...dreamTools,...retainedOutputTools], hooks: processControls.extension.hooks }));
   const backgroundExtension=defineExtension({name:'app.host-background-policy',hooks:[{task:'pi.tool',handlers:{beforeTool:async(call:Parameters<ToolHooks['beforeTool']>[0],api:Parameters<ToolHooks['beforeTool']>[1])=>{
     await captureDreamSource({conversationId:api.conversationId,taskId:api.taskId,taskKind:'pi.tool',callId:call.id});

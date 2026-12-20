@@ -216,10 +216,11 @@ Example:
 Image-editing example:
 
 ```text
-1. list_tools(intent="regenerate transparent favicons from a PNG icon")
-2. inspect the compact recommendations (image_process should rank highly)
-3. list_tools(query="favicon transparent png", include_parameters=true)
-4. use the tool within the current SDK execution scope
+1. list_tools(intent="resize a PNG thumbnail")
+2. Use image_help({}) to see the operations and workflows available to this model.
+3. Use image_help({ workflow: "thumbnail" }) for ready-to-adapt calls, or
+   image_help({ operation: "resize" }) for just the resize parameters.
+4. Call image_process with the selected operation and workspace-relative paths.
 ```
 
 `piclaw` extensions:
@@ -251,7 +252,8 @@ The legacy `introspect_sql` executor is retired. Native conversations do not reg
 
   ![ECharts treemap widget example](echarts-treemap-widget.png)
 - `open_workspace_file` — ask the active web UI to open a workspace file in an editor tab or popout window; popout requests are blocked on small viewports so the agent does not force unusable layouts
-- `image_process` — workspace image manipulation via sharp: resize, crop, convert, optimise, transform colours and geometry, add text or composites, inspect metadata, extract frames, and assemble spritesheet GIFs
+- `image_help` — native image operation index, focused parameter help and reusable recipes. It does not open or modify image files.
+- `image_process` — native still JPEG/PNG/WebP inspection, resize, conversion, optimization, rotation and flip. Only advertised operations are supported. Output defaults to a new file beside the input; use `overwrite: true` to replace an existing file.
 - `exec_batch` — run multiple shell commands and return concise summaries for each
 - `powershell` — Windows-only replacement for the default shell tool; active instead of `bash` on Windows hosts
 - `bun_run` — run a workspace Bun script directly when permitted by the current SDK execution scope

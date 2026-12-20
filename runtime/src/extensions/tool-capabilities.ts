@@ -50,6 +50,7 @@ export const TOOLSETS: ToolsetDefinition[] = [
       "open_office_viewer",
       "office_read",
       "office_write",
+      "image_help",
       "image_process",
     ],
   },
@@ -640,6 +641,11 @@ const TOOL_CAPABILITIES: Record<string, ToolCapability> = {
   },
 
   // image processing
+  image_help: {
+    kind: "read-only",
+    weight: "lightweight",
+    summary: "Discover available image primitives, operation parameters, and thumbnail or conversion recipes without touching files.",
+  },
   image_process: {
     kind: "mutating",
     weight: "standard",
