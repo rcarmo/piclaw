@@ -107,6 +107,7 @@ jobs:
         env:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
+          set -o pipefail
           git fetch --no-tags --depth=1 origin "$PR_BASE"
           bun run test:local -- bun runtime/scripts/bun-pr-tooling-pilot.ts "$PR_BASE" | tee -a "$GITHUB_STEP_SUMMARY"
 
