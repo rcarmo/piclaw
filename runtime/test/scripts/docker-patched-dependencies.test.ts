@@ -41,7 +41,12 @@ test("Docker stages root patches before installing the shared SDK", () => {
   expect(buildScript).toContain("bun run scripts/prepare-local-install.ts");
   expect(buildScript).toContain('install --cwd "$GLOBAL_DIR"');
   expect(buildScript).not.toContain('install -g');
-  expect(buildScript).toContain('bun install --frozen-lockfile --ignore-scripts');
+  const warm = dockerfile.indexOf("bun pm fetch");
+  const offline = dockerfile.indexOf("bun install --offline --frozen-lockfile --ignore-scripts");
+  expect(warm).toBeGreaterThan(dockerfile.indexOf("COPY --chown=agent:agent patches/"));
+  expect(offline).toBeGreaterThan(warm);
+  expect(dockerfile.slice(warm, offline)).toContain("RUN --network=none");
+  expect(offline).toBeLessThan(dockerfile.indexOf("COPY --chown=agent:agent runtime/"));
   expect(buildScript).not.toContain('bun update');
 });
 
