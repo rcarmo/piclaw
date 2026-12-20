@@ -159,3 +159,32 @@ jobs:
           name: portable-profile-receipts
           path: ${{ runner.temp }}/portable-profile-receipts
           if-no-files-found: ignore
+
+  magick-wasm:
+    name: Verify ImageMagick WASM codec and policy candidate
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'qualify/imagemagick-wasm-aot' && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - id: version
+        run: echo "bun=$(tr -d '[:space:]' < BUN_VERSION)" >> "$GITHUB_OUTPUT"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ steps.version.outputs.bun }}
+      - name: Install independent image decoder
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3-pil
+      - name: Run stock ImageMagick WASM in a standalone network-disabled chroot
+        run: bash scripts/qualification/compiled-core-magick-probe.sh "$RUNNER_TEMP/magick-receipts"
+      - name: Preserve image backend evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: magick-receipts
+          path: ${{ runner.temp }}/magick-receipts
+          if-no-files-found: warn
