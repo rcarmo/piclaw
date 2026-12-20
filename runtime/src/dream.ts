@@ -319,7 +319,7 @@ async function refreshWorkspaceSearchIndex(checkCurrent?:()=>void): Promise<bool
   }
 }
 
-function addDreamBackupTree(entries: Record<string, BlobPart>, sourceDir: string, archiveRoot: string): void {
+function addDreamBackupTree(entries: Record<string, string | Buffer<ArrayBuffer>>, sourceDir: string, archiveRoot: string): void {
   if (!existsSync(sourceDir)) return;
   for (const entry of readdirSync(sourceDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
     const absPath = join(sourceDir, entry.name);
@@ -357,7 +357,7 @@ async function createDreamBackup(chatJid: string, mode: "manual" | "auto", days:
     },
   };
   checkAccess();
-  const entries: Record<string, BlobPart> = {
+  const entries: Record<string, string | Buffer<ArrayBuffer>> = {
     "manifest.json": `${JSON.stringify(manifest, null, 2)}\n`,
   };
 
