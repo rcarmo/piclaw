@@ -16,7 +16,7 @@ cd /home/agent/piclaw
 
 # Run the packaged postinstall explicitly after the scripts-disabled global
 # installation to validate the shared SDK and finish package setup.
-bun install --frozen-lockfile --ignore-scripts
+test -d node_modules # The Dockerfile installed the frozen root with the network disabled.
 bun run build
 bun run build:web
 find runtime/web/static/classic/dist runtime/web/static/common/dist -type f -name '*.map' -delete

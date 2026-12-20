@@ -58,8 +58,12 @@ USER agent
 WORKDIR /home/agent
 RUN /tmp/install-agent-runtime.sh
 
-COPY --chown=agent:agent package.json bun.lock README.md LICENSE BUN_VERSION RESTIC_VERSION /home/agent/piclaw/
+COPY --chown=agent:agent package.json bun.lock /home/agent/piclaw/
 COPY --chown=agent:agent patches/ /home/agent/piclaw/patches/
+RUN cd /home/agent/piclaw && BUN_INSTALL_CACHE_DIR=/tmp/bun-cache bun pm fetch
+RUN --network=none cd /home/agent/piclaw && \
+    BUN_INSTALL_CACHE_DIR=/tmp/bun-cache bun install --offline --frozen-lockfile --ignore-scripts
+COPY --chown=agent:agent README.md LICENSE BUN_VERSION RESTIC_VERSION /home/agent/piclaw/
 COPY --chown=agent:agent scripts/postinstall.ts /home/agent/piclaw/scripts/postinstall.ts
 COPY --chown=agent:agent scripts/prepare-local-install.ts /home/agent/piclaw/scripts/prepare-local-install.ts
 # `bun pm pack` runs prepack: the pinned catalog, tarballs and preparation scripts

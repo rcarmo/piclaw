@@ -1,0 +1,48 @@
+name: Install locked Bun dependencies
+description: Restore only the pinned dependency download pack, then install from the warmed cache.
+inputs:
+  bun-version:
+    description: Exact Bun runtime version.
+    required: true
+  working-directory:
+    description: Directory containing package.json and bun.lock.
+    default: .
+runs:
+  using: composite
+  steps:
+    - name: Identify the locked download pack
+      id: pack
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        mkdir -p "$RUNNER_TEMP/piclaw-bun-packs"
+        lock=$(bun -e 'console.log(new Bun.CryptoHasher("sha256").update(await Bun.file("bun.lock").bytes()).digest("hex"))')
+        libc=system
+        if [[ "$RUNNER_OS" == Linux ]]; then libc=$(getconf GNU_LIBC_VERSION | tr ' ' '-'); fi
+        echo "file=$RUNNER_TEMP/piclaw-bun-packs/$lock.pack" >> "$GITHUB_OUTPUT"
+        echo "id=$libc-$lock" >> "$GITHUB_OUTPUT"
+    - name: Restore dependency downloads
+      id: downloads
+      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      with:
+        key: bun-download-pack-v1-${{ runner.os }}-${{ runner.arch }}-${{ inputs.bun-version }}-${{ steps.pack.outputs.id }}
+        path: ${{ steps.pack.outputs.file }}
+    - name: Warm the cache and install without downloads
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        PACK: ${{ steps.pack.outputs.file }}
+      run: |
+        if [[ -f "$PACK" ]] && ! bun pm cache unpack "$PACK"; then
+          echo '::warning::Could not restore the Bun download pack; fetching locked dependencies.'
+          rm -f -- "$PACK"
+        fi
+        bun pm fetch
+        bun install --offline --frozen-lockfile
+        if [[ ! -f "$PACK" ]]; then bun pm cache pack "$PACK"; fi
+    - name: Save dependency downloads
+      if: steps.downloads.outputs.cache-hit != 'true'
+      uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      with:
+        key: ${{ steps.downloads.outputs.cache-primary-key }}
+        path: ${{ steps.pack.outputs.file }}
