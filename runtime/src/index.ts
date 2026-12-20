@@ -42,7 +42,7 @@ try {
     await import("sharp");
     const { runRasterCodec } = await import("./utils/raster-codec.js");
     const bytes = Buffer.from("R0lGODlhAQABAIAAAExpcf8AACH5BAUAAAAALAAAAAABAAEAAAICTAEAOw==", "base64");
-    const result = await runRasterCodec({ action: "resize", bytes, input: "gif", format: "png", width: 1, height: 1, maxPixels: 1 });
+    const result = await runRasterCodec({ action: "resize", bytes, input: "gif", format: "png", width: 1, height: 1, maxPixels: 4_000_000 });
     if (result.width !== 1 || result.height !== 1 || !result.bytes?.length) throw Error("Embedded raster codec verification failed");
     process.exit(0);
   }
