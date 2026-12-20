@@ -1,3 +1,5 @@
+import type { ImageProcessParams } from "./image-operation-schema.js";
+
 export type RasterFormat = "jpeg" | "png" | "webp" | "gif" | "tiff" | "avif";
 export type RasterCodecRequest = {
   bytes: Uint8Array;
@@ -11,8 +13,16 @@ export type RasterCodecRequest = {
   quality?: number;
   lossless?: boolean;
   fit?: "inside" | "cover" | "maskable";
+} | {
+  action: "edit";
+  operation: Omit<ImageProcessParams, "input" | "output" | "overlay" | "text">;
+  format: RasterFormat;
+  layer?: { bytes: Uint8Array; input: RasterFormat };
 });
-export type RasterCodecResult = { width: number; height: number; frames: number; bytes?: Uint8Array };
+export type RasterCodecResult = {
+  width: number; height: number; frames: number; bytes?: Uint8Array; images?: Uint8Array[];
+  info?: Record<string, number | boolean | string | null | number[]>;
+};
 type Reply = { ok: true; result: RasterCodecResult } | { ok: false; phase: string };
 
 const MAX_WORKERS = 2;
@@ -21,7 +31,8 @@ let active = 0;
 /** Bytes only; never give the image engine a host path or user-defined policy. */
 export async function runRasterCodec(request: RasterCodecRequest, signal?: AbortSignal): Promise<RasterCodecResult> {
   signal?.throwIfAborted();
-  if (!request.bytes.length || request.bytes.length > 32 * 1024 * 1024) throw Error("Raster input exceeds the byte limit");
+  const inputBytes = request.bytes.length + (request.action === "edit" ? request.layer?.bytes.length ?? 0 : 0);
+  if (!request.bytes.length || inputBytes > 32 * 1024 * 1024) throw Error("Raster input exceeds the byte limit");
   if (!Number.isSafeInteger(request.maxPixels) || request.maxPixels < 1 || request.maxPixels > 16_000_000) throw Error("Invalid raster pixel budget");
   if (active >= MAX_WORKERS) throw Error("Raster workers are busy");
   active++;

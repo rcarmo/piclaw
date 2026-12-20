@@ -5,8 +5,7 @@ import {
 import { codecPath } from "./raster-codec-assets.mjs";
 import type { RasterCodecRequest, RasterCodecResult } from "./raster-codec.js";
 
-const formats = { jpeg: MagickFormat.Jpeg, png: MagickFormat.Png, webp: MagickFormat.WebP,
-  gif: MagickFormat.Gif, tiff: MagickFormat.Tiff, avif: MagickFormat.Avif } as const;
+import { editRaster, rasterFormats as formats } from "./raster-edit.js";
 const MAX_EDGE = 16_384;
 const MAX_FRAMES = 64;
 
@@ -103,7 +102,7 @@ self.addEventListener("message", async ({ data }: MessageEvent<RasterCodecReques
     ResourceLimits.listLength = BigInt(MAX_FRAMES + 1);
     ResourceLimits.time = 5n;
     phase = "decode";
-    const result = data.action === "validate" ? validate(data) : resize(data);
+    const result = data.action === "validate" ? validate(data) : data.action === "edit" ? editRaster(data, checkImage) : resize(data);
     self.postMessage({ ok: true, result });
   } catch {
     self.postMessage({ ok: false, phase });

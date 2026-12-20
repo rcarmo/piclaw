@@ -24,7 +24,7 @@ function fixture(cwd: string) {
     revokeAtCommit() { checks = 0; revoke = true; } };
 }
 
-test("native discovery exposes compact image help and executable still-image recipes only", async () => {
+test("native discovery exposes compact image help and executable image recipes", async () => {
   const cwd = mkdtempSync(join(process.env.PICLAW_WORKSPACE!, "native-images-"));
   try {
     const { registrations, help, image, list } = fixture(cwd);
@@ -32,11 +32,12 @@ test("native discovery exposes compact image help and executable still-image rec
     const catalogue = await list.execute({ query: "image" }, offered, context);
     expect(catalogue.details).toMatchObject({ count: 2, tools: [{ name: "image_help", kind: "read-only" }, { name: "image_process" }] });
     expect(result(await help.execute({}, { ...api, agent: async () => ({ tools: [help] }) }, context))).toMatchObject({ available: false });
-    expect(result(await help.execute({}, offered, context))).toMatchObject({ workflows: ["thumbnail", "convert_to_png", "optimize_photo"] });
+    expect(result(await help.execute({}, offered, context))).toMatchObject({ workflows: expect.arrayContaining(["thumbnail", "convert_to_png", "optimize_photo", "watermark", "transparent_icon", "spritesheet_gif"]) });
     const operation = result(await help.execute({ operation: "resize" }, offered, context));
     expect(operation.parameters).toHaveProperty("fit");
     expect(operation.parameters).not.toHaveProperty("angle");
-    expect((await help.execute({ workflow: "spritesheet_gif" }, offered, context)).isError).toBe(true);
+    expect((await help.execute({ operation: "tile" }, offered, context)).isError).toBe(true);
+    expect((await help.execute({ workflow: "spritesheet_gif" }, offered, context)).isError).toBe(false);
     const thumb = result(await help.execute({ workflow: "thumbnail" }, offered, context));
     writeFileSync(join(cwd, "source.png"), input);
     const call = { ...thumb.calls[0], input: "source.png" };
@@ -86,7 +87,7 @@ test("native image writes are fenced after encode and reject workspace symlinks"
       expect((await image.execute({ action: "info", input: filename }, api, context)).isError).toBe(true);
     }
     revokeAtCommit();
-    await expect(image.execute({ action: "convert", input: "source.png", output: "blocked.webp" }, api, context)).rejects.toThrow("Stale source");
+    await expect(image.execute({ action: "convert", input: "source.png", output: "blocked.webp", strip_metadata: true }, api, context)).rejects.toThrow("Stale source");
     expect(existsSync(join(cwd, "blocked.webp"))).toBe(false);
   } finally { rmSync(cwd, { force: true, recursive: true }); }
 });

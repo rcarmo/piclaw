@@ -14,15 +14,15 @@ const operations = {
 const workflows = {
   thumbnail: {
     description: "Fit a photo inside a 320 px box and encode WebP without enlargement.",
-    calls: [{ action: "resize", input: "photo.jpg", output: "thumbnail.webp", width: 320, height: 320, fit: "inside", quality: 72 }],
+    calls: [{ action: "resize", input: "photo.jpg", output: "thumbnail.webp", width: 320, height: 320, fit: "inside", quality: 72, strip_metadata: true }],
   },
   convert_to_png: {
     description: "Convert a still image to PNG without losing transparency.",
-    calls: [{ action: "convert", input: "artwork.webp", output: "artwork.png" }],
+    calls: [{ action: "convert", input: "artwork.webp", output: "artwork.png", strip_metadata: true }],
   },
   optimize_photo: {
     description: "Re-encode a JPEG at a lower quality without changing dimensions or overwriting the original.",
-    calls: [{ action: "optimize", input: "photo.jpg", output: "optimized.jpg", quality: 75 }],
+    calls: [{ action: "optimize", input: "photo.jpg", output: "optimized.jpg", quality: 75, strip_metadata: true }],
   },
   square_avatar: {
     description: "Center-crop a raster image for a square avatar and preserve transparency.",

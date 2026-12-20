@@ -41,7 +41,7 @@ jobs:
           bun install --frozen-lockfile
       - name: Qualify the embedded raster worker
         if: ${{ matrix.mode == 'aot' }}
-        run: bun run test:local --cwd runtime -- bun test test/utils/raster-codec.test.ts
+        run: bun run test:local --cwd runtime -- bun test --isolate test/utils/raster-codec.test.ts test/extensions/image-processing.test.ts
       - name: Build Classic assets
         run: bun run build:web
       - name: Qualify compiled server in an isolated root
