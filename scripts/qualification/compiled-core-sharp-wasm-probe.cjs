@@ -11,7 +11,8 @@ if (backend === 'wasm') {
   assert.ok(require.resolve('@img/sharp-wasm32/sharp.node').endsWith('/@img/sharp-wasm32/index.cjs'));
 } else {
   assert.throws(() => require.resolve('@img/sharp-wasm32/sharp.node'), { code: 'MODULE_NOT_FOUND' });
-  assert.ok(require.resolve('@img/sharp-linux-x64/sharp.node').endsWith('.node'));
+  const binding = require('@img/sharp-linux-x64/sharp.node');
+  assert.equal(binding._isUsingX64V2(), true);
 }
 console.log(JSON.stringify({ stage: 'loaded', backend, operation, runtime: process.versions.bun ? 'bun' : 'node', version: process.versions.bun ?? process.versions.node, sharp: sharp.versions.sharp, vips: sharp.versions.vips }));
 
