@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "sourceParent": "3d3d3a8ed4e2a1efc02cf4f0f73e0c61b079d94c",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/mcp-app-consent-retention-overlay.json",
+  "previousOverlaySha256": "492b571305b008720c38a87e4e15f25d9e5684a885ec7f06f35f70f015f223c8",
+  "scope": "Classify structured provider socket failures without changing the historical expense removal or retry accounting.",
+  "rows": [
+    {
+      "path": "runtime/durable-engine/src/host-model-failure.ts",
+      "beforeSha256": "3c0841eefd9b0ff79e4f0727be25263c1a9269a5ca2c37ff1de6a015358289d7",
+      "afterSha256": "ba778eece3f5ccbc429822f4b42b86b29a739e767fe22749874a30f17c221c9f",
+      "purpose": "Recognise bounded structured socket causes and keep authoritative DNS no-data out of transient provider retries."
+    }
+  ]
+}
