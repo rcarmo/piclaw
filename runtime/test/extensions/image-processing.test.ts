@@ -67,6 +67,17 @@ describe("image_process tool", () => {
     expect(fake.tools.has("image_process")).toBe(true);
   });
 
+  test("retired Deep Zoom action neither reads input nor creates output", async () => {
+    ws = createTempWorkspace("piclaw-imgproc-retired-");
+    restoreEnv = setEnv({ PICLAW_WORKSPACE: ws.workspace });
+    const { imageProcessing } = await import("../../src/extensions/image-processing.js");
+    const fake = makeFakeApi();
+    imageProcessing(fake.api as any);
+    const result = await fake.tools.get("image_process").execute("tile", { action: "tile", input: "not-an-image", output: "tiles" });
+    expect(result.details).toEqual({ error: "unsupported_action", action: "tile" });
+    expect(existsSync(join(ws.workspace, "tiles"))).toBe(false);
+  });
+
   test("info action returns image metadata", async () => {
     ws = createTempWorkspace("piclaw-imgproc-");
     restoreEnv = setEnv({ PICLAW_WORKSPACE: ws.workspace });

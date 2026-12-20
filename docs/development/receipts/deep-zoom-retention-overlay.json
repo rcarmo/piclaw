@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "sourceParent": "d0f07f9a6838ad4271d22160334c5beaa76da0ca",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/native-image-tools-retention-overlay.json",
+  "previousOverlaySha256": "a8f9fa9b9cf1b231b81a7da0ebae7b174a6a6a591f6d917abc9751c7083e45c6",
+  "scope": "Remove Deep Zoom from supported operations and tool discovery.",
+  "rows": [
+    {
+      "path": "runtime/src/extensions/tool-capabilities.ts",
+      "beforeSha256": "475a09aad04686ab5cbc8de5ee703a053ea8674b33e5bee64b576d6a957be721",
+      "afterSha256": "79d64b26cdaba573ef74b9bee8bed25413552474968ebead0b154dfc27c35332",
+      "purpose": "Remove Deep Zoom search terms without changing the model-facing image permission boundary."
+    }
+  ]
+}
