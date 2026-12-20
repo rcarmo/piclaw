@@ -12,7 +12,7 @@ export type RasterCodecRequest = {
   lossless?: boolean;
 });
 export type RasterCodecResult = { width: number; height: number; frames: number; bytes?: Uint8Array };
-type Reply = { ok: true; result: RasterCodecResult } | { ok: false };
+type Reply = { ok: true; result: RasterCodecResult } | { ok: false; phase: string };
 
 const MAX_WORKERS = 2;
 let active = 0;
@@ -35,7 +35,7 @@ export async function runRasterCodec(request: RasterCodecRequest, signal?: Abort
         if (signal?.aborted) { reject(signal.reason); return; }
         worker.onmessage = ({ data }: MessageEvent<Reply>) => {
           if (data.ok) resolve(data.result);
-          else reject(Error("Image could not be decoded within the raster limits"));
+          else reject(Error(`Image could not be decoded within the raster limits (${data.phase})`));
         };
         worker.onerror = event => {
           event.preventDefault();

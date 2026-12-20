@@ -70,6 +70,7 @@ function resize(request: Extract<RasterCodecRequest, { action: "resize" }>): Ras
 }
 
 self.addEventListener("message", async ({ data }: MessageEvent<RasterCodecRequest>) => {
+  let phase = "initialization";
   try {
     const config = ConfigurationFiles.default;
     config.policy.data = `<?xml version="1.0"?><policymap>
@@ -88,9 +89,10 @@ self.addEventListener("message", async ({ data }: MessageEvent<RasterCodecReques
     ResourceLimits.maxProfileSize = 5n * 1024n * 1024n;
     ResourceLimits.listLength = BigInt(MAX_FRAMES + 1);
     ResourceLimits.time = 5n;
+    phase = "decode";
     const result = data.action === "validate" ? validate(data) : resize(data);
     self.postMessage({ ok: true, result });
   } catch {
-    self.postMessage({ ok: false });
+    self.postMessage({ ok: false, phase });
   }
 }, { once: true });
