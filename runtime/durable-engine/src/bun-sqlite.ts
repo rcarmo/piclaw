@@ -1,4 +1,5 @@
 import { isSqliteContention, waitForSqliteContention } from '../../src/db/sqlite-async-admission.js';
+import { observeSqliteQuery } from "./runtime-latency.js";
 import { performance } from 'node:perf_hooks';
 import { prepareSqliteRead } from '../../src/db/sqlite-read.js';
 import { assertSqliteMutation, execSqliteMutation } from '../../src/db/sqlite-write.js';
@@ -149,14 +150,14 @@ export class BunSqliteDatabase implements SqliteDatabase {
 
   private executor(valid: () => void): SqliteExecutor {
     return {
-      exec: async sql => { valid(); execSqliteMutation(this.db, sql); },
-      run: async (sql, ...params) => { valid(); assertSqliteMutation(sql); this.db.query(sql).run(...params); },
-      runCounted: async (sql, ...params) => { valid(); assertSqliteMutation(sql); return this.db.query(sql).run(...params).changes; },
+      exec: async sql => { valid(); observeSqliteQuery(() => execSqliteMutation(this.db, sql)); },
+      run: async (sql, ...params) => { valid(); assertSqliteMutation(sql); observeSqliteQuery(() => this.db.query(sql).run(...params)); },
+      runCounted: async (sql, ...params) => { valid(); assertSqliteMutation(sql); return observeSqliteQuery(() => this.db.query(sql).run(...params).changes); },
       get: async <T extends object>(sql: string, ...params: SqliteValue[]) => {
-        valid(); return (prepareSqliteRead(this.db, sql).get(...params) ?? undefined) as T | undefined;
+        valid(); return (observeSqliteQuery(() => prepareSqliteRead(this.db, sql).get(...params)) ?? undefined) as T | undefined;
       },
       all: async <T extends object>(sql: string, ...params: SqliteValue[]) => {
-        valid(); return prepareSqliteRead(this.db, sql).all(...params) as T[];
+        valid(); return observeSqliteQuery(() => prepareSqliteRead(this.db, sql).all(...params)) as T[];
       },
     };
   }

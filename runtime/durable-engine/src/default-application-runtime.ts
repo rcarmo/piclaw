@@ -119,6 +119,7 @@ import { createHostEditableTableTool, type WidgetPublisher } from "./host-editab
 import { createHostOfficeViewerTool } from "./host-office-viewer-tool.js";
 import { createHostDrawioTool, type WorkspaceFileOpener, type DrawioNativeExports } from "./host-drawio-tool.js";
 import { createHostPlanPrompt } from "./host-plan-prompt.js";
+import { startRuntimeLatencyMetrics } from "./runtime-latency.js";
 import { createHostObservabilityPrompt } from "./host-observability.js";
 import { createHostResticTool } from "./host-restic-tool.js";
 import { createHostGoalTools } from "./host-goal-tools.js";
@@ -790,6 +791,23 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
   if (codeReview) await codeReview.addon.prepareReviewService();
   const assertObservability = () => { assert(); lifetime.signal.throwIfAborted(); observability?.assertCurrent(); };
   let releaseObservabilityConfiguration: (() => void) | undefined;
+  let releaseRuntimeLatency: (() => void) | undefined;
+  const stopRuntimeLatency = () => { releaseRuntimeLatency?.(); releaseRuntimeLatency = undefined; };
+  const refreshRuntimeLatency = () => {
+    const record = observability?.addon.recordMetric;
+    if (!record || offlineMaintenance) return;
+    try {
+      const saved = readObservabilityConfiguration();
+      if (saved?.enabled !== true || saved.graphite_enabled !== true || typeof saved.graphite_host !== "string" || !saved.graphite_host.trim()) {
+        stopRuntimeLatency();
+        return;
+      }
+      releaseRuntimeLatency ??= startRuntimeLatencyMetrics((name, value) => { assertObservability(); record(name, value); });
+    } catch {
+      // Optional metrics must not change startup or committed setting writes.
+      stopRuntimeLatency();
+    }
+  };
   let releaseAdminKv: (() => void) | undefined;
   try {
     // Native consumers are qualified separately from generic installed add-ons.
@@ -819,7 +837,11 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
     });
   if (observability) releaseObservabilityConfiguration = observability.addon.bindObservabilityConfiguration({
     assertCurrent: assertObservability, read: readObservabilityConfiguration,
-    write(config) { const store = getExtensionKvStore(); return store.write!("observability", () => store.set("observability", "config", config, "global")); },
+    async write(config) {
+      const store = getExtensionKvStore();
+      await store.write!("observability", () => store.set("observability", "config", config, "global"));
+      refreshRuntimeLatency();
+    },
   });
   if (drawio) {
     drawioHost = drawio.addon.bindDrawioVendorHost({
@@ -840,6 +862,7 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
     assertObservability();
     await observability.addon.prepareObservabilityRuntime(assertObservability);
     assertObservability();
+    refreshRuntimeLatency();
   }
   const host = codexHost ?? await getModels(); assert();
   if (!offlineMaintenance) await installedExtensions.activate(host.modelRegistry);
@@ -2037,6 +2060,7 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
       // ownership; the operator's process-wide backstop still bounds shutdown.
       await bundle.close();
       await Promise.allSettled([...usageReports]);
+      stopRuntimeLatency();
       const producerResults = await Promise.allSettled([closeRemote(), closeCodex(), features?.close(), observability?.addon.shutdownObservabilityRuntime()]);
       terminalLifetime.abort(); lifetime.abort(); installedExtensions.close(); closeResources(); releaseAdminKv?.(); closeInfrastructure(); releaseReviewSource?.(); releaseObservabilityConfiguration?.();
       const results = [...producerResults, ...await Promise.allSettled([closeSandbox(), drawioHost?.close()])];
@@ -2056,7 +2080,7 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
     const cleanupFailures: unknown[] = [];
     try { await features?.close(); } catch (cleanup) { cleanupFailures.push(cleanup); }
     for (const release of [() => terminalLifetime.abort(), () => lifetime.abort(), installedExtensions.close, autoresearchHost?.dispose, closeResources, releaseAdminKv,
-      closeInfrastructure, releaseReviewSource, releaseObservabilityConfiguration]) {
+      closeInfrastructure, releaseReviewSource, stopRuntimeLatency, releaseObservabilityConfiguration]) {
       try { release?.(); } catch (cleanup) { cleanupFailures.push(cleanup); }
     }
     try { await observability?.addon.shutdownObservabilityRuntime(); } catch (cleanup) { cleanupFailures.push(cleanup); }

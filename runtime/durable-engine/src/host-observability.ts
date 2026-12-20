@@ -8,6 +8,7 @@ export interface ObservabilityNativeExports {
   shutdownObservabilityRuntime(): Promise<void>;
   prepareObservabilityRuntime(assertCurrent: () => void): Promise<void>;
   buildObservabilitySystemPrompt(): string;
+  recordMetric?(name: string, value: number): void;
   bindObservabilityConfiguration(port: { assertCurrent(): void; read(): Record<string, unknown> | null; write(config: unknown): void | Promise<void> }): () => void;
 }
 
