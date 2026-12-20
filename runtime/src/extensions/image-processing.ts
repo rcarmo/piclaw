@@ -454,8 +454,13 @@ async function executeImageProcess(
       }
       const textColor = params.text_color || "#FFFFFF";
       const fontSize = params.text_size ?? 24;
-      const textBuf = await renderSvgPng({ kind: "text", text: params.text, size: fontSize, color: textColor });
-      pipeline = pipeline.composite([{ input: Buffer.from(textBuf), gravity: params.gravity || "southeast" }]);
+      // Inter is the default for the qualified Latin overlay path. Keep the
+      // previous renderer for other scripts until bundled font coverage is qualified.
+      const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+      const textBuf = /^[\u0020-\u007e\u00a0-\u00ff\u2013\u2014\u20ac]+$/u.test(params.text)
+        ? Buffer.from(await renderSvgPng({ kind: "text", text: params.text, size: fontSize, color: textColor }))
+        : await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg"><text x="10" y="${fontSize}" font-family="sans-serif" font-size="${fontSize}" fill="${escape(textColor)}">${escape(params.text)}</text></svg>`)).png().toBuffer();
+      pipeline = pipeline.composite([{ input: textBuf, gravity: params.gravity || "southeast" }]);
       break;
     }
 

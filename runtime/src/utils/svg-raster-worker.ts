@@ -1,7 +1,5 @@
 import { Resvg, initWasm, type ResvgRenderOptions } from "@resvg/resvg-wasm";
-import wasmPath from "@resvg/resvg-wasm/index_bg.wasm" with { type: "file" };
-import regularPath from "./svg-fonts/Inter-Regular.ttf" with { type: "file" };
-import boldPath from "./svg-fonts/Inter-Bold.ttf" with { type: "file" };
+import { wasmPath, regularPath, boldPath } from "./svg-embedded-assets.mjs";
 import type { SvgRasterRequest } from "./svg-raster.js";
 
 const MAX_PIXELS = 16_000_000;
