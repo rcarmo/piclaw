@@ -79,3 +79,72 @@ jobs:
           bash scripts/qualification/compiled-core-smoke.sh --installed-aot "$(command -v bun)" "$RUNNER_TEMP/archive-aot/install/current" "$out" "$addons"
           archive="$RUNNER_TEMP/archive-aot/piclaw-$(jq -r .version package.json)-linux-x64-compiled-aot.tar.gz"
           jq --arg archiveSha256 "$(sha256sum "$archive" | cut -d' ' -f1)" '. + {archiveSha256:$archiveSha256}' "$out/result.json" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  profile:
+    name: Compare portable, JIT and AOT release artifacts
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'bun15/followup-2374' && github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: version
+        run: echo "bun=$(tr -d '[:space:]' < BUN_VERSION)" >> "$GITHUB_OUTPUT"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ steps.version.outputs.bun }}
+      - uses: ./.github/actions/frozen-bun-install
+        with:
+          bun-version: ${{ steps.version.outputs.bun }}
+      - uses: ./.github/actions/playwright-cache
+        with:
+          bun-version: ${{ steps.version.outputs.bun }}
+          browsers: --with-deps chromium
+          variant: chromium
+      - name: Build and verify all three release artifacts from the same commit
+        run: |
+          out="$RUNNER_TEMP/portable-profile-inputs"
+          version="$(jq -r .version package.json)"
+          name="piclaw-$version-linux-x64"
+          mkdir -p "$out"/{portable,jit,aot}
+          bun run build:web
+          bun run release:build-portable --bun-target linux-x64-baseline --output-dir "$out/portable"
+          PICLAW_SKIP_BIN_LINK=1 "$out/portable/$name-baseline.run" --install "$out/portable/install"
+          for mode in jit aot; do
+            bun run release:build-portable --experimental-"$mode"-linux --output-dir "$out/$mode"
+            variant=compiled
+            if [[ "$mode" == aot ]]; then variant=compiled-aot; fi
+            (
+              cd "$out/$mode"
+              sha256sum --strict -c "$name-$variant.tar.gz.sha256"
+              tar -xzf "$name-$variant.tar.gz"
+              bash "$name-$variant/install.sh" --install "$out/$mode/install"
+            )
+          done
+          curl --fail --silent --show-error --location --max-time 30 \
+            'https://rcarmo.github.io/piclaw-addons/packages/piclaw-addon-editable-table-0.1.5.tgz' -o "$out/editable-table-0.1.5.tgz"
+          printf '%s  %s\n' 09a583f65b3dfcda801dff912dc04d41e77af51b6b7632648d8082c1806f20f2 "$out/editable-table-0.1.5.tgz" | sha256sum --strict -c -
+          {
+            git rev-parse HEAD
+            bun --version
+            getconf GNU_LIBC_VERSION
+            grep -m1 'model name' /proc/cpuinfo
+            sha256sum "$out/portable/"*.run "$out/"{jit,aot}/*.tar.gz
+            stat -c '%s %n' "$out/portable/"*.run "$out/"{jit,aot}/*.tar.gz
+            for mode in portable jit aot; do du -sb "$out/$mode/install/current/"; done
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Profile matched disposable stores in a loopback-only namespace
+        run: |
+          set -o pipefail
+          sudo -n unshare --net bash -euc '
+            ip link set lo up
+            exec setpriv --reuid "$1" --regid "$2" --clear-groups --no-new-privs "$3" runtime/scripts/local-test-priority.ts -- "$3" scripts/qualification/portable-runtime-profile.ts "$4" "$5" "$6"
+          ' bash "$(id -u)" "$(id -g)" "$(command -v bun)" "$RUNNER_TEMP/portable-profile-inputs" "$RUNNER_TEMP/portable-profile-receipts" "$HOME/.cache/ms-playwright" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Preserve profile measurements
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: portable-profile-receipts
+          path: ${{ runner.temp }}/portable-profile-receipts
+          if-no-files-found: ignore

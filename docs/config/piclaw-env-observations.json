@@ -1015,6 +1015,7 @@
             "scripts/qualification/compiled-core-addon-probe.sh",
             "scripts/qualification/compiled-core-recovery.sh",
             "scripts/qualification/compiled-core-smoke.sh",
+            "scripts/qualification/portable-runtime-profile.ts",
             "scripts/smoke-install-from-repo.sh",
             "scripts/token-chart.ts"
           ],
@@ -1102,7 +1103,8 @@
             "scripts/audit-extract-typed-config-objects.sh",
             "scripts/audit-piclaw-env-surface.ts",
             "scripts/audit-session-turn-management-regression.sh",
-            "scripts/native-test-suite.ts"
+            "scripts/native-test-suite.ts",
+            "scripts/qualification/portable-runtime-profile.ts"
           ],
           "readerFiles": []
         },
@@ -2954,6 +2956,7 @@
             "scripts/qualification/compiled-core-addon-probe.sh",
             "scripts/qualification/compiled-core-recovery.sh",
             "scripts/qualification/compiled-core-smoke.sh",
+            "scripts/qualification/portable-runtime-profile.ts",
             "scripts/smoke-install-from-repo.sh"
           ],
           "readerFiles": []
@@ -4237,6 +4240,7 @@
           "helperReaders": 0,
           "semanticReaders": 0,
           "files": [
+            ".github/workflows/compiled-linux.yml",
             "docs/getting-started.md",
             "docs/release.md"
           ],
@@ -4575,6 +4579,7 @@
             "scripts/backfill-token-usage.ts",
             "scripts/qualification/compiled-core-addon-probe.sh",
             "scripts/qualification/compiled-core-smoke.sh",
+            "scripts/qualification/portable-runtime-profile.ts",
             "scripts/smoke-install-from-repo.sh",
             "scripts/token-chart.ts"
           ],
@@ -7032,6 +7037,7 @@
             "scripts/qualification/compiled-core-addon-probe.sh",
             "scripts/qualification/compiled-core-recovery.sh",
             "scripts/qualification/compiled-core-smoke.sh",
+            "scripts/qualification/portable-runtime-profile.ts",
             "scripts/smoke-install-from-repo.sh"
           ],
           "readerFiles": [

@@ -43,3 +43,9 @@ The hosted Linux x64 job runs the installed archive in a disposable, loopback-on
 ## Release limits
 
 Release automation does not build or publish this archive. Keep it experimental and off by default until the startup memory increase, minimum-platform recovery, stop-and-switch behaviour, redistribution and exact-tag qualification are resolved. Existing portable packages remain the supported outputs. See [epic #2228](https://github.com/rcarmo/piclaw/issues/2228) and [#2234](https://github.com/rcarmo/piclaw/issues/2234).
+
+## Matched release profiles
+
+The compiled Linux qualification workflow can compare the baseline portable, JIT bytecode and AOT artifacts built from one revision. It uses three rotated sets of fresh stores, a loopback synthetic provider, short idle windows with and without a connected Chromium Classic tab, 16 sequential durable turns, Code Mode cancellation/recovery and Editable Table install/removal. `VmHWM`, RSS and CPU are for the main server process, not its children. Startup is a new process and store on a normal hosted runner; the harness does not drop the OS file cache. The existing portable also contains standalone Bun, the Pi CLI and the pinned add-on seed; the compiled archives contain the server and its verified companion. The comparison starts all three with an empty optional add-on profile.
+
+Use the run summary and `portable-profile-receipts` artifact to assess differences, and retain the measurement with the exact source SHA and archive digests. Workflow dispatch is reserved for authorised release qualification. This does not publish artifacts or change runtime defaults.
