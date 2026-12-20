@@ -9,6 +9,7 @@ import { defineTool, type ToolExecutionResult } from "@earendil-works/pi-durable
 import { Type } from "typebox";
 import { readAccessConfig } from "../../src/core/config-access.js";
 import { DATABASE_ATTACHMENT_MAX_BYTES, isSafeUploadFilename } from "../../src/core/upload-limits.js";
+import { assertStillImageEnvelope, resizeBunStillImage, usesBunImagePreview } from "../../src/utils/bun-image-preview.js";
 import { isNativeMessageInput, type HostConversationRuntime } from "./host-runtime.js";
 
 const MAX_MEDIA_BYTES = DATABASE_ATTACHMENT_MAX_BYTES;
@@ -135,8 +136,14 @@ export function createHostInboundAttachmentTools(options: Options) {
           return failed("Image must be JPEG, PNG, GIF or WebP. Use export_attachment for the original file.");
         let raster: Buffer;
         try {
-          const { default: sharp } = await import("sharp");
-          raster = await sharp(bytes, { limitInputPixels: 16_000_000 }).rotate().resize(1600, 1600, { fit: "inside", withoutEnlargement: true }).png().toBuffer();
+          const source = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes);
+          if (usesBunImagePreview(source)) {
+            assertStillImageEnvelope(source);
+            ({ data: raster } = await resizeBunStillImage(source, 1600, 1600, { format: "png" }));
+          } else {
+            const { default: sharp } = await import("sharp");
+            raster = await sharp(source, { limitInputPixels: 16_000_000 }).rotate().resize(1600, 1600, { fit: "inside", withoutEnlargement: true }).png().toBuffer();
+          }
         } catch {
           media.checkLink();
           return failed("Image could not be decoded. Use export_attachment for the original file.");
