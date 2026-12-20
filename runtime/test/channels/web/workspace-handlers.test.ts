@@ -55,3 +55,34 @@ test("handleWorkspaceRaw allows inline HTML styling and scripts for workspace HT
     cleanup();
   }
 });
+
+test("GET workspace file ranges use exact byte offsets; stale resume and HEAD do not return a partial body", async () => {
+  const { prefix, filename, cleanup } = setupWorkspaceFile("range.txt", "0123456789");
+  const url = `http://127.0.0.1/workspace/raw?path=${encodeURIComponent(`${prefix}/${filename}`)}`;
+  const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: handleWorkspaceRaw });
+  const fetchRange = (range: string, method = "GET", extra: Record<string, string> = {}) =>
+    fetch(new URL(new URL(url).pathname + new URL(url).search, server.url), { method, headers: { Range: range, ...extra } });
+  try {
+    for (const [range, contentRange, value] of [["bytes=2-4", "bytes 2-4/10", "234"], ["bytes=7-", "bytes 7-9/10", "789"], ["bytes=-3", "bytes 7-9/10", "789"]] as const) {
+      const response = await fetchRange(range);
+      expect(response.status).toBe(206);
+      expect(response.headers.get("Content-Range")).toBe(contentRange);
+      expect(await response.text()).toBe(value);
+    }
+    const unsatisfiable = await fetchRange("bytes=10-");
+    expect(unsatisfiable.status).toBe(416);
+    expect(unsatisfiable.headers.get("Content-Range")).toBe("bytes */10");
+    await unsatisfiable.text();
+    const multipart = await fetchRange("bytes=0-1,4-5");
+    expect(multipart.status).toBe(200);
+    expect(await multipart.text()).toBe("0123456789");
+    writeFileSync(join(WORKSPACE_DIR, prefix, filename), "changed file");
+    const stale = await fetchRange("bytes=2-4", "GET", { "If-Range": '"old"' });
+    expect(stale.status).toBe(200);
+    expect(await stale.text()).toBe("changed file");
+    const head = await fetchRange("bytes=2-4", "HEAD");
+    expect(head.status).toBe(200);
+    expect(head.headers.get("Content-Length")).toBe("12");
+    expect(await head.text()).toBe("");
+  } finally { server.stop(true); cleanup(); }
+});

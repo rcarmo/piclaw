@@ -479,6 +479,7 @@ export class WorkspaceFileService {
     try {
       const stats = statSync(targetPath);
       if (stats.isDirectory()) return { status: 400, body: "Path is a directory" };
+      if (!stats.isFile()) return { status: 400, body: "Path is not a regular file" };
       const contentType = contentTypeForPath(targetPath);
       const file = Bun.file(targetPath);
       return {

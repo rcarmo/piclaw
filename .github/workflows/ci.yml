@@ -125,6 +125,12 @@ jobs:
           path: ${{ runner.temp }}/piclaw-host-junit/shard-*.xml
           if-no-files-found: ignore
 
+      - name: Measure workspace byte-range resources on matched fixtures
+        if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'bun15/followup-2372' }}
+        run: |
+          set -o pipefail
+          bun run test:local -- bun scripts/qualification/workspace-range-resources.ts | tee -a "$GITHUB_STEP_SUMMARY"
+
       - name: Install SVG acceptance browsers
         uses: ./.github/actions/playwright-cache
         with:

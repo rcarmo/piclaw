@@ -97,7 +97,7 @@ export async function handleWorkspaceRoutes(
     return channel.handleWorkspaceDelete?.(req) ?? handleWorkspaceDelete(req);
   }
 
-  if (req.method === "GET" && pathname === "/workspace/raw") {
+  if ((req.method === "GET" || req.method === "HEAD") && pathname === "/workspace/raw") {
     return channel.handleWorkspaceRaw?.(req) ?? handleWorkspaceRaw(req);
   }
 
