@@ -74,7 +74,7 @@ function fixtures(dir: string) {
   const otherVersion = cachePath(dir, `${Bun.version}-other-version`);
   if (cache === otherVersion) throw Error("Bun versions must not share build information");
   demand(run(checker("tsconfig.json", otherVersion), fixture), true);
-  console.log("Fixture passed: staged PR boundary, lint and format failures, scoped clean change, imported-file and tsconfig invalidation, versioned checker cache");
+  console.log("Fixture passed: explicit PR base, lint and format failures, scoped clean change, imported-file and tsconfig invalidation, versioned checker cache");
 }
 
 const base = Bun.argv[2];
@@ -86,17 +86,33 @@ const temp = mkdtempSync(join(isolationRoot, "bun-pr-tooling-"));
 try {
   fixtures(temp);
   const gitSelection = git(root, "diff", "--name-only", base, "--", ...files).split("\n").filter(Boolean);
+  const oxlint = [bun, "x", "--no-install", "oxlint", "-c", ".oxlintrc.json"];
+  const configuredRules = (result: ReturnType<typeof run>) => {
+    demand(result, true);
+    const config = JSON.parse(result.output) as { rules: Record<string, string | unknown[]> };
+    return Object.keys(config.rules).filter(name => {
+      const entry = config.rules[name];
+      const level = Array.isArray(entry) ? entry[0] : entry;
+      return level !== "allow" && level !== "off" && level !== 0;
+    }).sort();
+  };
+  const bunRules = configuredRules(run([bun, ...lintFlags, `--tsconfig=${config}`, "--print-config", files[0]!]));
+  const oxlintRules = configuredRules(run([...oxlint, "--print-config"]));
+  const ruleCoverage = { bunConfigured: bunRules.length, oxlintConfigured: oxlintRules.length,
+    bunOnlyConfigured: bunRules.filter(rule => !oxlintRules.includes(rule)), oxlintOnlyConfigured: oxlintRules.filter(rule => !bunRules.includes(rule)),
+    explicitBunPilotRule: "typescript/no-floating-promises", note: "Configured rule names only; shared names do not prove semantic parity." };
   const results = {
     lint: run([bun, ...lintFlags, `--changed=${base}`, `--tsconfig=${config}`, ...files]),
     format: run([bun, ...fmtFlags, `--changed=${base}`, ...files]),
-    oxlint: run([bun, "x", "--no-install", "oxlint", "-c", ".oxlintrc.json", ...files]),
+    bunLintAllPilotFiles: run([bun, ...lintFlags, `--tsconfig=${config}`, ...files]),
+    oxlintAllPilotFiles: run([...oxlint, ...files]),
   };
   const typeRuns = Array.from({length: 3}, (_, i) => {
     const cache = cachePath(temp, `${Bun.version}-${i}`);
     const cold = run(checker(config, cache));
     const warm = run(checker(config, cache));
     const tsc = run(compiler(config));
-    return { cold, warm, tsc };
+    return { cold, warm, tsc, diagnosticCodesMatch: diagnostics(cold.output) === diagnostics(tsc.output) };
   });
-  console.log(JSON.stringify({ base, bun: Bun.version, project: config, selection: gitSelection, advisory: true, results, typeRuns }, null, 2));
+  console.log(JSON.stringify({ base, bun: Bun.version, project: config, selection: gitSelection, advisory: true, ruleCoverage, results, typeRuns }, null, 2));
 } finally { rmSync(temp, { recursive: true, force: true }); }
