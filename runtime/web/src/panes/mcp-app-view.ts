@@ -8,6 +8,8 @@ type JsonObject = Record<string, unknown>;
 const object = (value: unknown): value is JsonObject => value !== null && typeof value === 'object' && !Array.isArray(value);
 const displayModes = new Set(['inline', 'fullscreen', 'pip']);
 const validDisplayMode = (value: unknown): boolean => typeof value === 'string' && displayModes.has(value);
+const logLevels = new Set(['debug', 'info', 'notice', 'warning', 'error', 'critical', 'alert', 'emergency']);
+const MAX_APP_LOGS = 64;
 
 /** Isolated host lifecycle. The caller supplies one authorised app payload,
  * never a transcript or credentials. Only explicit, host-confirmed operations
@@ -66,6 +68,7 @@ export function mountMcpAppView(container: HTMLElement, options: {
   const teardownId = `close-${crypto.randomUUID()}`;
   const operations = new AbortController();
   let activeOperations = 0;
+  let appLogs = 0;
   let finishClose!: () => void;
   const closed = new Promise<void>(resolve => { finishClose = resolve; });
   const remove = () => {
@@ -92,6 +95,19 @@ export function mountMcpAppView(container: HTMLElement, options: {
       return;
     }
     if (phase === 'closing') { if (id === teardownId && ('result' in event.data || 'error' in event.data)) remove(); return; }
+    if (phase === 'displayed' && id === undefined && method === 'notifications/message' && object(params)) {
+      const keys = Object.keys(params);
+      if (keys.every(key => key === 'level' || key === 'logger' || key === 'data') &&
+          logLevels.has(String(params.level)) && Object.hasOwn(params, 'data') &&
+          (params.logger === undefined || typeof params.logger === 'string' && params.logger.length <= 128) && appLogs < MAX_APP_LOGS) {
+        appLogs++;
+        // Record bounded metadata only. A View log can contain secrets or tool
+        // data, so never copy its payload to console, storage or model context.
+        container.dataset.mcpLogCount = String(appLogs);
+        container.dataset.mcpLogLevel = String(params.level);
+      }
+      return;
+    }
     if (phase === 'proxy' && method === `${PROXY}proxy-ready` && id === undefined) {
       phase = 'initializing';
       notify(`${PROXY}resource-ready`, { html: options.html, ...(options.csp === undefined ? {} : { csp: options.csp }) });
@@ -139,7 +155,10 @@ export function mountMcpAppView(container: HTMLElement, options: {
       if (!validDisplayMode(params?.mode)) send({ id, error: { code: -32602, message: 'Invalid MCP App display mode' } });
       else send({ id, result: { mode: displayMode() } });
     }
-    else send({ id, error: { code: -32601, message: 'This MCP App pane is display-only' } });
+    else if (method === 'ui/open-link') send({ id, error: { code: -32000, message: 'Link opening is disabled by host policy' } });
+    else if (method === 'ui/message') send({ id, error: { code: -32000, message: 'App message sending is disabled by host policy' } });
+    else if (method === 'ui/update-model-context') send({ id, error: { code: -32000, message: 'App model-context updates are disabled by host policy' } });
+    else send({ id, error: { code: -32601, message: 'This MCP App operation is unavailable' } });
   }
   win.addEventListener('message', receive);
   timer = setTimeout(() => { remove(); options.onUnavailable?.(); }, 10_000);
