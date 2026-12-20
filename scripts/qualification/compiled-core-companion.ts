@@ -26,6 +26,7 @@ copy("node_modules/quickjs-wasi/LICENSE", "wasm/LICENSE");
 for (const name of ["README.md", "Inter-OFL-1.1.txt", "resvg-MPL-2.0.txt"]) {
   copy(`runtime/src/utils/svg-fonts/${name}`, `notices/svg/${name}`);
 }
+copy("runtime/src/utils/raster-codec-notices", "notices/raster-codec");
 for (const name of ["sharp-linux-x64", "sharp-libvips-linux-x64"]) {
   const from = `node_modules/@img/${name}`;
   const pkg = JSON.parse(readFileSync(join(repo, from, "package.json"), "utf8"));

@@ -14,7 +14,7 @@ const binding = files.filter(path => /^native\/sharp-linux-x64\/lib\/sharp-linux
 if (binding.length !== 1) throw Error("Expected one Linux x64 Sharp binding in the companion");
 const entrypoints = ["runtime/src/index.ts", "runtime/src/db/sqlite-checkpoint-worker.ts",
   "runtime/src/channels/web/agent/gpu-metrics-worker.ts", "runtime/durable-engine/src/mcp/codemode-worker.ts",
-  "runtime/durable-engine/src/sqlite-entry-reader-worker.ts", "runtime/src/utils/svg-raster-worker.ts"];
+  "runtime/durable-engine/src/sqlite-entry-reader-worker.ts", "runtime/src/utils/svg-raster-worker.ts", "runtime/src/utils/raster-codec-worker.ts"];
 const sharpLoader = realpathSync(resolve(repo, "node_modules/sharp/dist/sharp.mjs"));
 const companionModule = resolve(repo, "runtime/src/runtime/compiled-companion.ts");
 // Installed add-on code remains behind the existing verified loader.
