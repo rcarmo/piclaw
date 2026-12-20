@@ -76,3 +76,11 @@ jobs:
           PICLAW_INTEGRATION_SKIP_DOCKER: "1"
           # Full serial runtime suite now exceeds the old ten-minute stage budget.
           PICLAW_INTEGRATION_TIMEOUT_SEC: "1200"
+
+      - name: Upload hosted test reports
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: host-test-junit
+          path: ${{ runner.temp }}/piclaw-host-junit/shard-*.xml
+          if-no-files-found: ignore

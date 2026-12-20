@@ -1,8 +1,8 @@
 #!/usr/bin/env bun
 
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { basename, join } from "node:path";
+import { constants, copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { basename, isAbsolute, join } from "node:path";
 import { assertTestWorkspaceArguments, ensureTestFilesystemIsolation } from "./test-filesystem-isolation.js";
 
 export const LOCAL_TEST_NICE_ENV = "PICLAW_LOCAL_TEST_NICE";
@@ -104,11 +104,18 @@ export function hasBunJUnitCompletion(xml: string): boolean {
 
 export async function runLocalTestCommand(
   argv: readonly string[],
-  options: { readonly cwd?: string; readonly env?: Record<string, string | undefined> } = {},
+  options: { readonly cwd?: string; readonly env?: Record<string, string | undefined>; readonly hostJUnitName?: string } = {},
 ): Promise<never> {
   const env = { ...process.env, ...(options.env ?? {}) };
-  const isolation = ensureTestFilesystemIsolation(env);
   const requireCompletion = requiresBunTestCompletion(argv);
+  let copiedReport: string | undefined;
+  if (options.hostJUnitName !== undefined) {
+    const runnerTemp = process.env.RUNNER_TEMP;
+    if (!requireCompletion || process.env.GITHUB_ACTIONS !== "true" || !runnerTemp || !isAbsolute(runnerTemp)
+      || !/^shard-[1-9][0-9]*\.xml$/.test(options.hostJUnitName)) throw Error("Invalid hosted JUnit report destination");
+    copiedReport = join(runnerTemp, "piclaw-host-junit", options.hostJUnitName);
+  }
+  const isolation = ensureTestFilesystemIsolation(env);
   let reportDirectory: string | undefined;
   let reportPath: string | undefined;
   let plan: LocalTestPriorityPlan;
@@ -210,6 +217,7 @@ export async function runLocalTestCommand(
     try { await Promise.race([drain, drainStopped.promise]); }
     finally { clearTimeout(timer); }
     if (drainError) throw drainError;
+    if (copiedReport && reportPath && existsSync(reportPath)) copyFileSync(reportPath, copiedReport, constants.COPYFILE_EXCL);
     const junit = reportPath && existsSync(reportPath) ? readFileSync(reportPath, "utf8") : "";
     if (exitCode === 0 && requireCompletion && (incompleteDrain || !hasBunTestCompletion(stderrTail) || !hasBunJUnitCompletion(junit))) {
       process.stderr.write("[local-test-priority] Bun exited0 without its own complete JUnit artifact and drained, positive-pass test report; refusing incomplete qualification. Check for an escaped process.exit/deadline, leaked stderr descriptor or empty/skipped-only selection.\n");
@@ -231,12 +239,18 @@ if (import.meta.main) {
   const launcherArgs = separator >= 0 ? args.slice(0, separator) : [];
   const command = separator >= 0 ? args.slice(separator + 1) : args;
   let cwd: string | undefined;
+  let hostJUnitName: string | undefined;
   const env: Record<string, string | undefined> = {};
   for (let index = 0; index < launcherArgs.length; index += 1) {
     const arg = launcherArgs[index];
     if (arg === "--cwd") {
       cwd = launcherArgs[++index];
       if (!cwd) throw new Error("--cwd requires a path");
+      continue;
+    }
+    if (arg === "--copy-host-junit") {
+      hostJUnitName = launcherArgs[++index];
+      if (!hostJUnitName) throw Error("--copy-host-junit requires a filename");
       continue;
     }
     if (arg === "--env") {
@@ -248,5 +262,5 @@ if (import.meta.main) {
     }
     throw new Error(`unknown local test launcher option: ${arg}`);
   }
-  await runLocalTestCommand(command, { cwd, env });
+  await runLocalTestCommand(command, { cwd, env, hostJUnitName });
 }
