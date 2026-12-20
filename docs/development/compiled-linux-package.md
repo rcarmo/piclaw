@@ -1,6 +1,6 @@
-# Experimental compiled Linux server package
+# Published AOT Linux server package
 
-This opt-in package runs PiClaw Core on Linux glibc x86-64. It contains `bin/piclaw` and its verified `bin/piclaw-assets` directory. It is not a replacement for the existing portable packages. The CPU and system-library floor must be qualified before publication. No arm64, macOS, Windows, musl or minimum-platform recovery support is claimed.
+This package runs the PiClaw server as a machine-code AOT executable on Linux glibc x86-64. It contains `bin/piclaw` and its verified `bin/piclaw-assets` directory. Release builds use Bun's non-AVX baseline target. It is published beside, not instead of, the complete portable packages. The regular `linux-x64-baseline.run` remains the complete non-AVX package for legacy Intel-compatible hosts and includes `pi` and `imgcat`. No arm64, macOS, Windows or musl AOT target is published.
 
 The archive contains the server only. Use the existing portable for the bundled modular `pi` CLI, or the ordinary PiClaw package for `pi` and `imgcat`. Workspace scripts that call `bun` still need a separately installed Bun. Optional system tools and independently installed add-ons retain their own prerequisites.
 
@@ -52,7 +52,9 @@ See [#2382](https://github.com/rcarmo/piclaw/issues/2382) for the retirement and
 
 ## Release limits
 
-Release automation does not build or publish this archive. Keep it experimental and off by default until the startup memory increase, minimum-platform recovery, stop-and-switch behaviour, redistribution and exact-tag qualification are resolved. Existing portable packages remain the supported outputs. See [epic #2228](https://github.com/rcarmo/piclaw/issues/2228) and [#2234](https://github.com/rcarmo/piclaw/issues/2234).
+The normal release workflow builds, smoke-tests, installs and verifies the true AOT archive after the exact-tag integration gate. It checks the non-AVX baseline target, companion identity, Sharp/libvips absence, installed add-on lifecycle and clean installation. The sibling `.tar.gz.sha256` is published with the archive, and source qualification records exact archive/executable digests.
+
+The bytecode JIT archive remains an opt-in development target. AOT is server-only: use the ordinary portables for the modular `pi` and `imgcat` binaries, and keep the baseline portable available for the complete older-Intel workflow. Stop the old process before switching releases; retain the previous verified release and store backup for rollback. See [epic #2228](https://github.com/rcarmo/piclaw/issues/2228) and [#2234](https://github.com/rcarmo/piclaw/issues/2234).
 
 ## Matched release profiles
 

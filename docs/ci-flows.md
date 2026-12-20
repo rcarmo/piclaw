@@ -40,7 +40,7 @@ flowchart TB
     PRES["resolve-runtime-versions: Checkout + read BUN_VERSION + read RESTIC_VERSION"]
 
     PPORT["build-portable-artifacts (matrix linux-x64/linux-x64-baseline/linux-arm64/macos-arm64/windows-x64): Checkout → Setup Bun → Install deps → Build portable → Upload artifact"]
-
+    PAOT["build-compiled-aot-linux: Checkout → Setup Bun → Build/qualify true AOT → installed add-on lifecycle → Upload AOT archive + checksum"]
 
     PAMD["build-amd64: Checkout → Buildx → GHCR login → Metadata → Build/push AMD64 → Smoke test"]
 
@@ -55,6 +55,7 @@ flowchart TB
     PPRUNEDOCK["prune-docker-images: Delete untagged images"]
 
     PWAIT --> PPORT
+    PWAIT --> PAOT
     PWAIT --> PAMD
     PWAIT --> PARM
     PRES --> PAMD
@@ -63,6 +64,7 @@ flowchart TB
     PARM --> PMERGE
     PMERGE --> PPUBAS
     PPORT --> PPUBAS
+    PAOT --> PPUBAS
     PPUBAS --> PPRUNE
     PPUBAS --> PCLEAN
     PMERGE --> PPRUNEDOCK

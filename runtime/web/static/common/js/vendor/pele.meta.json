@@ -22,13 +22,13 @@
     {
       "package_path": null,
       "output_file": "web/static/common/js/vendor/pele.js",
-      "sha256": "fbbc1afbe9fe84709942a7750fca44fc57a3eda02e80804c3347f4cd278ad985",
-      "size_bytes": 755395
+      "sha256": "b534aadf31e2a13d0b94fb1ccba8923665f76e8955ab25442df9ad7d62d3c870",
+      "size_bytes": 753858
     }
   ],
   "metadata_file": "web/static/common/js/vendor/pele.meta.json",
-  "sha256": "fbbc1afbe9fe84709942a7750fca44fc57a3eda02e80804c3347f4cd278ad985",
-  "size_bytes": 755395,
+  "sha256": "b534aadf31e2a13d0b94fb1ccba8923665f76e8955ab25442df9ad7d62d3c870",
+  "size_bytes": 753858,
   "build_command": [
     "bun",
     "build",

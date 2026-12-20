@@ -9,7 +9,7 @@ const manifest = JSON.parse(readFileSync(join(app, "package.json"), "utf8"));
 assert.equal(manifest.name, "piclaw");
 assert.ok(!manifest.dependencies.sharp);
 const deps = basename(dirname(app)) === "node_modules" ? dirname(app) : join(app, "node_modules");
-for (const name of readdirSync(deps, { recursive: true })) {
+for (const name of readdirSync(deps, { recursive: true, encoding: "utf8" })) {
   assert.ok(!/(?:^|[/\\])(?:sharp(?:[/\\]|$)|sharp[^/\\]*\.node$|libvips[^/\\]*$|@img[/\\]sharp)/i.test(name), `Unexpected native image binding: ${name}`);
 }
 const origin = pathToFileURL(join(app, "runtime/src/utils")).href;

@@ -19,13 +19,13 @@
     {
       "package_path": null,
       "output_file": "web/static/common/js/vendor/katex.min.js",
-      "sha256": "ab7e1221af44bbb4f66e7d698ef8bffafe2e81f854e80c0d3abf4d8454a17208",
-      "size_bytes": 274835
+      "sha256": "2da8345a354c89c96e4960774e87af4672d609ea927eca19962a3d91b423d71c",
+      "size_bytes": 269367
     }
   ],
   "metadata_file": "web/static/common/js/vendor/katex.meta.json",
-  "sha256": "ab7e1221af44bbb4f66e7d698ef8bffafe2e81f854e80c0d3abf4d8454a17208",
-  "size_bytes": 274835,
+  "sha256": "2da8345a354c89c96e4960774e87af4672d609ea927eca19962a3d91b423d71c",
+  "size_bytes": 269367,
   "build_command": [
     "bun",
     "build",

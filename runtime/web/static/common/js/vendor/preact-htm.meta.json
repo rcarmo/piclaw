@@ -22,13 +22,13 @@
     {
       "package_path": null,
       "output_file": "web/static/common/js/vendor/preact-htm.js",
-      "sha256": "79314e81d7fe42c2310dd00bcd50f40d09d8514217f1c47ef3e3c6d9f59bf1b0",
-      "size_bytes": 16053
+      "sha256": "e1014f00bb65211d6aef0062ac24a1d7a32c9d4ff254595e0ed2f7135a877650",
+      "size_bytes": 16047
     }
   ],
   "metadata_file": "web/static/common/js/vendor/preact-htm.meta.json",
-  "sha256": "79314e81d7fe42c2310dd00bcd50f40d09d8514217f1c47ef3e3c6d9f59bf1b0",
-  "size_bytes": 16053,
+  "sha256": "e1014f00bb65211d6aef0062ac24a1d7a32c9d4ff254595e0ed2f7135a877650",
+  "size_bytes": 16047,
   "build_command": [
     "bun",
     "build",

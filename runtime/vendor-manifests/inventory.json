@@ -4,8 +4,8 @@
   "files": [
     {
       "path": "runtime/extensions/viewers/editor/vendor/codemirror.js",
-      "bytes": 1399522,
-      "sha256": "d9d3276427c547b9c4718c8ea94706b9a80f0f560a3bc7f491036a3c0218d611",
+      "bytes": 1399372,
+      "sha256": "332db98b060c2623717f28d5a3f815bcd78622295c3bae0272a802b8f2cee957",
       "manifests": [
         "runtime/vendor-manifests/codemirror-editor.json"
       ],
@@ -300,8 +300,8 @@
     },
     {
       "path": "runtime/web/static/common/js/marked.min.js",
-      "bytes": 56208,
-      "sha256": "ddc8dc30f880ca92007c4f012638fb251fda1af91a6758303ee11ef27d5cf450",
+      "bytes": 56206,
+      "sha256": "56bce55e6fd45b5ba773cc9090c18e1e9c4c35525f9e339f220ffd88d36a11a5",
       "manifests": [
         "runtime/vendor-manifests/marked-global.json"
       ],
@@ -366,14 +366,14 @@
     {
       "path": "runtime/web/static/common/js/vendor/katex.meta.json",
       "bytes": 1101,
-      "sha256": "03642830aada3a4322f439ac8a31b8fc913ffe41c54218bd37192da84cb6a7c4",
+      "sha256": "693d3383b797f9276c53862211a8062df166347fbfcc94c74ecf044f51467d7d",
       "manifests": [],
       "provenance": "unrecorded"
     },
     {
       "path": "runtime/web/static/common/js/vendor/katex.min.js",
-      "bytes": 274835,
-      "sha256": "ab7e1221af44bbb4f66e7d698ef8bffafe2e81f854e80c0d3abf4d8454a17208",
+      "bytes": 269367,
+      "sha256": "2da8345a354c89c96e4960774e87af4672d609ea927eca19962a3d91b423d71c",
       "manifests": [
         "runtime/vendor-manifests/katex-global.json"
       ],
@@ -395,8 +395,8 @@
     },
     {
       "path": "runtime/web/static/common/js/vendor/pele.js",
-      "bytes": 755395,
-      "sha256": "fbbc1afbe9fe84709942a7750fca44fc57a3eda02e80804c3347f4cd278ad985",
+      "bytes": 753858,
+      "sha256": "b534aadf31e2a13d0b94fb1ccba8923665f76e8955ab25442df9ad7d62d3c870",
       "manifests": [
         "runtime/vendor-manifests/pele.json"
       ],
@@ -405,14 +405,14 @@
     {
       "path": "runtime/web/static/common/js/vendor/pele.meta.json",
       "bytes": 1215,
-      "sha256": "689579af9d076b0eead620a20d060f728a975a71f784a87da417a16c58f7c0de",
+      "sha256": "d5d0f84d7d7f6bf67140ba33954815a40e24e3e2c89e4f06672f09c34765d4b7",
       "manifests": [],
       "provenance": "unrecorded"
     },
     {
       "path": "runtime/web/static/common/js/vendor/preact-htm.js",
-      "bytes": 16053,
-      "sha256": "79314e81d7fe42c2310dd00bcd50f40d09d8514217f1c47ef3e3c6d9f59bf1b0",
+      "bytes": 16047,
+      "sha256": "e1014f00bb65211d6aef0062ac24a1d7a32c9d4ff254595e0ed2f7135a877650",
       "manifests": [
         "runtime/vendor-manifests/preact-htm.json"
       ],
@@ -421,7 +421,7 @@
     {
       "path": "runtime/web/static/common/js/vendor/preact-htm.meta.json",
       "bytes": 1207,
-      "sha256": "021695bc9e6386bc862b3f8c22973fd3e22c92f868c656ae5db4ef22caaf7b98",
+      "sha256": "9fb15b9dc373ca0bac3198e2ca53bd6f6e0256392863c4f988b68c1736466cb9",
       "manifests": [],
       "provenance": "unrecorded"
     },
