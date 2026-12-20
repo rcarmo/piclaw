@@ -91,6 +91,8 @@ test("runDreamAgentTurn reaps only a stale lock and preserves legacy artifacts w
   }
   mkdirSync(join(config.WORKSPACE_DIR, "notes", "memory"), { recursive: true });
   writeFileSync(join(config.WORKSPACE_DIR, "notes", "memory", ".dream.lock"), "999999\n", "utf8");
+  const backupNote = "A café note\n";
+  writeFileSync(join(config.WORKSPACE_DIR, "notes", "memory", "café.md"), backupNote, "utf8");
 
   const fixedNow = Date.parse("2026-01-02T03:04:05.000Z");
   const dreamChatJid = `dream:auto:web_default:${fixedNow}`;
@@ -159,6 +161,10 @@ test("runDreamAgentTurn reaps only a stale lock and preserves legacy artifacts w
     const archived = list.stdout.toString("utf8");
     expect(archived).toContain("manifest.json");
     expect(archived).not.toContain("notes/memory/.dream.lock");
+    const zip = new Bun.Archive(readFileSync(latestBackup));
+    const members = await zip.files();
+    expect(await members.get("notes/memory/café.md")?.text()).toBe(backupNote);
+    expect(await members.get("manifest.json")?.json()).toMatchObject({ format: "zip", mode: "auto" });
   } finally {
     Date.now = realDateNow;
   }

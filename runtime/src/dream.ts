@@ -1,8 +1,6 @@
 import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, rmSync, writeFileSync } from "fs";
 import { join, relative, resolve } from "path";
 
-import type { Zippable } from "fflate";
-
 import type { AgentPool } from "./agent-pool.js";
 
 import { formatRecoverySummary } from "./agent-pool/recovery-summary.js";
@@ -57,17 +55,6 @@ const DREAM_CURRENT_STATE_PATH = resolve(DREAM_MEMORY_DIR, "current-state.md");
 const DREAM_RECENT_CONTEXT_PATH = resolve(DREAM_MEMORY_DIR, "recent-context.md");
 const DREAM_MEMORY_PATH = resolve(DREAM_MEMORY_DIR, "MEMORY.md");
 const log = createLogger("dream");
-
-type FflateModule = typeof import("fflate");
-
-let fflatePromise: Promise<FflateModule> | null = null;
-
-async function loadFflate(): Promise<FflateModule> {
-  if (!fflatePromise) {
-    fflatePromise = import("fflate");
-  }
-  return await fflatePromise;
-}
 
 export interface DreamAgentTurnResult {
   mode: "manual" | "auto";
@@ -332,7 +319,7 @@ async function refreshWorkspaceSearchIndex(checkCurrent?:()=>void): Promise<bool
   }
 }
 
-function addDreamBackupTree(entries: Zippable, sourceDir: string, archiveRoot: string): void {
+function addDreamBackupTree(entries: Record<string, BlobPart>, sourceDir: string, archiveRoot: string): void {
   if (!existsSync(sourceDir)) return;
   for (const entry of readdirSync(sourceDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
     const absPath = join(sourceDir, entry.name);
@@ -369,16 +356,23 @@ async function createDreamBackup(chatJid: string, mode: "manual" | "auto", days:
       memory: existsSync(DREAM_MEMORY_DIR) ? relative(WORKSPACE_DIR, DREAM_MEMORY_DIR) : null,
     },
   };
-  const { strToU8, zipSync } = await loadFflate();
   checkAccess();
-  const entries: Zippable = {
-    "manifest.json": strToU8(`${JSON.stringify(manifest, null, 2)}\n`),
+  const entries: Record<string, BlobPart> = {
+    "manifest.json": `${JSON.stringify(manifest, null, 2)}\n`,
   };
 
   addDreamBackupTree(entries, DREAM_DAILY_DIR, "notes/daily");
   addDreamBackupTree(entries, DREAM_MEMORY_DIR, "notes/memory");
 
-  writeFileSync(backupPath, zipSync(entries, { level: 6 }));
+  // Keep the final write behind the Dream lock and authority check after the
+  // asynchronous encode. An older Bun must not silently write a tar as .zip.
+  const zipOptions = { format: "zip", level: 6 } as const;
+  const bytes = await new Bun.Archive(entries, zipOptions).bytes();
+  checkAccess();
+  if (bytes[0] !== 0x50 || bytes[1] !== 0x4b || bytes[2] !== 3 || bytes[3] !== 4) {
+    throw new Error("Dream ZIP backups require Bun 1.5 or later.");
+  }
+  writeFileSync(backupPath, bytes);
   pruneOldDreamBackups();
   return backupPath;
 }
