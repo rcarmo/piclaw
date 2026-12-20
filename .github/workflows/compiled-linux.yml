@@ -148,3 +148,33 @@ jobs:
           name: portable-profile-receipts
           path: ${{ runner.temp }}/portable-profile-receipts
           if-no-files-found: ignore
+
+  sharp-wasm-first-operation:
+    name: Compare Sharp WASM first operations with native and Node controls
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'qualify/sharp-wasm-bun15-2272' && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: version
+        run: echo "bun=$(tr -d '[:space:]' < BUN_VERSION)" >> "$GITHUB_OUTPUT"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ steps.version.outputs.bun }}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22.14.0'
+      - name: Run stock loaders in separate chroots with the network disabled
+        shell: bash
+        run: |
+          bash scripts/qualification/compiled-core-sharp-wasm-probe.sh "$RUNNER_TEMP/sharp-wasm-receipts"
+          cat "$RUNNER_TEMP/sharp-wasm-receipts/decision.txt" "$RUNNER_TEMP/sharp-wasm-receipts/result.tsv" >> "$GITHUB_STEP_SUMMARY"
+      - name: Preserve Sharp WASM receipts
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: sharp-wasm-first-operation-receipts
+          path: ${{ runner.temp }}/sharp-wasm-receipts
+          if-no-files-found: warn
