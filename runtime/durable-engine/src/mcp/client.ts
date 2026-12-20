@@ -4,7 +4,7 @@ import { McpClient, StreamableHttpTransport, McpHttpError, McpSessionExpiredErro
 import { defineExtension, defineTool, type JsonObject, type ConversationId } from "@earendil-works/pi-durable";
 import { Type } from "typebox";
 import { createHash } from 'node:crypto';
-import { Value } from "typebox/value";
+import { readSocketErrorCode } from "../../../src/utils/network-error-code.js";
 import type { Context } from "@earendil-works/chord/context";
 import type {McpAuthority} from './authority.ts';
 import { stageMcpAppPayload, type AppBinding } from './app-receipt.ts';
@@ -48,6 +48,9 @@ export function mcpFailure(error:unknown):string {
     if (error.status === 403) return "This credential is not allowed to perform that operation.";
     if (error.status === 404) return "The MCP endpoint or session is no longer available. Reconnect.";
   }
+  const code = readSocketErrorCode(error);
+  if (code === "ENODATA") return "DNS returned no address for this MCP server. Check the endpoint hostname.";
+  if (code === "ENETUNREACH" || code === "EHOSTUNREACH") return "The MCP server is unreachable. Check the network connection.";
   return "MCP request failed. Check the endpoint, certificate and server availability.";
 }
 /** Connection retries never repeat a tool invocation. External transport errors are classified here. */
@@ -56,8 +59,9 @@ export function retryableMcpFailure(error:unknown):boolean {
   if(error instanceof McpSessionExpiredError)return true;
   if(error instanceof McpHttpError)return [408,425,429].includes(error.status)||error.status>=500;
   if(error instanceof McpConnectionClosedError||error instanceof McpTimeoutError||error instanceof DOMException&&error.name==="TimeoutError")return true;
-  const code=Type.Object({code:Type.String()});
-  return Value.Check(code,error)&&["ECONNREFUSED","ECONNRESET","EAI_AGAIN","ENOTFOUND","ENETUNREACH","EHOSTUNREACH","ETIMEDOUT","UND_ERR_CONNECT_TIMEOUT","UND_ERR_SOCKET"].includes(error.code);
+  if (error instanceof AggregateError) return false; // Startup cleanup is uncertain.
+  const code=readSocketErrorCode(error);
+  return code!==undefined&&code!=="ENODATA";
 }
 export function lostMcpSession(error:Error):boolean {
   return error instanceof McpOAuthAuthorizationRequiredError||error instanceof McpSessionExpiredError||error instanceof McpConnectionClosedError||error instanceof McpHttpError&&[401,403].includes(error.status);
