@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { CompositeOperator, ConfigurationFiles, ImageMagick, Magick, MagickColors, MagickFormat, MagickImage, MagickImageCollection, MagickReadSettings, ResourceLimits, initializeImageMagick } from "./magick.mjs";
+import { CompositeOperator, ConfigurationFiles, ImageMagick, Magick, MagickFormat, MagickImage, MagickImageCollection, MagickReadSettings, ResourceLimits, initializeImageMagick } from "./magick.mjs";
 import wasmPath from "./magick.wasm" with { type: "file" };
 import { delegateImages } from "./delegate-image-fixtures.ts";
 
@@ -24,7 +24,10 @@ ResourceLimits.maxMemoryRequest = 64n * 1024n * 1024n;
 ResourceLimits.listLength = 16n;
 ResourceLimits.time = 10n;
 
-const sample = MagickImage.create(MagickColors.Red, 48, 32);
+// Independent solid PNG fixtures; generating arbitrary pseudo-images would
+// require allowing the XC coder and would change the policy under test.
+const png = (encoded: string) => MagickImage.create(Buffer.from(encoded, "base64"), new MagickReadSettings({ format: MagickFormat.Png }));
+const sample = png("iVBORw0KGgoAAAANSUhEUgAAADAAAAAgCAIAAADbtmxLAAAAOElEQVR4nO3OsQEAEADAMPz/M7slI0NzQeYef1mvA7dCUkgKSSEpJIWkkBSSQlJICkkhKSSFpJAcZC0BPw6hUMcAAAAASUVORK5CYII=");
 const write = (type: string, bytes: Uint8Array) => Bun.write(`/output/${type}`, bytes);
 const outcomes: Record<string, unknown> = {};
 for (const [name, format] of Object.entries({ png: MagickFormat.Png, jpeg: MagickFormat.Jpeg, webp: MagickFormat.WebP, tiff: MagickFormat.Tiff, avif: MagickFormat.Avif, gif: MagickFormat.Gif })) {
@@ -36,14 +39,17 @@ for (const [name, format] of Object.entries({ png: MagickFormat.Png, jpeg: Magic
     outcomes[name] = { roundtrip: true, bytes: bytes.length };
   } catch (error) { outcomes[name] = { roundtrip: false, error: String(error) }; }
 }
-const badge = MagickImage.create(MagickColors.Blue, 16, 16);
+const badge = png("iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAGUlEQVR4nGNkYPjPQApgIkn1qIZRDUNKAwA+MAEfWiW9ygAAAABJRU5ErkJggg==");
 try {
   sample.composite(badge, CompositeOperator.Over);
   await write("composite.png", sample.write(MagickFormat.Png, data => new Uint8Array(data)));
 } finally { sample.dispose(); badge.dispose(); }
 
 const frames = MagickImageCollection.create();
-frames.push(MagickImage.create(MagickColors.Red, 32, 24), MagickImage.create(MagickColors.Blue, 32, 24));
+frames.push(
+  png("iVBORw0KGgoAAAANSUhEUgAAACAAAAAYCAIAAAAUMWhjAAAAJElEQVR4nGP8z0BbwERj80ctGLVg1IJRC0YtGLVg1IJRC6gEAPHIAS8Wxt4fAAAAAElFTkSuQmCC"),
+  png("iVBORw0KGgoAAAANSUhEUgAAACAAAAAYCAIAAAAUMWhjAAAAJklEQVR4nGNkYPjPQEvARFPTRy0YtWDUglELRi0YtWDUglELqAYA78oBL0tqEugAAAAASUVORK5CYII="),
+);
 frames[0]!.animationDelay = 12;
 frames[0]!.animationIterations = 3;
 frames[1]!.animationDelay = 18;
