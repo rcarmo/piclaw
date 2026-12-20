@@ -75,8 +75,14 @@ export function createHostImageTools(options: {
   const root = realpathSync(options.cwd);
   const help = defineTool({
     name: "image_help", description: imageHelpDescription, parameters: ImageHelpParameters, replay: "safe", callers: ["model"], executionMode: "sequential",
-    async execute(args, _api, context) {
-      options.assertOwner(); context.abortSignal?.throwIfAborted();
+    async execute(args, api, context) {
+      const check = () => { options.assertOwner(); context.abortSignal?.throwIfAborted(); };
+      check();
+      const agent = await api.agent(context);
+      check();
+      if (!agent.tools.some(tool => tool.name === "image_process")) {
+        return answer({ available: false, reason: "image_process is not offered in this turn." });
+      }
       const details = describeImageHelp(args, parameters.properties, actions);
       return answer(details, "error" in details);
     },
