@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { join, resolve } from 'node:path';
 import { mkdir } from 'node:fs/promises';
 import { chromium, webkit } from 'playwright';
-import sharp from 'sharp';
+import { decodeFixturePng } from '../fixtures/raster.js';
 const enabled = process.env.PICLAW_RUN_OPTIONAL_BROWSER_TESTS === '1';
 const browserTest = enabled ? test : test.skip;
 const root = resolve(import.meta.dir, '../..');
@@ -117,10 +117,10 @@ for (const [name, engine] of Object.entries({chromium, webkit})) for (const skin
       await selection.evaluate(el=>(el as HTMLElement).style.visibility='hidden');
       const hiddenPaint=await page.screenshot({clip});
       await selection.evaluate(el=>(el as HTMLElement).style.visibility='');
-      const before=await sharp(visiblePaint).removeAlpha().raw().toBuffer();
-      const after=await sharp(hiddenPaint).removeAlpha().raw().toBuffer();
-      let changed=0;for(let i=0;i<before.length;i+=3)if(Math.abs(before[i]-after[i])+Math.abs(before[i+1]-after[i+1])+Math.abs(before[i+2]-after[i+2])>12)changed++;
-      expect(changed/(before.length/3)).toBeGreaterThan(.2);
+      const before=decodeFixturePng(visiblePaint).data;
+      const after=decodeFixturePng(hiddenPaint).data;
+      let changed=0;for(let i=0;i<before.length;i+=4)if(Math.abs(before[i]-after[i])+Math.abs(before[i+1]-after[i+1])+Math.abs(before[i+2]-after[i+2])>12)changed++;
+      expect(changed/(before.length/4)).toBeGreaterThan(.2);
       await page.evaluate(()=>(window as any).editorFixture.mount('preview'));
       await page.waitForTimeout(150);
       // Widget text editing must retain native selection: drawSelection doesn't own it.

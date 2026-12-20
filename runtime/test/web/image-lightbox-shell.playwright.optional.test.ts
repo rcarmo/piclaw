@@ -1,7 +1,7 @@
+import { fixturePng } from "../fixtures/raster.js";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { join, resolve } from "node:path";
 import { chromium, webkit } from "playwright";
-import sharp from "sharp";
 
 // Exercise the shipped entrypoints and API adapter, not injected hook callbacks.
 const enabled = process.env.PICLAW_RUN_OPTIONAL_BROWSER_TESTS === "1";
@@ -11,7 +11,7 @@ let server: ReturnType<typeof Bun.serve>;
 let image: Buffer;
 beforeAll(async () => {
   if (!enabled) return;
-  image = await sharp({create:{width:1600,height:1000,channels:4,background:"#2463eb"}}).png().toBuffer();
+  image = fixturePng(1600, 1000, "#2463eb");
   server = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(req) {
     const url = new URL(req.url);
     if (url.pathname === "/") return new Response(Bun.file(join(webRoot, `static/${"classic"}/index.html`)), { headers: { "content-type": "text/html" } });

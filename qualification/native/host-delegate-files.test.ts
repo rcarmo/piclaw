@@ -1,7 +1,8 @@
+import { fixturePng } from "../../runtime/test/fixtures/raster.js";
 import "./src/test-guard.js";
 import { delegateImages } from "./delegate-image-fixtures.ts";
 import { expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync, symlinkSync, rmSync, readdirSync } from "node:fs";
+import { mkdtempSync, writeFileSync, symlinkSync, rmSync, readdirSync, readlinkSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { createHostDelegateFileReader, validateDelegateFiles } from "../../runtime/durable-engine/src/host-delegate-files.ts";
@@ -24,9 +25,28 @@ test("native image attachments: four raster formats, disabled models, malformed 
       writeFileSync(join(root, "image"), bytes.subarray(0, 16));
       await expect(read(["image"], allow, { modelSupportsImages: true })).rejects.toThrow("Delegate attachment unavailable");
     }
-    const sharp = (await import("sharp")).default;
-    writeFileSync(join(root, "image"), await sharp({ create: { width: 2001, height: 2000, channels: 3, background: "red" } }).png().toBuffer());
+    writeFileSync(join(root, "image"), fixturePng(2001, 2000, "red"));
     await expect(read(["image"], allow, { modelSupportsImages: true })).rejects.toThrow("Delegate attachment unavailable");
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("Delegate cancellation interrupts image admission without leaking a descriptor or worker slot", async () => {
+  const root = mkdtempSync(join(process.env.PICLAW_WORKSPACE!, "cancel-image-"));
+  const read = createHostDelegateFileReader(root), allow = () => {};
+  try {
+    const image = join(realpathSync(root), "image");
+    writeFileSync(image, Buffer.from(delegateImages.gif, "base64"));
+    await Promise.all([0, 1].map(async () => {
+      const controller = new AbortController();
+      const result = read(["image"], allow, { modelSupportsImages: true, signal: controller.signal });
+      controller.abort(Error("cancel attachment decode"));
+      await expect(result).rejects.toThrow("cancel attachment decode");
+    }));
+    const openPaths = readdirSync("/proc/self/fd").map(fd => {
+      try { return readlinkSync(`/proc/self/fd/${fd}`); } catch { return undefined; }
+    });
+    expect(openPaths).not.toContain(image);
+    expect((await read(["image"], allow, { modelSupportsImages: true }))[1]?.type).toBe("image");
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 

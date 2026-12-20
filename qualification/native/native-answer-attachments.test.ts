@@ -1,3 +1,4 @@
+import { fixturePng } from "../../runtime/test/fixtures/raster.js";
 import './src/test-guard.js';
 import { expect, spyOn } from 'bun:test';
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, symlinkSync, truncateSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -182,8 +183,7 @@ applicationTest('native Classic discovers, reads and explicitly exports an uploa
   const workspace = process.env.PICLAW_WORKSPACE!;
   const tmp = join(workspace, 'tmp');
   const vtt = 'WEBVTT\n\n00:00:00.000 --> 00:00:01.000\n' + 'A synthetic caption. '.repeat(24) + '\n';
-  const { default: sharp } = await import('sharp');
-  const png = await sharp({ create: { width: 2, height: 2, channels: 3, background: '#3479ab' } }).png().toBuffer();
+  const png = fixturePng(2, 2, '#3479ab');
   const upload = async (data: string | Buffer, name: string, type: string) => {
     const form = new FormData();
     form.append('file', new File([typeof data === 'string' ? data : new Uint8Array(data)], name, { type }));

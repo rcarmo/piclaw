@@ -1,3 +1,4 @@
+import { fixturePng } from "../fixtures/raster.js";
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { createNativeTurnView } from '../../src/channels/web/agent/native-turn-view.js';
@@ -57,9 +58,7 @@ const delegateActivity = {
 
 beforeAll(async () => {
   if (!enabled) return;
-  const sharp = (await import('sharp')).default;
-  thumbnail = await sharp({ create: { width: 300, height: 140, channels: 4, background: '#2060c0' } })
-    .extend({ top: 10, bottom: 10, left: 10, right: 10, background: '#00000000' }).webp().toBuffer();
+  thumbnail = await new Bun.Image(fixturePng(300, 140, '#2060c0', 10)).webp().buffer();
   const build = await Bun.build({ entrypoints: [join(import.meta.dir, 'fixtures/turn-activity-fixture.ts')], target: 'browser', format: 'esm' });
   if (!build.success) throw new AggregateError(build.logs, 'Turn activity fixture build failed');
   server = Bun.serve({ hostname: '127.0.0.1', port: Number(process.env.PICLAW_BROWSER_FIXTURE_PORT ?? 0), async fetch(req) {

@@ -13,8 +13,7 @@ scratch=$(mktemp -d -- "${out}.XXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
 root="$scratch/root"
 mkdir -p "$root/lib/x86_64-linux-gnu" "$root/lib64" "$root/output"
-launcher=("$bun" runtime/scripts/local-test-priority.ts -- "$bun" scripts/qualification/compiled-core-image-preview.ts)
-"${launcher[@]}" prepare "$root/input"
+/usr/bin/python3 scripts/qualification/compiled-core-image-preview-fixtures.py prepare "$root/input"
 cp /lib64/ld-linux-x86-64.so.2 "$root/lib64/"
 for lib in libc.so.6 libpthread.so.0 libdl.so.2 libm.so.6 libstdc++.so.6 libgcc_s.so.1 libresolv.so.2; do
   cp "/lib/x86_64-linux-gnu/$lib" "$root/lib/x86_64-linux-gnu/"
@@ -31,7 +30,5 @@ sha256sum "$root/preview" | cut -d' ' -f1 > "$out/executable.sha256"
 # writable result directory. The network namespace has no external interfaces.
 timeout 30s sudo -n unshare --net -- env -i PATH=/usr/sbin:/usr/bin:/bin \
   chroot --userspec="$(id -u):$(id -g)" --groups="$(id -g)" "$root" /preview /input /output | tee "$out/aot.txt"
-"${launcher[@]}" verify "$root/input" "$root/output" | tee "$out/decoded.txt"
-"${launcher[@]}" measure "$root/input" | tee "$out/samples.ndjson"
-cp "$root/input/performance.json" "$out/"
+/usr/bin/python3 scripts/qualification/compiled-core-image-preview-fixtures.py verify "$root/output" | tee "$out/decoded.txt"
 sha256sum "$root/input/"*.{jpg,png,webp,svg} | sed -E 's#  .*/#  #' > "$out/corpus.sha256"

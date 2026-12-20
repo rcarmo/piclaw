@@ -170,9 +170,9 @@ Configuration details live in [configuration.md](configuration.md).
 - **`/image` and `/flux`** — workspace-backed image generation commands for
   Azure OpenAI / Foundry; `/image` supports `--transparent` when the selected
   model can generate transparent PNG output
-- **`image_process`** — sharp-backed workspace image manipulation for resize,
-  crop, convert, optimise, metadata inspection, text/SVG/composite operations,
-  and animated GIF workflows
+- **`image_help` and `image_process`** — discover and run workspace image operations,
+  including resize, crop, conversion, metadata inspection, text and overlays,
+  SVG rasterisation, and GIF assembly and frame extraction
 - **`cdp_browser`** — Chromium/Edge/Chrome automation via CDP for navigation,
   DOM clicking, JS evaluation, and screenshots
 - **`mcp` via `pi-mcp-adapter`** — token-efficient MCP access through

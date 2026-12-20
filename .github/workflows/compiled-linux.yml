@@ -37,8 +37,11 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y sqlite3 fd-find ripgrep
+          sudo apt-get install -y sqlite3 fd-find ripgrep python3-pil
           bun install --frozen-lockfile
+      - name: Qualify the embedded raster worker
+        if: ${{ matrix.mode == 'aot' }}
+        run: bun run test:local --cwd runtime -- bun test --isolate test/utils/raster-codec.test.ts test/utils/svg-raster.test.ts test/extensions/image-processing.test.ts test/channels/web/avatar-icon-audit.test.ts
       - name: Build Classic assets
         run: bun run build:web
       - name: Qualify compiled server in an isolated root
@@ -61,6 +64,7 @@ jobs:
           archive="piclaw-$(jq -r .version "$GITHUB_WORKSPACE/package.json")-linux-x64-$variant.tar.gz"
           sha256sum --strict -c "$archive.sha256"
           tar -xzf "$archive"
+          if tar -tzf "$archive" | grep -Ei "(^|/)(@img/sharp|sharp[^/]*\.node|libvips[^/]*)"; then exit 1; fi
           stage="${archive%.tar.gz}"
           jq -e --arg mode "$COMPILED_MODE" '.compilation == $mode' "$stage/MANIFEST.json"
           bash "$stage/install.sh" --install "$out/install"
@@ -83,7 +87,7 @@ jobs:
       - name: Qualify the built-in preview encoder without Sharp
         if: ${{ matrix.mode == 'aot' }}
         run: bash scripts/qualification/compiled-core-image-preview.sh "$RUNNER_TEMP/compiled-image-preview"
-      - name: Preserve the preview qualification and benchmark receipts
+      - name: Preserve the preview qualification receipts
         if: ${{ matrix.mode == 'aot' && always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -159,3 +163,256 @@ jobs:
           name: portable-profile-receipts
           path: ${{ runner.temp }}/portable-profile-receipts
           if-no-files-found: ignore
+
+  image-release-profile:
+    name: Compare Sharp-free image routes against the supported release
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'refactor/pack-without-sharp' && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - id: version
+        run: echo "bun=$(tr -d '[:space:]' < BUN_VERSION)" >> "$GITHUB_OUTPUT"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ steps.version.outputs.bun }}
+      - uses: ./.github/actions/frozen-bun-install
+        with:
+          bun-version: ${{ steps.version.outputs.bun }}
+      - name: Build candidate archives and stage the published baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3-pil libavif-bin fonts-noto-cjk fonts-noto-core fd-find ripgrep
+          input="$RUNNER_TEMP/image-release-inputs"
+          out="$RUNNER_TEMP/image-release-profile"
+          mkdir -p "$out" "$input"/{supported,portable,jit,aot}
+          version="$(jq -r .version package.json)"
+          asset=piclaw-4.0.10-linux-x64-baseline.run
+          curl --fail --silent --show-error --location --max-time 120 \
+            "https://github.com/rcarmo/piclaw/releases/download/v4.0.10/$asset" -o "$input/supported/$asset"
+          printf '%s  %s\n' 1991cbeb633a6331729f49fbb1098fe90e0ff2abc824c1675e934d2fa1d752a5 "$input/supported/$asset" | sha256sum --strict -c -
+          chmod +x "$input/supported/$asset"
+          PICLAW_SKIP_BIN_LINK=1 "$input/supported/$asset" --install "$input/supported/install"
+          bun run build:web
+          bun run release:build-portable --bun-target linux-x64-baseline --output-dir "$input/portable"
+          PICLAW_SKIP_BIN_LINK=1 "$input/portable/piclaw-$version-linux-x64-baseline.run" --install "$input/portable/install"
+          for mode in jit aot; do
+            bun run release:build-portable --experimental-"$mode"-linux --output-dir "$input/$mode"
+            variant=compiled
+            if [[ "$mode" == aot ]]; then variant=compiled-aot; fi
+            (
+              cd "$input/$mode"
+              name="piclaw-$version-linux-x64-$variant"
+              sha256sum --strict -c "$name.tar.gz.sha256"
+              tar -xzf "$name.tar.gz"
+              bash "$name/install.sh" --install "$input/$mode/install"
+            )
+          done
+          for variant in portable jit aot; do
+            ! find -L "$input/$variant/install/current" \( -name sharp -o -name 'sharp*.node' -o -name 'libvips*' -o -path '*/@img/sharp-*' \) -print | grep . || exit 1
+          done
+          /usr/bin/python3 scripts/qualification/compiled-core-image-preview-fixtures.py prepare "$input/input"
+          {
+            git rev-parse HEAD
+            bun --version
+            getconf GNU_LIBC_VERSION
+            awk -F ': +' '/model name/ {print $2; exit}' /proc/cpuinfo
+            sha256sum "$input/"{supported,portable}/*.run "$input/"{jit,aot}/*.tar.gz "$input/input/transparent.png"
+            stat -c '%s %n' "$input/"{supported,portable}/*.run "$input/"{jit,aot}/*.tar.gz
+            for variant in supported portable jit aot; do du -sbL "$input/$variant/install/current"; done
+          } > "$out/provenance.txt"
+      - name: Profile matched image routes on isolated installs
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/image-release-profile"
+          sudo -n unshare --net bash -euc '
+            ip link set lo up
+            exec setpriv --reuid "$1" --regid "$2" --clear-groups --no-new-privs "$3" runtime/scripts/local-test-priority.ts -- "$3" scripts/qualification/compiled-core-image-profile.ts "$4" "$5"
+          ' bash "$(id -u)" "$(id -g)" "$(command -v bun)" "$RUNNER_TEMP/image-release-inputs" "$out" | tee "$out/samples.ndjson"
+          jq -se 'length == 24 and (group_by([.variant,.workload]) | length == 8 and all(length == 3))' "$out/samples.ndjson" >/dev/null
+          /usr/bin/python3 - "$out" <<'PY' | tee "$out/pixels.txt"
+          from pathlib import Path
+          from sys import argv
+          from PIL import Image
+          root = Path(argv[1])
+          for path in sorted(root.glob('*.png')):
+              with Image.open(path) as image:
+                  pixels = image.convert('RGBA')
+                  center = pixels.getpixel((image.width//2, image.height//2))
+                  corner = pixels.getpixel((0, 0))
+                  if path.stem.endswith('-agent'):
+                      assert center == (255, 165, 0, 255), (path, center)
+                  else:
+                      assert corner == (255, 255, 255, 255), (path, corner)
+                      assert pixels.getchannel('A').getextrema() == (255,255), path
+                  print(path.name, image.size, center, corner)
+          PY
+      - name: Compare legacy image operations with independent decoders
+        shell: bash
+        run: |
+          set -euo pipefail
+          input="$RUNNER_TEMP/image-release-inputs"
+          out="$RUNNER_TEMP/image-release-profile/operations"
+          mkdir -p "$out"
+          /usr/bin/python3 scripts/qualification/compiled-core-image-operations.py prepare "$input/operations"
+          for variant in supported portable; do
+            sudo -n unshare --net setpriv --reuid "$(id -u)" --regid "$(id -g)" --clear-groups --no-new-privs \
+              "$(command -v bun)" runtime/scripts/local-test-priority.ts -- \
+              "$input/$variant/install/current/bun/bin/bun" scripts/qualification/compiled-core-image-operations.ts \
+              "$input" "$out" "$variant" > "$out/$variant.ndjson"
+          done
+          /usr/bin/python3 scripts/qualification/compiled-core-image-operations.py compare "$out" | tee "$out/comparison.ndjson"
+      - name: Preserve image release profile
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: image-release-profile
+          path: ${{ runner.temp }}/image-release-profile
+          if-no-files-found: warn
+
+  image-portable:
+    name: Verify Sharp-free portable package (${{ matrix.runner }})
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'refactor/pack-without-sharp' && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04-arm, macos-15, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - id: version
+        run: echo "bun=$(tr -d '[:space:]' < BUN_VERSION)" >> "$GITHUB_OUTPUT"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ steps.version.outputs.bun }}
+      - name: Build portable package without publishing
+        run: |
+          bun install --frozen-lockfile
+          bun run release:build-portable
+      - name: Exercise packaged codecs, font and dependency closure
+        if: ${{ runner.os != 'Windows' }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/package-smoke"
+          mkdir -p "$out"
+          case "$RUNNER_OS" in
+            Linux)
+              PICLAW_SKIP_BIN_LINK=1 artifacts/release/*.run --install "$out/install"
+              bundle="$out/install/current" ;;
+            macOS)
+              tar -xf artifacts/release/*.tar.gz -C "$out"
+              bundles=("$out"/piclaw-*-macos-*)
+              bundle="${bundles[0]}" ;;
+          esac
+          bun runtime/scripts/local-test-priority.ts -- "$bundle/bun/bin/bun" scripts/qualification/compiled-core-image-distribution.ts "$bundle/app"
+      - name: Install Windows archive and exercise packaged codecs
+        if: ${{ runner.os == 'Windows' }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $archive = Get-Item artifacts/release/*.zip
+          $out = Join-Path $env:RUNNER_TEMP 'package-smoke'
+          $prefix = Join-Path $env:RUNNER_TEMP 'piclaw-windows-install'
+          $unzip = Join-Path $env:ProgramFiles '7-Zip/7z.exe'
+          & $unzip x $archive.FullName "-o$out" -bsp0
+          & (Join-Path $out "$($archive.BaseName)/install.ps1") -Prefix $prefix -SkipBinLink
+          $bundle = Join-Path $prefix 'current'
+          bun runtime/scripts/local-test-priority.ts -- (Join-Path $bundle 'bun/bun.exe') scripts/qualification/compiled-core-image-distribution.ts (Join-Path $bundle 'app')
+
+  image-docker:
+    name: Verify Sharp-free Docker image (${{ matrix.runner }})
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'refactor/pack-without-sharp' && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - name: Build locally without registry credentials or push
+        run: docker buildx build --load --tag piclaw-image-qualification --build-arg "BUN_VERSION=$(tr -d '[:space:]' < BUN_VERSION)" .
+      - name: Exercise packaged codecs, font and dependency closure offline
+        run: |
+          docker run --rm --network none --read-only --tmpfs /tmp --entrypoint bun \
+            -e TMPDIR=/tmp -i piclaw-image-qualification run - /usr/local/lib/bun/install/global/node_modules/piclaw \
+            < scripts/qualification/compiled-core-image-distribution.ts
+
+  image-recombination:
+    name: Rebuild and install with modified libheif wasm32
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'refactor/pack-without-sharp' && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - id: version
+        run: echo "bun=$(tr -d '[:space:]' < BUN_VERSION)" >> "$GITHUB_OUTPUT"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ steps.version.outputs.bun }}
+      - name: Compile the replacement codec from pinned source
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/image-recombined"
+          mkdir -p "$out"
+          docker run --rm --cpus=2 \
+            --mount "type=bind,src=$PWD/scripts/qualification/compiled-core-image-recombine.sh,dst=/recombine.sh,readonly" \
+            --mount "type=bind,src=$out,dst=/output" \
+            emscripten/emsdk:6.0.6 bash -euc '
+              apt-get update -qq
+              apt-get install -y -qq autogen autoconf ca-certificates curl git gperf libtool locales pkg-config shtool unzip
+              locale-gen en_US.UTF-8
+              pip3 install --break-system-packages cmake==4.3.4
+              bash /recombine.sh /output
+            '
+      - name: Build, install and test an AOT archive linked to the replacement
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/image-recombined"
+          bun install --frozen-lockfile
+          original="$(realpath node_modules/@imagemagick/magick-wasm/dist/x86/magick.wasm)"
+          test -f "$original"
+          if cmp -s "$out/magick.wasm" "$original"; then echo 'The replacement must differ from the stock codec' >&2; exit 1; fi
+          replacement="$(mktemp "$(dirname "$original")/.magick-replacement.XXXXXX")"
+          cat "$out/magick.wasm" > "$replacement"
+          mv -f "$replacement" "$original"
+          sha256sum "$original"
+          bun run release:build-portable --experimental-aot-linux --output-dir "$out/compiled"
+          cd "$out/compiled"
+          sha256sum --strict -c ./*.tar.gz.sha256
+          tar -xf ./*.tar.gz
+          bash ./piclaw-*-linux-x64-compiled-aot/install.sh --install "$out/install"
+          sudo -n unshare --net setpriv --reuid "$(id -u)" --regid "$(id -g)" --clear-groups --no-new-privs \
+            "$out/install/current/bin/piclaw" --verify-compiled-install
+          sha256sum ./*.tar.gz | tee "$out/archive-sha256.txt"
+      - name: Preserve rebuild receipts
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: image-codec-recombination-receipts
+          path: |
+            ${{ runner.temp }}/image-recombined/provenance.txt
+            ${{ runner.temp }}/image-recombined/libheif-probe.patch
+            ${{ runner.temp }}/image-recombined/archive-sha256.txt
+          if-no-files-found: warn

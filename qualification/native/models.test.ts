@@ -1,3 +1,4 @@
+import { fixturePng, fixtureRgbPng } from "../../runtime/test/fixtures/raster.js";
 import {withTaskModelRequestScope} from "../../runtime/durable-engine/src/task-model-boundary-shim.js";
 import "./src/test-guard.js";
 import { expect, test } from "bun:test";
@@ -787,8 +788,7 @@ test("image capability: authorization, real post-auth fence, and accepted SQLite
 });
 
 for (const mode of ['vision', 'text-only', 'oversized', 'malformed'] as const) test(`native read PNG uses the stock provider: ${mode}`, async () => {
-  const sharp = (await import('sharp')).default;
-  const small = await sharp({ create: { width: 32, height: 24, channels: 3, background: '#2970b5' } }).png().toBuffer();
+  const small = fixturePng(32, 24, '#2970b5');
   const pixels = Buffer.alloc(360 * 300 * 3);
   if (mode === 'oversized') {
     let next = 1837441;
@@ -798,7 +798,7 @@ for (const mode of ['vision', 'text-only', 'oversized', 'malformed'] as const) t
     }
   }
   const bytes = mode === 'malformed' ? small.subarray(0, 20) : mode === 'oversized'
-    ? await sharp(pixels, { raw: { width: 360, height: 300, channels: 3 } }).png().toBuffer() : small;
+    ? fixtureRgbPng(360, 300, pixels) : small;
   const png = bytes.toString('base64');
   if (mode === 'oversized') expect(png.length).toBeGreaterThan(256 * 1024);
   const directory = await mkdtemp(join(process.env.PICLAW_WORKSPACE!, 'read-png-'));

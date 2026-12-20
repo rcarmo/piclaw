@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "sourceParent": "1abc0afc584813da20f86e06a5b9cd67f06a9871",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/deep-zoom-retention-overlay.json",
+  "previousOverlaySha256": "d264e787fd586c2e20f556706b1aa91bdad9b7c102a65e77f497d46c0e7b7702",
+  "scope": "Document the shared bounded image workers and the available native image operations.",
+  "rows": [
+    {
+      "path": "docs/architecture.md",
+      "beforeSha256": "f1d600222dce8c296335e3593fc59647c31c4330418a4037bc3b34e2e2e0446d",
+      "afterSha256": "35c5e09d494cfe93b3211877cfb92de69e32812a88bcec392377b1464a723089",
+      "purpose": "Describe the shared image operation port in the CLI and the native host."
+    },
+    {
+      "path": "docs/tools-and-skills.md",
+      "beforeSha256": "764586980f6f78295c1307dd0fda45d900a80bb0d6a5adbad23c79bddfd5f055",
+      "afterSha256": "40afff2fd379f1d566c0ba6033cc0a3047132a9da6a19fdf7f1082bffe420f01",
+      "purpose": "Document the supported image inputs, discovery workflow and file replacement contract."
+    }
+  ]
+}

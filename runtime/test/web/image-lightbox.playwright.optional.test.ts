@@ -1,8 +1,8 @@
+import { fixturePng } from "../fixtures/raster.js";
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { join, resolve } from 'node:path';
 import { chromium, webkit, type Browser } from 'playwright';
 import { build } from 'esbuild';
-import sharp from 'sharp';
 
 const enabled = process.env.PICLAW_RUN_OPTIONAL_BROWSER_TESTS === '1';
 const browserTest = enabled ? test : test.skip;
@@ -12,8 +12,7 @@ const browsers = new Map<string, Browser>();
 let image: Buffer;
 beforeAll(async () => {
   if (!enabled) return;
-  image = await sharp({create:{width:1580,height:980,channels:4,background:'#2463eb'}})
-    .extend({top:10,bottom:10,left:10,right:10,background:'#00000000'}).png().toBuffer();
+  image = fixturePng(1580, 980, '#2463eb', 10);
   const bundle = await build({ entryPoints:[join(import.meta.dir,'fixtures/image-lightbox-fixture.ts')], bundle:true,write:false,format:'esm',platform:'browser',target:'es2022',jsx:'automatic',jsxImportSource:'preact',external:['#editor-vendor/codemirror'] });
   server = Bun.serve({hostname:'127.0.0.1',port:0,fetch(req){
     const url=new URL(req.url);

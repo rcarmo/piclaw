@@ -170,7 +170,7 @@ These are compiled into the package and registered via `extensionFactories` on t
 | `openWorkspaceFile` | `open_workspace_file` |
 | `exitProcess` | `exit_process` |
 | Optional autoresearch add-on | Experiment-loop tools are supplied by the installed add-on, not a core inline factory |
-| `imageProcessing` | `image_process` for sharp-backed image manipulation and animated GIF/frame workflows |
+| `imageProcessing` | CLI `image_process` for workspace image editing and GIF workflows; uses the same bounded image workers as the native host |
 | `envTools` | `env` — persistent workspace-scoped environment variable management (`/workspace/.env.sh` + immediate `process.env` update) |
 
 Each factory receives an `ExtensionAPI` and registers tools or commands via `pi.registerTool()` and `pi.registerCommand()`. System prompt hints are injected via `pi.on("before_agent_start")`.

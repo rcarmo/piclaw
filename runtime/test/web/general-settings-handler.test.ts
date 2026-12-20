@@ -1,5 +1,5 @@
+import { fixturePng } from "../fixtures/raster.js";
 import { expect, test } from 'bun:test';
-import sharp from 'sharp';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -143,7 +143,7 @@ test('saveGeneralSettings accepts uploaded media avatar references', async () =>
       '../src/channels/web/media/avatar-service.js',
     );
 
-    const png = await sharp({ create: { width: 32, height: 32, channels: 3, background: 'blue' } }).png().toBuffer();
+    const png = fixturePng(32, 32, 'blue');
 
     const userMediaId = db.createMedia('user-avatar.png', 'image/png', png, null, { test: true });
     const agentMediaId = db.createMedia('agent-avatar.png', 'image/png', png, null, { test: true });

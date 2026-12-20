@@ -16,6 +16,10 @@ import { fileURLToPath } from "url";
 import { WORKSPACE_DIR } from "../../../core/config.js";
 import { getMediaById } from "../../../db/media.js";
 import { createLogger, debugSuppressedError } from "../../../utils/logger.js";
+import { renderStillMaskableAvatar } from "../../../utils/maskable-avatar.js";
+import { runRasterCodec } from "../../../utils/raster-codec.js";
+import { detectRasterFormat } from "../../../utils/raster-format.js";
+import { renderSvgPng } from "../../../utils/svg-raster.js";
 import { validatePublicHttpUrl } from "./url-safety.js";
 import { contentTypeForPath } from "../workspace/file-utils.js";
 
@@ -36,6 +40,10 @@ const AVATAR_DIR = resolve(WORKSPACE_DIR, ".piclaw", "avatars");
 const MAX_REMOTE_AVATAR_BYTES = 5 * 1024 * 1024;
 const REMOTE_AVATAR_TIMEOUT_MS = 8000;
 const REMOTE_AVATAR_MAX_REDIRECTS = 3;
+const MAX_PNG_CACHE_ENTRIES = 8;
+const MAX_CACHED_PNG_BYTES = 512 * 1024;
+const pngVariants = new Map<string, Uint8Array>();
+let activePngTransforms = 0;
 
 const EXT_TO_TYPE: Record<string, string> = {
   ".png": "image/png",
@@ -392,32 +400,46 @@ export async function buildAvatarResponse(kind: AvatarKind, source: string, req:
   const needsRasterTransform = Boolean(requestedSize) || wantsPng;
   if (needsRasterTransform) {
     try {
-      const sharp = (await import("sharp")).default;
       // HEAD has the same representation headers, without decoding/encoding pixels.
-      if (req.method === "HEAD") return new Response(null, { headers: { "Content-Type": "image/png", "Cache-Control": "no-cache" } });
-      let pipeline = sharp(bytes).rotate();
-      if (requestedSize && maskable) {
-        const inner = Math.floor(requestedSize * 0.56); // Entire square fits inside the central 80%-diameter safe circle.
-        const inset = await pipeline.resize(inner, inner, { fit: "contain", background: "#ffffff" }).flatten({ background: "#ffffff" }).png().toBuffer();
-        pipeline = sharp({ create: { width: requestedSize, height: requestedSize, channels: 3, background: "#ffffff" } }).composite([{ input: inset, gravity: "centre" }]);
-      } else if (requestedSize) {
-        pipeline = pipeline.resize(requestedSize, requestedSize, {
-          fit: "cover",
-          position: "center",
-          withoutEnlargement: false,
-        });
+      const headers = { "Content-Type": "image/png", "Cache-Control": "no-cache" };
+      if (req.method === "HEAD") return new Response(null, { headers });
+      const svg = normalizeContentType(meta.contentType) === "image/svg+xml";
+      // Key by the snapshotted bytes, including for old cache records without a
+      // revision. Editing/replacing a cached avatar cannot return a stale PNG.
+      const key = `${createHash("sha256").update(bytes).digest("hex")}:${svg}:${requestedSize}:${maskable}`;
+      const pngResponse = (png: Uint8Array) => new Response(new Uint8Array(png), {
+        headers: { ...headers, "Content-Length": String(png.byteLength) },
+      });
+      const cached = pngVariants.get(key);
+      if (cached) {
+        pngVariants.delete(key);
+        pngVariants.set(key, cached);
+        return pngResponse(cached);
       }
-      if (wantsPng || requestedSize) {
-        const pngBuf = await pipeline.png().toBuffer();
-        return new Response(new Uint8Array(pngBuf), {
-          status: 200,
-          headers: {
-            "Content-Type": "image/png",
-            "Content-Length": String(pngBuf.byteLength),
-            "Cache-Control": "no-cache",
-          },
-        });
-      }
+      if (activePngTransforms >= 2) return null;
+      activePngTransforms++;
+      try {
+        let png: Uint8Array | undefined;
+        if (svg) png = await renderSvgPng({ kind: "avatar", bytes, size: requestedSize, maskable }, req.signal);
+        else {
+          if (maskable && requestedSize) png = await renderStillMaskableAvatar(bytes, requestedSize, req.signal);
+          if (!png) {
+            const input = detectRasterFormat(bytes);
+            if (!input) return null;
+            const result = await runRasterCodec({ action: "resize", bytes, input, maxPixels: 16_000_000,
+              format: "png", width: requestedSize ?? 16_384, height: requestedSize ?? 16_384,
+              fit: requestedSize ? (maskable ? "maskable" : "cover") : "inside" }, req.signal);
+            png = result.bytes;
+          }
+        }
+        if (!png) return null;
+        req.signal.throwIfAborted();
+        if (png.byteLength <= MAX_CACHED_PNG_BYTES) {
+          if (pngVariants.size >= MAX_PNG_CACHE_ENTRIES) pngVariants.delete(pngVariants.keys().next().value!);
+          pngVariants.set(key, png);
+        }
+        return pngResponse(png);
+      } finally { activePngTransforms--; }
     } catch (e) {
       // A requested PNG must never silently return a different image format.
       log.debug("Raster avatar transform unavailable", { err: e, requestedSize, requestedFormat });

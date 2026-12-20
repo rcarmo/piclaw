@@ -2,7 +2,10 @@ import { closeSync, constants, fstatSync, linkSync, lstatSync, openSync, readSyn
 import { basename, dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { isIP } from 'node:net';
+import { runRasterCodec } from "../utils/raster-codec.js";
+import { detectRasterFormat } from "../utils/raster-format.js";
 import { pickString } from '../core/config-helpers.js';
+import { assertStillImageEnvelope, resizeBunStillImage, usesBunImagePreview } from '../utils/bun-image-preview.js';
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_JSON_BYTES = 16 * 1024 * 1024;
@@ -56,11 +59,17 @@ async function rasterAvatar(bytes: Buffer, format: string, size: number): Promis
     : format === 'gif' ? /^GIF8[79]a$/.test(bytes.toString('ascii', 0, 6))
     : format === 'webp' && bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP';
   if (!signature || bytes.length > MAX_IMAGE_BYTES) return undefined;
-  const sharp = (await import('sharp')).default;
   try {
-    const output = await sharp(bytes, { limitInputPixels: 16_000_000 }).rotate()
-      .resize(size, size, { fit: 'inside', withoutEnlargement: true }).webp({ lossless: true }).toBuffer();
-    return `data:image/webp;base64,${output.toString('base64')}`;
+    if (usesBunImagePreview(bytes)) {
+      assertStillImageEnvelope(bytes);
+      const { data } = await resizeBunStillImage(bytes, size, size, { format: 'webp', lossless: true });
+      return `data:image/webp;base64,${data.toString('base64')}`;
+    }
+    const input = detectRasterFormat(bytes);
+    if (input !== format) return undefined;
+    const result = await runRasterCodec({ action: "resize", bytes, input, maxPixels: 16_000_000,
+      format: "webp", width: size, height: size, lossless: true });
+    return result.bytes && `data:image/webp;base64,${Buffer.from(result.bytes).toString("base64")}`;
   } catch { return undefined; }
 }
 

@@ -1,7 +1,7 @@
+import { fixturePng, inspectFixtureImage, decodeFixturePng } from "./raster.js";
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
-import sharp from 'sharp';
 import { spawnSync } from 'node:child_process';
 const root = process.env.PICLAW_WORKSPACE!;
 if (!root || !root.includes('avatar-icon-audit-')) throw Error('Disposable workspace required');
@@ -17,8 +17,8 @@ function freshAvatar() {
 }
 const hash = (b: Uint8Array) => createHash('sha256').update(b).digest('hex');
 const a = join(root, 'same.png'), b = join(root, 'other.png');
-const red = await sharp({ create: { width: 600, height: 300, channels: 4, background: 'red' } }).png().toBuffer();
-const blue = await sharp({ create: { width: 600, height: 300, channels: 4, background: 'blue' } }).png().toBuffer();
+const red = fixturePng(600, 300, 'red');
+const blue = fixturePng(600, 300, 'blue');
 writeFileSync(a, red); writeFileSync(b, blue);
 const m1 = await ensureAvatarCache('agent', a); const h1 = hash(readFileSync(m1!.file));
 const manifest = () => handleManifestRequest(new Request('http://fixture/manifest.json'), { assistantName: 'Fixture', assistantAvatar: getIdentityConfig().assistantAvatar, ensureAvatarCache });
@@ -35,7 +35,7 @@ const changed = await (await manifest()).json();
 const variants = [];
 for (const size of [null, 152, 167, 180, 192, 512]) {
   const res = await buildAvatarResponse('agent', b, new Request('http://fixture/avatar/agent?format=png' + (size ? '&size=' + size : '')));
-  const data = Buffer.from(await res!.arrayBuffer()); const meta = await sharp(data).metadata();
+  const data = Buffer.from(await res!.arrayBuffer()); const meta = await inspectFixtureImage(data);
   variants.push({ size, status: res!.status, contentType: res!.headers.get('content-type'), cache: res!.headers.get('cache-control'), width: meta.width, height: meta.height, format: meta.format });
 }
 const head = await buildAvatarResponse('agent', b, new Request('http://fixture/avatar/agent?format=png&size=180', { method: 'HEAD' }));
@@ -79,11 +79,17 @@ try {
   try { await saveGeneralSettings({assistantAvatar:remote}); } catch { remoteFailurePreserved = getIdentityConfig().assistantAvatar === remote && (await ensureAvatarCache('agent',remote))!.revision === remoteAfter!.revision; }
 } finally { globalThis.fetch = originalFetch; }
 const avatarDir = join(root, '.piclaw', 'avatars'); mkdirSync(avatarDir, { recursive: true });
-const jpeg = join(avatarDir, 'agent.jpg'); await sharp(red).jpeg().toFile(jpeg);
+const jpeg = join(avatarDir, 'agent.jpg'); await new Bun.Image(red).jpeg().write(jpeg);
 writeFileSync(join(avatarDir, 'agent.json'), JSON.stringify({ source: 'cached-jpeg', file: jpeg, contentType: 'image/jpeg', updatedAt: '2020-01-01T00:00:00Z' }));
 const maskRes = await buildAvatarResponse('agent', 'cached-jpeg', new Request('http://fixture/avatar/agent?format=png&size=192&purpose=maskable'));
-const mask = await sharp(Buffer.from(await maskRes!.arrayBuffer())).raw().toBuffer({ resolveWithObject: true });
+const mask = decodeFixturePng(new Uint8Array(await maskRes!.arrayBuffer()));
 const maskCorner = [...mask.data.subarray(0, 3)];
 const pngRequest = await buildAvatarResponse('agent', 'cached-jpeg', new Request('http://fixture/avatar/agent?format=png'));
-const result = {remoteRefreshed,passiveDidNotFetch,remoteFailurePreserved, commandSet:commandSet.status, commandPersisted, clearPersisted, staleReadDidNotRollback, invalidRejected, maskCorner, sameSource: { oldHash: h1, newHash: h2, unchanged: h1 === h2, updatedAtUnchanged: m1!.updatedAt === m2!.updatedAt, manifestIconsUnchanged: JSON.stringify(before.icons) === JSON.stringify(after.icons), emittedProfile: buildGeneralSettingsProfileUpdate(savedSame, 'fixture-revision') }, distinctSource: { hashChanged: h3 !== h2, manifestIconsChanged: JSON.stringify(after.icons) !== JSON.stringify(changed.icons) }, variants, headBytes, clear: { message: clear.message, commandRetainsPrevious: afterCommandClear === b, settingsClears: afterSettingsClear === '', defaultIcons: fallbackManifest.icons }, failedSource: { rejected: rejectedMissing, preservedIdentity, servedPrevious: missingCache!.source === b }, cachedJpegPngRequest: { contentType: pngRequest!.headers.get('content-type'), actualFormat: (await sharp(Buffer.from(await pngRequest!.arrayBuffer())).metadata()).format } };
-console.log('AUDIT_RESULT ' + JSON.stringify(result));
+const result = {remoteRefreshed,passiveDidNotFetch,remoteFailurePreserved, commandSet:commandSet.status, commandPersisted, clearPersisted, staleReadDidNotRollback, invalidRejected, maskCorner, sameSource: { oldHash: h1, newHash: h2, unchanged: h1 === h2, updatedAtUnchanged: m1!.updatedAt === m2!.updatedAt, manifestIconsUnchanged: JSON.stringify(before.icons) === JSON.stringify(after.icons), emittedProfile: buildGeneralSettingsProfileUpdate(savedSame, 'fixture-revision') }, distinctSource: { hashChanged: h3 !== h2, manifestIconsChanged: JSON.stringify(after.icons) !== JSON.stringify(changed.icons) }, variants, headBytes, clear: { message: clear.message, commandRetainsPrevious: afterCommandClear === b, settingsClears: afterSettingsClear === '', defaultIcons: fallbackManifest.icons }, failedSource: { rejected: rejectedMissing, preservedIdentity, servedPrevious: missingCache!.source === b }, cachedJpegPngRequest: { contentType: pngRequest!.headers.get('content-type'), actualFormat: (await inspectFixtureImage(Buffer.from(await pngRequest!.arrayBuffer()))).format } };
+// A changed cached file must produce a fresh variant even for a legacy record
+// whose URL, date and source are unchanged.
+await new Bun.Image(blue).jpeg().write(jpeg);
+const replacement = await buildAvatarResponse('agent', 'cached-jpeg', new Request('http://fixture/avatar/agent?format=png&size=192&purpose=maskable'));
+const changedMask = decodeFixturePng(new Uint8Array(await replacement!.arrayBuffer()));
+const center = (96 * 192 + 96) * 4;
+console.log('AUDIT_RESULT ' + JSON.stringify({ ...result, maskCentre: [...mask.data.subarray(center, center + 3)], changedMaskCentre: [...changedMask.data.subarray(center, center + 3)] }));

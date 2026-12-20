@@ -255,9 +255,8 @@ suite was run, per operator direction. No deployment, restart, merge or migratio
 
 The guarded reader accepts JPEG, PNG, GIF and WebP only for an exact approved
 physical model with explicit image input support. Text remains supported. The
-existing 0–10 path and 100,000 aggregate actual-byte limits are unchanged. Sharp
-validates all frames with a 4MP input limit and five-second processing timeout;
-no dependency was added. Public SDK image blocks retain the original bytes.
+existing 0–10 path and 100,000 aggregate actual-byte limits are unchanged. The byte-only raster worker
+validates frames and rejects decoder warnings with a 4 MP aggregate limit and a five-second timeout. Public SDK image blocks retain the original bytes.
 
 Current physical model identity/API and image capability are rechecked after
 authorization and after real credential resolution, before dispatch. A reopened
