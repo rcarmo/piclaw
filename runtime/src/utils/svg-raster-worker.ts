@@ -53,12 +53,17 @@ function renderAvatar(request: Extract<SvgRasterRequest, { kind: "avatar" }>, op
 
 function renderImage(request: Extract<SvgRasterRequest, { kind: "image" }>, options: ResvgRenderOptions): Uint8Array {
   const { bytes, width, height, density = 72, enlarge, flatten } = request;
-  const renderOptions = { ...options, dpi: density, ...(flatten ? { background: "white" } : {}) };
+  // Resolve CSS units at 96 DPI, then scale raster pixels from the CLI's
+  // historical 72 DPI nominal size. Setting resvg's DPI alone scales inches
+  // but leaves px and viewBox units unchanged.
+  const renderOptions = { ...options, dpi: 96, ...(flatten ? { background: "white" } : {}) };
   const layout = new Resvg(bytes, renderOptions);
   try {
-    checkSize(layout.width, layout.height);
-    const scale = Math.min(width ? width / layout.width : Infinity, height ? height / layout.height : Infinity);
-    if (!Number.isFinite(scale) || scale === 1 || (scale > 1 && !enlarge)) return encode(layout);
+    const densityScale = density / 72;
+    checkSize(Math.max(1, Math.round(layout.width * densityScale)), Math.max(1, Math.round(layout.height * densityScale)));
+    const fitScale = Math.min(width ? width / layout.width : Infinity, height ? height / layout.height : Infinity);
+    const scale = Number.isFinite(fitScale) && (enlarge || fitScale < densityScale) ? fitScale : densityScale;
+    if (scale === 1) return encode(layout);
     checkSize(Math.max(1, Math.round(layout.width * scale)), Math.max(1, Math.round(layout.height * scale)));
     return render(bytes, { ...renderOptions, fitTo: { mode: "zoom", value: scale } });
   } finally { layout.free(); }

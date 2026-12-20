@@ -78,6 +78,8 @@ def prepare(root):
     for script in ('latin', 'cjk', 'arabic', 'mixed'):
         case(f'svg-{script}', 'svg_render', f'{script}.svg', density=96)
     case('affine', affine_matrix=[1, 0.1, 0, 1])
+    case('affine-identity', 'affine', affine_matrix=[1, 0, 0, 1])
+    case('affine-turn', 'affine', affine_matrix=[0, -1, 1, 0])
     for kind in ('gif', 'webp', 'tiff'):
         case(f'frames-{kind}', 'frames', source=f'paged.{kind}')
         case(f'animated-{kind}', 'resize', f'paged.{kind}', kind, width=16, height=16)
@@ -126,7 +128,17 @@ def compare(root):
         if 'decoded' in before:
             def shape(row):
                 return [(f['format'], [x['size'] for x in f['frames']], [x['delay'] for x in f['frames']], f['loop']) for f in row.get('decoded', [])]
-            if shape(before) != shape(after):
+            if case.startswith('frames-'):
+                # The old tool inadvertently wrote the remaining frame stack
+                # to each file. Exercise the documented one-frame-per-file contract.
+                decoded = after.get('decoded', [])
+                files = sorted(path.name for path in (root / 'portable' / case).glob('*.png'))
+                if files != ['frame-0000.png', 'frame-0001.png'] or len(decoded) != 2 or any(
+                    file['format'] != 'PNG' or len(file['frames']) != 1 or file['frames'][0]['size'] != [32, 24] or
+                    file['frames'][0]['centre'][channel] < 235 for file, channel in zip(decoded, (0, 2))
+                ):
+                    regressions.append(f'{case}: expected distinct red/blue frame files with the original geometry')
+            elif shape(before) != shape(after):
                 regressions.append(f'{case}: format, dimensions, frame timing or loop changed')
             for old, new in zip(before['decoded'], after.get('decoded', [])):
                 if case.startswith('svg-') and old['frames'][0]['bounds'] and not new['frames'][0]['bounds']:
@@ -135,6 +147,14 @@ def compare(root):
                     regressions.append(f'{case}: requested EXIF and ICC were not retained')
                 if case == 'strip-profiles' and (new['exif'] or new['icc']):
                     regressions.append(f'{case}: requested profile removal did not occur')
+        if case in ('info', 'metadata'):
+            keys = ('width', 'height', 'format', 'channels', 'space', 'density', 'hasAlpha')
+            keys += ('chromaSubsampling', 'isProgressive', 'hasProfile', 'icc', 'exif', 'xmp') if case == 'metadata' else ('sizeFormatted',)
+            if any(before['details'].get(key) != after.get('details', {}).get(key) for key in keys):
+                regressions.append(f'{case}: legacy metadata fields differ')
+        if case == 'extend' and after.get('decoded'):
+            if before['decoded'][0]['frames'][0] != after['decoded'][0]['frames'][0]:
+                regressions.append('extend: padding changed source or border alpha')
         print(json.dumps({'id': case, 'supported': before, 'portable': after}))
     for msg in regressions:
         print(f'Regression: {msg}')

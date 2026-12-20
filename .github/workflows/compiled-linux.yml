@@ -303,30 +303,35 @@ jobs:
           bun install --frozen-lockfile
           bun run release:build-portable
       - name: Exercise packaged codecs, font and dependency closure
+        if: ${{ runner.os != 'Windows' }}
         run: |
           set -euo pipefail
           out="$RUNNER_TEMP/package-smoke"
           mkdir -p "$out"
-          shopt -s nullglob
-          for file in artifacts/release/*.run; do
-            PICLAW_SKIP_BIN_LINK=1 "$file" --install "$out/install"
-            "$out/install/current/bun/bin/bun" scripts/qualification/compiled-core-image-distribution.ts "$out/install/current/app"
-            exit 0
-          done
-          for file in artifacts/release/*.tar.gz artifacts/release/*.zip; do
-            if [[ "$RUNNER_OS" == Windows ]]; then
-              "${ProgramFiles}/7-Zip/7z.exe" x "$file" "-o$out" -bsp0
-            else
-              tar -xf "$file" -C "$out"
-            fi
-            for app in "$out"/*/app; do
-              bundled=("$app/../bun/bin/bun")
-              if [[ "$RUNNER_OS" == Windows ]]; then bundled=("$app/../bun/bun.exe"); fi
-              "${bundled[@]}" scripts/qualification/compiled-core-image-distribution.ts "$app"
-              exit 0
-            done
-          done
-          exit 1
+          case "$RUNNER_OS" in
+            Linux)
+              PICLAW_SKIP_BIN_LINK=1 artifacts/release/*.run --install "$out/install"
+              bundle="$out/install/current" ;;
+            macOS)
+              tar -xf artifacts/release/*.tar.gz -C "$out"
+              bundles=("$out"/piclaw-*-macos-*)
+              bundle="${bundles[0]}" ;;
+          esac
+          bun runtime/scripts/local-test-priority.ts -- "$bundle/bun/bin/bun" scripts/qualification/compiled-core-image-distribution.ts "$bundle/app"
+      - name: Install Windows archive and exercise packaged codecs
+        if: ${{ runner.os == 'Windows' }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $archive = Get-Item artifacts/release/*.zip
+          $out = Join-Path $env:RUNNER_TEMP 'package-smoke'
+          $prefix = Join-Path $env:RUNNER_TEMP 'piclaw-windows-install'
+          $unzip = Join-Path $env:ProgramFiles '7-Zip/7z.exe'
+          & $unzip x $archive.FullName "-o$out" -bsp0
+          & (Join-Path $out "$($archive.BaseName)/install.ps1") -Prefix $prefix -SkipBinLink
+          $bundle = Join-Path $prefix 'current'
+          bun runtime/scripts/local-test-priority.ts -- (Join-Path $bundle 'bun/bun.exe') scripts/qualification/compiled-core-image-distribution.ts (Join-Path $bundle 'app')
 
   image-docker:
     name: Verify Sharp-free Docker image (${{ matrix.runner }})

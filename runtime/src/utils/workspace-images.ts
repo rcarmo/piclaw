@@ -2,9 +2,9 @@ import { closeSync, constants, fstatSync, linkSync, lstatSync, mkdirSync, mkdtem
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
 import type { ImageProcessParams } from "./image-operation-schema.js";
 import { detectRasterFormat, looksLikeSvg } from "./raster-format.js";
-import { runRasterCodec, type RasterCodecResult, type RasterFormat } from "./raster-codec.js";
+import { runRasterCodec, type RasterFormat } from "./raster-codec.js";
 import { renderSvgPng } from "./svg-raster.js";
-import { assertStillImageEnvelope, MAX_PREVIEW_PIXELS, usesBunImagePreview } from "./bun-image-preview.js";
+import { MAX_PREVIEW_PIXELS } from "./bun-image-preview.js";
 
 export const imageActions = ["info", "metadata", "resize", "crop", "convert", "optimize", "trim", "rotate", "flip", "blur", "sharpen", "composite",
   "greyscale", "modulate", "contrast", "gamma", "tint", "normalize", "negate", "clahe", "threshold", "median", "extend", "extract_channel",
@@ -76,28 +76,14 @@ function rasterizeSvg(bytes: Buffer, operation: ImageProcessParams, signal?: Abo
     height: operation.action === "svg_render" ? operation.height : undefined, density: operation.density, enlarge: true }, signal);
 }
 
-async function editSimpleStill(bytes: Buffer, output: RasterFormat, p: ImageProcessParams): Promise<RasterCodecResult | undefined> {
-  if (!usesBunImagePreview(bytes) || !["jpeg", "png", "webp"].includes(output) || p.strip_metadata !== true ||
-    p.preserve_transparency === false || !["convert", "optimize", "resize", "rotate", "flip"].includes(p.action) ||
-    p.action === "resize" && p.fit && p.fit !== "inside" && p.fit !== "fill" ||
-    p.action === "rotate" && (p.angle ?? 90) % 90 !== 0) return;
-  assertStillImageEnvelope(bytes);
-  const image = new Bun.Image(bytes, { maxPixels: MAX_PREVIEW_PIXELS, autoOrient: true });
-  if (p.action === "resize") {
-    if (!p.width && !p.height) throw Error("Resize requires width or height");
-    const { width, height } = await image.metadata();
-    image.resize(p.width ?? Math.max(1, Math.round(width * p.height! / height)),
-      p.height ?? Math.max(1, Math.round(height * p.width! / width)), { fit: p.fit === "fill" ? "fill" : "inside", withoutEnlargement: p.fit !== "fill" });
-  } else if (p.action === "rotate") image.rotate(p.angle ?? 90);
-  else if (p.action === "flip") image.flip().flop();
-  const quality = p.quality ?? 80;
-  const encoded = await (output === "png" ? image.png() : output === "jpeg" ? image.jpeg({ quality }) : image.webp({ quality })).buffer();
-  return { bytes: encoded, width: image.width, height: image.height, frames: 1 };
+function sizeLabel(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`;
+  return bytes < 1024 ** 2 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / 1024 ** 2).toFixed(1)} MB`;
 }
 
 /** Read bounded workspace bytes and fence publication after async decode. */
-export async function processWorkspaceImage(options: { cwd: string; args: ImageProcessParams; check(): void; signal?: AbortSignal; allowAbsolute?: boolean }) {
-  const { args, check, signal, allowAbsolute = false } = options;
+export async function processWorkspaceImage(options: { cwd: string; args: ImageProcessParams; check(): void; signal?: AbortSignal; allowAbsolute?: boolean; autoOrient?: boolean }) {
+  const { args, check, signal, allowAbsolute = false, autoOrient } = options;
   const action = args.action.trim().toLowerCase();
   const name = action === "grayscale" ? "greyscale" : action === "normalise" ? "normalize" : action;
   if (!imageActions.some(item => item === name)) {
@@ -105,22 +91,24 @@ export async function processWorkspaceImage(options: { cwd: string; args: ImageP
   }
   check();
   const root = realpathSync(options.cwd);
-  const inputPath = pathWithin(root, args.input, allowAbsolute);
+  const inputPath = pathWithin(root, args.input.trim(), allowAbsolute);
   if (!lstatSync(inputPath, { throwIfNoEntry: false })) return { error: "not_found", input: args.input };
   const raw = readInput(inputPath);
   const svg = looksLikeSvg(raw);
   const input = svg ? "png" : detectRasterFormat(raw);
   if (!input || action === "svg_render" && !svg) throw Error("Image does not match a supported input format");
   const inspect = action === "info" || action === "metadata";
-  const format = action === "spritesheet_to_gif" ? "gif" : args.format && formats.has(args.format) ? args.format as RasterFormat
+  const explicitFormat = args.format?.trim().toLowerCase();
+  const format = action === "spritesheet_to_gif" ? "gif" : explicitFormat && formats.has(explicitFormat) ? explicitFormat as RasterFormat
     : args.output && action !== "frames" ? formatFromPath(args.output) ?? "png" : svg ? "png" : input;
   if (args.output && action !== "frames" && !inspect && formatFromPath(args.output) !== format) throw Error("Match the output file extension to the selected format");
-  const defaultStem = `${basename(inputPath, extname(inputPath))}-${action === "optimize" ? "optimized" : action === "spritesheet_to_gif" ? "animated" : action}`;
+  const defaultStem = `${basename(inputPath, extname(inputPath))}-${action === "optimize" ? "optimized" : action === "trim" ? "trimmed" : action === "spritesheet_to_gif" ? "animated" : action}`;
   const output = args.output ? pathWithin(root, args.output, allowAbsolute) : join(dirname(inputPath), action === "frames" ? defaultStem : `${defaultStem}.${format === "jpeg" ? "jpg" : format}`);
   if (!inspect && output === inputPath && !args.overwrite) return { error: "overwrite_refused", input: args.input, output: args.output };
   if (!inspect && !args.overwrite && lstatSync(output, { throwIfNoEntry: false })) return { error: "output_exists", output: relative(root, output) };
-  const fast = !svg && !inspect ? await editSimpleStill(raw, format, args) : undefined;
-  const result = fast ?? await (async () => {
+  // Use one editing path for metadata-sensitive operations. Bun.Image can
+  // keep ICC in an otherwise re-encoded image, even when stripping is requested.
+  const result = await (async () => {
     const bytes = svg ? await rasterizeSvg(raw, args, signal) : raw;
     check();
     let layer: { bytes: Uint8Array; input: RasterFormat } | undefined;
@@ -137,12 +125,12 @@ export async function processWorkspaceImage(options: { cwd: string; args: ImageP
     }
     check();
     const { input: _inputPath, output: _outputPath, overlay: _overlayPath, text: _text, ...fields } = args;
-    return runRasterCodec({ action: "edit", bytes, input, maxPixels: MAX_PREVIEW_PIXELS, format, layer,
+    return runRasterCodec({ action: "edit", bytes, input, maxPixels: MAX_PREVIEW_PIXELS, format, layer, autoOrient,
       operation: { ...fields, action: name } }, signal);
   })();
   check();
   const { width, height, frames } = result;
-  if (inspect) return { ...result.info, action, input: args.input, format: svg ? "svg" : input, width, height, size: raw.length };
+  if (inspect) return { ...result.info, action, input: args.input, format: svg ? "svg" : input, width, height, size: raw.length, sizeFormatted: sizeLabel(raw.length) };
   const rel = relative(root, output);
   if (action === "frames") {
     if (!result.images) return { action, input: args.input, pages: 1 };
@@ -152,5 +140,5 @@ export async function processWorkspaceImage(options: { cwd: string; args: ImageP
   if (!result.bytes) throw Error("Missing image output");
   writeImage(output, result.bytes, Boolean(args.overwrite));
   return { ...result.info, action, input: args.input, output: rel, width, height, format, frames, mimeType: `image/${format}`,
-    size: result.bytes.length, originalSize: raw.length, savings: Math.max(0, raw.length - result.bytes.length) };
+    size: result.bytes.length, bytes: result.bytes.length, originalSize: raw.length, savings: Math.max(0, raw.length - result.bytes.length) };
 }

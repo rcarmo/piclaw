@@ -17,7 +17,7 @@ function fixture(cwd: string) {
   const captured = { native: { assertCurrent() {} }, inputs: [], delegateModel: false } as any;
   let revoke = false, checks = 0;
   const options = { cwd, assertOwner() {}, runtime: () => ({ async captureToolSource() { return captured; }, assertCapturedSourceCurrent() {
-    if (++checks > 2 && revoke) throw Error("Stale source");
+    if (++checks > 4 && revoke) throw Error("Stale source");
   } }) };
   const registrations = createHostImageTools(options);
   return { registrations, help: registrations[0]! as any, image: registrations[1]! as any, list: createHostListToolsTool(options),

@@ -1,5 +1,5 @@
 import {
-  AlphaAction, Channels, CompositeOperator, DrawableAffine, EvaluateFunction, Gravity, ImageMagick, MagickColor,
+  AlphaAction, Channels, ColorSpace, CompositeOperator, DensityUnit, DrawableAffine, EvaluateFunction, Gravity, ImageMagick, MagickColor,
   MagickColors, MagickFormat, MagickGeometry, MagickImage, MagickImageCollection, MagickReadSettings, Percentage,
   type IMagickImage,
 } from "@imagemagick/magick-wasm";
@@ -43,7 +43,8 @@ function resize(image: IMagickImage, { operation: { width, height, fit = "inside
   if (width && height && fit === "cover") crop(image, Math.floor((w - width) / 2), Math.floor((h - height) / 2), width, height);
   if (width && height && fit === "contain") {
     checkArea(width, height, maxPixels);
-    image.extent(new MagickGeometry(width, height), Gravity.Center, MagickColors.Transparent);
+    image.compose = CompositeOperator.Copy;
+    image.extent(new MagickGeometry(width, height), Gravity.Center, MagickColors.Black);
     image.resetPage();
   }
 }
@@ -82,6 +83,9 @@ function transform(image: IMagickImage, request: Request, checkSize: CheckSize) 
       const left = p.extend_left ?? 0, top = p.extend_top ?? 0;
       const width = image.width + left + (p.extend_right ?? 0), height = image.height + top + (p.extend_bottom ?? 0);
       checkArea(width, height, request.maxPixels);
+      // Extent must copy the source pixels, including transparent ones; only
+      // the new border uses the requested colour.
+      image.compose = CompositeOperator.Copy;
       image.extent(new MagickGeometry(-left, -top, width, height), new MagickColor(p.extend_background ?? "none"));
       image.resetPage();
       break;
@@ -90,11 +94,18 @@ function transform(image: IMagickImage, request: Request, checkSize: CheckSize) 
     case "unflatten": image.transparent(MagickColors.White); break;
     case "affine": {
       if (!p.affine_matrix || p.affine_matrix.length !== 4) throw Error("Affine requires a four-element matrix");
-      const [a, b, c, d] = p.affine_matrix;
-      checkArea(Math.max(1, Math.ceil(Math.abs(a!) * image.width + Math.abs(b!) * image.height)),
-        Math.max(1, Math.ceil(Math.abs(c!) * image.width + Math.abs(d!) * image.height)), request.maxPixels);
+      const [a, b, c, d] = p.affine_matrix as [number, number, number, number];
+      const x = a * image.width, y = b * image.height, u = c * image.width, v = d * image.height;
+      const width = Math.round(Math.abs(x) + Math.abs(y)), height = Math.round(Math.abs(u) + Math.abs(v));
+      checkArea(width, height, request.maxPixels);
+      if (!Number.isFinite(a * d - b * c) || a * d === b * c) throw Error("Affine matrix must be invertible");
+      const left = Math.round(Math.min(0, x) + Math.min(0, y)), top = Math.round(Math.min(0, u) + Math.min(0, v));
+      const signed = (n: number) => n < 0 ? `${n}` : `+${n}`;
+      // Match the transformed source bounds instead of ImageMagick's padded best-fit viewport.
       image.backgroundColor = MagickColors.Transparent;
-      image.affineTransform(new DrawableAffine(a, d, b, c, 0, 0));
+      image.setArtifact("distort:viewport", `${width}x${height}${signed(left)}${signed(top)}`);
+      image.affineTransform(new DrawableAffine(a, d, c, b, 0, 0));
+      image.removeArtifact("distort:viewport");
       image.resetPage();
       break;
     }
@@ -147,22 +158,31 @@ function spritesheet(input: IMagickImage, request: Request): RasterCodecResult {
       list.push(frame);
       frame.animationTicksPerSecond = 100;
       frame.animationDelay = Math.min(65535, Math.round(delay[i]! / 10));
-      frame.animationIterations = loop;
+      // ImageMagick counts the first playback; the GIF repeat field does not.
+      frame.animationIterations = loop === 0 ? 0 : loop + 1;
     }
     return { width, height, frames: count, bytes: list.write(MagickFormat.Gif, copy), info: { frameCount: count, delay, loop } };
   } finally { list.dispose(); }
 }
 
 function metadata(image: IMagickImage, format: string, pages: number): RasterCodecResult {
-  const profile = (name: string) => {
+  const profile = (name: string, label: string) => {
     const length = image.getProfile(name)?.data.byteLength;
-    return length ? `${name.toUpperCase()} (${length} bytes)` : null;
+    return length ? `${label} (${length} bytes)` : null;
   };
+  const gray = image.colorSpace === ColorSpace.Gray || image.colorSpace === ColorSpace.LinearGray;
+  const cmyk = image.colorSpace === ColorSpace.CMYK;
+  const space = gray ? "b-w" : cmyk ? "cmyk" : image.colorSpace === ColorSpace.RGB ? "rgb" :
+    (Object.entries(ColorSpace).find(([, value]) => value === image.colorSpace)?.[0].toLowerCase() ?? "unknown");
+  const density = Math.round(image.density.x * (image.density.units === DensityUnit.PixelsPerCentimeter ? 2.54 : 1)) || 72;
+  const sampling = image.getAttribute("jpeg:sampling-factor");
+  const chromaSubsampling = ({ "1x1,1x1,1x1": "4:4:4", "2x1,1x1,1x1": "4:2:2", "2x2,1x1,1x1": "4:2:0", "1x2,1x1,1x1": "4:4:0", "4x1,1x1,1x1": "4:1:1" } as Record<string, string>)[sampling ?? ""] ?? sampling;
+  const icc = profile("icc", "ICC profile");
   return { ...sizeOf(image), frames: pages, info: {
-    format, channels: image.channelCount, hasAlpha: image.hasAlpha, space: String(image.colorSpace), density: image.density.x,
-    orientation: image.orientation, depth: image.depth, pages, hasProfile: image.profileNames.includes("icc"),
+    format, channels: image.channelCount || (gray ? 1 : cmyk ? 4 : 3) + Number(image.hasAlpha), hasAlpha: image.hasAlpha, space, density,
+    orientation: image.orientation, depth: image.depth, pages, hasProfile: !!icc,
     isProgressive: image.interlace !== 0 && image.interlace !== 1,
-    icc: profile("icc"), exif: profile("exif"), xmp: profile("xmp"), chromaSubsampling: image.getAttribute("jpeg:sampling-factor"),
+    icc, exif: profile("exif", "EXIF data"), xmp: profile("xmp", "XMP data"), chromaSubsampling,
   } };
 }
 
@@ -194,6 +214,7 @@ export function editRaster(request: Request, checkSize: CheckSize): RasterCodecR
     let total = 0;
     for (let i = 0; i < count; i++) {
       const image = list[i]!;
+      if (request.autoOrient && input === "jpeg") image.autoOrient();
       transform(image, request, checkSize);
       total += checkSize(image, request);
       if (total > request.maxPixels) throw Error("Output frames exceed the pixel budget");

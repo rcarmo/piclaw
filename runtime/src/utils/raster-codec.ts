@@ -17,6 +17,7 @@ export type RasterCodecRequest = {
   action: "edit";
   operation: Omit<ImageProcessParams, "input" | "output" | "overlay" | "text">;
   format: RasterFormat;
+  autoOrient?: boolean;
   layer?: { bytes: Uint8Array; input: RasterFormat };
 });
 export type RasterCodecResult = {

@@ -41,7 +41,7 @@ export function createHostImageTools(options: {
       if (!captured.native || captured.delegateModel) throw Error("Image tools require a foreground model invocation");
       captured.native.assertCurrent();
       try {
-        const details = await processWorkspaceImage({ cwd: root, args, signal: context.abortSignal,
+        const details = await processWorkspaceImage({ cwd: root, args, signal: context.abortSignal, autoOrient: true,
           check() { check(); captured.native!.assertCurrent(); } });
         return answer(details, !!details.error);
       } catch (error) {
