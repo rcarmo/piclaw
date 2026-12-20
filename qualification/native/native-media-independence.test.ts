@@ -13,8 +13,10 @@ import { commitWrites } from '../../runtime/durable-engine/qualification/testing
 import { Harness, createRegistry, type ConversationId, type EntryId, type EntryRecord, type StorageWrite } from '../../runtime/durable-engine/qualification/durable.js';
 import { createModels } from '../../runtime/durable-engine/qualification/ai.js';
 import { context } from './src/fixture.js';
-import { get } from 'node:http';
-import { existsSync, readlinkSync, readdirSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
+import { get, type IncomingMessage } from 'node:http';
+import { get as getTls } from 'node:https';
+import { Readable } from 'node:stream';
+import { existsSync, readFileSync, readlinkSync, readdirSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Database } from 'bun:sqlite';
 import { attachMediaToMessageInDatabase, createMediaInDatabase } from '../../runtime/src/db/media.js';
@@ -259,33 +261,43 @@ applicationTest('authenticated workspace ranges preserve bytes and authority on 
     for (const tls of [undefined, {key:Bun.file(key),cert:Bun.file(cert)}]) {
       writeFileSync(payload, '0123456789');
       const server = Bun.serve({hostname:'127.0.0.1',port:0,tls,fetch:req=>f.channel.handleRequest(req)});
-      const get = (path: string, range = 'bytes=2-4', init: {auth?:false; method?:string; validator?:string; signal?:AbortSignal} = {}) =>
-        fetch(new URL(`/workspace/raw?download=1&path=${encodeURIComponent(path)}`, server.url), {
-          redirect:'manual', method:init.method, signal:init.signal ?? AbortSignal.timeout(6000), tls: tls ? {ca:Bun.file(cert)} : undefined,
-          headers:{Range:range, ...(init.auth === false ? {} : {Cookie:`piclaw_session=${cookie}`}), ...(init.validator ? {'If-Range':init.validator} : {})},
+      // As in the other native HTTP fixture, connect only to the loopback
+      // listener. Never replace the network-denying global fetch guard.
+      const readRaw = async (path: string, range = 'bytes=2-4', init: {auth?:false; method?:string; validator?:string; signal?:AbortSignal} = {}) => {
+        const address = new URL(`/workspace/raw?download=1&path=${encodeURIComponent(path)}`, server.url);
+        const incoming = await new Promise<IncomingMessage>((resolve, reject) => {
+          const options = { method:init.method, signal:init.signal ?? AbortSignal.timeout(6000),
+            headers:{Range:range, ...(init.auth === false ? {} : {Cookie:`piclaw_session=${cookie}`}), ...(init.validator ? {'If-Range':init.validator} : {})},
+          };
+          const request = tls ? getTls(address, {...options,ca:readFileSync(cert)}, resolve) : get(address, options, resolve);
+          request.on('error', reject);
         });
+        const headers = new Headers();
+        for (const [name, value] of Object.entries(incoming.headers)) if (value !== undefined) headers.set(name, ([] as string[]).concat(value).join(', '));
+        return new Response(Readable.toWeb(incoming) as ReadableStream<Uint8Array>, {status:incoming.statusCode!,headers});
+      };
       try {
-        expect((await get('range.bin', undefined, {auth:false})).status).toBe(302);
-        expect((await get('outside-link')).status).toBe(400);
-        expect((await get('missing.bin')).status).toBe(404);
-        const partial = await get('range.bin');
+        expect((await readRaw('range.bin', undefined, {auth:false})).status).toBe(302);
+        expect((await readRaw('outside-link')).status).toBe(400);
+        expect((await readRaw('missing.bin')).status).toBe(404);
+        const partial = await readRaw('range.bin');
         expect(partial.status).toBe(206);
         expect(partial.headers.get('content-range')).toBe('bytes 2-4/10');
         expect(partial.headers.get('content-disposition')).toContain('attachment;');
         expect(partial.headers.get('content-security-policy')).toContain("default-src 'self'");
         expect(await partial.text()).toBe('234');
-        const head = await get('range.bin', undefined, {method:'HEAD'});
+        const head = await readRaw('range.bin', undefined, {method:'HEAD'});
         expect(head.status).toBe(200);
         expect(head.headers.get('content-length')).toBe('10');
         expect(await head.text()).toBe('');
         writeFileSync(payload, 'changed');
-        const resume = await get('range.bin', undefined, {validator:'"old"'});
+        const resume = await readRaw('range.bin', undefined, {validator:'"old"'});
         expect(resume.status).toBe(200);
         expect(await resume.text()).toBe('changed');
         if (process.platform === 'linux') {
           truncateSync(payload, 32 * 1024 * 1024);
           const abort = new AbortController();
-          const transfer = await get('range.bin', 'bytes=0-', {signal:abort.signal});
+          const transfer = await readRaw('range.bin', 'bytes=0-', {signal:abort.signal});
           expect(transfer.status).toBe(206);
           const reader = transfer.body!.getReader();
           const first = await reader.read();
