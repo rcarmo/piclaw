@@ -51,6 +51,19 @@ function renderAvatar(request: Extract<SvgRasterRequest, { kind: "avatar" }>, op
   return render(bytes, { ...options, fitTo: { mode, value: size }, crop: { left, top, right: left + size, bottom: top + size } });
 }
 
+function renderImage(request: Extract<SvgRasterRequest, { kind: "image" }>, options: ResvgRenderOptions): Uint8Array {
+  const { bytes, width, height, density = 72, enlarge, flatten } = request;
+  const renderOptions = { ...options, dpi: density, ...(flatten ? { background: "white" } : {}) };
+  const layout = new Resvg(bytes, renderOptions);
+  try {
+    checkSize(layout.width, layout.height);
+    const scale = Math.min(width ? width / layout.width : Infinity, height ? height / layout.height : Infinity);
+    if (!Number.isFinite(scale) || scale === 1 || (scale > 1 && !enlarge)) return encode(layout);
+    checkSize(Math.max(1, Math.round(layout.width * scale)), Math.max(1, Math.round(layout.height * scale)));
+    return render(bytes, { ...renderOptions, fitTo: { mode: "zoom", value: scale } });
+  } finally { layout.free(); }
+}
+
 function escapeXml(text: string) {
   return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 }
@@ -81,7 +94,7 @@ self.addEventListener("message", async ({ data }: MessageEvent<SvgRasterRequest>
     ]);
     await initWasm(wasm);
     const options = { font: { fontBuffers: [regular, bold], defaultFontFamily: "Inter", sansSerifFamily: "Inter" } };
-    const png = data.kind === "avatar" ? renderAvatar(data, options) : renderText(data, options);
+    const png = data.kind === "avatar" ? renderAvatar(data, options) : data.kind === "image" ? renderImage(data, options) : renderText(data, options);
     self.postMessage({ png });
   } catch (error) {
     self.postMessage({ error: error instanceof Error ? error.message : String(error) });

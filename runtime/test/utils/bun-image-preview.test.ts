@@ -51,7 +51,7 @@ test("known corrupt still images cannot enter the new raster path", async () => 
   expect(usesBunImagePreview(apng)).toBe(false);
 });
 
-test("uncommon SVG previews keep their Sharp path and invalid PNG returns no preview", async () => {
+test("SVG previews use embedded rendering and invalid PNG returns no preview", async () => {
   const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="20"><rect width="10" height="20" fill="blue" /></svg>');
   expect(usesBunImagePreview(svg)).toBe(false);
   expect(await resizeWebpPreview(svg, 320, 320, 72)).toMatchObject({ width: 10, height: 20 });

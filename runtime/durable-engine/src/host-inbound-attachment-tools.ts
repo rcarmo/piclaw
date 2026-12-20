@@ -10,6 +10,8 @@ import { Type } from "typebox";
 import { readAccessConfig } from "../../src/core/config-access.js";
 import { DATABASE_ATTACHMENT_MAX_BYTES, isSafeUploadFilename } from "../../src/core/upload-limits.js";
 import { assertStillImageEnvelope, resizeBunStillImage, usesBunImagePreview } from "../../src/utils/bun-image-preview.js";
+import { runRasterCodec } from "../../src/utils/raster-codec.js";
+import { detectRasterFormat } from "../../src/utils/raster-format.js";
 import { isNativeMessageInput, type HostConversationRuntime } from "./host-runtime.js";
 
 const MAX_MEDIA_BYTES = DATABASE_ATTACHMENT_MAX_BYTES;
@@ -130,19 +132,20 @@ export function createHostInboundAttachmentTools(options: Options) {
       const details = { id: args.id, filename, content_type: contentType, size: bytes.length, truncated };
       if (mode === "image" || mode === "auto" && contentType.startsWith("image/") && contentType !== "image/svg+xml") {
         if (truncated) return failed("Image exceeds max_bytes. Increase the limit or use export_attachment for the original file.");
-        const signature = Buffer.from(bytes.subarray(0, 12));
-        if (!(signature.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10])) || signature.subarray(0, 3).equals(Buffer.from([255,216,255])) ||
-          /^GIF8[79]a/.test(signature.toString("ascii")) || signature.toString("ascii", 0, 4) === "RIFF" && signature.toString("ascii", 8, 12) === "WEBP"))
+        const source = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes);
+        const input = detectRasterFormat(source);
+        if (input !== "png" && input !== "jpeg" && input !== "gif" && input !== "webp")
           return failed("Image must be JPEG, PNG, GIF or WebP. Use export_attachment for the original file.");
         let raster: Buffer;
         try {
-          const source = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes);
           if (usesBunImagePreview(source)) {
             assertStillImageEnvelope(source);
             ({ data: raster } = await resizeBunStillImage(source, 1600, 1600, { format: "png" }));
           } else {
-            const { default: sharp } = await import("sharp");
-            raster = await sharp(source, { limitInputPixels: 16_000_000 }).rotate().resize(1600, 1600, { fit: "inside", withoutEnlargement: true }).png().toBuffer();
+            const result = await runRasterCodec({ action: "resize", bytes: source, input, maxPixels: 16_000_000,
+              format: "png", width: 1600, height: 1600 }, context.abortSignal);
+            if (!result.bytes) throw Error("Missing raster attachment");
+            raster = Buffer.from(result.bytes);
           }
         } catch {
           media.checkLink();

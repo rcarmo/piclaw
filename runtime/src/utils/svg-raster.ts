@@ -4,6 +4,7 @@ const TIMEOUT_MS = 5_000;
 
 export type SvgRasterRequest =
   | { kind: "avatar"; bytes: Uint8Array; size: number | null; maskable: boolean }
+  | { kind: "image"; bytes: Uint8Array; width?: number; height?: number; density?: number; enlarge?: boolean; flatten?: boolean }
   | { kind: "text"; text: string; size: number; color: string };
 
 type SvgRasterReply = { png: Uint8Array } | { error: string };
@@ -11,7 +12,7 @@ let active = 0;
 
 /** Rasterize off the request loop. Workers never load external SVG resources or system fonts. */
 export async function renderSvgPng(request: SvgRasterRequest): Promise<Uint8Array> {
-  if ((request.kind === "avatar" ? request.bytes.byteLength : request.text.length) > MAX_INPUT_BYTES) {
+  if ((request.kind === "text" ? request.text.length : request.bytes.byteLength) > MAX_INPUT_BYTES) {
     throw Error("SVG raster input exceeds the byte limit");
   }
   if (active >= MAX_ACTIVE) throw Error("SVG raster workers are busy");

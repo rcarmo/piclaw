@@ -16,6 +16,8 @@ import { fileURLToPath } from "url";
 import { WORKSPACE_DIR } from "../../../core/config.js";
 import { getMediaById } from "../../../db/media.js";
 import { createLogger, debugSuppressedError } from "../../../utils/logger.js";
+import { runRasterCodec } from "../../../utils/raster-codec.js";
+import { detectRasterFormat } from "../../../utils/raster-format.js";
 import { renderSvgPng } from "../../../utils/svg-raster.js";
 import { validatePublicHttpUrl } from "./url-safety.js";
 import { contentTypeForPath } from "../workspace/file-utils.js";
@@ -400,30 +402,13 @@ export async function buildAvatarResponse(kind: AvatarKind, source: string, req:
         const png = await renderSvgPng({ kind: "avatar", bytes, size: requestedSize, maskable });
         return new Response(new Uint8Array(png), { headers: { ...headers, "Content-Length": String(png.byteLength) } });
       }
-      const sharp = (await import("sharp")).default;
-      let pipeline = sharp(bytes).rotate();
-      if (requestedSize && maskable) {
-        const inner = Math.floor(requestedSize * 0.56); // Entire square fits inside the central 80%-diameter safe circle.
-        const inset = await pipeline.resize(inner, inner, { fit: "contain", background: "#ffffff" }).flatten({ background: "#ffffff" }).png().toBuffer();
-        pipeline = sharp({ create: { width: requestedSize, height: requestedSize, channels: 3, background: "#ffffff" } }).composite([{ input: inset, gravity: "centre" }]);
-      } else if (requestedSize) {
-        pipeline = pipeline.resize(requestedSize, requestedSize, {
-          fit: "cover",
-          position: "center",
-          withoutEnlargement: false,
-        });
-      }
-      if (wantsPng || requestedSize) {
-        const pngBuf = await pipeline.png().toBuffer();
-        return new Response(new Uint8Array(pngBuf), {
-          status: 200,
-          headers: {
-            "Content-Type": "image/png",
-            "Content-Length": String(pngBuf.byteLength),
-            "Cache-Control": "no-cache",
-          },
-        });
-      }
+      const input = detectRasterFormat(bytes);
+      if (!input) return null;
+      const result = await runRasterCodec({ action: "resize", bytes, input, maxPixels: 16_000_000,
+        format: "png", width: requestedSize ?? 16_384, height: requestedSize ?? 16_384,
+        fit: requestedSize ? (maskable ? "maskable" : "cover") : "inside" }, req.signal);
+      if (!result.bytes) return null;
+      return new Response(new Uint8Array(result.bytes), { headers: { ...headers, "Content-Length": String(result.bytes.byteLength) } });
     } catch (e) {
       // A requested PNG must never silently return a different image format.
       log.debug("Raster avatar transform unavailable", { err: e, requestedSize, requestedFormat });

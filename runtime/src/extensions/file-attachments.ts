@@ -20,6 +20,9 @@ import type {
 import { createMedia, getMediaById } from "../db.js";
 import { WORKSPACE_DIR, getWorkspaceDir } from "../core/config.js";
 import { AttachmentRegistry, getAttachmentRegistry } from "../agent-pool/attachments.js";
+import { runRasterCodec } from "../utils/raster-codec.js";
+import { detectRasterFormat, looksLikeSvg } from "../utils/raster-format.js";
+import { renderSvgPng } from "../utils/svg-raster.js";
 import { getChatJid } from "../core/chat-context.js";
 import { createLogger, debugSuppressedError } from "../utils/logger.js";
 import { pullRemoteFileForChat } from "./ssh-core.js";
@@ -236,11 +239,11 @@ async function executeReadAttachment(
         details: { id, filename, content_type: contentType, size, truncated: true },
       };
     }
-    // Validate and normalize the image using sharp before embedding.
+    // Validate and normalize the image before embedding.
     // This prevents corrupt or mismatched images from poisoning the session
     // with permanent 400 errors from the provider.
     const rawBuffer = Buffer.from(record.data);
-    const validated = await validateAndNormalizeImage(rawBuffer, contentType);
+    const validated = await validateAndNormalizeImage(rawBuffer);
     if (!validated.ok) {
       return {
         content: [{ type: "text", text: `Attachment ${filename} (${contentType}, ${formatBytes(size)}) failed image validation: ${validated.reason}. Use mode: "base64" to get the raw data instead.` }],
@@ -341,48 +344,24 @@ const ATTACHMENT_HINT = [
 /** MIME types Claude's API accepts for image content blocks. */
 const VALID_IMAGE_MIMES = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
 
-/**
- * Validate and optionally re-encode image data using sharp.
- *
- * Returns a safe { data, mimeType } pair ready for embedding, or an error.
- * If the image is already a valid supported format, it passes through unchanged.
- * If the image is a supported format but corrupt/mismatched, it attempts
- * re-encoding to JPEG as a safe fallback.
- */
+/** Validate the decoded image before passing it through to the model. */
 async function validateAndNormalizeImage(
   rawData: Buffer,
-  claimedMime: string,
 ): Promise<{ ok: true; data: Buffer; mimeType: string } | { ok: false; reason: string }> {
   try {
-    const sharp = (await import("sharp")).default;
-    const metadata = await sharp(rawData).metadata();
-    if (!metadata.format) {
-      return { ok: false, reason: "sharp could not detect image format" };
+    const input = detectRasterFormat(rawData);
+    const maxPixels = 16_000_000;
+    if (input && VALID_IMAGE_MIMES.has(`image/${input}`)) {
+      await runRasterCodec({ action: "validate", bytes: rawData, input, maxPixels });
+      return { ok: true, data: rawData, mimeType: `image/${input}` };
     }
-    const FORMAT_TO_MIME: Record<string, string> = {
-      jpeg: "image/jpeg",
-      png: "image/png",
-      gif: "image/gif",
-      webp: "image/webp",
-    };
-    const detectedMime = FORMAT_TO_MIME[metadata.format] ?? `image/${metadata.format}`;
-
-    // If detected format matches claimed and is in the valid set, pass through
-    if (detectedMime === claimedMime && VALID_IMAGE_MIMES.has(claimedMime)) {
-      return { ok: true, data: rawData, mimeType: claimedMime };
-    }
-
-    // If detected format is valid but doesn't match the claim, use the detected one
-    if (VALID_IMAGE_MIMES.has(detectedMime)) {
-      return { ok: true, data: rawData, mimeType: detectedMime };
-    }
-
-    // Unsupported format — re-encode to JPEG as a safe fallback
-    const converted = await sharp(rawData).jpeg({ quality: 90 }).toBuffer();
-    return { ok: true, data: converted, mimeType: "image/jpeg" };
+    const bytes = input ? rawData : looksLikeSvg(rawData) ? await renderSvgPng({ kind: "image", bytes: rawData, flatten: true }) : undefined;
+    if (!bytes) return { ok: false, reason: "Unknown raster format" };
+    const result = await runRasterCodec({ action: "resize", bytes, input: input ?? "png", format: "jpeg", width: 16_384, height: 16_384, maxPixels, quality: 90 });
+    if (!result.bytes) return { ok: false, reason: "Missing converted image" };
+    return { ok: true, data: Buffer.from(result.bytes), mimeType: "image/jpeg" };
   } catch (error) {
-    // sharp failed entirely — image is likely corrupt
-    return { ok: false, reason: error instanceof Error ? error.message : "image validation failed" };
+    return { ok: false, reason: error instanceof Error ? error.message : "Image validation failed" };
   }
 }
 
@@ -408,7 +387,7 @@ export function createFileAttachmentsExtension(registry: AttachmentRegistry = ge
               return { type: "text", text: `[Invalid image block removed: unsupported MIME ${mime}]` };
             }
             // Light sync validation: check that base64 data decodes to something
-            // with recognizable image magic bytes. Heavy validation via sharp
+            // with recognizable image magic bytes. Full validation
             // happens at ingest (read_attachment); this catches corruption that
             // slipped through or was introduced by manual session edits.
             const b64 = typeof block.data === "string" ? block.data : (typeof block.source?.data === "string" ? block.source.data : null);

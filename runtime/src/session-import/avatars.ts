@@ -2,6 +2,8 @@ import { closeSync, constants, fstatSync, linkSync, lstatSync, openSync, readSyn
 import { basename, dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { isIP } from 'node:net';
+import { runRasterCodec } from "../utils/raster-codec.js";
+import { detectRasterFormat } from "../utils/raster-format.js";
 import { pickString } from '../core/config-helpers.js';
 import { assertStillImageEnvelope, resizeBunStillImage, usesBunImagePreview } from '../utils/bun-image-preview.js';
 
@@ -63,10 +65,11 @@ async function rasterAvatar(bytes: Buffer, format: string, size: number): Promis
       const { data } = await resizeBunStillImage(bytes, size, size, { format: 'webp', lossless: true });
       return `data:image/webp;base64,${data.toString('base64')}`;
     }
-    const sharp = (await import('sharp')).default;
-    const output = await sharp(bytes, { limitInputPixels: 16_000_000 }).rotate()
-      .resize(size, size, { fit: 'inside', withoutEnlargement: true }).webp({ lossless: true }).toBuffer();
-    return `data:image/webp;base64,${output.toString('base64')}`;
+    const input = detectRasterFormat(bytes);
+    if (input !== format) return undefined;
+    const result = await runRasterCodec({ action: "resize", bytes, input, maxPixels: 16_000_000,
+      format: "webp", width: size, height: size, lossless: true });
+    return result.bytes && `data:image/webp;base64,${Buffer.from(result.bytes).toString("base64")}`;
   } catch { return undefined; }
 }
 

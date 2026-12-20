@@ -10,6 +10,7 @@ export type RasterCodecRequest = {
   height: number;
   quality?: number;
   lossless?: boolean;
+  fit?: "inside" | "cover" | "maskable";
 });
 export type RasterCodecResult = { width: number; height: number; frames: number; bytes?: Uint8Array };
 type Reply = { ok: true; result: RasterCodecResult } | { ok: false };

@@ -1,5 +1,5 @@
 /**
- * utils/image-processing.ts – Shared image processing utilities using sharp.
+ * utils/image-processing.ts – Shared image processing utilities.
  *
  * Provides resize, optimize, and format conversion helpers for avatars,
  * link preview images, and attachment thumbnails.
@@ -7,7 +7,9 @@
 
 import { assertStillImageEnvelope, encodeBunImagePreview, MAX_PREVIEW_PIXELS, resizeBunStillImage, usesBunImagePreview } from "./bun-image-preview.js";
 import { createLogger, debugSuppressedError } from "./logger.js";
-import type sharp from "sharp";
+import { runRasterCodec } from "./raster-codec.js";
+import { detectRasterFormat, looksLikeSvg } from "./raster-format.js";
+import { renderSvgPng } from "./svg-raster.js";
 
 const log = createLogger("utils.image-processing");
 
@@ -24,16 +26,6 @@ export interface ProcessedImage {
   mimeType: string;
   width: number;
   height: number;
-}
-
-let _sharp: typeof sharp | null = null;
-
-async function getSharp(): Promise<typeof sharp> {
-  if (_sharp) return _sharp;
-  const mod = await import("sharp");
-  // sharp uses `export = sharp` (CJS), so Bun/ESM interop puts it on .default
-  _sharp = (mod as unknown as { default: typeof sharp }).default ?? (mod as unknown as typeof sharp);
-  return _sharp;
 }
 
 /**
@@ -54,49 +46,20 @@ export async function resizeImage(
 
   try {
     const bytes = Buffer.isBuffer(input) ? input : Buffer.from(input);
-    // Existing callers without a decode limit historically handled large
-    // source images. Keep that path until we have a bounded large-image backend.
-    if (format === "webp" && usesBunImagePreview(bytes)) {
+    const maxPixels = limitInputPixels ?? MAX_PREVIEW_PIXELS;
+    if (usesBunImagePreview(bytes)) {
       assertStillImageEnvelope(bytes);
-      const maxPixels = limitInputPixels ?? MAX_PREVIEW_PIXELS;
-      if (limitInputPixels !== undefined) return await resizeBunStillImage(bytes, maxWidth, maxHeight, { format, quality, maxPixels });
-      const { width, height } = await new Bun.Image(bytes).metadata();
-      if (width * height <= maxPixels) return await resizeBunStillImage(bytes, maxWidth, maxHeight, { format, quality, maxPixels });
+      return await resizeBunStillImage(bytes, maxWidth, maxHeight, { format, quality, maxPixels });
     }
-    const sharp = await getSharp();
-    const pipeline = sharp(bytes, { limitInputPixels })
-      .rotate() // auto-rotate from EXIF
-      .resize(maxWidth, maxHeight, {
-        fit: "inside",
-        withoutEnlargement: true,
-      });
-
-    let output: Buffer;
-    let mimeType: string;
-
-    switch (format) {
-      case "jpeg":
-        output = await pipeline.jpeg({ quality, mozjpeg: true }).toBuffer();
-        mimeType = "image/jpeg";
-        break;
-      case "png":
-        output = await pipeline.png({ quality }).toBuffer();
-        mimeType = "image/png";
-        break;
-      case "webp":
-      default:
-        output = await pipeline.webp({ quality }).toBuffer();
-        mimeType = "image/webp";
-        break;
+    if (looksLikeSvg(bytes)) {
+      const png = await renderSvgPng({ kind: "image", bytes, width: maxWidth, height: maxHeight, flatten: format === "jpeg" });
+      return await resizeBunStillImage(png, maxWidth, maxHeight, { format, quality, maxPixels });
     }
-
-    const metadata = await sharp(output).metadata();
-    return {
-      data: output,
-      mimeType,
-      width: metadata.width ?? 0,
-      height: metadata.height ?? 0,
-    };
+    const detected = detectRasterFormat(bytes);
+    if (!detected) return null;
+    const result = await runRasterCodec({ action: "resize", bytes, input: detected, maxPixels, format, width: maxWidth, height: maxHeight, quality });
+    if (!result.bytes) return null;
+    return { data: Buffer.from(result.bytes), mimeType: `image/${format}`, width: result.width, height: result.height };
   } catch (error) {
     debugSuppressedError(log, "Image processing failed; returning null so caller can use the original.", error);
     return null;
@@ -155,8 +118,7 @@ export async function resizeWebpPreview(
   }
   try {
     if (usesBunImagePreview(input)) return await encodeBunImagePreview(input, width, height, quality);
-    // Keep previously supported uncommon formats on Sharp. A failed or
-    // oversized Bun decode must not be retried on an alternate decoder.
+    // A failed Bun decode is not retried on another decoder.
     return await resizeImage(input, { maxWidth: width, maxHeight: height, quality, limitInputPixels: MAX_PREVIEW_PIXELS });
   } catch (error) {
     debugSuppressedError(log, "Preview image processing failed; returning null.", error);

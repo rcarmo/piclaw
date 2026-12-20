@@ -1,5 +1,5 @@
 import {
-  ConfigurationFiles, MagickFormat, MagickGeometry, MagickImage, MagickImageCollection, MagickReadSettings,
+  AlphaAction, ConfigurationFiles, Gravity, MagickColors, MagickFormat, MagickGeometry, MagickImage, MagickImageCollection, MagickReadSettings,
   ResourceLimits, initializeImageMagick, type IMagickImage,
 } from "@imagemagick/magick-wasm";
 import { codecPath } from "./raster-codec-assets.mjs";
@@ -54,12 +54,25 @@ function validate(request: RasterCodecRequest): RasterCodecResult {
 function resize(request: Extract<RasterCodecRequest, { action: "resize" }>): RasterCodecResult {
   return withFrame(request, 0, image => {
     image.autoOrient();
-    const scale = Math.min(1, request.width / image.width, request.height / image.height);
+    const { width, height, fit } = request;
+    const inner = fit === "maskable" ? 0.56 : 1;
+    const x = Math.max(1, Math.floor(width * inner)) / image.width;
+    const y = Math.max(1, Math.floor(height * inner)) / image.height;
+    const scale = fit === "cover" ? Math.max(x, y) : fit === "maskable" ? Math.min(x, y) : Math.min(1, x, y);
     if (!Number.isFinite(scale) || scale <= 0) throw Error("Invalid raster target");
-    if (scale < 1) {
-      const geometry = new MagickGeometry(Math.max(1, Math.round(image.width * scale)), Math.max(1, Math.round(image.height * scale)));
+    const scaledWidth = Math.max(1, Math.round(image.width * scale));
+    const scaledHeight = Math.max(1, Math.round(image.height * scale));
+    if (scaledWidth * scaledHeight > request.maxPixels || (fit && fit !== "inside" && width * height > request.maxPixels)) throw Error("Raster target exceeds pixel budget");
+    if (scale !== 1) {
+      const geometry = new MagickGeometry(scaledWidth, scaledHeight);
       geometry.ignoreAspectRatio = true;
       image.resize(geometry);
+    }
+    if (fit === "cover") { image.crop(width, height, Gravity.Center); image.resetPage(); }
+    if (fit === "maskable") {
+      image.backgroundColor = MagickColors.White;
+      image.alpha(AlphaAction.Remove);
+      image.extent(new MagickGeometry(width, height), Gravity.Center, MagickColors.White);
     }
     image.strip();
     image.quality = request.quality ?? 80;
