@@ -46,4 +46,3 @@ export async function runRasterCodec(request: RasterCodecRequest, signal?: Abort
     } finally { abort.abort(); worker.terminate(); }
   } finally { active--; }
 }
-EOF
