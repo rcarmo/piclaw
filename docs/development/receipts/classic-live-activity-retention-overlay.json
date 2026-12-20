@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "sourceParent": "abf98ae5277a27182ae520c5fd1279a1421be119",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/sharp-retirement-retention-overlay.json",
+  "previousOverlaySha256": "9040c4a987cdeb805262e72c6c127e4fd30ecacc95eb7cb89e402d113d33a758",
+  "scope": "Let Classic cancel a live activity read when leaving the turn or reaching a deadline.",
+  "rows": [
+    {
+      "path": "runtime/web/src/api.ts",
+      "beforeSha256": "d0702441e3afd8fdd517c2a2849b56dc33c317a2f38bf04fc3d1177f0cf48112",
+      "afterSha256": "48689b77543a97e406b6390c3dae62177dd1ee4dda028871754cd30880d28cf1",
+      "purpose": "Pass the optional cancellation signal to the existing turn activity GET request."
+    }
+  ]
+}
