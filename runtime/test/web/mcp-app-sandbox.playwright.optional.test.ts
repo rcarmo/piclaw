@@ -123,8 +123,9 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) for (const al
     const app = page.frameLocator('iframe[title="MCP App"]').frameLocator('iframe[title="MCP App"]').locator('body[data-effect-denied=true][data-ping=ok]');
     await app.waitFor({ timeout: 8000 });
     expect(await page.evaluate(() => (window as any).fixturePacketIds)).toEqual(['bad-mode', 'denied-mode', 'link-policy', 'message-policy', 'context-policy', 'ping-barrier']);
-    expect(await page.locator('body').getAttribute('data-mcp-log-count')).toBe('64');
-    expect(await page.locator('body').getAttribute('data-mcp-log-level')).toBe('info');
+    const logMetadata=page.locator('[data-mcp-log-count="64"]');
+    await logMetadata.waitFor();
+    expect(await logMetadata.getAttribute('data-mcp-log-level')).toBe('info');
     expect(await page.locator('body').textContent()).not.toContain('private log payload');
     expect(await page.locator('body').textContent()).not.toContain('private');
     expect(await app.getAttribute('data-link-policy')).toBe('true');
