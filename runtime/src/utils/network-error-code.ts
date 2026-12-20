@@ -20,6 +20,7 @@ export function readSocketErrorCode(error: unknown): string | undefined {
     }
   } catch {
     // External error objects may be proxies. An unreadable code provides no evidence.
+    return undefined;
   }
   return undefined;
 }
