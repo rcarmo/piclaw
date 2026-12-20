@@ -5,7 +5,7 @@
  * link preview images, and attachment thumbnails.
  */
 
-import { encodeBunImagePreview, MAX_PREVIEW_PIXELS, usesBunImagePreview } from "./bun-image-preview.js";
+import { assertStillImageEnvelope, encodeBunImagePreview, MAX_PREVIEW_PIXELS, resizeBunStillImage, usesBunImagePreview } from "./bun-image-preview.js";
 import { createLogger, debugSuppressedError } from "./logger.js";
 import type sharp from "sharp";
 
@@ -53,8 +53,18 @@ export async function resizeImage(
   } = options;
 
   try {
+    const bytes = Buffer.isBuffer(input) ? input : Buffer.from(input);
+    // Existing callers without a decode limit historically handled large
+    // source images. Keep that path until we have a bounded large-image backend.
+    if (format === "webp" && usesBunImagePreview(bytes)) {
+      assertStillImageEnvelope(bytes);
+      const maxPixels = limitInputPixels ?? MAX_PREVIEW_PIXELS;
+      if (limitInputPixels !== undefined) return await resizeBunStillImage(bytes, maxWidth, maxHeight, { format, quality, maxPixels });
+      const { width, height } = await new Bun.Image(bytes).metadata();
+      if (width * height <= maxPixels) return await resizeBunStillImage(bytes, maxWidth, maxHeight, { format, quality, maxPixels });
+    }
     const sharp = await getSharp();
-    const pipeline = sharp(Buffer.from(input), { limitInputPixels })
+    const pipeline = sharp(bytes, { limitInputPixels })
       .rotate() // auto-rotate from EXIF
       .resize(maxWidth, maxHeight, {
         fit: "inside",
