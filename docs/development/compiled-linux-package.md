@@ -38,7 +38,7 @@ This selects files only; it does not revert database changes. Use a matching sto
 
 ## Installed AOT qualification
 
-The hosted Linux x64 job runs the installed archive in a disposable, loopback-only namespace without a source tree or system Bun. It forces a Code Mode timeout, executes a second QuickJS script, then installs, updates and removes two pinned releases of Editable Table across clean restarts of the same store. The synthetic provider checks whether the tool is advertised and consumes its real result; no credentials or external model are used. The job reports the archive, executable and companion manifest digests. This is coverage on Ubuntu 24.04, not qualification of the minimum CPU/glibc target or of all add-ons.
+The hosted Linux x64 job runs the installed archive in a disposable, loopback-only namespace without a source tree or system Bun. It forces a Code Mode timeout and executes a second QuickJS script. On the same store, it checks that the server rejects incompatible Editable Table 0.1.4, then loads and invokes 0.1.5, and stops offering the tool after removal. The synthetic provider checks whether the tool is advertised and consumes its real result; no credentials or external model are used. The job reports the archive, executable and companion manifest digests. This is coverage on Ubuntu 24.04, not qualification of the minimum CPU/glibc target or of all add-ons.
 
 ## Release limits
 

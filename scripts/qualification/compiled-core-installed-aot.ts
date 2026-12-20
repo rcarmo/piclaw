@@ -8,7 +8,6 @@ const cases: Record<string, { tool?: string; args?: object; receipt?: string }> 
   timeout: { tool: "codemode", args: { code: '// @options: {"timeout_ms": 1200}\nfor (;;) {}' }, receipt: "Script timed out:" },
   quickjs: { tool: "codemode", args: { code: 'text("installed-aot-" + String.fromCodePoint(0x2713));' }, receipt: "installed-aot-✓" },
   install: { tool: "editable_table", args: { markdown: "| Fruit | Count |\n| --- | --- |\n| Plum | 2 |" }, receipt: "Opened the editable table widget." },
-  update: { tool: "editable_table", args: { markdown: "| Fruit | Count |\n| --- | --- |\n| Apple | 3 |" }, receipt: "Opened the editable table widget." },
   remove: {},
 };
 const counts = new Map<string, number>();

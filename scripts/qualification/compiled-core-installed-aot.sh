@@ -27,9 +27,12 @@ probe_installed_aot() (
 
   set_run_base "$cwd" "$uid" "$gid"
   sql() { sqlite3 -readonly -cmd '.timeout 500' "$store" "$@"; }
+  launch() {
+    "${run_base[@]}" /tool/installed/piclaw --workspace /fixture/workspace --host 127.0.0.1 --port 18149 > "$cwd/$1.log" 2>&1 & app=$!
+  }
   start() {
     local phase=$1
-    "${run_base[@]}" /tool/installed/piclaw --workspace /fixture/workspace --host 127.0.0.1 --port 18149 > "$cwd/$phase.log" 2>&1 & app=$!
+    launch "$phase"
     for ((i=0;i<250;i++)); do
       kill -0 "$app" || return 1
       if grep -Fq '"operation":"start.listen"' "$cwd/$phase.log" && "${fetch[@]}" "$endpoint/" >/dev/null; then
@@ -77,21 +80,32 @@ probe_installed_aot() (
   turn quickjs
   stop
   install_addon 0.1.4 a39dd4d7f2a5c85d491abd2e165877b76e8a176f6273a1515bff99cc5f7955de
+  # The older release predates Core's synchronous summary contract. Assert the
+  # real compatibility failure, not a simulator or an ignored boot failure.
+  launch rejected
+  for ((i=0;i<200;i++)); do
+    if ! kill -0 "$app" 2>/dev/null; then break; fi
+    sleep .05
+  done
+  (( i < 200 ))
+  rejected_exit=0
+  wait "$app" || rejected_exit=$?
+  app=
+  [[ $rejected_exit == 1 ]]
+  grep -Fq 'Add-on tool requires a synchronous callSummary provider: editable_table' "$cwd/rejected.log"
+  if grep -Fq '"operation":"start.listen"' "$cwd/rejected.log"; then return 1; fi
+  install_addon 0.1.5 09a583f65b3dfcda801dff912dc04d41e77af51b6b7632648d8082c1806f20f2
   start install
   turn install
-  stop
-  install_addon 0.1.5 09a583f65b3dfcda801dff912dc04d41e77af51b6b7632648d8082c1806f20f2
-  start update
-  turn update
   stop
   rm -rf -- "$package_dir"
   start remove
   turn remove
   [[ $(sql 'PRAGMA integrity_check;') == ok && -z $(sql 'PRAGMA foreign_key_check;') ]]
   stop
-  jq -se '[.[].name] == ["none","timeout","timeout","quickjs","quickjs","install","install","update","update","remove"] and all(.[]; .passed)' "$cwd/provider.ndjson" >/dev/null
+  jq -se '[.[].name] == ["none","timeout","timeout","quickjs","quickjs","install","install","remove"] and all(.[]; .passed)' "$cwd/provider.ndjson" >/dev/null
   jq -n --arg executable "$(sha256sum "$release/bin/piclaw" | cut -d' ' -f1)" \
     --arg companion "$(sha256sum "$release/bin/piclaw-assets/manifest.json" | cut -d' ' -f1)" \
     --slurpfile provider "$cwd/provider.ndjson" \
-    '{executableSha256:$executable,companionManifestSha256:$companion,codeMode:{cancelled:true,executedAfterCancellation:true},editableTable:{before:false,installed:"0.1.4",updated:"0.1.5",afterRemoval:false},sameStore:true,integrity:"ok",provider:$provider}' > "$cwd/result.json"
+    '{executableSha256:$executable,companionManifestSha256:$companion,codeMode:{cancelled:true,executedAfterCancellation:true},editableTable:{before:false,incompatibleRejected:"0.1.4",installedAndInvoked:"0.1.5",afterRemoval:false},sameStore:true,integrity:"ok",provider:$provider}' > "$cwd/result.json"
 )
