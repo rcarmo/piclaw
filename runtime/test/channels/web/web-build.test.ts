@@ -1,4 +1,4 @@
-import { gzipSync } from "node:zlib";
+import { brotliDecompressSync, gunzipSync, gzipSync } from "node:zlib";
 /**
  * test/channels/web/web-build.test.ts – Build verification tests.
  *
@@ -74,6 +74,11 @@ test("build:web produces bundle assets", async () => {
 
   expect(existsSync(editorBundlePath)).toBe(true);
   expect(existsSync(editorMapPath)).toBe(true);
+  for (const asset of [appBundlePath, appCssPath, loginBundlePath, editorBundlePath, join(root, "extensions/viewers/editor/vendor/codemirror.js")]) {
+    const source = readFileSync(asset);
+    expect(gunzipSync(readFileSync(asset + ".gz")).equals(source), `${asset}.gz`).toBe(true);
+    expect(brotliDecompressSync(readFileSync(asset + ".br")).equals(source), `${asset}.br`).toBe(true);
+  }
 
   const startup = staticModules([appBundlePath]);
   const editorBundle = readFileSync(editorBundlePath, "utf8");
