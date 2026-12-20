@@ -163,3 +163,99 @@ jobs:
           name: portable-profile-receipts
           path: ${{ runner.temp }}/portable-profile-receipts
           if-no-files-found: ignore
+
+  image-release-profile:
+    name: Compare Sharp-free image routes against the supported release
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'refactor/pack-without-sharp' && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: version
+        run: echo "bun=$(tr -d '[:space:]' < BUN_VERSION)" >> "$GITHUB_OUTPUT"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ steps.version.outputs.bun }}
+      - uses: ./.github/actions/frozen-bun-install
+        with:
+          bun-version: ${{ steps.version.outputs.bun }}
+      - name: Build candidate archives and stage the published baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3-pil fd-find ripgrep
+          input="$RUNNER_TEMP/image-release-inputs"
+          out="$RUNNER_TEMP/image-release-profile"
+          mkdir -p "$out" "$input"/{supported,portable,jit,aot}
+          version="$(jq -r .version package.json)"
+          asset=piclaw-4.0.10-linux-x64-baseline.run
+          curl --fail --silent --show-error --location --max-time 120 \
+            "https://github.com/rcarmo/piclaw/releases/download/v4.0.10/$asset" -o "$input/supported/$asset"
+          printf '%s  %s\n' 1991cbeb633a6331729f49fbb1098fe90e0ff2abc824c1675e934d2fa1d752a5 "$input/supported/$asset" | sha256sum --strict -c -
+          chmod +x "$input/supported/$asset"
+          PICLAW_SKIP_BIN_LINK=1 "$input/supported/$asset" --install "$input/supported/install"
+          bun run build:web
+          bun run release:build-portable --bun-target linux-x64-baseline --output-dir "$input/portable"
+          PICLAW_SKIP_BIN_LINK=1 "$input/portable/piclaw-$version-linux-x64-baseline.run" --install "$input/portable/install"
+          for mode in jit aot; do
+            bun run release:build-portable --experimental-"$mode"-linux --output-dir "$input/$mode"
+            variant=compiled
+            if [[ "$mode" == aot ]]; then variant=compiled-aot; fi
+            (
+              cd "$input/$mode"
+              name="piclaw-$version-linux-x64-$variant"
+              sha256sum --strict -c "$name.tar.gz.sha256"
+              tar -xzf "$name.tar.gz"
+              bash "$name/install.sh" --install "$input/$mode/install"
+            )
+          done
+          for variant in portable jit aot; do
+            ! find -L "$input/$variant/install/current" \( -name sharp -o -name 'sharp*.node' -o -name 'libvips*' -o -path '*/@img/sharp-*' \) -print | grep . || exit 1
+          done
+          /usr/bin/python3 scripts/qualification/compiled-core-image-preview-fixtures.py prepare "$input/input"
+          {
+            git rev-parse HEAD
+            bun --version
+            getconf GNU_LIBC_VERSION
+            awk -F ': +' '/model name/ {print $2; exit}' /proc/cpuinfo
+            sha256sum "$input/"{supported,portable}/*.run "$input/"{jit,aot}/*.tar.gz "$input/input/transparent.png"
+            stat -c '%s %n' "$input/"{supported,portable}/*.run "$input/"{jit,aot}/*.tar.gz
+            for variant in supported portable jit aot; do du -sbL "$input/$variant/install/current"; done
+          } > "$out/provenance.txt"
+      - name: Profile matched image routes on isolated installs
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/image-release-profile"
+          sudo -n unshare --net bash -euc '
+            ip link set lo up
+            exec setpriv --reuid "$1" --regid "$2" --clear-groups --no-new-privs "$3" runtime/scripts/local-test-priority.ts -- "$3" scripts/qualification/compiled-core-image-profile.ts "$4" "$5"
+          ' bash "$(id -u)" "$(id -g)" "$(command -v bun)" "$RUNNER_TEMP/image-release-inputs" "$out" | tee "$out/samples.ndjson"
+          jq -se 'length == 24 and (group_by([.variant,.workload]) | length == 8 and all(length == 3))' "$out/samples.ndjson" >/dev/null
+          /usr/bin/python3 - "$out" <<'PY' | tee "$out/pixels.txt"
+          from pathlib import Path
+          from sys import argv
+          from PIL import Image
+          root = Path(argv[1])
+          for path in sorted(root.glob('*.png')):
+              with Image.open(path) as image:
+                  pixels = image.convert('RGBA')
+                  center = pixels.getpixel((image.width//2, image.height//2))
+                  corner = pixels.getpixel((0, 0))
+                  if path.stem.endswith('-agent'):
+                      assert center == (255, 165, 0, 255), (path, center)
+                  else:
+                      assert corner == (255, 255, 255, 255), (path, corner)
+                      assert pixels.getchannel('A').getextrema() == (255,255), path
+                  print(path.name, image.size, center, corner)
+          PY
+      - name: Preserve image release profile
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: image-release-profile
+          path: ${{ runner.temp }}/image-release-profile
+          if-no-files-found: warn
