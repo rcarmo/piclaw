@@ -12,9 +12,8 @@
 ### Worktrees
 
 - Use `git worktree add` for parallel work instead of switching branches in the main checkout
-- After merging a PR, remove the worktree (`git worktree remove <path>`) and confirm cleanup with `git worktree list`
-- Before starting new work, run `git worktree list` and prune any stale/orphaned worktrees (`git worktree prune`)
-- Never leave merged-branch worktrees lying around
+- After the remote confirms a PR landed, retain required receipts and check that its worktree is clean and unused. Run `git worktree remove <path>` without force and confirm with `git worktree list`. Escalate an unclean or shared worktree instead of removing it.
+- Before starting new work, review `git worktree list`. Use `git worktree prune --dry-run` before pruning registration records; do not prune missing mounts or another task’s worktree.
 
 ## Build and test
 
@@ -40,7 +39,7 @@
 - Make snapshots inherited `TMPDIR` as `PICLAW_INHERITED_TMPDIR` before exporting its project-scoped test temp path. It exports the selected base through recursive Make, plus project-scoped Bun, npm and XDG cache paths.
 - Preserve an explicit `PLAYWRIGHT_BROWSERS_PATH`; otherwise use the existing `/workspace/bin/pw-browsers` outside CI when present, or the project's `cache/ms-playwright`. Do not migrate or reinstall an existing browser installation to adopt this policy.
 - Make exports do not change the caller's shell. Direct Bun/Playwright commands must explicitly use the values printed by `make policy-config` and create needed scratch directories first.
-- Do not relocate source, credentials, curated data, published deliverables or service state. Preserve active artifacts; this policy does not authorise cleanup, permission changes or service restarts.
+- Clean up per-run scratch files at closeout. At least weekly and before a large build, review disk use under the paths printed by `make policy-config` and remove only stale, regenerable entries after checking that no build or test uses them. Preserve shared/live caches, credentials, service state, release assets, rollback and qualification evidence. Do not change permissions or restart services as part of cleanup.
 
 ### Local-first CI policy
 
@@ -73,6 +72,10 @@ Releases follow a two-phase tag workflow. **No release ships without passing UX 
 3. Publish invokes the reusable **Integration gate** for that exact immutable tag SHA; it must pass before Docker images are built.
 4. Publish release notes to GitHub Releases.
 5. Download the E2E report artifact from the `-ux` workflow run and **attach it as a release asset** (PDF or HTML).
+
+### Release profiling
+
+Before the final tag, profile the exact release candidate on disposable fixtures against the previous supported release. Follow the [release profiling runbook](docs/release.md#release-profiling); retain measurements and the regression decision with the release evidence.
 
 ### Tag routing summary
 
