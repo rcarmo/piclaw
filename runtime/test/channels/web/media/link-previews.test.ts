@@ -113,6 +113,61 @@ test("scheduleLinkPreviews stores metadata, caches image, and broadcasts update"
   }
 });
 
+test("fetchLinkPreview parses the bounded HTML prefix and cancels without waiting for EOF", async () => {
+  const { fetchLinkPreview } = await import("../../../../src/channels/web/media/link-previews.js");
+  const encoded = new TextEncoder().encode("<title>café</title>");
+  const split = encoded.indexOf(0xc3) + 1;
+  const chunks = [encoded.subarray(0, split), encoded.subarray(split), new Uint8Array(200_000)];
+  let pulls = 0;
+  let cancelled = false;
+  const body = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      const chunk = chunks[pulls++];
+      if (chunk) controller.enqueue(chunk);
+    },
+    cancel() { cancelled = true; },
+  }, { highWaterMark: 0 });
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(body, { headers: { "content-type": "text/html" } });
+  try {
+    expect(await fetchLinkPreview(`${TEST_PREVIEW_BASE_URL}/prefix`)).toMatchObject({ title: "café" });
+    expect(pulls).toBe(3);
+    expect(cancelled).toBe(true);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("fetchLinkPreview cancels an oversized image without a declared length and does not cache it", async () => {
+  const ws = getTestWorkspace();
+  restoreEnv = setEnv({ PICLAW_WORKSPACE: ws.workspace, PICLAW_STORE: ws.store, PICLAW_DATA: ws.data });
+  const db = await import("../../../../src/db.js");
+  db.initDatabase();
+  const { fetchLinkPreview } = await import("../../../../src/channels/web/media/link-previews.js");
+  const image = `${TEST_PREVIEW_BASE_URL}/oversized.png`;
+  let pulls = 0;
+  let cancelled = false;
+  const body = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (++pulls === 1) controller.enqueue(new Uint8Array(5 * 1024 * 1024));
+      if (pulls === 2) controller.enqueue(Uint8Array.of(1));
+    },
+    cancel() { cancelled = true; },
+  }, { highWaterMark: 0 });
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input: RequestInfo | URL) => String(input) === image
+    ? new Response(body, { headers: { "content-type": "image/png" } })
+    : new Response(`<meta property="og:image" content="${image}">`, { headers: { "content-type": "text/html" } });
+  try {
+    expect(await fetchLinkPreview(`${TEST_PREVIEW_BASE_URL}/oversized`)).toMatchObject({ image });
+    expect(pulls).toBe(2);
+    expect(cancelled).toBe(true);
+    expect(db.getLinkPreviewImageCache(image)).toBeFalsy();
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("fetchLinkPreview reuses cached image before expiry", async () => {
   const ws = getTestWorkspace();
   restoreEnv = setEnv({ PICLAW_WORKSPACE: ws.workspace, PICLAW_STORE: ws.store, PICLAW_DATA: ws.data });

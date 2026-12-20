@@ -120,7 +120,7 @@ describe("latent deterministic effect testing controls", () => {
 
     const rejected = new DelayedCompletion<never>();
     rejected.reject(new Error("disconnected"));
-    expect(rejected.promise).rejects.toThrow("disconnected");
+    await expect(rejected.promise).rejects.toThrow("disconnected");
   });
 
   test("trace recorder preserves ordered immutable call/results and rejects protected fields", () => {

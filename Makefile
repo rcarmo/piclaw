@@ -142,11 +142,6 @@ update-mermaid-vendor: ## Rebuild or upgrade Pele (set MERMAID_VERSION to an exa
 
 build-web: ## Build and verify web JS/CSS bundles (+ sourcemaps)
 	@bun run test:local --cwd runtime --env PICLAW_DB_IN_MEMORY=1 -- bun test --timeout $(WEB_BUILD_TEST_TIMEOUT_MS) ./test/channels/web/web-build.test.ts
-	@# Pre-compress static assets for faster first-request serving
-	@find runtime/web/static -type f \( -name '*.js' -o -name '*.mjs' -o -name '*.css' -o -name '*.json' -o -name '*.svg' -o -name '*.wasm' \) \
-		! -name '*.gz' ! -name '*.br' -size +1k \
-		-exec sh -c 'gzip -9 -k -f "$$1"' _ {} \;
-	@gzip -9 -k -f runtime/extensions/viewers/editor/vendor/codemirror.js
 	@bun run scripts/check-vendor-compressed.ts
 	@ls -lh \
 		runtime/web/static/classic/dist/app.bundle.js \

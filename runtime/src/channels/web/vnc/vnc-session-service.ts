@@ -495,6 +495,10 @@ export class VncSessionService {
     this.bridge.handleMessage(ws, message);
   }
 
+  handleDrain(ws: ServerWebSocket<VncSocketData>): void {
+    this.bridge.handleDrain(ws);
+  }
+
   /**
    * Detach a websocket client from the VNC bridge.
    * @param ws Connected websocket to remove.

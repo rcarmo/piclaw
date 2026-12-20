@@ -4,6 +4,8 @@ import type { ServerWebSocket } from "bun";
 import { createLogger, debugSuppressedError } from "../../../utils/logger.js";
 
 const log = createLogger("web.remote-display.bridge");
+const MAX_PENDING_BYTES = 2 * 1024 * 1024;
+const DRAIN_TIMEOUT_MS = 30_000;
 
 export interface RemoteDisplayBridgeConnectionRecord<TSocketData = unknown, TTarget = unknown> {
   owner: TSocketData;
@@ -32,6 +34,9 @@ export interface RemoteDisplayBridgeOptions<TSocketData = unknown, TTarget = unk
 interface RemoteDisplayBridgeInternalRecord<TSocketData = unknown, TTarget = unknown>
   extends RemoteDisplayBridgeConnectionRecord<TSocketData, TTarget> {
   handoffTimer: ReturnType<typeof setTimeout> | null;
+  drainTimer: ReturnType<typeof setTimeout> | null;
+  waitingForTcpDrain: boolean;
+  waitingForWebSocketDrain: boolean;
 }
 
 /**
@@ -75,6 +80,9 @@ export class WebSocketTcpBridge<TSocketData = unknown, TTarget = unknown> {
       handoffToken: null,
       handoffExpiresAt: null,
       handoffTimer: null,
+      drainTimer: null,
+      waitingForTcpDrain: false,
+      waitingForWebSocketDrain: false,
     };
     this.records.add(record);
     this.connections.set(ws, record);
@@ -85,7 +93,7 @@ export class WebSocketTcpBridge<TSocketData = unknown, TTarget = unknown> {
   prepareHandoff(record: RemoteDisplayBridgeConnectionRecord<TSocketData, TTarget>, token: string, ttlMs: number): boolean {
     const internal = this.asInternalRecord(record);
     const normalizedToken = String(token || "").trim();
-    if (!internal || !normalizedToken || !this.records.has(internal)) return false;
+    if (!internal || !normalizedToken || !this.records.has(internal) || internal.waitingForWebSocketDrain) return false;
 
     this.clearHandoff(internal);
     internal.handoffToken = normalizedToken;
@@ -124,14 +132,30 @@ export class WebSocketTcpBridge<TSocketData = unknown, TTarget = unknown> {
       if (!message.trim()) return;
       const handled = this.options.handleControlMessage?.(ws, message, record) || false;
       if (handled) return;
-      record.bytesOut += Buffer.byteLength(message);
-      record.socket.write(message);
-      return;
     }
 
-    const chunk = Buffer.isBuffer(message) ? message : Buffer.from(message);
-    record.bytesOut += chunk.byteLength;
-    record.socket.write(chunk);
+    const chunk = typeof message === "string" || Buffer.isBuffer(message) ? message : Buffer.from(message);
+    const size = typeof chunk === "string" ? Buffer.byteLength(chunk) : chunk.byteLength;
+    // Bun can still deliver frames already read before pause(). Never let them
+    // grow the TCP queue beyond the cap, and never retry a queued write.
+    if (record.socket.writableLength + size > MAX_PENDING_BYTES) {
+      this.closeSlowConnection(record);
+      return;
+    }
+    record.bytesOut += size;
+    if (!record.socket.write(chunk) && !record.waitingForTcpDrain) {
+      record.waitingForTcpDrain = true;
+      ws.pause();
+      this.updateDrainTimer(record);
+    }
+  }
+
+  handleDrain(ws: ServerWebSocket<TSocketData>): void {
+    const record = this.connections.get(ws);
+    if (!record?.waitingForWebSocketDrain) return;
+    record.waitingForWebSocketDrain = false;
+    this.updateDrainTimer(record);
+    record.socket.resume();
   }
 
   detachClient(ws: ServerWebSocket<TSocketData>): void {
@@ -157,16 +181,37 @@ export class WebSocketTcpBridge<TSocketData = unknown, TTarget = unknown> {
       this.options.onConnect?.(activeWs, target, record);
     });
 
+    socket.on("drain", () => {
+      if (!record.waitingForTcpDrain) return;
+      record.waitingForTcpDrain = false;
+      this.updateDrainTimer(record);
+      record.ws?.resume();
+    });
+
     socket.on("data", (chunk) => {
-      record.bytesIn += typeof chunk === "string" ? Buffer.byteLength(chunk) : chunk.byteLength;
+      const ws = record.ws;
+      if (!ws) return;
+      const size = typeof chunk === "string" ? Buffer.byteLength(chunk) : chunk.byteLength;
+      if (!size) return;
+      if (ws.getBufferedAmount() + size > MAX_PENDING_BYTES) {
+        this.closeSlowConnection(record);
+        return;
+      }
+      record.bytesIn += size;
       try {
-        record.ws?.send(chunk);
+        const sent = ws.send(chunk);
+        if (sent === 0) this.closeSlowConnection(record); // Already dropped by Bun.
+        else if (sent < 0 && !record.waitingForWebSocketDrain) {
+          record.waitingForWebSocketDrain = true; // Bun has already queued the frame.
+          socket.pause();
+          this.updateDrainTimer(record);
+        }
       } catch (err) {
         debugSuppressedError(log, "Failed to forward remote-display bytes to the browser websocket.", err, {
           operation: "remote_display_bridge.socket_data.send",
           createdAt: record.createdAt,
-          handoffToken: record.handoffToken,
         });
+        this.closeSlowConnection(record);
       }
     });
 
@@ -206,7 +251,33 @@ export class WebSocketTcpBridge<TSocketData = unknown, TTarget = unknown> {
     });
   }
 
+  private updateDrainTimer(record: RemoteDisplayBridgeInternalRecord<TSocketData, TTarget>): void {
+    if (!record.waitingForTcpDrain && !record.waitingForWebSocketDrain) {
+      if (record.drainTimer) clearTimeout(record.drainTimer);
+      record.drainTimer = null;
+    } else if (!record.drainTimer) {
+      record.drainTimer = setTimeout(() => this.closeSlowConnection(record), DRAIN_TIMEOUT_MS);
+      record.drainTimer.unref?.();
+    }
+  }
+
+  private closeSlowConnection(record: RemoteDisplayBridgeInternalRecord<TSocketData, TTarget>): void {
+    const ws = record.ws;
+    this.closeRecord(record);
+    try {
+      ws?.close(1013, "Remote display connection could not keep up.");
+    } catch (err) {
+      debugSuppressedError(log, "Failed to close stalled remote display websocket.", err);
+    }
+  }
+
   private bindClient(record: RemoteDisplayBridgeInternalRecord<TSocketData, TTarget>, ws: ServerWebSocket<TSocketData>): void {
+    // Data already queued on a stalled browser socket cannot move to another tab.
+    if (record.waitingForWebSocketDrain) {
+      this.clearHandoff(record);
+      ws.close(1013, "Wait for the other remote display tab to catch up.");
+      return;
+    }
     const previousWs = record.ws;
     if (previousWs && previousWs !== ws) {
       this.connections.delete(previousWs);
@@ -224,7 +295,9 @@ export class WebSocketTcpBridge<TSocketData = unknown, TTarget = unknown> {
     record.ws = ws;
     this.connections.set(ws, record);
     this.clearHandoff(record);
+    if (record.waitingForTcpDrain) ws.pause();
     this.options.onConnect?.(ws, record.target, record);
+    record.socket.resume();
   }
 
   private clearHandoff(record: RemoteDisplayBridgeInternalRecord<TSocketData, TTarget>): void {
@@ -246,10 +319,9 @@ export class WebSocketTcpBridge<TSocketData = unknown, TTarget = unknown> {
     if (record.ws === ws) {
       record.ws = null;
     }
-    if (record.handoffToken) {
-      if (closeSocket && !record.socket.destroyed) {
-        // keep the socket alive while waiting for the replacement client
-      }
+    if (record.handoffToken && !record.waitingForWebSocketDrain && !record.socket.destroyed) {
+      // Let TCP retain unread bytes until the replacement client is attached.
+      record.socket.pause();
       return;
     }
     this.closeRecord(record, closeSocket);
@@ -258,6 +330,9 @@ export class WebSocketTcpBridge<TSocketData = unknown, TTarget = unknown> {
   private closeRecord(record: RemoteDisplayBridgeInternalRecord<TSocketData, TTarget>, closeSocket = true): void {
     if (!this.records.has(record)) return;
     this.records.delete(record);
+    record.waitingForTcpDrain = false;
+    record.waitingForWebSocketDrain = false;
+    this.updateDrainTimer(record);
     if (record.ws) {
       this.connections.delete(record.ws);
       record.ws = null;

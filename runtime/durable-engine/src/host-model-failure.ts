@@ -1,6 +1,7 @@
 import { isRetryableAssistantError, type AssistantMessage } from "@earendil-works/pi-ai";
 import { isProxy } from "node:util/types";
 import { CREDENTIAL_STORAGE_FULL_MESSAGE } from "../../src/agent-pool/credential-storage-full.js";
+import { readSocketErrorCode } from "../../src/utils/network-error-code.js";
 const phases = ["validation", "source", "admission", "provider", "conversion", "accounting"] as const;
 const categories = ["aborted", "timeout", "authentication", "rate_limit", "quota", "budget", "context_limit", "transport", "unavailable", "goal_lifecycle", "scheduled_source_lost", "message_source_lost", "source_integrity", "local_disk_full", "unknown"] as const;
 export type ModelFailurePhase = typeof phases[number];
@@ -70,13 +71,15 @@ export function classifyModelFailure(phase: ModelFailurePhase, error: unknown): 
   if (typeof status === "string" && /^[45]\d\d$/.test(status)) status = Number(status);
   if (status === undefined) status = Number(text.match(/\bHTTP\s*:?\s*([45]\d\d)\b/i)?.[1]);
   const httpStatus = typeof status === "number" && Number.isInteger(status) && status >= 400 && status <= 599 ? status : undefined;
+  const socketCode = phase === "provider" ? readSocketErrorCode(error) : undefined;
   const category = /\baborted\b/i.test(text) ? "aborted"
     : /GoUsageLimitError|FreeUsageLimitError|monthly usage limit reached|(?:ChatGPT|Codex) usage limit|usage_limit_reached|available balance|insufficient_quota|out of budget|quota exceeded|billing|subscription_sharing_(?:workplace_individual_)?usage_limit_exceeded/i.test(text) ? "quota"
     : httpStatus === 401 || httpStatus === 403 || /unauthori[sz]ed|authentication|invalid.api.key|not logged in/i.test(text) ? "authentication"
     : httpStatus === 408 || httpStatus === 504 || /timed?\s*out|timeout|ETIMEDOUT/i.test(text) ? "timeout"
     : httpStatus === 429 || /rate.?limit|too many requests/i.test(text) ? "rate_limit"
     : httpStatus === 413 || /context.length|context.window|maximum context|too many tokens|prompt (?:is )?too long/i.test(text) ? "context_limit"
-    : /ECONNRESET|ECONNREFUSED|ENOTFOUND|fetch failed|socket|connection.*(?:closed|reset)/i.test(text) ? "transport"
+    : socketCode === "ENODATA" && httpStatus === undefined ? "unknown"
+    : (socketCode !== undefined && socketCode !== "ENODATA") || /ECONNRESET|ECONNREFUSED|ENOTFOUND|fetch failed|socket|connection.*(?:closed|reset)/i.test(text) ? "transport"
     : httpStatus !== undefined && isRetryableAssistantError({ stopReason: "error", errorMessage: "HTTP " + httpStatus } as AssistantMessage) ? "unavailable"
     // Reuse the pinned SDK's transient wording, but never let incidental numeric
     // identifiers match its broad bare-HTTP-code alternatives.

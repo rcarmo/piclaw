@@ -5,6 +5,15 @@ import { classifyModelFailure, modelFailureDetail, modelFailureNotice, parseMode
 import { isRetryableAssistantError, isContextOverflow } from "../../runtime/durable-engine/qualification/ai.ts";
 
 const secret = "SYNTHETIC-PRIVATE-CREDENTIAL";
+
+test("provider errors classify wrapped socket codes without depending on Bun's wording", () => {
+  for (const code of ["ENETUNREACH", "EHOSTUNREACH"]) {
+    expect(classifyModelFailure("provider", new Error("request failed", { cause: { code } })))
+      .toEqual({ phase: "provider", category: "transport" });
+  }
+  expect(classifyModelFailure("provider", new TypeError("fetch failed", { cause: { code: "ENODATA" } })))
+    .toEqual({ phase: "provider", category: "unknown" });
+});
 test('host compaction failure: exact SDK wrapper preserves bounded host evidence without accepting arbitrary nesting',()=>{
   const failure={phase:'conversion' as const,category:'unknown' as const,evidenceId:'b7e94df0-a012-40da-b950-29b1c1b0999b'};
   const detail=modelFailureDetail(failure),prefix='Compaction failed: Summarization failed: ';

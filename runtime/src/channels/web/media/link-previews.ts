@@ -46,9 +46,41 @@ const log = createLogger("web.link-previews");
 
 const MAX_URLS = 3;
 const FETCH_TIMEOUT_MS = 8000;
-const MAX_HTML_CHARS = 200_000;
+const MAX_PREVIEW_HTML_BYTES = 200_000;
 const PREVIEW_IMAGE_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_PREVIEW_IMAGE_BYTES = 5 * 1024 * 1024;
+
+/** Read decoded bytes before buffering them. HTML can use a prefix; images need EOF. */
+async function readPreviewBody(response: Response, limit: number, prefix: boolean): Promise<Uint8Array | null> {
+  if (!response.body) return null;
+  const reader = response.body.getReader();
+  let bytes = new Uint8Array(0);
+  let length = 0;
+  let ended = false;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) { ended = true; break; }
+      if (!value.byteLength) continue;
+      const remaining = limit - length;
+      if (!prefix && value.byteLength > remaining) return null;
+      const count = Math.min(value.byteLength, remaining);
+      if (length + count > bytes.byteLength) {
+        const expanded = new Uint8Array(Math.min(limit, Math.max(length + count, 4096, bytes.byteLength * 2)));
+        expanded.set(bytes.subarray(0, length));
+        bytes = expanded;
+      }
+      bytes.set(value.subarray(0, count), length);
+      length += count;
+      if (prefix && length === limit) break;
+    }
+    return bytes.subarray(0, length);
+  } finally {
+    // Do not wait on cancellation: a stream's underlying cleanup can stall.
+    if (!ended) void reader.cancel().catch(() => undefined);
+    reader.releaseLock();
+  }
+}
 
 const URL_REGEX = /https?:\/\/[\w\d#%/.:?@\[\]-]+/gi;
 const BLOCKED_HOSTNAMES = new Set([
@@ -319,16 +351,15 @@ async function cachePreviewImage(imageUrl: string): Promise<string | undefined> 
       },
       signal: controller.signal,
     });
-    if (!response.ok) return undefined;
-
     const contentType = (response.headers.get("content-type") || "").toLowerCase();
-    if (!contentType.startsWith("image/")) return undefined;
-
     const declaredLength = Number(response.headers.get("content-length") || "0");
-    if (Number.isFinite(declaredLength) && declaredLength > MAX_PREVIEW_IMAGE_BYTES) return undefined;
+    if (!response.ok || !contentType.startsWith("image/") || declaredLength > MAX_PREVIEW_IMAGE_BYTES) {
+      void response.body?.cancel().catch(() => undefined);
+      return undefined;
+    }
 
-    const rawBytes = new Uint8Array(await response.arrayBuffer());
-    if (rawBytes.byteLength === 0 || rawBytes.byteLength > MAX_PREVIEW_IMAGE_BYTES) return undefined;
+    const rawBytes = await readPreviewBody(response, MAX_PREVIEW_IMAGE_BYTES, false);
+    if (!rawBytes?.byteLength) return undefined;
 
     // Optimize the OG image: resize to timeline-friendly dimensions and convert to WebP.
     let bytes = rawBytes;
@@ -392,12 +423,13 @@ export async function fetchLinkPreview(url: string): Promise<LinkPreview | null>
       },
       signal: controller.signal,
     });
-    if (!res.ok) return null;
-
     const contentType = res.headers.get("content-type") || "";
-    if (!contentType.includes("text/html")) return null;
+    if (!res.ok || !contentType.includes("text/html")) {
+      void res.body?.cancel().catch(() => undefined);
+      return null;
+    }
 
-    const html = (await res.text()).slice(0, MAX_HTML_CHARS);
+    const html = new TextDecoder().decode(await readPreviewBody(res, MAX_PREVIEW_HTML_BYTES, true) ?? undefined);
     const titleRaw =
       extractMetaContent(html, "og:title") ||
       extractMetaContent(html, "twitter:title") ||

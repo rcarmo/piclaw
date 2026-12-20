@@ -1,7 +1,7 @@
 import './src/test-guard.js';
 import {expect,test,spyOn} from 'bun:test';
 import {Database} from 'bun:sqlite';
-import {connectMcpHttp} from '../../runtime/durable-engine/src/mcp/client.ts';
+import {connectMcpHttp,mcpFailure,retryableMcpFailure} from '../../runtime/durable-engine/src/mcp/client.ts';
 import {createMcpAuthority} from '../../runtime/durable-engine/src/mcp/authority.ts';
 import {createMcpRuntime} from '../../runtime/durable-engine/src/mcp/runtime.ts';
 import {McpConnectionStore} from '../../runtime/durable-engine/src/mcp/connections.ts';
@@ -31,6 +31,36 @@ test('current native HTTP sends require source authority and retain endpoint con
   revoked=true;await expect(authority.invoke({} as never,context,()=>connected.client.callTool('echo',{message:'FORBIDDEN'}))).rejects.toThrow();expect(calls).toBe(1);
  }finally{await authority.cleanup(()=>connected.client.close());restore();}
 });
+test('MCP setup recognizes wrapped socket codes without retrying uncertain cleanup', () => {
+  const unreachable = new Error('PRIVATE FIXTURE', { cause: { code: 'ENETUNREACH' } });
+  expect(retryableMcpFailure(unreachable)).toBe(true);
+  expect(mcpFailure(unreachable)).toBe('The MCP server is unreachable. Check the network connection.');
+  const noAddress = new TypeError('fetch failed', { cause: { code: 'ENODATA' } });
+  expect(retryableMcpFailure(noAddress)).toBe(false);
+  expect(mcpFailure(noAddress)).toContain('DNS returned no address');
+  expect(retryableMcpFailure(new AggregateError([unreachable], 'MCP HTTP startup cleanup uncertain', { cause: unreachable }))).toBe(false);
+});
+
+test('current native HTTP does not resend a tool call when its response fails', async () => {
+  let calls = 0;
+  const restore = endpoint(async () => {
+    calls++;
+    throw new Error('request outcome unknown', { cause: { code: 'ECONNRESET' } });
+  });
+  const authority = createMcpAuthority({ assertOwner() {}, assertConnection() {}, captureSource: async () => () => {} });
+  try {
+    const connected = await connectMcpHttp(config, fetch, undefined, undefined, authority);
+    try {
+      await expect(authority.invoke({} as never, context, () => connected.client.callTool('echo', { message: 'one attempt' }))).rejects.toThrow();
+      expect(calls).toBe(1);
+    } finally {
+      await authority.cleanup(() => connected.client.close());
+    }
+  } finally {
+    restore();
+  }
+});
+
 test('stateless HTTP discovery retains endpoint and tool invocation authority', async () => {
   const methods: string[] = [];
   const authority = createMcpAuthority({ assertOwner() {}, assertConnection() {}, captureSource: async () => () => {} });
