@@ -28,6 +28,13 @@ const noop = () => {},
   empty = async () => ({});
 let calls = 0;
 window.fetch = (async () => Response.json({})) as typeof fetch;
+const getModels = async () => {
+  calls++;
+  if (failed) throw Error("fixture unavailable");
+  const value = structuredClone(model);
+  if (blocked) await new Promise<void>((r) => pending.push(r));
+  return value;
+};
 function Fixture() {
   const [chat, setChat] = useState("web:a"),
     [active, setActive] = useState(null),
@@ -55,13 +62,7 @@ function Fixture() {
     sidebarWidthRef: width,
     appShellRef: shell,
     // Deliberately fresh callback references test same-chat rerender resilience.
-    getAgentModels: async () => {
-      calls++;
-      if (failed) throw Error("fixture unavailable");
-      const value = structuredClone(model);
-      if (blocked) await new Promise<void>((r) => pending.push(r));
-      return value;
-    },
+    getAgentModels: getModels,
     getAgentContext: async () => structuredClone(context),
     getActiveChatAgents: empty,
     getChatBranches: empty,
@@ -119,6 +120,7 @@ function Fixture() {
       contextUsage=${ctx}
       activeChatAgents=${[]}
       capabilities=${{ speech: false, attachmentButton: false, cameraButton: false, locationButton: false, notifications: false, modelPicker: true, commandReference: false }}
+      services=${{ getAgentModels: getModels, fetchCommands: async () => ({ commands: [] }) }}
       onSubmit=${async () => true}
     />`;
 }
