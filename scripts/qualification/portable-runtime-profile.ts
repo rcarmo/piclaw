@@ -124,10 +124,12 @@ try {
         await Promise.all([tab.goto(site), sse]);
         connected = await idle();
       } finally { await tab.close(); }
+      const loadTicks = stats(app!.pid).ticks;
       const loadStart = performance.now();
       const turnMs: number[] = [];
       for (let n = 1; n <= turns; n++) turnMs.push(await turn(`load${n}`));
       const loadElapsedMs = performance.now() - loadStart;
+      const loadCpuPct = (stats(app!.pid).ticks - loadTicks) * 100_000 / hz / loadElapsedMs;
       await turn("timeout");
       const codeModeTurnMs = await turn("quickjs");
       await stop();
@@ -153,7 +155,7 @@ try {
       const receipts = readJsonLines(join(scratch, "provider.ndjson"));
       if (receipts.length !== turns + 8 || receipts.some(row => row.passed !== true) || receipts.slice(beforeReopen).map(row => row.name).join(",") !== "install,install,remove") throw Error("Unexpected provider replay or missing parity evidence");
       const row = { variant, pair: pair + 1, startMs, firstTurnMs, startupPeakKiB, idleCpuPct: quiet.cpuPct, idleRssKiB: quiet.rssKiB, classicIdleCpuPct: connected.cpuPct, classicIdleRssKiB: connected.rssKiB,
-        turnMedianMs: median(turnMs), turnMaxMs: Math.max(...turnMs), turnsPerSecond: turns * 1000 / loadElapsedMs, codeModeTurnMs, parity: "passed" };
+        loadCpuPct, turnMedianMs: median(turnMs), turnMaxMs: Math.max(...turnMs), turnsPerSecond: turns * 1000 / loadElapsedMs, codeModeTurnMs, parity: "passed" };
       rows.push(row);
       console.log(JSON.stringify(row));
     } finally {
