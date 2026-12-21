@@ -14,6 +14,8 @@ on:
       - 'package.json'
       - 'bun.lock'
       - 'patches/**'
+      - 'qualification/native/provenance*.json'
+      - 'qualification/native/src/provenance.ts'
       - 'entrypoint.sh'
       - 'supervisor/**'
       - 'scripts/docker/**'

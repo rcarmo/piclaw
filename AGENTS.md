@@ -69,7 +69,7 @@ Releases follow a two-phase tag workflow. **No release ships without passing UX 
 
 1. Once the `-ux` tag is green, push the final release tag: `v<version>` (e.g. `v2.3.0`).
 2. This tag triggers **Publish Docker images**, but not the **CI** or **E2E Tests** workflows.
-3. Publish invokes the reusable **Integration gate** for that exact immutable tag SHA; it must pass before Docker images are built.
+3. Publish builds and smoke-tests both Docker images by digest, then runs the reusable **Integration gate** against the exact tag SHA and qualifies all five AOT archives. The versioned and `latest` image manifests wait for all these gates.
 4. Publish release notes to GitHub Releases.
 5. Download the E2E report artifact from the `-ux` workflow run and **attach it as a release asset** (PDF or HTML).
 

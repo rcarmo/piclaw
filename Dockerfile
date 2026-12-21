@@ -78,6 +78,9 @@ COPY --chown=agent:agent docs/install-from-repo.md /home/agent/piclaw/docs/insta
 COPY --chown=agent:agent runtime/ /home/agent/piclaw/runtime/
 COPY --chown=agent:agent skel/ /home/agent/piclaw/skel/
 RUN /tmp/build-piclaw-package.sh
+# Bind compiled identity to the checked-in SDK inventory and overlay receipts.
+COPY --chown=agent:agent qualification/native/src/provenance.ts /home/agent/piclaw/qualification/native/src/provenance.ts
+COPY --chown=agent:agent qualification/native/provenance*.json /home/agent/piclaw/qualification/native/
 ENV PICLAW_REPO=/home/agent/piclaw PICLAW_AOT_OUT=/home/agent/piclaw-aot DIP_VERSION=${DIP_VERSION}
 RUN /tmp/build-aot-tools.sh
 RUN rm -rf /home/agent/piclaw /home/agent/.cache /home/agent/.bun && \
