@@ -16,6 +16,12 @@ function buildTerminalFonts() {
   );
 }
 
+test("terminal font vendor extraction uses Bun instead of a host unzip executable", () => {
+  const source = readFileSync(join(runtimeRoot, "scripts/vendor-firacode-nerd-font.ts"), "utf8");
+  expect(source).toContain("new Bun.Archive");
+  expect(source).not.toContain('Bun.spawnSync(["unzip"');
+});
+
 test("terminal font workflow vendors FiraCode Nerd Font Mono with metadata", () => {
   const proc = buildTerminalFonts();
   if (proc.exitCode !== 0) {

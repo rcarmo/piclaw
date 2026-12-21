@@ -39,7 +39,7 @@ if [[ $1 == --install ]]; then
     stage=$(mktemp -d -- "$releases/.stage.XXXXXX")
     cp -a -- "$source_dir/." "$stage/"
     verify "$stage"
-    chmod 755 -- "$stage"
+    chmod 755 "$stage"
     mv -- "$stage" "$dest"
     stage=
   fi
