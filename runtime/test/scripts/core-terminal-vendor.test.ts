@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { matchesVendoredChecksum } from "../../scripts/vendor-xterm.js";
 
 const repoRoot = join(import.meta.dir, "../../..");
 const vendorDir = join(repoRoot, "runtime/web/static/common/js/vendor");
@@ -37,6 +38,17 @@ test("core terminal vendors xterm assets", () => {
   expect(pane).toContain("translateKittyGraphicsOutput");
   expect(pane).not.toContain("ghostty-web.js");
   expect(pane).not.toContain("ghostty-vt.wasm");
+});
+
+test("xterm checksum verification tolerates only Windows CRLF checkout conversion", () => {
+  const xterm = readFileSync(join(xtermDir, "xterm.mjs"));
+  const expected = createHash("sha256").update(xterm).digest("hex");
+  expect(matchesVendoredChecksum(xterm, expected)).toBe(true);
+  expect(matchesVendoredChecksum(Buffer.from(xterm.toString("utf8").replaceAll("\n", "\r\n")), expected)).toBe(true);
+  expect(matchesVendoredChecksum(Buffer.from(xterm.toString("utf8") + "\ncorrupt"), expected)).toBe(false);
+
+  const attributes = readFileSync(join(repoRoot, ".gitattributes"), "utf8");
+  expect(attributes).toContain("/runtime/web/static/common/js/vendor/xterm/** -text");
 });
 
 test("xterm vendor manifest pins registry integrity and every output checksum", () => {

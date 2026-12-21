@@ -3,3 +3,7 @@
 
 # Preserve the upstream image codec redistribution notice verbatim.
 /runtime/src/utils/raster-codec-notices/NOTICE -text whitespace=-blank-at-eol,-blank-at-eof
+
+# Vendored xterm assets are hashed as registry bytes. Never rewrite their
+# line endings during a Windows checkout.
+/runtime/web/static/common/js/vendor/xterm/** -text
