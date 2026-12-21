@@ -14,7 +14,7 @@ The web UI supports English, Simplified Chinese and Japanese, with desktop and m
 
 | Method | Use it for |
 |---|---|
-| [Docker](#quick-start-with-docker) | Recommended deployment; includes AOT PiClaw, `imgcat` and `dip` |
+| [Docker](#quick-start-with-docker) | Recommended deployment; includes Bun, AOT PiClaw, `imgcat` and `dip` |
 | [AOT release](docs/getting-started.md#aot-releases) | Docker-free Linux, Apple Silicon macOS or Windows server executable |
 | [Bun repository install](docs/install-from-repo.md) | Development/tagged install using an existing Bun installation |
 | [Source build](docs/development.md) | Development and local testing |

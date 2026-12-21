@@ -54,7 +54,7 @@ case "$1" in
   run)
     if [ "$2" = --rm ]; then
       if [ "$SCENARIO" = binary ]; then exit 23; fi
-      printf '1.4.2\\nrestic 0.18.1\\n0.1.2\\n=== Piclaw AOT verification ===\\n=== imgcat ===\\n=== dip ===\\n=== Retired CLI checks ===\\n'
+      printf '1.5.0\\n1.4.2\\nrestic 0.18.1\\n0.1.2\\n=== Piclaw AOT verification ===\\n=== imgcat ===\\n=== dip ===\\n=== Retired CLI checks ===\\n'
     else echo container-id; fi ;;
   volume) if [ "$2" = create ]; then echo test-volume; fi ;;
   port) echo 127.0.0.1:12345 ;;
@@ -70,7 +70,7 @@ esac
       chmodSync(join(dir, "bun"), 0o755);
       const result = Bun.spawnSync(["make", "-C", root, "publish-smoke",
         "IMAGE_REF=example/image@sha256:test", "PLATFORM=linux/amd64",
-        "EXPECTED_PICLAW_VERSION=1.4.2", "EXPECTED_RESTIC_VERSION=0.18.1", "EXPECTED_DIP_VERSION=0.1.2"], {
+        "EXPECTED_PICLAW_VERSION=1.4.2", "EXPECTED_RESTIC_VERSION=0.18.1", "EXPECTED_DIP_VERSION=0.1.2", "EXPECTED_BUN_VERSION=1.5.0"], {
         env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, CI: "true", RUNNER_TEMP: dir, CACHE_TMP_BASE: "", TMPDIR: dir, CALL_LOG: log, SCENARIO: scenario },
         stdout: "pipe", stderr: "pipe", timeout: 40000,
       });

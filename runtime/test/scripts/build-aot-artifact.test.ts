@@ -33,11 +33,12 @@ test("AOT builder pins the exact Bun target and includes platform installers", (
   expect(unixInstaller).not.toContain("chmod 755 --");
 });
 
-test("AOT container composition is pinned and excludes JIT tools", () => {
+test("AOT container composition is pinned and includes only Bun beside the AOT executables", () => {
   const dockerfile = readFileSync(join(root, "Dockerfile"), "utf8");
   const builder = readFileSync(join(root, "scripts/docker/build-aot-tools.sh"), "utf8");
   expect(dockerfile).toContain("/opt/piclaw-aot/bin/");
-  expect(dockerfile).not.toContain("COPY --from=installed-runtime /usr/local/lib/bun");
+  expect(dockerfile).toContain("COPY --from=installed-runtime /usr/local/lib/bun/bin/bun");
+  expect(dockerfile).not.toContain("COPY --from=installed-runtime /usr/local/lib/bun/install/global");
   expect(dockerfile).toContain("/usr/local/bin/imgcat");
   expect(dockerfile).toContain("/usr/local/bin/dip");
   expect(builder).toContain('DIP_VERSION == 0.1.2');

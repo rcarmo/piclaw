@@ -86,6 +86,7 @@ FROM scratch AS installed-runtime
 
 # Keep only the installed runtime artifacts from the builder stage.
 COPY --from=builder /opt/piclaw-aot/bin/ /usr/local/bin/
+COPY --from=builder /usr/local/lib/bun/bin/bun /usr/local/lib/bun/bin/bun
 COPY --from=builder /usr/local/bin/restic /usr/local/bin/restic
 COPY --from=builder /home/linuxbrew/.linuxbrew /home/linuxbrew/.linuxbrew
 COPY --from=builder /home/agent/.bashrc /etc/skel.agent/.bashrc
@@ -109,7 +110,8 @@ ENV DEBIAN_FRONTEND=noninteractive \
     HOMEBREW_CACHE=/tmp/homebrew-cache \
     HOMEBREW_BREW_GIT_REMOTES=${HOMEBREW_BREW_GIT_REMOTES} \
     HOMEBREW_CORE_GIT_REMOTES=${HOMEBREW_CORE_GIT_REMOTES} \
-    PATH=/home/linuxbrew/.linuxbrew/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+    BUN_INSTALL=/usr/local/lib/bun \
+    PATH=/usr/local/lib/bun/bin:/home/linuxbrew/.linuxbrew/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
 WORKDIR /tmp
 
@@ -161,6 +163,7 @@ COPY --from=installed-runtime /usr/local/bin/piclaw /usr/local/bin/piclaw
 COPY --from=installed-runtime /usr/local/bin/imgcat /usr/local/bin/imgcat
 COPY --from=installed-runtime /usr/local/bin/dip /usr/local/bin/dip
 COPY --from=installed-runtime /usr/local/bin/piclaw-assets/ /usr/local/bin/piclaw-assets/
+COPY --from=installed-runtime /usr/local/lib/bun/bin/bun /usr/local/lib/bun/bin/bun
 COPY --from=installed-runtime /usr/local/bin/restic /usr/local/bin/restic
 COPY --from=installed-runtime --chown=agent:agent /home/linuxbrew/.linuxbrew /home/linuxbrew/.linuxbrew
 COPY --from=installed-runtime /etc/skel.agent/.bashrc /etc/skel.agent/.bashrc
@@ -169,7 +172,9 @@ COPY --chown=agent:agent skel/ /usr/local/share/piclaw/workspace-skel/
 COPY --chown=agent:agent runtime/skills/ /usr/local/share/piclaw/agent-skills/
 RUN mkdir -p /home/agent/.pi/agent/skills /home/agent/.pi/agent/sessions \
              /home/agent/.pi/agent/extensions /home/agent/.pi/agent/prompts /home/agent/.pi/agent/themes && \
+    ln -sf /usr/local/lib/bun/bin/bun /usr/local/bin/bun && \
+    ln -sf /usr/local/lib/bun/bin/bun /usr/local/bin/bunx && \
     chown -R agent:agent /home/agent /etc/skel.agent /usr/local/share/piclaw && \
-    chmod +x /entrypoint.sh /usr/local/bin/run-piclaw.sh /usr/local/bin/restic
+    chmod +x /entrypoint.sh /usr/local/bin/run-piclaw.sh /usr/local/bin/restic /usr/local/lib/bun/bin/bun
 
 ENTRYPOINT ["/entrypoint.sh"]
