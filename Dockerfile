@@ -76,6 +76,7 @@ COPY --chown=agent:agent release/core-addons.lock.json /home/agent/piclaw/releas
 COPY --chown=agent:agent release/core-addons/ /home/agent/piclaw/release/core-addons/
 COPY --chown=agent:agent docs/install-from-repo.md /home/agent/piclaw/docs/install-from-repo.md
 COPY --chown=agent:agent runtime/ /home/agent/piclaw/runtime/
+COPY --chown=agent:agent skel/ /home/agent/piclaw/skel/
 RUN /tmp/build-piclaw-package.sh
 ENV PICLAW_REPO=/home/agent/piclaw PICLAW_AOT_OUT=/home/agent/piclaw-aot DIP_VERSION=${DIP_VERSION}
 RUN /tmp/build-aot-tools.sh
