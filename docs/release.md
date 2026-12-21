@@ -2,36 +2,35 @@
 
 ## Publishing
 
-Pushing a version tag triggers `.github/workflows/publish.yml`. Its first gate calls the reusable `.github/workflows/integration-gate.yml` against that exact immutable tag SHA; no Docker or portable-artifact build starts until that gate succeeds. It then publishes multi-arch GHCR images:
+Pushing a version tag triggers `.github/workflows/publish.yml`. Its first gate calls the reusable `.github/workflows/integration-gate.yml` against that exact immutable tag SHA. No AOT server or Docker build starts until that gate succeeds.
 
-- `ghcr.io/rcarmo/piclaw:<tag>`
-- `ghcr.io/rcarmo/piclaw:latest`
+The workflow publishes these machine-code server archives, each with a `.sha256` checksum:
 
-After the integration gate, the workflow also builds deterministic source archives and portable YOLO upgrade artifacts and attaches them to the GitHub release:
+- `piclaw-<version>-linux-x64-aot.tar.gz`
+- `piclaw-<version>-linux-x64-baseline-aot.tar.gz`
+- `piclaw-<version>-linux-arm64-aot.tar.gz`
+- `piclaw-<version>-macos-arm64-aot.tar.gz`
+- `piclaw-<version>-windows-x64-aot.zip`
+
+It also publishes the deterministic source archives:
 
 - `piclaw-<version>-source.tar.gz`
 - `piclaw-<version>-source.zip`
 - `piclaw-<version>-source.SHA256SUMS`
 - `piclaw-<version>-source.manifest.json`
-- `piclaw-<version>-linux-x64.run`
-- `piclaw-<version>-linux-x64-baseline.run` — non-AVX x64 Linux Bun runtime for older CPUs
-- `piclaw-<version>-linux-arm64.run`
-- `piclaw-<version>-macos-arm64.tar.gz`
-- `piclaw-<version>-windows-x64.zip`
-- `piclaw-<version>-linux-x64-compiled-aot.tar.gz` — Linux x64 machine-code AOT server; uses Bun's non-AVX baseline target
-- `piclaw-<version>-linux-x64-compiled-aot.tar.gz.sha256`
 
-The regular portables and OCI images remain complete release targets. The AOT archive contains only the PiClaw server and its verified companion; use the ordinary package or portable for the modular `pi` CLI and `imgcat`. The `linux-x64-baseline.run` remains the complete non-AVX runtime for legacy Intel-compatible hosts. No Linux ARM64, macOS or Windows AOT target is published.
+The AOT archives contain the Piclaw server and verified companion assets. They do not contain Bun, the `pi` CLI, `imgcat` or `dip`. The multi-arch GHCR images contain the same server build class plus AOT `imgcat` and a pinned [`rcarmo/dip`](https://github.com/rcarmo/dip) binary:
 
-The source archives contain tracked repository files at the release tag. They exclude dependencies, generated artifacts, `.git`, and local runtime state. `SHA256SUMS` records checksums for the source archives.
+- `ghcr.io/rcarmo/piclaw:<tag>`
+- `ghcr.io/rcarmo/piclaw:latest`
 
-The portable artifacts bundle Bun, Piclaw, built web assets, `skel/`, vendored runtime assets, and production `node_modules` for the target OS/architecture. The `linux-x64-baseline` artifact uses Bun’s non-AVX baseline build.
+The amd64 image uses the Linux x64 baseline AOT server. The arm64 image uses the Linux arm64 AOT server. `imgcat` and `dip` are container-only deliverables. The source archives contain tracked repository files at the release tag and exclude dependencies, generated artifacts, `.git` and local runtime state.
 
 ### Core add-ons in release artifacts
 
-The release snapshot in `release/core-addons/catalog.json` selects entries tagged `core`; `release/core-addons.lock.json` records their versions, public package URLs, SHA-256 checksums and the catalog checksum. The vendored `.tgz` files and `release/core-addons/bun.lock` fix the bytes and dependency graph for this candidate. `bun pm pack` builds the offline seed under `skel/.piclaw/core-addons/defaults` and removes the generated directory after packing. Docker's builder copies these inputs before packing; global packages and portable artifacts carry the packed seed. Source archives carry the snapshot, lock and tarballs, not installed `node_modules`.
+The release snapshot in `release/core-addons/catalog.json` selects entries tagged `core`; `release/core-addons.lock.json` records their versions, public package URLs, SHA-256 checksums and the catalog checksum. The vendored `.tgz` files and `release/core-addons/bun.lock` fix the bytes and dependency graph for this candidate. Each AOT build prepares the offline seed and includes it under `skel/.piclaw/core-addons/defaults`; the source archive carries only the snapshot, lock and tarballs.
 
-Before tagging a new release, refresh the catalog snapshot from the published `piclaw-addons` catalog, select **every** entry currently tagged `core`, fetch its published tarball, update its checksum and dependency lock, then rerun focused seed tests and pack/Docker/portable checks. A later catalog edit cannot alter a tagged artifact. First startup seeds the bundle only where no workspace add-on directory or persisted `messages.db` exists. After that, add-ons remain ordinary user-managed packages: removing or upgrading one survives later Piclaw upgrades.
+Before tagging a new release, refresh the catalog snapshot from the published `piclaw-addons` catalog, select **every** entry currently tagged `core`, fetch its published tarball, update its checksum and dependency lock, then rerun focused seed, AOT and container checks. A later catalog edit cannot alter a tagged artifact. First startup seeds the bundle only where no workspace add-on directory or persisted `messages.db` exists. After that, add-ons remain ordinary user-managed packages: removing or upgrading one survives later Piclaw upgrades.
 
 
 - `piclaw-desktop-<version>-linux-x64.tar.gz`
@@ -52,7 +51,7 @@ Follow the repository [AGENTS.md](../AGENTS.md#release-process) and workflow def
 
 ### Phase 2: publish the verified candidate
 
-Create the final `vX.Y.Z` tag only after UX validation and [release profiling](#release-profiling) for the same source commit. Publishing runs the reusable integration gate against that immutable tag SHA before Docker/portable builds. Monitor the gate and publish jobs, then attach the UX report assets.
+Create the final `vX.Y.Z` tag only after UX validation and [release profiling](#release-profiling) for the same source commit. Publishing runs the reusable integration gate against that immutable tag SHA before AOT and Docker builds. Monitor the gate and publish jobs, then attach the UX report assets.
 
 | Ref/event | CI | E2E UX | Publish |
 |---|---|---|---|
@@ -80,31 +79,23 @@ bun run release:build-source-archive
 cat artifacts/release/piclaw-$(jq -r .version package.json)-source.SHA256SUMS
 ```
 
-Build a local portable artifact for the current architecture when you need a manual YOLO bundle smoke test:
+Build and inspect the AOT server for the current native target:
 
 ```bash
-make portable       # current OS/arch portable runtime artifact
-make portable-linux # Linux-only .run alias
-make portable-linux-baseline # Linux x64 .run with non-AVX Bun baseline runtime
-make portable-mac   # macOS-only .tar.gz alias
-make portable-windows # Windows-only .zip alias
+bun run release:build-aot --target linux-x64 --output-dir artifacts/release
+sha256sum -c artifacts/release/piclaw-$(jq -r .version package.json)-linux-x64-aot.tar.gz.sha256
+tar -xzf artifacts/release/piclaw-$(jq -r .version package.json)-linux-x64-aot.tar.gz -C /tmp
 ```
 
-Linux smoke-test example:
+Use the archive's installer to stage and verify an exact release:
 
 ```bash
-make portable-linux
-./artifacts/release/piclaw-$(jq -r .version package.json)-linux-$(uname -m | sed 's/x86_64/x64/;s/aarch64/arm64/').run --extract /tmp/piclaw-run-test
-/tmp/piclaw-run-test/piclaw-$(jq -r .version package.json)-linux-$(uname -m | sed 's/x86_64/x64/;s/aarch64/arm64/')/bin/piclaw --version
+bash /tmp/piclaw-$(jq -r .version package.json)-linux-x64-aot/install.sh --install "$HOME/.local/opt/piclaw"
+"$HOME/.local/opt/piclaw/current/bin/piclaw" --version
+"$HOME/.local/opt/piclaw/current/bin/piclaw" --verify-compiled-install
 ```
 
-Install/upgrade from a release asset on a YOLO Linux host:
-
-```bash
-chmod +x piclaw-<version>-linux-x64.run
-sudo ./piclaw-<version>-linux-x64.run --install /opt/piclaw
-# writes /usr/local/bin/piclaw unless PICLAW_SKIP_BIN_LINK=1 or PICLAW_BIN_DIR is set
-```
+`--target` also accepts `linux-x64-baseline`, `linux-arm64`, `macos-arm64` and `windows-x64`. Build each target on its native hosted runner. Do not copy an executable or companion directory separately; install the verified archive as a unit.
 
 Package UX reports as one concatenated PDF plus a data-only ZIP before attaching release assets:
 
@@ -120,8 +111,9 @@ For manual release-image verification outside GitHub Actions, the repo-owned smo
 ```bash
 IMAGE_REF=ghcr.io/rcarmo/piclaw:vX.Y.Z \
 PLATFORM=linux/amd64 \
-EXPECTED_BUN_VERSION=$(tr -d '[:space:]' < BUN_VERSION) \
+EXPECTED_PICLAW_VERSION=$(jq -r .version package.json) \
 EXPECTED_RESTIC_VERSION=$(tr -d '[:space:]' < RESTIC_VERSION) \
+EXPECTED_DIP_VERSION=$(tr -d '[:space:]' < DIP_VERSION) \
 make publish-smoke
 ```
 

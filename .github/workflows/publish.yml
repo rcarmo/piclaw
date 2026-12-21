@@ -36,6 +36,8 @@ jobs:
     outputs:
       bun_version: ${{ steps.resolve-bun.outputs.version }}
       restic_version: ${{ steps.resolve-restic.outputs.version }}
+      dip_version: ${{ steps.resolve-dip.outputs.version }}
+      piclaw_version: ${{ steps.resolve-piclaw.outputs.version }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -60,34 +62,34 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
-  build-portable-artifacts:
-    name: Build portable artifact (${{ matrix.platform }}-${{ matrix.arch }})
+      - name: Read Piclaw version
+        id: resolve-piclaw
+        run: echo "version=$(jq -r .version package.json)" >> "$GITHUB_OUTPUT"
+
+      - name: Read dip version
+        id: resolve-dip
+        run: echo "version=$(tr -d '[:space:]' < DIP_VERSION)" >> "$GITHUB_OUTPUT"
+
+  build-aot-artifacts:
+    name: Build and qualify AOT server (${{ matrix.target }})
     needs: [integration, resolve-runtime-versions]
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         include:
-          - platform: linux
-            arch: x64
+          - target: linux-x64
             runner: ubuntu-24.04
-            build_args: ""
-          - platform: linux
-            arch: x64-baseline
+          - target: linux-x64-baseline
             runner: ubuntu-24.04
-            build_args: "--bun-target linux-x64-baseline"
-          - platform: linux
-            arch: arm64
+            full_smoke: true
+          - target: linux-arm64
             runner: ubuntu-24.04-arm
-            build_args: ""
-          - platform: macos
-            arch: arm64
+          - target: macos-arm64
             runner: macos-15
-            build_args: ""
-          - platform: windows
-            arch: x64
+          - target: windows-x64
             runner: windows-latest
-            build_args: ""
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -97,69 +99,63 @@ jobs:
         with:
           bun-version: ${{ needs.resolve-runtime-versions.outputs.bun_version }}
 
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
+      - name: Install dependencies and build Classic assets
+        shell: bash
+        run: |
+          bun install --frozen-lockfile
+          bun run build:web
 
-      - name: Build portable artifact
-        run: bun run release:build-portable ${{ matrix.build_args }}
-
-      - name: Upload portable artifact
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          # Temporary handoff to the release-publishing job; durable copy lives in Releases.
-          retention-days: 1
-          name: piclaw-${{ github.ref_name }}-${{ matrix.platform }}-${{ matrix.arch }}-portable
-          path: artifacts/release/*
-          if-no-files-found: error
-
-  build-compiled-aot-linux:
-    name: Build and qualify Linux x64 AOT server
-    needs: [integration, resolve-runtime-versions]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: ${{ needs.resolve-runtime-versions.outputs.bun_version }}
-
-      - name: Install qualification dependencies
+      - name: Full Linux AOT compile and installed add-on smoke
+        if: matrix.full_smoke
+        shell: bash
         run: |
           sudo apt-get update
           sudo apt-get install -y sqlite3 fd-find ripgrep python3-pil
-          bun install --frozen-lockfile
-
-      - name: Build Classic assets
-        run: bun run build:web
-
-      - name: Qualify the true AOT server
-        run: |
           bash scripts/qualification/compiled-core-smoke.sh --aot "$(command -v bun)" "$RUNNER_TEMP/compiled-aot"
           jq '{revision,bun,build:(.build|{command,bytes,sha256}),boot,reopen,workers}' "$RUNNER_TEMP/compiled-aot/inventory.json" | tee -a "$GITHUB_STEP_SUMMARY"
 
-      - name: Build the Linux x64 baseline AOT archive
-        run: bun run release:build-portable --experimental-aot-linux --output-dir artifacts/release
+      - name: Build AOT server archive
+        shell: bash
+        run: bun run release:build-aot --target ${{ matrix.target }} --output-dir artifacts/release
 
-      - name: Verify archive and installed identity
+      - name: Verify archive, manifest and installed identity
+        shell: bash
         run: |
           set -euo pipefail
           cd artifacts/release
-          archive="piclaw-${GITHUB_REF_NAME#v}-linux-x64-compiled-aot.tar.gz"
-          test -s "$archive"
-          sha256sum --strict -c "$archive.sha256"
-          if tar -tzf "$archive" | grep -Ei '(^|/)(@img/sharp|sharp[^/]*\.node|libvips[^/]*)'; then exit 1; fi
-          tar -xzf "$archive"
+          archive=""
+          for candidate in piclaw-*-${{ matrix.target }}-aot.tar.gz piclaw-*-${{ matrix.target }}-aot.zip; do
+            [[ -f $candidate ]] || continue
+            [[ -z $archive ]] || { echo "Multiple AOT archives matched" >&2; exit 1; }
+            archive=$candidate
+          done
+          test -n "$archive"
+          if command -v sha256sum >/dev/null 2>&1; then sha256sum --strict -c "$archive.sha256"; else shasum -a 256 -c "$archive.sha256"; fi
           stage="${archive%.tar.gz}"
-          jq -e --arg version "${GITHUB_REF_NAME#v}" '.version==$version and .arch=="x64" and .bunTarget=="linux-x64-baseline" and .compilation=="aot"' "$stage/MANIFEST.json"
-          bash "$stage/install.sh" --install "$RUNNER_TEMP/installed-aot"
-          "$RUNNER_TEMP/installed-aot/current/bin/piclaw" --version
-          "$RUNNER_TEMP/installed-aot/current/bin/piclaw" --verify-compiled-install
-          printf 'Archive bytes: %s\nInstalled bytes: %s\n' "$(stat -c %s "$archive")" "$(du -sb "$RUNNER_TEMP/installed-aot/current" | cut -f1)" | tee -a "$GITHUB_STEP_SUMMARY"
+          stage="${stage%.zip}"
+          if [[ $archive == *.zip ]]; then
+            unzip -q "$archive"
+          else
+            if tar -tzf "$archive" | grep -Ei '(^|/)(@img/sharp|sharp[^/]*\.node|libvips[^/]*)'; then exit 1; fi
+            tar -xzf "$archive"
+          fi
+          jq -e --arg target "${{ matrix.target }}" --arg version "${GITHUB_REF_NAME#v}" \
+            '.version==$version and .target==$target and .compilation=="aot"' "$stage/MANIFEST.json"
+          if [[ ${{ matrix.target }} == windows-x64 ]]; then
+            prefix="$RUNNER_TEMP/installed-aot"
+            powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File "$stage/install.ps1" --install "$prefix"
+            binary=$(cygpath -u "$prefix/current/bin/piclaw.exe")
+            "$binary" --version
+            "$binary" --verify-compiled-install
+          else
+            bash "$stage/install.sh" --install "$RUNNER_TEMP/installed-aot"
+            "$RUNNER_TEMP/installed-aot/current/bin/piclaw" --version
+            "$RUNNER_TEMP/installed-aot/current/bin/piclaw" --verify-compiled-install
+          fi
 
       - name: Verify installed AOT add-on lifecycle
+        if: matrix.target == 'linux-x64-baseline'
+        shell: bash
         run: |
           set -euo pipefail
           addons="$RUNNER_TEMP/compiled-addon-inputs"
@@ -174,15 +170,17 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           retention-days: 1
-          name: piclaw-${{ github.ref_name }}-linux-x64-compiled-aot
+          name: piclaw-${{ github.ref_name }}-${{ matrix.target }}-aot
           path: |
             artifacts/release/*.tar.gz
             artifacts/release/*.tar.gz.sha256
+            artifacts/release/*.zip
+            artifacts/release/*.zip.sha256
           if-no-files-found: error
 
   build-amd64:
     name: Build AMD64 image
-    needs: [integration, resolve-runtime-versions]
+    needs: [integration, resolve-runtime-versions, build-aot-artifacts]
     runs-on: ubuntu-24.04
     outputs:
       digest: ${{ steps.build.outputs.digest }}
@@ -223,6 +221,7 @@ jobs:
           build-args: |
             BUN_VERSION=${{ needs.resolve-runtime-versions.outputs.bun_version }}
             BUN_PREFER_BASELINE=${{ env.BUN_PREFER_BASELINE }}
+            DIP_VERSION=${{ needs.resolve-runtime-versions.outputs.dip_version }}
 
       - name: Smoke test AMD64 image
         timeout-minutes: 5
@@ -233,13 +232,14 @@ jobs:
           make publish-smoke \
             IMAGE_REF="${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.build.outputs.digest }}" \
             PLATFORM="linux/amd64" \
-            EXPECTED_BUN_VERSION="${{ needs.resolve-runtime-versions.outputs.bun_version }}" \
-            EXPECTED_RESTIC_VERSION="${{ needs.resolve-runtime-versions.outputs.restic_version }}"
+            EXPECTED_PICLAW_VERSION="${{ needs.resolve-runtime-versions.outputs.piclaw_version }}" \
+            EXPECTED_RESTIC_VERSION="${{ needs.resolve-runtime-versions.outputs.restic_version }}" \
+            EXPECTED_DIP_VERSION="${{ needs.resolve-runtime-versions.outputs.dip_version }}"
 
   # Build ARM64 image on native ARM runner
   build-arm64:
     name: Build ARM64 image
-    needs: [integration, resolve-runtime-versions]
+    needs: [integration, resolve-runtime-versions, build-aot-artifacts]
     runs-on: ubuntu-24.04-arm
     outputs:
       digest: ${{ steps.build.outputs.digest }}
@@ -280,6 +280,7 @@ jobs:
           build-args: |
             BUN_VERSION=${{ needs.resolve-runtime-versions.outputs.bun_version }}
             BUN_PREFER_BASELINE=${{ env.BUN_PREFER_BASELINE }}
+            DIP_VERSION=${{ needs.resolve-runtime-versions.outputs.dip_version }}
 
       - name: Smoke test ARM64 image
         timeout-minutes: 5
@@ -290,8 +291,9 @@ jobs:
           make publish-smoke \
             IMAGE_REF="${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.build.outputs.digest }}" \
             PLATFORM="linux/arm64" \
-            EXPECTED_BUN_VERSION="${{ needs.resolve-runtime-versions.outputs.bun_version }}" \
-            EXPECTED_RESTIC_VERSION="${{ needs.resolve-runtime-versions.outputs.restic_version }}"
+            EXPECTED_PICLAW_VERSION="${{ needs.resolve-runtime-versions.outputs.piclaw_version }}" \
+            EXPECTED_RESTIC_VERSION="${{ needs.resolve-runtime-versions.outputs.restic_version }}" \
+            EXPECTED_DIP_VERSION="${{ needs.resolve-runtime-versions.outputs.dip_version }}"
 
   # Merge digests into a single multi-arch manifest
   merge:
@@ -332,17 +334,16 @@ jobs:
         run: |
           docker buildx imagetools inspect ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ github.ref_name }}
 
-  publish-portable-assets:
-    name: Publish portable release assets
+  publish-release-assets:
+    name: Publish AOT and source release assets
     runs-on: ubuntu-latest
-    needs: [merge, resolve-runtime-versions, build-portable-artifacts, build-compiled-aot-linux]
+    needs: [merge, resolve-runtime-versions, build-aot-artifacts]
     if: >-
       ${{
         always() &&
         needs.merge.result == 'success' &&
         needs.resolve-runtime-versions.result == 'success' &&
-        needs.build-portable-artifacts.result == 'success' &&
-        needs.build-compiled-aot-linux.result == 'success'
+        needs.build-aot-artifacts.result == 'success'
       }}
     permissions:
       contents: write
@@ -361,7 +362,7 @@ jobs:
       - name: Build source archives
         run: bun run release:build-source-archive
 
-      - name: Download portable and AOT artifacts
+      - name: Download AOT artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: piclaw-${{ github.ref_name }}-*
@@ -384,7 +385,7 @@ jobs:
   prune-releases:
     name: Prune old releases
     runs-on: ubuntu-latest
-    needs: publish-portable-assets
+    needs: publish-release-assets
     permissions:
       contents: write
     steps:
@@ -442,7 +443,7 @@ jobs:
   cleanup-actions-history:
     name: Cleanup Actions runs and artifacts
     runs-on: ubuntu-latest
-    needs: publish-portable-assets
+    needs: publish-release-assets
     permissions:
       contents: read
       actions: write

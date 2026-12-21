@@ -1,6 +1,6 @@
 # Install from the GitHub repository
 
-The Bun repository install is experimental. [Docker](../README.md#quick-start-with-docker) is the recommended deployment; [portable releases](getting-started.md#portable-releases) bundle Bun for Docker-free use.
+The Bun repository install is for development and tagged-source workflows. [Docker](../README.md#quick-start-with-docker) is the recommended deployment; [AOT releases](getting-started.md#aot-releases) provide Docker-free server executables.
 
 Use the Bun version pinned in [BUN_VERSION](../BUN_VERSION) for a source checkout (1.5.0 for this revision). Bun 1.3 cannot read its version 2 lockfile. Check the chosen release's requirements before installing or downgrading Bun.
 

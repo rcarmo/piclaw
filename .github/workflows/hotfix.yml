@@ -28,6 +28,7 @@ jobs:
       sha: ${{ steps.ref.outputs.sha }}
       bun_version: ${{ steps.versions.outputs.bun_version }}
       restic_version: ${{ steps.versions.outputs.restic_version }}
+      dip_version: ${{ steps.versions.outputs.dip_version }}
     steps:
       - name: Resolve exact hotfix source
         id: ref
@@ -57,8 +58,9 @@ jobs:
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
-  build-portable-artifacts:
-    name: Build portable artifact (${{ matrix.platform }}-${{ matrix.arch }})
+          echo "dip_version=$(tr -d '[:space:]' < DIP_VERSION)" >> "$GITHUB_OUTPUT"
+  build-aot-artifacts:
+    name: Build AOT artifact (${{ matrix.target }})
     needs:
       - resolve
     runs-on: ${{ matrix.runner }}
@@ -66,26 +68,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: linux
-            arch: x64
+          - target: linux-x64
             runner: ubuntu-24.04
-            build_args: ''
-          - platform: linux
-            arch: x64-baseline
+          - target: linux-x64-baseline
             runner: ubuntu-24.04
-            build_args: --bun-target linux-x64-baseline
-          - platform: linux
-            arch: arm64
+          - target: linux-arm64
             runner: ubuntu-24.04-arm
-            build_args: ''
-          - platform: macos
-            arch: arm64
+          - target: macos-arm64
             runner: macos-15
-            build_args: ''
-          - platform: windows
-            arch: x64
+          - target: windows-x64
             runner: windows-latest
-            build_args: ''
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -95,21 +87,26 @@ jobs:
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
           bun-version: ${{ needs.resolve.outputs.bun_version }}
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
-      - name: Build portable artifact
-        run: bun run release:build-portable ${{ matrix.build_args }}
-      - name: Upload portable artifact
+      - name: Install dependencies and build Classic assets
+        shell: bash
+        run: |
+          bun install --frozen-lockfile
+          bun run build:web
+      - name: Build AOT artifact
+        shell: bash
+        run: bun run release:build-aot --target ${{ matrix.target }} --output-dir artifacts/release
+      - name: Upload AOT artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           retention-days: 1
-          name: piclaw-${{ inputs.tag }}-${{ matrix.platform }}-${{ matrix.arch }}-portable
+          name: piclaw-${{ inputs.tag }}-${{ matrix.target }}-aot
           path: artifacts/release/*
           if-no-files-found: error
   build-amd64:
     name: Build AMD64 image
     needs:
       - resolve
+      - build-aot-artifacts
     runs-on: ubuntu-24.04
     outputs:
       digest: ${{ steps.build.outputs.digest }}
@@ -146,10 +143,12 @@ jobs:
           build-args: |
             BUN_VERSION=${{ needs.resolve.outputs.bun_version }}
             BUN_PREFER_BASELINE=${{ env.BUN_PREFER_BASELINE }}
+            DIP_VERSION=${{ needs.resolve.outputs.dip_version }}
   build-arm64:
     name: Build ARM64 image
     needs:
       - resolve
+      - build-aot-artifacts
     runs-on: ubuntu-24.04-arm
     outputs:
       digest: ${{ steps.build.outputs.digest }}
@@ -186,6 +185,7 @@ jobs:
           build-args: |
             BUN_VERSION=${{ needs.resolve.outputs.bun_version }}
             BUN_PREFER_BASELINE=${{ env.BUN_PREFER_BASELINE }}
+            DIP_VERSION=${{ needs.resolve.outputs.dip_version }}
   merge:
     name: Create multi-arch manifest
     runs-on: ubuntu-latest
@@ -215,13 +215,13 @@ jobs:
             -t ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ inputs.tag }} \
             ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}@${{ needs.build-amd64.outputs.digest }} \
             ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}@${{ needs.build-arm64.outputs.digest }}
-  publish-portable-assets:
-    name: Publish portable release assets
+  publish-aot-assets:
+    name: Publish AOT release assets
     runs-on: ubuntu-latest
     needs:
       - merge
       - resolve
-      - build-portable-artifacts
+      - build-aot-artifacts
     permissions:
       contents: write
     steps:
@@ -237,10 +237,10 @@ jobs:
         run: bun install --frozen-lockfile
       - name: Build source archives
         run: bun run release:build-source-archive
-      - name: Download portable artifacts
+      - name: Download AOT artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          pattern: piclaw-${{ inputs.tag }}-*-portable
+          pattern: piclaw-${{ inputs.tag }}-*-aot
           path: artifacts/release
           merge-multiple: true
       - name: Create release if needed and upload assets

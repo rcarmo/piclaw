@@ -19,6 +19,17 @@ for (const name of ["codemirror.js", "codemirror.meta.json"]) {
   copy(`runtime/extensions/viewers/editor/vendor/${name}`, `editor/${name}`);
 }
 for (const entry of WORKSPACE_BOOTSTRAP_ENTRIES) copy(`skel/${entry}`, `skel/${entry}`);
+const coreAddons = process.env.PICLAW_CORE_ADDON_SEED;
+if (coreAddons) {
+  const destination = "skel/.piclaw/core-addons/defaults";
+  const path = join(root, destination);
+  mkdirSync(dirname(path), { recursive: true });
+  cpSync(resolve(coreAddons), path, {
+    recursive: true,
+    dereference: true,
+    filter: source => !(source === join(resolve(coreAddons), "node_modules", ".bin") || source.includes(`${join("node_modules", ".bin")}/`)),
+  });
+}
 const wasm = "node_modules/quickjs-wasi/quickjs.wasm";
 if (!WebAssembly.validate(readFileSync(join(repo, wasm)))) throw Error("Invalid installed QuickJS WASM");
 copy(wasm, "wasm/quickjs.wasm");

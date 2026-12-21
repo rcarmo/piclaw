@@ -357,8 +357,6 @@ fi
 alias ll='ls -alF'
 alias la='ls -A'
 [ -x /home/linuxbrew/.linuxbrew/bin/brew ] && eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv bash)"
-export BUN_INSTALL="/usr/local/lib/bun"
-export PATH="$BUN_INSTALL/bin:$PATH"
 BASHRC
     fi
 

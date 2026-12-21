@@ -78,16 +78,16 @@
       "semanticReaderOccurrences": 0
     },
     "tooling": {
-      "referencedNames": 96,
-      "directReaderNames": 40,
-      "directReaderOccurrences": 60,
+      "referencedNames": 99,
+      "directReaderNames": 41,
+      "directReaderOccurrences": 61,
       "helperReaderNames": 0,
       "helperReaderOccurrences": 0,
-      "semanticReaderNames": 40,
-      "semanticReaderOccurrences": 60
+      "semanticReaderNames": 41,
+      "semanticReaderOccurrences": 61
     },
     "docsDeploy": {
-      "referencedNames": 156,
+      "referencedNames": 157,
       "directReaderNames": 18,
       "directReaderOccurrences": 42,
       "helperReaderNames": 0,
@@ -302,6 +302,31 @@
           "semanticReaders": 0,
           "files": [
             "runtime/src/workspace-index-core.ts"
+          ],
+          "readerFiles": []
+        }
+      }
+    },
+    {
+      "name": "PICLAW_AOT_OUT",
+      "scopes": {
+        "docsDeploy": {
+          "referenced": true,
+          "directReaders": 0,
+          "helperReaders": 0,
+          "semanticReaders": 0,
+          "files": [
+            "Dockerfile"
+          ],
+          "readerFiles": []
+        },
+        "tooling": {
+          "referenced": true,
+          "directReaders": 0,
+          "helperReaders": 0,
+          "semanticReaders": 0,
+          "files": [
+            "scripts/docker/build-aot-tools.sh"
           ],
           "readerFiles": []
         }
@@ -720,17 +745,6 @@
     {
       "name": "PICLAW_BIN_DIR",
       "scopes": {
-        "docsDeploy": {
-          "referenced": true,
-          "directReaders": 0,
-          "helperReaders": 0,
-          "semanticReaders": 0,
-          "files": [
-            "docs/getting-started.md",
-            "docs/release.md"
-          ],
-          "readerFiles": []
-        },
         "tooling": {
           "referenced": true,
           "directReaders": 0,
@@ -970,6 +984,25 @@
             "scripts/docker/publish-smoke-test.sh"
           ],
           "readerFiles": []
+        }
+      }
+    },
+    {
+      "name": "PICLAW_CORE_ADDON_SEED",
+      "scopes": {
+        "tooling": {
+          "referenced": true,
+          "directReaders": 1,
+          "helperReaders": 0,
+          "semanticReaders": 1,
+          "files": [
+            "scripts/docker/build-aot-tools.sh",
+            "scripts/qualification/compiled-core-companion.ts",
+            "scripts/release/build-aot-artifact.ts"
+          ],
+          "readerFiles": [
+            "scripts/qualification/compiled-core-companion.ts"
+          ]
         }
       }
     },
@@ -3463,6 +3496,31 @@
       }
     },
     {
+      "name": "PICLAW_REPO",
+      "scopes": {
+        "docsDeploy": {
+          "referenced": true,
+          "directReaders": 0,
+          "helperReaders": 0,
+          "semanticReaders": 0,
+          "files": [
+            "Dockerfile"
+          ],
+          "readerFiles": []
+        },
+        "tooling": {
+          "referenced": true,
+          "directReaders": 0,
+          "helperReaders": 0,
+          "semanticReaders": 0,
+          "files": [
+            "scripts/docker/build-aot-tools.sh"
+          ],
+          "readerFiles": []
+        }
+      }
+    },
+    {
       "name": "PICLAW_REQUIRE_DURABLE_ENGINE",
       "scopes": {
         "tooling": {
@@ -4243,9 +4301,7 @@
           "helperReaders": 0,
           "semanticReaders": 0,
           "files": [
-            ".github/workflows/compiled-linux.yml",
-            "docs/getting-started.md",
-            "docs/release.md"
+            ".github/workflows/compiled-linux.yml"
           ],
           "readerFiles": []
         },

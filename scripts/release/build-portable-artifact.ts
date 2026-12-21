@@ -29,6 +29,7 @@ import {
 import { basename, join, relative, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { pipeline } from "node:stream/promises";
 import { resolvePiCli } from "../../runtime/scripts/pi-cli.ts";
 
@@ -376,13 +377,10 @@ function readPinnedBunVersion(): string {
 }
 
 function sha256File(path: string): string {
-  const result = spawnSync("sha256sum", [path], { encoding: "utf8", shell: false });
-  if (result.error) throw result.error;
-  if (result.status !== 0) throw new Error(`sha256sum failed for ${path}: ${result.stderr}`);
-  return result.stdout.trim().split(/\s+/)[0] || "";
+  return createHash("sha256").update(readFileSync(path)).digest("hex");
 }
 
-function downloadBunReleaseBinary(bunTarget: string, workdir: string): string {
+export function downloadBunReleaseBinary(bunTarget: string, workdir: string): string {
   const bunVersion = readPinnedBunVersion();
   const downloadDir = join(workdir, "bun-release-download");
   const extractDir = join(downloadDir, "extract");
@@ -407,7 +405,12 @@ function downloadBunReleaseBinary(bunTarget: string, workdir: string): string {
     throw new Error(`Checksum mismatch for ${filename}\nExpected: ${expectedChecksum}\nActual:   ${actualChecksum}`);
   }
 
-  run("unzip", ["-q", archivePath, "-d", extractDir]);
+  if (process.platform === "win32") {
+    run("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command",
+      `Expand-Archive -LiteralPath '${archivePath.replaceAll("'", "''")}' -DestinationPath '${extractDir.replaceAll("'", "''")}' -Force`]);
+  } else {
+    run("unzip", ["-q", archivePath, "-d", extractDir]);
+  }
   const executable = process.platform === "win32" ? "bun.exe" : "bun";
   const candidates = [
     join(extractDir, `bun-${bunTarget}`, executable),

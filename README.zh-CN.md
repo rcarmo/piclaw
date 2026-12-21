@@ -14,8 +14,8 @@ Web UI 支持英语、简体中文和日语，并提供桌面和移动端布局�
 
 | 方式 | 用途 |
 |---|---|
-| [Docker](#使用-docker-快速开始) | 推荐的部署方式；包含 Bun、PiClaw 和配套命令行工具 |
-| [便携发行包](docs/getting-started.md#portable-releases) | 无需 Docker，可用于 Linux、Apple Silicon Mac，以及实验性的 Windows 部署；包含 Bun 和运行时依赖 |
+| [Docker](#使用-docker-快速开始) | 推荐的部署方式；包含 AOT PiClaw、`imgcat` 和 `dip` |
+| [AOT 发行包](docs/getting-started.md#aot-releases) | 无需 Docker，用于 Linux、Apple Silicon Mac 或 Windows 的服务器可执行文件 |
 | [通过 Bun 从仓库安装](docs/install-from-repo.md) | 使用已有的 Bun 安装指定发布标签，属于实验性方式 |
 | [源码构建](docs/development.md) | 开发和本地测试 |
 

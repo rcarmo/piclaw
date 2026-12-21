@@ -19,8 +19,11 @@
  *   --max-height ROWS    Maximum height in rows (default: 24)
  *   -i, --id ID          Starting image ID (default: 1)
  *   -q, --quiet          Suppress Kitty protocol responses (q=2 instead of q=1)
+ *   --version            Show the Piclaw version
  *   --help               Show this help
  */
+
+declare const __PICLAW_VERSION__: string | undefined;
 
 export type ImageProtocol = "auto" | "kitty" | "iterm2" | "sixel";
 
@@ -353,6 +356,7 @@ Options:
   --max-height ROWS    Maximum height in rows (default: 24)
   -i, --id ID          Starting image ID (default: 1)
   -q, --quiet          Suppress Kitty protocol responses (default: suppress OK only)
+  --version            Show the Piclaw version
   --help               Show this help
 
 Auto-detection honours PICLAW_TERMINAL_IMAGE_PROTOCOL, TERM_INLINE_IMAGE_PROTOCOL,
@@ -380,7 +384,8 @@ export function parseArgs(args: string[]): ImgcatOptions {
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
-    if (arg === "--help") { printHelp(); process.exit(0); }
+    if (arg === "--version") { console.log(typeof __PICLAW_VERSION__ === "string" ? __PICLAW_VERSION__ : "dev"); process.exit(0); }
+    else if (arg === "--help") { printHelp(); process.exit(0); }
     else if (arg === "--protocol" && i + 1 < args.length) {
       const protocol = parseProtocol(args[++i]);
       if (!protocol) { console.error(`imgcat: unsupported protocol: ${args[i]}`); process.exit(1); }

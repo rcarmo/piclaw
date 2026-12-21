@@ -29,12 +29,12 @@ for (const arch of ["amd64", "arm64"]) {
   }
 }
 
-test("a partial image or portable failure cannot be bypassed downstream", () => {
+test("a partial image or AOT failure cannot be bypassed downstream", () => {
   for (const mutate of [
     (w: Record<string, any>) => { w.jobs.merge.needs = ["build-amd64"]; },
     (w: Record<string, any>) => { w.jobs.merge.if = "always()"; },
-    (w: Record<string, any>) => { w.jobs["publish-portable-assets"].if = "always()"; },
-    (w: Record<string, any>) => { w.jobs["publish-portable-assets"].needs = ["merge"]; },
+    (w: Record<string, any>) => { w.jobs["publish-release-assets"].if = "always()"; },
+    (w: Record<string, any>) => { w.jobs["publish-release-assets"].needs = ["merge"]; },
   ]) {
     const candidate = structuredClone(workflow);
     mutate(candidate);
@@ -54,7 +54,7 @@ case "$1" in
   run)
     if [ "$2" = --rm ]; then
       if [ "$SCENARIO" = binary ]; then exit 23; fi
-      printf '1.4.2\\nrestic 0.18.1\\n=== Pi CLI ===\\n=== Piclaw CLI ===\\n'
+      printf '1.4.2\\nrestic 0.18.1\\n0.1.2\\n=== Piclaw AOT verification ===\\n=== imgcat ===\\n=== dip ===\\n=== Retired CLI checks ===\\n'
     else echo container-id; fi ;;
   volume) if [ "$2" = create ]; then echo test-volume; fi ;;
   port) echo 127.0.0.1:12345 ;;
@@ -70,7 +70,7 @@ esac
       chmodSync(join(dir, "bun"), 0o755);
       const result = Bun.spawnSync(["make", "-C", root, "publish-smoke",
         "IMAGE_REF=example/image@sha256:test", "PLATFORM=linux/amd64",
-        "EXPECTED_BUN_VERSION=1.4.2", "EXPECTED_RESTIC_VERSION=0.18.1"], {
+        "EXPECTED_PICLAW_VERSION=1.4.2", "EXPECTED_RESTIC_VERSION=0.18.1", "EXPECTED_DIP_VERSION=0.1.2"], {
         env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, CI: "true", RUNNER_TEMP: dir, CACHE_TMP_BASE: "", TMPDIR: dir, CALL_LOG: log, SCENARIO: scenario },
         stdout: "pipe", stderr: "pipe", timeout: 40000,
       });
@@ -101,10 +101,10 @@ test("emergency workflow is explicit manual artifact-only release while normal g
   expect(Object.keys(hotfix.on)).toEqual(['workflow_dispatch']);
   expect(hotfix.on.workflow_dispatch.inputs.sha.required).toBe(true);
   expect(hotfix.jobs.integration).toBeUndefined();
-  expect(hotfix.jobs['build-portable-artifacts'].strategy.matrix.include).toHaveLength(5);
+  expect(hotfix.jobs['build-aot-artifacts'].strategy.matrix.include).toHaveLength(5);
   for (const arch of ['amd64', 'arm64']) {
     expect(hotfix.jobs[`build-${arch}`].steps.some((step: any) => /smoke|test/i.test(step.name ?? ''))).toBe(false);
-    expect(hotfix.jobs[`build-${arch}`].needs).toEqual(['resolve']);
+    expect(hotfix.jobs[`build-${arch}`].needs).toEqual(['resolve', 'build-aot-artifacts']);
   }
   const text = readFileSync(join(root, '.github/workflows/hotfix.yml'), 'utf8');
   expect(text).not.toContain(':latest');
