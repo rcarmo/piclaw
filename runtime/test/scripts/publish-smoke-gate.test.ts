@@ -11,6 +11,21 @@ const workflow = load(readFileSync(join(root, ".github/workflows/publish.yml"), 
 
 test("both digest-bound image smoke checks gate manifest and complete-release publication", () => {
   expect(() => checkPublishSmokeGate(workflow)).not.toThrow();
+  expect(workflow.jobs.integration.needs).toEqual(["resolve-runtime-versions", "build-amd64", "build-arm64"]);
+  expect(workflow.jobs["build-aot-artifacts"].needs).toEqual(["integration", "resolve-runtime-versions"]);
+});
+
+test("Docker-only changes have a fast two-architecture qualification path", () => {
+  const fast = load(readFileSync(join(root, ".github/workflows/docker-qualification.yml"), "utf8")) as Record<string, any>;
+  expect(fast.jobs.image.strategy.matrix.include.map((entry: { platform: string }) => entry.platform)).toEqual([
+    "linux/amd64",
+    "linux/arm64",
+  ]);
+  expect(fast.jobs.image.steps.filter((step: Record<string, any>) => step.name === "Smoke test exact image contents")).toHaveLength(1);
+  expect(fast.jobs.image.steps.find((step: Record<string, any>) => step.name === "Build exact image locally").with.push).toBe(false);
+  expect(fast.jobs.image.steps.find((step: Record<string, any>) => step.name === "Build exact image locally").with.load).toBe(true);
+  expect(JSON.stringify(fast)).not.toContain("build-aot-artifacts");
+  expect(JSON.stringify(fast)).not.toContain("integration-gate.yml");
 });
 
 for (const arch of ["amd64", "arm64"]) {
@@ -32,7 +47,11 @@ for (const arch of ["amd64", "arm64"]) {
 test("a partial image or AOT failure cannot be bypassed downstream", () => {
   for (const mutate of [
     (w: Record<string, any>) => { w.jobs.merge.needs = ["build-amd64"]; },
+    (w: Record<string, any>) => { w.jobs.merge.needs = ["build-amd64", "build-arm64"]; },
     (w: Record<string, any>) => { w.jobs.merge.if = "always()"; },
+    (w: Record<string, any>) => { w.jobs.integration.if = "always()"; },
+    (w: Record<string, any>) => { w.jobs.integration.needs = ["build-amd64"]; },
+    (w: Record<string, any>) => { w.jobs["build-aot-artifacts"].if = "always()"; },
     (w: Record<string, any>) => { w.jobs["publish-release-assets"].if = "always()"; },
     (w: Record<string, any>) => { w.jobs["publish-release-assets"].needs = ["merge"]; },
   ]) {

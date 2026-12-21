@@ -2,7 +2,7 @@
 
 ## Publishing
 
-Pushing a version tag triggers `.github/workflows/publish.yml`. Its first gate calls the reusable `.github/workflows/integration-gate.yml` against that exact immutable tag SHA. No AOT server or Docker build starts until that gate succeeds.
+Pushing a version tag triggers `.github/workflows/publish.yml`. It first builds and smoke-tests the two native Docker images by digest. If either fails, the workflow skips integration and the five standalone AOT builds. A successful image pair unlocks `.github/workflows/integration-gate.yml` for the exact tag SHA, followed by the standalone AOT builds. The workflow does not push the versioned or `latest` image tags until all of these gates pass.
 
 The workflow publishes these machine-code server archives, each with a `.sha256` checksum:
 
@@ -46,18 +46,19 @@ Follow the repository [AGENTS.md](../AGENTS.md#release-process) and workflow def
 
 1. Review the release delta, update version/release notes on a feature branch, and run `bun run typecheck`, `make build-piclaw` and `make ci-fast`.
 2. Merge the release PR only after its exact-head checks pass and merge is approved.
-3. Create/push a `vX.Y.Z-ux` or `vX.Y.Z-prerelease` tag at the candidate commit. This runs E2E UX tests without publishing images.
-4. Wait for every UX stage to pass and inspect its report. If code changes, validate the new candidate before releasing.
+3. Use **Docker image qualification** to build and smoke-test both architectures without pushing to GHCR. It runs on PRs that touch image packaging. For a merged candidate or a change outside those path filters, dispatch it against a branch at the exact candidate SHA: `gh workflow run docker-qualification.yml --ref <candidate-branch>`. Check the run's source SHA before using the result.
+4. Push a `vX.Y.Z-ux` or `vX.Y.Z-prerelease` tag at the candidate commit. This runs E2E UX tests without publishing images. The image and UX checks can run in parallel.
+5. Confirm both image smokes and every UX stage passed, and inspect the UX report. If code changes, validate the new candidate before releasing.
 
 ### Phase 2: publish the verified candidate
 
-Create the final `vX.Y.Z` tag only after UX validation and [release profiling](#release-profiling) for the same source commit. Publishing runs the reusable integration gate against that immutable tag SHA before AOT and Docker builds. Monitor the gate and publish jobs, then attach the UX report assets.
+Create the final `vX.Y.Z` tag only after image qualification, UX validation and [release profiling](#release-profiling) for the same source commit. Monitor the publish workflow, verify the registry and release digests, then attach the UX report assets.
 
 | Ref/event | CI | E2E UX | Publish |
 |---|---|---|---|
 | PR / push to `main` | Relevant path-filtered checks | Not automatic | No |
 | `v*-ux` / `v*-prerelease` | No ordinary main CI trigger | Yes | No |
-| Final `v*` tag | Integration gate called by publish | No automatic UX run | Only after integration passes |
+| Final `v*` tag | Integration gate called by publish | No automatic UX run | Only after both image smokes, integration and all five AOT targets pass |
 
 The Makefile's `bump-*` targets create a final tag locally, and `make push` pushes the current branch with tags. They do not replace the UX prerequisite; do not use them as an unchecked shortcut. Do not move a published final tag to hide a failed release; use a separately verified corrective release.
 

@@ -18,11 +18,13 @@ env:
   # Experimental desktop shell bundles are expensive and still opt-in.
 
 jobs:
-  # Validate the immutable tag SHA inside this release graph. Using a reusable
-  # workflow removes the billed polling runner while retaining a named, exact-SHA
-  # integration gate before any artifact or Docker build begins.
+  # Docker image composition is the earliest release-specific failure boundary.
+  # Qualify both native architectures before starting the expensive integration
+  # and five-platform AOT graph; Docker publication remains digest-only until the
+  # manifest job, so a later gate failure cannot expose a tagged image.
   integration:
     name: Full integration validation
+    needs: [resolve-runtime-versions, build-amd64, build-arm64]
     uses: ./.github/workflows/integration-gate.yml
     with:
       ref: ${{ github.sha }}
@@ -185,7 +187,7 @@ jobs:
 
   build-amd64:
     name: Build AMD64 image
-    needs: [integration, resolve-runtime-versions, build-aot-artifacts]
+    needs: [resolve-runtime-versions]
     runs-on: ubuntu-24.04
     outputs:
       digest: ${{ steps.build.outputs.digest }}
@@ -245,7 +247,7 @@ jobs:
   # Build ARM64 image on native ARM runner
   build-arm64:
     name: Build ARM64 image
-    needs: [integration, resolve-runtime-versions, build-aot-artifacts]
+    needs: [resolve-runtime-versions]
     runs-on: ubuntu-24.04-arm
     outputs:
       digest: ${{ steps.build.outputs.digest }}
@@ -306,7 +308,7 @@ jobs:
   merge:
     name: Create multi-arch manifest
     runs-on: ubuntu-latest
-    needs: [build-amd64, build-arm64]
+    needs: [build-amd64, build-arm64, build-aot-artifacts]
 
     steps:
       - name: Set up Docker Buildx
