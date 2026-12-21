@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseAotOptions } from "../../../scripts/release/build-aot-artifact";
+import { bunReleaseAssetTarget } from "../../../scripts/release/build-portable-artifact";
 
 const root = resolve(import.meta.dir, "../../..");
 
@@ -13,6 +14,13 @@ test("AOT options accept only release targets", () => {
   expect(parseAotOptions(["--target", "windows-x64"])).toMatchObject({ target: "windows-x64" });
   expect(() => parseAotOptions(["--target", "freebsd-x64"])).toThrow("Unsupported AOT target");
   expect(() => parseAotOptions(["--experimental-aot"])).toThrow("Unknown option");
+});
+
+test("Bun ARM64 compile targets use aarch64 release assets", () => {
+  expect(bunReleaseAssetTarget("linux-arm64")).toBe("linux-aarch64");
+  expect(bunReleaseAssetTarget("darwin-arm64")).toBe("darwin-aarch64");
+  expect(bunReleaseAssetTarget("linux-x64-baseline")).toBe("linux-x64-baseline");
+  expect(bunReleaseAssetTarget("windows-x64")).toBe("windows-x64");
 });
 
 test("AOT builder pins the exact Bun target and includes platform installers", () => {

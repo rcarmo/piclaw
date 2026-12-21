@@ -41,6 +41,20 @@ function sha256(bytes: Uint8Array): string {
   return createHash("sha256").update(bytes).digest("hex");
 }
 
+export function matchesVendoredChecksum(bytes: Uint8Array, expected: string): boolean {
+  if (sha256(bytes) === expected) return true;
+  // Older Windows clones may already contain CRLF bytes from core.autocrlf.
+  // Accept only the exact LF representation named by the manifest, never a
+  // different content hash that merely happens to be line-ending-normalised.
+  const normalised = new Uint8Array(bytes.length);
+  let length = 0;
+  for (let index = 0; index < bytes.length; index++) {
+    if (bytes[index] === 0x0d && bytes[index + 1] === 0x0a) continue;
+    normalised[length++] = bytes[index];
+  }
+  return length !== bytes.length && sha256(normalised.subarray(0, length)) === expected;
+}
+
 function packageSlug(name: string): string {
   return name.replace(/^@/, "").replaceAll("/", "-");
 }
@@ -169,8 +183,9 @@ function checkVendoredFiles(manifest: XtermManifest): void {
   for (const pkg of manifest.packages) {
     for (const output of pkg.exports) {
       const outputPath = resolve(outputDir, output.outputFile);
-      const actual = sha256(new Uint8Array(readFileSync(outputPath)));
-      if (actual !== output.sha256) {
+      const bytes = new Uint8Array(readFileSync(outputPath));
+      if (!matchesVendoredChecksum(bytes, output.sha256)) {
+        const actual = sha256(bytes);
         throw new Error(`${output.outputFile}: SHA-256 mismatch (expected ${output.sha256}, got ${actual})`);
       }
     }

@@ -380,13 +380,18 @@ function sha256File(path: string): string {
   return createHash("sha256").update(readFileSync(path)).digest("hex");
 }
 
+export function bunReleaseAssetTarget(bunTarget: string): string {
+  return bunTarget.replace(/-(arm64)(?=$)/, "-aarch64");
+}
+
 export function downloadBunReleaseBinary(bunTarget: string, workdir: string): string {
   const bunVersion = readPinnedBunVersion();
+  const assetTarget = bunReleaseAssetTarget(bunTarget);
   const downloadDir = join(workdir, "bun-release-download");
   const extractDir = join(downloadDir, "extract");
   mkdirSync(extractDir, { recursive: true });
 
-  const filename = `bun-${bunTarget}.zip`;
+  const filename = `bun-${assetTarget}.zip`;
   const baseUrl = `https://github.com/oven-sh/bun/releases/download/bun-v${bunVersion}`;
   const archivePath = join(downloadDir, filename);
   const checksumsPath = join(downloadDir, "SHASUMS256.txt");
@@ -413,6 +418,8 @@ export function downloadBunReleaseBinary(bunTarget: string, workdir: string): st
   }
   const executable = process.platform === "win32" ? "bun.exe" : "bun";
   const candidates = [
+    join(extractDir, `bun-${assetTarget}`, executable),
+    join(extractDir, assetTarget, executable),
     join(extractDir, `bun-${bunTarget}`, executable),
     join(extractDir, bunTarget, executable),
   ];
