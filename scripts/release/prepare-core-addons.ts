@@ -98,6 +98,7 @@ export async function prepareCoreAddons(options: { outputDir?: string; tarballsD
     mkdirSync(tempOutput);
     cpSync(join(staging, "node_modules"), join(tempOutput, "node_modules"), {
       recursive: true,
+      dereference: true,
       filter: source => !/(^|[\\/])node_modules[\\/]\.bin(?:[\\/]|$)/.test(source),
     });
     writeFileSync(join(tempOutput, "package.json"), JSON.stringify({
