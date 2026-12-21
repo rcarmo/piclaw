@@ -134,8 +134,10 @@ jobs:
           stage="${archive%.tar.gz}"
           stage="${stage%.zip}"
           if [[ $archive == *.zip ]]; then
+            archive_win=$(cygpath -w "$archive")
+            destination_win=$(cygpath -w "$PWD")
             powershell.exe -NoLogo -NoProfile -NonInteractive -Command \
-              "Expand-Archive -LiteralPath \"$archive\" -DestinationPath \"$PWD\" -Force"
+              "Expand-Archive -LiteralPath '$archive_win' -DestinationPath '$destination_win' -Force"
           else
             if tar -tzf "$archive" | grep -Ei '(^|/)(@img/sharp|sharp[^/]*\.node|libvips[^/]*)'; then exit 1; fi
             tar -xzf "$archive"
