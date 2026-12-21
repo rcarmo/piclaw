@@ -77,7 +77,7 @@ COPY --chown=agent:agent release/core-addons/ /home/agent/piclaw/release/core-ad
 COPY --chown=agent:agent docs/install-from-repo.md /home/agent/piclaw/docs/install-from-repo.md
 COPY --chown=agent:agent runtime/ /home/agent/piclaw/runtime/
 RUN /tmp/build-piclaw-package.sh
-ENV PICLAW_REPO=/home/agent/piclaw PICLAW_AOT_OUT=/opt/piclaw-aot DIP_VERSION=${DIP_VERSION}
+ENV PICLAW_REPO=/home/agent/piclaw PICLAW_AOT_OUT=/home/agent/piclaw-aot DIP_VERSION=${DIP_VERSION}
 RUN /tmp/build-aot-tools.sh
 RUN rm -rf /home/agent/piclaw /home/agent/.cache /home/agent/.bun && \
     sudo rm -f /tmp/install-agent-runtime.sh /tmp/install-restic-release.sh /tmp/build-piclaw-package.sh
@@ -85,7 +85,7 @@ RUN rm -rf /home/agent/piclaw /home/agent/.cache /home/agent/.bun && \
 FROM scratch AS installed-runtime
 
 # Keep only the installed runtime artifacts from the builder stage.
-COPY --from=builder /opt/piclaw-aot/bin/ /usr/local/bin/
+COPY --from=builder /home/agent/piclaw-aot/bin/ /usr/local/bin/
 COPY --from=builder /usr/local/lib/bun/bin/bun /usr/local/lib/bun/bin/bun
 COPY --from=builder /usr/local/bin/restic /usr/local/bin/restic
 COPY --from=builder /home/linuxbrew/.linuxbrew /home/linuxbrew/.linuxbrew
