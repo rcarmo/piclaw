@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { assertNativeInventory, assertNativeOutcomes, candidateFingerprint, drainStageOutput, nativePreflight, nativeScratchRoot, nativeStages, readContract, ROOT, runRequiredStages } from '../../scripts/native-test-suite.ts';
@@ -70,6 +70,39 @@ describe('canonical offline native contract', () => {
     expect(provenance.packages.every((pkg:{version:string})=>pkg.version===contract.sdkVersion)).toBe(true);
     await expect(nativePreflight({...contract,sdkVersion:'1.3.0'},{})).rejects.toThrow('SDK qualification target must match');
     expect(contract.catalogDependencies).toBe('qualification/native/node_modules');
+  });
+
+  test('provenance and patch bytes survive a Windows autocrlf checkout unchanged', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'native-provenance-autocrlf-'));
+    const immutable = [
+      'qualification/native/provenance-1.10.0.json',
+      'qualification/native/provenance-piclaw-erasure-1.10.0.json',
+      'qualification/native/provenance-piclaw-codex-sse-1.10.0.json',
+      'patches/@a2ui%2Fweb_core@0.15.0.patch',
+      'patches/pi-ai@1.10.0.direct-utf8-sse.patch',
+      'patches/pi-durable@1.10.0.piclaw-session-erase.patch',
+    ];
+    const run = (...args: string[]) => {
+      const result = Bun.spawnSync(['git', '-C', directory, ...args], { stdout: 'pipe', stderr: 'pipe' });
+      expect(result.exitCode, result.stderr.toString()).toBe(0);
+    };
+    try {
+      run('init', '--quiet');
+      run('config', 'core.autocrlf', 'true');
+      cpSync(join(ROOT, '.gitattributes'), join(directory, '.gitattributes'));
+      for (const path of immutable) {
+        const destination = join(directory, path);
+        mkdirSync(join(destination, '..'), { recursive: true });
+        cpSync(join(ROOT, path), destination);
+      }
+      run('add', '.gitattributes', ...immutable);
+      run('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'fixture');
+      for (const path of immutable) rmSync(join(directory, path));
+      run('checkout', 'HEAD', '--', ...immutable);
+      for (const path of immutable) {
+        expect(readFileSync(join(directory, path)).equals(readFileSync(join(ROOT, path))), path).toBe(true);
+      }
+    } finally { rmSync(directory, { recursive: true, force: true }); }
   });
 
   test('preflight requires the separately locked code-review parser graph', async () => {

@@ -1,5 +1,7 @@
-# Keep the measured Earendil patch bytes stable on all platforms.
-/patches/pi-*.patch text eol=lf
+# Keep dependency patches and native provenance evidence byte-identical on
+# every platform. Their digests are verified during AOT identity qualification.
+/patches/*.patch -text
+/qualification/native/provenance*.json -text
 
 # Preserve the upstream image codec redistribution notice verbatim.
 /runtime/src/utils/raster-codec-notices/NOTICE -text whitespace=-blank-at-eol,-blank-at-eof
