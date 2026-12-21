@@ -38,11 +38,14 @@ Download the matching runtime asset from [GitHub Releases](https://github.com/rc
 |---|---|
 | Linux x64 | `linux-x64.run` |
 | Older x64 CPUs without AVX | `linux-x64-baseline.run` |
+| Linux x64 machine-code AOT server | `linux-x64-compiled-aot.tar.gz` |
 | Linux ARM64 | `linux-arm64.run` |
 | Apple Silicon macOS | `macos-arm64.tar.gz` |
 | Windows x64 (experimental) | `windows-x64.zip` |
 
-The `source.*` downloads are source archives, not runnable bundles. Their `source.SHA256SUMS` file covers those source archives, not the portable runtime assets.
+The AOT archive uses Bun's non-AVX x64 baseline target and contains the server plus its verified companion, but not the standalone `pi`/`imgcat` launchers. Use the complete regular portable for those tools or for an ordinary installed Bun workflow.
+
+The `source.*` downloads are source archives, not runnable bundles. Their `source.SHA256SUMS` file covers those source archives, not the runtime assets. The AOT archive has a sibling `.tar.gz.sha256` checksum.
 
 ### Linux
 

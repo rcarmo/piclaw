@@ -19,13 +19,13 @@
     {
       "package_path": null,
       "output_file": "web/static/common/js/marked.min.js",
-      "sha256": "ddc8dc30f880ca92007c4f012638fb251fda1af91a6758303ee11ef27d5cf450",
-      "size_bytes": 56208
+      "sha256": "56bce55e6fd45b5ba773cc9090c18e1e9c4c35525f9e339f220ffd88d36a11a5",
+      "size_bytes": 56206
     }
   ],
   "metadata_file": "web/static/common/js/marked.meta.json",
-  "sha256": "ddc8dc30f880ca92007c4f012638fb251fda1af91a6758303ee11ef27d5cf450",
-  "size_bytes": 56208,
+  "sha256": "56bce55e6fd45b5ba773cc9090c18e1e9c4c35525f9e339f220ffd88d36a11a5",
+  "size_bytes": 56206,
   "build_command": [
     "bun",
     "build",

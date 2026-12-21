@@ -188,9 +188,18 @@ checkPublishSmokeGate(publish);
 expectTrue(publish.jobs?.integration?.uses === "./.github/workflows/integration-gate.yml", "Publish must call the reusable exact-SHA integration gate.");
 expectEqual(publish.jobs?.integration?.with, { ref: "${{ github.sha }}" }, "Publish integration must validate the exact tag SHA.");
 expectTrue(!publish.jobs?.["wait-for-integration"], "Publish must not retain a polling waiter runner.");
-for (const jobName of ["build-portable-artifacts", "build-amd64", "build-arm64"]) {
+for (const jobName of ["build-portable-artifacts", "build-compiled-aot-linux", "build-amd64", "build-arm64"]) {
   expectTrue(values(publish.jobs?.[jobName]?.needs).includes("integration"), `${jobName} must depend on integration.`);
 }
+const aotJob = publish.jobs?.["build-compiled-aot-linux"];
+expectTrue(aotJob?.steps?.some((step: Workflow) => step.run?.includes("--experimental-aot-linux")),
+  "Publish must build the true Linux x64 AOT archive explicitly.");
+expectTrue(aotJob?.steps?.some((step: Workflow) => step.run?.includes(".bunTarget==\"linux-x64-baseline\"")),
+  "Published AOT must retain the non-AVX baseline Bun target.");
+expectTrue(aotJob?.steps?.some((step: Workflow) => step.run?.includes("--installed-aot")),
+  "Published AOT must qualify installed add-on lifecycle before upload.");
+expectTrue(aotJob?.steps?.some((step: Workflow) => step.run?.includes("--verify-compiled-install")),
+  "Published AOT must verify its companion and installed identity before upload.");
 expectTrue(publish.concurrency === undefined, "Publish/tag work must never be cancellation-concurrent.");
 
 const e2e = workflow("e2e.yml");

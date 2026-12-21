@@ -18,6 +18,10 @@ After the integration gate, the workflow also builds deterministic source archiv
 - `piclaw-<version>-linux-arm64.run`
 - `piclaw-<version>-macos-arm64.tar.gz`
 - `piclaw-<version>-windows-x64.zip`
+- `piclaw-<version>-linux-x64-compiled-aot.tar.gz` — Linux x64 machine-code AOT server; uses Bun's non-AVX baseline target
+- `piclaw-<version>-linux-x64-compiled-aot.tar.gz.sha256`
+
+The regular portables and OCI images remain complete release targets. The AOT archive contains only the PiClaw server and its verified companion; use the ordinary package or portable for the modular `pi` CLI and `imgcat`. The `linux-x64-baseline.run` remains the complete non-AVX runtime for legacy Intel-compatible hosts. No Linux ARM64, macOS or Windows AOT target is published.
 
 The source archives contain tracked repository files at the release tag. They exclude dependencies, generated artifacts, `.git`, and local runtime state. `SHA256SUMS` records checksums for the source archives.
 
