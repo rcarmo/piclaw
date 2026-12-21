@@ -103,7 +103,10 @@ timeout -k 10s "${STATIC_TIMEOUT_SEC}s" \
     echo "=== Restic ===" && restic version
     echo "=== Restic Azure ===" && if command -v strings >/dev/null 2>&1; then strings "$(command -v restic)" | grep -qi azure.Config && echo "ok"; else echo "skipped (strings missing)"; fi
     echo "=== Retired CLI checks ==="
-    test ! -e "$(command -v pi 2>/dev/null || echo /missing/pi)"
+    test -x "$(command -v bunx)"
+    if command -v pi >/dev/null 2>&1; then echo "Unexpected pi CLI" >&2; exit 1; fi
+    test ! -e /usr/local/lib/bun/install/global
+    test ! -L /usr/local/lib/bun/install/global
     echo "ok"
   ' | tee "$STATIC_OUTPUT"
 

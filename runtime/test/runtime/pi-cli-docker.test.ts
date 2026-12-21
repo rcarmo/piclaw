@@ -48,6 +48,8 @@ test("published images smoke Bun, the AOT server, imgcat and dip without pi", ()
   expect(source).toContain('imgcat --version');
   expect(source).toContain('dip --version');
   expect(source).toContain('echo "=== Bun ===" && bun --version');
-  expect(source).not.toContain('test ! -e "$(command -v bun 2>/dev/null || echo /missing/bun)"');
-  expect(source).toContain('test ! -e "$(command -v pi 2>/dev/null || echo /missing/pi)"');
+  expect(source).toContain('test -x "$(command -v bunx)"');
+  expect(source).toContain('if command -v pi >/dev/null 2>&1; then echo "Unexpected pi CLI" >&2; exit 1; fi');
+  expect(source).toContain('test ! -e /usr/local/lib/bun/install/global');
+  expect(source).toContain('test ! -L /usr/local/lib/bun/install/global');
 });

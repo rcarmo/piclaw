@@ -38,8 +38,17 @@ test("AOT container composition is pinned and includes only Bun beside the AOT e
   const builder = readFileSync(join(root, "scripts/docker/build-aot-tools.sh"), "utf8");
   expect(dockerfile).toContain("PICLAW_AOT_OUT=/home/agent/piclaw-aot");
   expect(dockerfile).toContain("/home/agent/piclaw-aot/bin/");
-  expect(dockerfile.indexOf("COPY --chown=agent:agent skel/ /home/agent/piclaw/skel/"))
-    .toBeLessThan(dockerfile.indexOf("RUN /tmp/build-aot-tools.sh"));
+  const buildTools = dockerfile.indexOf("RUN /tmp/build-aot-tools.sh");
+  expect(buildTools).toBeGreaterThan(0);
+  for (const input of [
+    "skel/ /home/agent/piclaw/skel/",
+    "qualification/native/src/provenance.ts /home/agent/piclaw/qualification/native/src/provenance.ts",
+    "qualification/native/provenance*.json /home/agent/piclaw/qualification/native/",
+  ]) {
+    const copy = dockerfile.indexOf(`COPY --chown=agent:agent ${input}`);
+    expect(copy).toBeGreaterThanOrEqual(0);
+    expect(copy).toBeLessThan(buildTools);
+  }
   expect(dockerfile).not.toContain("PICLAW_AOT_OUT=/opt/piclaw-aot");
   expect(dockerfile).toContain("COPY --from=installed-runtime /usr/local/lib/bun/bin/bun");
   expect(dockerfile).not.toContain("COPY --from=installed-runtime /usr/local/lib/bun/install/global");
