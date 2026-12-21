@@ -16,7 +16,7 @@ DEFAULT_SUPERVISOR_CONF="/etc/supervisor/supervisord.conf"
 SUPERVISOR_CONF_ENV_SET="${SUPERVISOR_CONF+x}"
 SUPERVISOR_CONF="${SUPERVISOR_CONF:-$DEFAULT_SUPERVISOR_CONF}"
 SUPERVISORD_BIN="${SUPERVISORD_BIN:-/usr/bin/supervisord}"
-SUPERVISOR_VALIDATE_SCRIPT="${SUPERVISOR_VALIDATE_SCRIPT:-/usr/local/lib/bun/install/global/node_modules/piclaw/runtime/scripts/validate-supervisor-config.ts}"
+SUPERVISOR_VALIDATE_SCRIPT="${SUPERVISOR_VALIDATE_SCRIPT:-/usr/local/share/piclaw/supervisor/validate-supervisor-config.ts}"
 WORKSPACE_SUPERVISOR_DIR="/workspace/.piclaw/supervisor"
 SUPERVISOR_DEFAULTS_DIR="/usr/local/share/piclaw/supervisor"
 WORKSPACE_SUPERVISOR_MANIFEST="$WORKSPACE_SUPERVISOR_DIR/.defaults-manifest"
@@ -307,7 +307,8 @@ run_supervisord_managed() {
 resolve_supervisor_conf() {
     local requested="$1"
 
-    if validate_supervisor_config "$requested"; then
+    # The caller captures stdout as the config path; keep diagnostics on stderr.
+    if validate_supervisor_config "$requested" >&2; then
         printf '%s\n' "$requested"
         return 0
     fi
@@ -318,8 +319,8 @@ resolve_supervisor_conf() {
         return 1
     fi
 
-    if [ "$requested" != "$DEFAULT_SUPERVISOR_CONF" ] && validate_supervisor_config "$DEFAULT_SUPERVISOR_CONF"; then
-        log "Supervisor config $requested failed validation; falling back to $DEFAULT_SUPERVISOR_CONF"
+    if [ "$requested" != "$DEFAULT_SUPERVISOR_CONF" ] && validate_supervisor_config "$DEFAULT_SUPERVISOR_CONF" >&2; then
+        log "Supervisor config $requested failed validation; falling back to $DEFAULT_SUPERVISOR_CONF" >&2
         [ -z "$SUPERVISOR_VALIDATION_OUTPUT" ] || printf '%s\n' "$SUPERVISOR_VALIDATION_OUTPUT" >&2
         printf '%s\n' "$DEFAULT_SUPERVISOR_CONF"
         return 0

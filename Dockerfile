@@ -161,6 +161,7 @@ COPY entrypoint.sh /entrypoint.sh
 COPY supervisor/supervisord.conf /etc/supervisor/supervisord.conf
 COPY supervisor/conf.d/ /etc/supervisor/conf.d/
 COPY supervisor/run-piclaw.sh /usr/local/bin/run-piclaw.sh
+COPY runtime/scripts/validate-supervisor-config.ts /usr/local/share/piclaw/supervisor/validate-supervisor-config.ts
 COPY supervisor/supervisord.workspace.conf /usr/local/share/piclaw/supervisor/supervisord.conf
 COPY supervisor/conf.d/ /usr/local/share/piclaw/supervisor/conf.d/
 COPY --from=installed-runtime /usr/local/bin/piclaw /usr/local/bin/piclaw

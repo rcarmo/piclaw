@@ -26,6 +26,8 @@ on:
       - 'release/core-addons.lock.json'
       - 'release/core-addons/**'
       - 'runtime/src/runtime/workspace-bootstrap-entries.ts'
+      - 'runtime/scripts/validate-supervisor-config.ts'
+      - 'runtime/test/runtime/entrypoint-supervisor-validation.test.ts'
       - 'runtime/test/scripts/prepare-core-addons.test.ts'
       - 'skel/**'
 
@@ -70,10 +72,11 @@ jobs:
         with:
           bun-version: ${{ steps.versions.outputs.bun }}
 
-      - name: Run focused Docker seed tests
+      - name: Run focused Docker packaging and startup tests
         run: |
           bun install --frozen-lockfile --ignore-scripts
-          bun test runtime/test/scripts/prepare-core-addons.test.ts runtime/test/scripts/build-aot-artifact.test.ts
+          bun test runtime/test/scripts/prepare-core-addons.test.ts runtime/test/scripts/build-aot-artifact.test.ts \
+            runtime/test/runtime/entrypoint-supervisor-validation.test.ts
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4

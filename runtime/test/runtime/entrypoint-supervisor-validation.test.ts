@@ -109,6 +109,39 @@ printf '%s' "$SUPERVISOR_VALIDATION_OUTPUT"`], {
   }
 });
 
+test("resolve_supervisor_conf emits only the path when the validator is unavailable", () => {
+  const base = mkdtempSync(join(tmpdir(), "piclaw-validate-"));
+  try {
+    const conf = join(base, "supervisord.conf");
+    writeFileSync(conf, "[supervisord]\nnodaemon=true\n");
+    const proc = Bun.spawnSync([TEST_SHELL, "-lc", `${sourceEntrypointFunctions()}
+SUPERVISOR_VALIDATE_SCRIPT=${JSON.stringify(join(base, "missing.ts"))}
+resolve_supervisor_conf ${JSON.stringify(conf)}`], { cwd: base, stdout: "pipe", stderr: "pipe" });
+    expect(proc.exitCode).toBe(0);
+    expect(proc.stdout.toString()).toBe(`${conf}\n`);
+    expect(proc.stderr.toString()).toContain("Supervisor validator script not found");
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test("resolve_supervisor_conf emits only the default path on fallback", () => {
+  const base = mkdtempSync(join(tmpdir(), "piclaw-validate-"));
+  try {
+    const conf = join(base, "supervisord.conf");
+    writeFileSync(conf, "[supervisord]\nnodaemon=true\n");
+    const proc = Bun.spawnSync([TEST_SHELL, "-lc", `${sourceEntrypointFunctions()}
+SUPERVISOR_CONF_ENV_SET= DEFAULT_SUPERVISOR_CONF=${JSON.stringify(conf)}
+SUPERVISOR_VALIDATE_SCRIPT=${JSON.stringify(VALIDATE_SCRIPT_PATH)}
+resolve_supervisor_conf ${JSON.stringify(join(base, "missing.conf"))}`], { cwd: base, stdout: "pipe", stderr: "pipe" });
+    expect(proc.exitCode, proc.stderr.toString()).toBe(0);
+    expect(proc.stdout.toString()).toBe(`${conf}\n`);
+    expect(proc.stderr.toString()).toContain("falling back");
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
 test("validate_supervisor_config follows [include] files and fails on bad syntax", () => {
   const base = mkdtempSync(join(tmpdir(), "piclaw-validate-"));
   try {
