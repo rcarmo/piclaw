@@ -14,9 +14,9 @@ The web UI supports English, Simplified Chinese and Japanese, with desktop and m
 
 | Method | Use it for |
 |---|---|
-| [Docker](#quick-start-with-docker) | Recommended deployment; includes Bun, PiClaw and bundled command-line tools |
-| [Portable release](docs/getting-started.md#portable-releases) | Docker-free Linux, Apple Silicon macOS or experimental Windows use; bundles Bun and runtime dependencies |
-| [Bun repository install](docs/install-from-repo.md) | Experimental tagged install using an existing Bun installation |
+| [Docker](#quick-start-with-docker) | Recommended deployment; includes AOT PiClaw, `imgcat` and `dip` |
+| [AOT release](docs/getting-started.md#aot-releases) | Docker-free Linux, Apple Silicon macOS or Windows server executable |
+| [Bun repository install](docs/install-from-repo.md) | Development/tagged install using an existing Bun installation |
 | [Source build](docs/development.md) | Development and local testing |
 
 Published downloads are on [GitHub Releases](https://github.com/rcarmo/piclaw/releases); container images are on [GHCR](https://github.com/rcarmo/piclaw/pkgs/container/piclaw). Pin a release tag for repeatable deployments.

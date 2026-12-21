@@ -14,8 +14,8 @@ Web UI は英語、簡体字中国語、日本語に対応し、デスクトッ�
 
 | 方法 | 用途 |
 |---|---|
-| [Docker](#docker-でクイックスタート) | 推奨するデプロイ方法。Bun、PiClaw、コマンドラインツールを同梱 |
-| [ポータブル版](docs/getting-started.md#portable-releases) | Docker を使わず Linux、Apple Silicon Mac、実験的な Windows 環境で利用。Bun とランタイムの依存関係を同梱 |
+| [Docker](#docker-でクイックスタート) | 推奨するデプロイ方法。AOT 版 PiClaw、`imgcat`、`dip` を同梱 |
+| [AOT 版](docs/getting-started.md#aot-releases) | Docker を使わず Linux、Apple Silicon Mac、Windows でサーバーを実行 |
 | [Bun でリポジトリからインストール](docs/install-from-repo.md) | インストール済みの Bun を使い、リリースタグを指定する実験的な方法 |
 | [ソースビルド](docs/development.md) | 開発とローカルテスト向け |
 

@@ -1,6 +1,7 @@
 import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, rmdirSync, symlinkSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
+import { isCompiledCore } from "./compiled-build-identity.js";
 
 const hostPeers = new Set(["typebox", "@sinclair/typebox", "@earendil-works/pi-ai", "@earendil-works/pi-coding-agent", "@earendil-works/pi-tui"]);
 const require = createRequire(import.meta.url);
@@ -43,7 +44,15 @@ export function seedFreshWorkspaceCoreAddons(workspaceDir: string, storeDir: str
     for (const peer of peers) {
       const destination = join(staging, "node_modules", peer);
       if (existsSync(destination)) continue;
-      const packageDir = dirname(require.resolve(`${peer}/package.json`));
+      let packageDir: string;
+      try {
+        packageDir = dirname(require.resolve(`${peer}/package.json`));
+      } catch (error) {
+        // The compiled add-on loader resolves the host SDK from the executable
+        // graph. There is no physical package path to link in that layout.
+        if (isCompiledCore()) continue;
+        throw error;
+      }
       mkdirSync(dirname(destination), { recursive: true });
       symlinkSync(packageDir, destination, process.platform === "win32" ? "junction" : "dir");
     }

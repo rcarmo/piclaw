@@ -7,7 +7,9 @@ on:
       - 'scripts/qualification/compiled-core-*'
       - 'scripts/release/build-compiled-linux-artifact.ts'
       - 'scripts/release/build-portable-artifact.ts'
+      - 'scripts/release/build-aot-artifact.ts'
       - 'scripts/release/install-compiled-linux.sh'
+      - 'scripts/release/install-aot-unix.sh'
   workflow_dispatch:
 
 permissions:
@@ -57,16 +59,24 @@ jobs:
           COMPILED_MODE: ${{ matrix.mode }}
         run: |
           out="$RUNNER_TEMP/archive-$COMPILED_MODE"
-          variant=compiled
-          if [[ "$COMPILED_MODE" == aot ]]; then variant=compiled-aot; fi
-          bun run release:build-portable "--experimental-$COMPILED_MODE-linux" --output-dir "$out"
+          version="$(jq -r .version "$GITHUB_WORKSPACE/package.json")"
+          if [[ "$COMPILED_MODE" == aot ]]; then
+            bun run release:build-aot --target linux-x64-baseline --output-dir "$out"
+            archive="piclaw-$version-linux-x64-baseline-aot.tar.gz"
+          else
+            bun run release:build-portable --experimental-jit-linux --output-dir "$out"
+            archive="piclaw-$version-linux-x64-compiled.tar.gz"
+          fi
           cd "$out"
-          archive="piclaw-$(jq -r .version "$GITHUB_WORKSPACE/package.json")-linux-x64-$variant.tar.gz"
           sha256sum --strict -c "$archive.sha256"
           tar -xzf "$archive"
           if tar -tzf "$archive" | grep -Ei "(^|/)(@img/sharp|sharp[^/]*\.node|libvips[^/]*)"; then exit 1; fi
           stage="${archive%.tar.gz}"
           jq -e --arg mode "$COMPILED_MODE" '.compilation == $mode' "$stage/MANIFEST.json"
+          if [[ "$COMPILED_MODE" == aot ]]; then
+            jq -e '.target == "linux-x64-baseline" and .bunTarget == "linux-x64-baseline"' "$stage/MANIFEST.json"
+            tar -xOf "$archive" "${stage}/bin/piclaw-assets/skel/.piclaw/core-addons/defaults/core-addons.lock.json" | jq -e '.schemaVersion == 1 and (.addons | length > 0)'
+          fi
           bash "$stage/install.sh" --install "$out/install"
           "$out/install/current/bin/piclaw" --version
           printf 'Archive bytes: %s\nInstalled bytes: %s\n' "$(stat -c %s "$archive")" "$(du -sb "$out/install/current/" | cut -f1)" | tee -a "$GITHUB_STEP_SUMMARY"
@@ -81,7 +91,7 @@ jobs:
           done
           out="$RUNNER_TEMP/installed-aot-probe"
           bash scripts/qualification/compiled-core-smoke.sh --installed-aot "$(command -v bun)" "$RUNNER_TEMP/archive-aot/install/current" "$out" "$addons"
-          archive="$RUNNER_TEMP/archive-aot/piclaw-$(jq -r .version package.json)-linux-x64-compiled-aot.tar.gz"
+          archive="$RUNNER_TEMP/archive-aot/piclaw-$(jq -r .version package.json)-linux-x64-baseline-aot.tar.gz"
           jq --arg archiveSha256 "$(sha256sum "$archive" | cut -d' ' -f1)" '. + {archiveSha256:$archiveSha256}' "$out/result.json" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Qualify the built-in preview encoder without Sharp
@@ -126,17 +136,21 @@ jobs:
           bun run build:web
           bun run release:build-portable --bun-target linux-x64-baseline --output-dir "$out/portable"
           PICLAW_SKIP_BIN_LINK=1 "$out/portable/$name-baseline.run" --install "$out/portable/install"
-          for mode in jit aot; do
-            bun run release:build-portable --experimental-"$mode"-linux --output-dir "$out/$mode"
-            variant=compiled
-            if [[ "$mode" == aot ]]; then variant=compiled-aot; fi
-            (
-              cd "$out/$mode"
-              sha256sum --strict -c "$name-$variant.tar.gz.sha256"
-              tar -xzf "$name-$variant.tar.gz"
-              bash "$name-$variant/install.sh" --install "$out/$mode/install"
-            )
-          done
+          bun run release:build-portable --experimental-jit-linux --output-dir "$out/jit"
+          (
+            cd "$out/jit"
+            sha256sum --strict -c "$name-compiled.tar.gz.sha256"
+            tar -xzf "$name-compiled.tar.gz"
+            bash "$name-compiled/install.sh" --install "$out/jit/install"
+          )
+          bun run release:build-aot --target linux-x64-baseline --output-dir "$out/aot"
+          (
+            cd "$out/aot"
+            aot_name="$name-baseline-aot"
+            sha256sum --strict -c "$aot_name.tar.gz.sha256"
+            tar -xzf "$aot_name.tar.gz"
+            bash "$aot_name/install.sh" --install "$out/aot/install"
+          )
           curl --fail --silent --show-error --location --max-time 30 \
             'https://rcarmo.github.io/piclaw-addons/packages/piclaw-addon-editable-table-0.1.5.tgz' -o "$out/editable-table-0.1.5.tgz"
           printf '%s  %s\n' 09a583f65b3dfcda801dff912dc04d41e77af51b6b7632648d8082c1806f20f2 "$out/editable-table-0.1.5.tgz" | sha256sum --strict -c -
@@ -202,18 +216,22 @@ jobs:
           bun run build:web
           bun run release:build-portable --bun-target linux-x64-baseline --output-dir "$input/portable"
           PICLAW_SKIP_BIN_LINK=1 "$input/portable/piclaw-$version-linux-x64-baseline.run" --install "$input/portable/install"
-          for mode in jit aot; do
-            bun run release:build-portable --experimental-"$mode"-linux --output-dir "$input/$mode"
-            variant=compiled
-            if [[ "$mode" == aot ]]; then variant=compiled-aot; fi
-            (
-              cd "$input/$mode"
-              name="piclaw-$version-linux-x64-$variant"
-              sha256sum --strict -c "$name.tar.gz.sha256"
-              tar -xzf "$name.tar.gz"
-              bash "$name/install.sh" --install "$input/$mode/install"
-            )
-          done
+          bun run release:build-portable --experimental-jit-linux --output-dir "$input/jit"
+          (
+            cd "$input/jit"
+            name="piclaw-$version-linux-x64-compiled"
+            sha256sum --strict -c "$name.tar.gz.sha256"
+            tar -xzf "$name.tar.gz"
+            bash "$name/install.sh" --install "$input/jit/install"
+          )
+          bun run release:build-aot --target linux-x64-baseline --output-dir "$input/aot"
+          (
+            cd "$input/aot"
+            name="piclaw-$version-linux-x64-baseline-aot"
+            sha256sum --strict -c "$name.tar.gz.sha256"
+            tar -xzf "$name.tar.gz"
+            bash "$name/install.sh" --install "$input/aot/install"
+          )
           for variant in portable jit aot; do
             ! find -L "$input/$variant/install/current" \( -name sharp -o -name 'sharp*.node' -o -name 'libvips*' -o -path '*/@img/sharp-*' \) -print | grep . || exit 1
           done
@@ -399,11 +417,11 @@ jobs:
           cat "$out/magick.wasm" > "$replacement"
           mv -f "$replacement" "$original"
           sha256sum "$original"
-          bun run release:build-portable --experimental-aot-linux --output-dir "$out/compiled"
+          bun run release:build-aot --target linux-x64-baseline --output-dir "$out/compiled"
           cd "$out/compiled"
           sha256sum --strict -c ./*.tar.gz.sha256
           tar -xf ./*.tar.gz
-          bash ./piclaw-*-linux-x64-compiled-aot/install.sh --install "$out/install"
+          bash ./piclaw-*-linux-x64-baseline-aot/install.sh --install "$out/install"
           sudo -n unshare --net setpriv --reuid "$(id -u)" --regid "$(id -g)" --clear-groups --no-new-privs \
             "$out/install/current/bin/piclaw" --verify-compiled-install
           sha256sum ./*.tar.gz | tee "$out/archive-sha256.txt"

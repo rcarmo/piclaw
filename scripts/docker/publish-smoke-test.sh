@@ -7,7 +7,7 @@ set -euo pipefail
 
 usage() {
   cat <<'EOF'
-Usage: publish-smoke-test.sh <image-ref> <platform> <expected-bun-version> <expected-restic-version>
+Usage: publish-smoke-test.sh <image-ref> <platform> <expected-piclaw-version> <expected-restic-version> <expected-dip-version>
 
 Environment:
   STATIC_TIMEOUT_SEC   Timeout for one-shot binary/executable checks (default: 120)
@@ -18,15 +18,16 @@ Environment:
 EOF
 }
 
-if [ "$#" -ne 4 ]; then
+if [ "$#" -ne 5 ]; then
   usage >&2
   exit 64
 fi
 
 IMAGE_REF="$1"
 PLATFORM="$2"
-EXPECTED_BUN_VERSION="$3"
+EXPECTED_PICLAW_VERSION="$3"
 EXPECTED_RESTIC_VERSION="$4"
+EXPECTED_DIP_VERSION="$5"
 STATIC_TIMEOUT_SEC="${STATIC_TIMEOUT_SEC:-120}"
 HTTP_TIMEOUT_SEC="${HTTP_TIMEOUT_SEC:-90}"
 CURL_MAX_TIME_SEC="${CURL_MAX_TIME_SEC:-5}"
@@ -93,22 +94,25 @@ echo "[smoke] running bounded binary checks"
 timeout -k 10s "${STATIC_TIMEOUT_SEC}s" \
   docker run --rm --entrypoint sh --platform "$PLATFORM" "$IMAGE_REF" -c '
     set -e
-    echo "=== Bun ===" && bun --version
+    echo "=== Piclaw ===" && piclaw --version
+    echo "=== Piclaw AOT verification ===" && piclaw --verify-compiled-install && echo "ok"
+    echo "=== imgcat ===" && imgcat --version
+    echo "=== dip ===" && dip --version
     echo "=== Restic ===" && restic version
     echo "=== Restic Azure ===" && if command -v strings >/dev/null 2>&1; then strings "$(command -v restic)" | grep -qi azure.Config && echo "ok"; else echo "skipped (strings missing)"; fi
-    node_guard="$(mktemp -d)"
-    trap '\''rm -rf "$node_guard"'\'' EXIT
-    printf "#!/bin/sh\necho NODE_MUST_NOT_RUN >&2\nexit 91\n" > "$node_guard/node"
-    chmod 755 "$node_guard/node"
-    export PATH="$node_guard:$PATH"
-    echo "=== Pi CLI ===" && pi --version && pi --help >/dev/null
-    echo "=== Piclaw CLI ===" && test -x "$(command -v piclaw)" && echo "ok"
+    echo "=== Retired CLI checks ==="
+    test ! -e "$(command -v bun 2>/dev/null || echo /missing/bun)"
+    test ! -e "$(command -v pi 2>/dev/null || echo /missing/pi)"
+    echo "ok"
   ' | tee "$STATIC_OUTPUT"
 
-require_pattern "$EXPECTED_BUN_VERSION"
+require_pattern "$EXPECTED_PICLAW_VERSION"
 require_pattern "restic $EXPECTED_RESTIC_VERSION"
-require_pattern "=== Pi CLI ==="
-require_pattern "=== Piclaw CLI ==="
+require_pattern "$EXPECTED_DIP_VERSION"
+require_pattern "=== Piclaw AOT verification ==="
+require_pattern "=== imgcat ==="
+require_pattern "=== dip ==="
+require_pattern "=== Retired CLI checks ==="
 
 start_runtime() {
   local workspace_mode="$1"

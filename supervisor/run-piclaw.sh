@@ -1,14 +1,13 @@
 #!/usr/bin/env bash
 # supervisor/run-piclaw.sh – Wrapper script that launches piclaw under supervisord.
 #
-# Sets up Bun and Homebrew paths, sources .bashrc for env vars, and
-# execs the piclaw binary. Used as the command in supervisor/conf.d/piclaw.conf.
+# Sets up the operator and AOT binary paths, sources .bashrc for env vars, and
+# execs the Piclaw binary. Used as the command in supervisor/conf.d/piclaw.conf.
 set -euo pipefail
 
 export HOME="/home/agent"
-export BUN_INSTALL="${BUN_INSTALL:-/usr/local/lib/bun}"
 export TMPDIR="${TMPDIR:-/tmp}"
-export PATH="$BUN_INSTALL/bin:/home/linuxbrew/.linuxbrew/bin:/usr/local/bin:$PATH"
+export PATH="/home/linuxbrew/.linuxbrew/bin:/usr/local/bin:$PATH"
 
 # Ensure login environment matches interactive shell
 if [ -f "$HOME/.bashrc" ]; then
@@ -32,7 +31,7 @@ fi
 
 PORT="${PICLAW_WEB_PORT:-8080}"
 WORKDIR="${PICLAW_WORKSPACE:-/workspace}"
-PICLAW_BIN="${PICLAW_BIN:-$(command -v piclaw 2>/dev/null || echo "$BUN_INSTALL/bin/piclaw")}" 
+PICLAW_BIN="${PICLAW_BIN:-$(command -v piclaw 2>/dev/null || echo /usr/local/bin/piclaw)}"
 
 if [ ! -x "$PICLAW_BIN" ]; then
   echo "[run-piclaw] Unable to find piclaw binary at $PICLAW_BIN" >&2

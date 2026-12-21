@@ -8,6 +8,7 @@ ARG HOMEBREW_BREW_GIT_REMOTES=""
 ARG HOMEBREW_CORE_GIT_REMOTES=""
 ARG BUN_VERSION=""
 ARG TAILSCALE_VERSION="1.96.4"
+ARG DIP_VERSION="0.1.2"
 # Keep x64 builds portable even on hosts without AVX2.
 ARG BUN_PREFER_BASELINE="always"
 
@@ -49,9 +50,10 @@ RUN useradd -m -s /bin/bash -G sudo agent && \
 COPY scripts/docker/install-agent-runtime.sh /tmp/install-agent-runtime.sh
 COPY scripts/docker/install-restic-release.sh /tmp/install-restic-release.sh
 COPY scripts/docker/build-piclaw-package.sh /tmp/build-piclaw-package.sh
+COPY scripts/docker/build-aot-tools.sh /tmp/build-aot-tools.sh
 COPY BUN_VERSION /tmp/BUN_VERSION
 COPY RESTIC_VERSION /tmp/RESTIC_VERSION
-RUN chmod +x /tmp/install-agent-runtime.sh /tmp/install-restic-release.sh /tmp/build-piclaw-package.sh && \
+RUN chmod +x /tmp/install-agent-runtime.sh /tmp/install-restic-release.sh /tmp/build-piclaw-package.sh /tmp/build-aot-tools.sh && \
     /tmp/install-restic-release.sh
 
 USER agent
@@ -69,19 +71,21 @@ COPY --chown=agent:agent scripts/prepare-local-install.ts /home/agent/piclaw/scr
 # `bun pm pack` runs prepack: the pinned catalog, tarballs and preparation scripts
 # must be in the builder, then the resulting seed travels with the installed package.
 COPY --chown=agent:agent scripts/release/prepare-core-addons.ts scripts/release/clean-core-addons.ts /home/agent/piclaw/scripts/release/
+COPY --chown=agent:agent scripts/qualification/ /home/agent/piclaw/scripts/qualification/
 COPY --chown=agent:agent release/core-addons.lock.json /home/agent/piclaw/release/core-addons.lock.json
 COPY --chown=agent:agent release/core-addons/ /home/agent/piclaw/release/core-addons/
 COPY --chown=agent:agent docs/install-from-repo.md /home/agent/piclaw/docs/install-from-repo.md
 COPY --chown=agent:agent runtime/ /home/agent/piclaw/runtime/
 RUN /tmp/build-piclaw-package.sh
+ENV PICLAW_REPO=/home/agent/piclaw PICLAW_AOT_OUT=/opt/piclaw-aot DIP_VERSION=${DIP_VERSION}
+RUN /tmp/build-aot-tools.sh
 RUN rm -rf /home/agent/piclaw /home/agent/.cache /home/agent/.bun && \
     sudo rm -f /tmp/install-agent-runtime.sh /tmp/install-restic-release.sh /tmp/build-piclaw-package.sh
 
 FROM scratch AS installed-runtime
 
 # Keep only the installed runtime artifacts from the builder stage.
-COPY --from=builder /usr/local/lib/bun/bin/ /usr/local/lib/bun/bin/
-COPY --from=builder /usr/local/lib/bun/install/global/ /usr/local/lib/bun/install/global/
+COPY --from=builder /opt/piclaw-aot/bin/ /usr/local/bin/
 COPY --from=builder /usr/local/bin/restic /usr/local/bin/restic
 COPY --from=builder /home/linuxbrew/.linuxbrew /home/linuxbrew/.linuxbrew
 COPY --from=builder /home/agent/.bashrc /etc/skel.agent/.bashrc
@@ -92,9 +96,7 @@ FROM ${DEBIAN_TRIXIE_SLIM_IMAGE} AS runtime
 ARG TARGETARCH
 ARG HOMEBREW_BREW_GIT_REMOTES=""
 ARG HOMEBREW_CORE_GIT_REMOTES=""
-ARG BUN_VERSION=""
 ARG TAILSCALE_VERSION="1.96.4"
-ARG BUN_PREFER_BASELINE="always"
 
 ENV DEBIAN_FRONTEND=noninteractive \
     TERM=xterm-256color \
@@ -107,10 +109,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
     HOMEBREW_CACHE=/tmp/homebrew-cache \
     HOMEBREW_BREW_GIT_REMOTES=${HOMEBREW_BREW_GIT_REMOTES} \
     HOMEBREW_CORE_GIT_REMOTES=${HOMEBREW_CORE_GIT_REMOTES} \
-    BUN_INSTALL=/usr/local/lib/bun \
-    BUN_VERSION=${BUN_VERSION} \
-    BUN_PREFER_BASELINE=${BUN_PREFER_BASELINE} \
-    PATH=/usr/local/lib/bun/bin:/home/linuxbrew/.linuxbrew/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+    PATH=/home/linuxbrew/.linuxbrew/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
 WORKDIR /tmp
 
@@ -158,19 +157,17 @@ COPY supervisor/conf.d/ /etc/supervisor/conf.d/
 COPY supervisor/run-piclaw.sh /usr/local/bin/run-piclaw.sh
 COPY supervisor/supervisord.workspace.conf /usr/local/share/piclaw/supervisor/supervisord.conf
 COPY supervisor/conf.d/ /usr/local/share/piclaw/supervisor/conf.d/
-COPY --from=installed-runtime /usr/local/lib/bun/bin /usr/local/lib/bun/bin
-COPY --from=installed-runtime /usr/local/lib/bun/install/global /usr/local/lib/bun/install/global
+COPY --from=installed-runtime /usr/local/bin/piclaw /usr/local/bin/piclaw
+COPY --from=installed-runtime /usr/local/bin/imgcat /usr/local/bin/imgcat
+COPY --from=installed-runtime /usr/local/bin/dip /usr/local/bin/dip
+COPY --from=installed-runtime /usr/local/bin/piclaw-assets/ /usr/local/bin/piclaw-assets/
 COPY --from=installed-runtime /usr/local/bin/restic /usr/local/bin/restic
 COPY --from=installed-runtime --chown=agent:agent /home/linuxbrew/.linuxbrew /home/linuxbrew/.linuxbrew
 COPY --from=installed-runtime /etc/skel.agent/.bashrc /etc/skel.agent/.bashrc
 COPY --from=installed-runtime /etc/skel.agent/.profile /etc/skel.agent/.profile
 COPY --chown=agent:agent skel/ /usr/local/share/piclaw/workspace-skel/
 COPY --chown=agent:agent runtime/skills/ /usr/local/share/piclaw/agent-skills/
-RUN ln -sf /usr/local/lib/bun/bin/bun /usr/local/bin/bun && \
-    if [ -f /usr/local/lib/bun/bin/bunx ]; then ln -sf /usr/local/lib/bun/bin/bunx /usr/local/bin/bunx; else ln -sf /usr/local/lib/bun/bin/bun /usr/local/bin/bunx; fi && \
-    ln -sf /usr/local/lib/bun/bin/pi /usr/local/bin/pi && \
-    ln -sf /usr/local/lib/bun/bin/piclaw /usr/local/bin/piclaw && \
-    mkdir -p /home/agent/.pi/agent/skills /home/agent/.pi/agent/sessions \
+RUN mkdir -p /home/agent/.pi/agent/skills /home/agent/.pi/agent/sessions \
              /home/agent/.pi/agent/extensions /home/agent/.pi/agent/prompts /home/agent/.pi/agent/themes && \
     chown -R agent:agent /home/agent /etc/skel.agent /usr/local/share/piclaw && \
     chmod +x /entrypoint.sh /usr/local/bin/run-piclaw.sh /usr/local/bin/restic

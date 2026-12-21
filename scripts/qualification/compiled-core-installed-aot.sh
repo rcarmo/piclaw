@@ -74,6 +74,12 @@ probe_installed_aot() (
   }
 
   start clean
+  grep -Fq '"operation":"workspace_bootstrap.core_addons"' "$cwd/clean.log"
+  [[ -f "$root/fixture/workspace/.pi/extensions/core-addons.lock.json" ]]
+  for package in code-review observability restic; do
+    [[ -f "$root/fixture/workspace/.pi/extensions/node_modules/@rcarmo/piclaw-addon-$package/package.json" ]]
+  done
+  if grep -Fq 'Failed to seed fresh workspace core add-ons' "$cwd/clean.log"; then return 1; fi
   turn none
   turn timeout
   # A fresh execution after the cancelled script must still reach the worker.

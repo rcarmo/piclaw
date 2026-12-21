@@ -42,9 +42,11 @@ test("Docker links PiClaw's own Pi launcher and preserves the SDK binary", async
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
-test("published images must execute Pi version and help with a failing Node sentinel", () => {
+test("published images smoke the AOT server, imgcat and dip without Bun or pi", () => {
   const source = readFileSync(join(repo, "scripts/docker/publish-smoke-test.sh"), "utf8");
-  expect(source).toContain('echo "=== Pi CLI ===" && pi --version && pi --help >/dev/null');
-  expect(source).toContain('export PATH="$node_guard:$PATH"');
-  expect(source).toContain("NODE_MUST_NOT_RUN");
+  expect(source).toContain('piclaw --verify-compiled-install');
+  expect(source).toContain('imgcat --version');
+  expect(source).toContain('dip --version');
+  expect(source).toContain('test ! -e "$(command -v bun 2>/dev/null || echo /missing/bun)"');
+  expect(source).toContain('test ! -e "$(command -v pi 2>/dev/null || echo /missing/pi)"');
 });

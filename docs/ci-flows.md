@@ -36,42 +36,38 @@ flowchart TB
   subgraph PUB["Publish Docker images (publish.yml)"]
     direction TB
 
-    PWAIT["wait-for-integration: Wait for Integration gate workflow run"]
-    PRES["resolve-runtime-versions: Checkout + read BUN_VERSION + read RESTIC_VERSION"]
+    PINT["integration: Exact-tag reusable integration gate"]
+    PRES["resolve-runtime-versions: Checkout + read Bun, Restic, Piclaw and dip versions"]
 
-    PPORT["build-portable-artifacts (matrix linux-x64/linux-x64-baseline/linux-arm64/macos-arm64/windows-x64): Checkout → Setup Bun → Install deps → Build portable → Upload artifact"]
-    PAOT["build-compiled-aot-linux: Checkout → Setup Bun → Build/qualify true AOT → installed add-on lifecycle → Upload AOT archive + checksum"]
+    PAOT["build-aot-artifacts (matrix linux-x64/linux-x64-baseline/linux-arm64/macos-arm64/windows-x64): Checkout → Setup Bun → Build web → Build/install/verify AOT → Upload archive + checksum"]
 
-    PAMD["build-amd64: Checkout → Buildx → GHCR login → Metadata → Build/push AMD64 → Smoke test"]
+    PAMD["build-amd64: Build AOT server + imgcat + pinned dip → GHCR push → AOT/image/CLI smoke"]
 
-    PARM["build-arm64: Checkout → Buildx → GHCR login → Metadata → Build/push ARM64 → Smoke test"]
+    PARM["build-arm64: Build AOT server + imgcat + pinned dip → GHCR push → AOT/image/CLI smoke"]
 
-    PMERGE["merge: Buildx → GHCR login → Metadata → Create/push multi-arch manifest → Inspect merged image"]
+    PMERGE["merge: Create/push multi-arch manifest → Inspect merged image"]
 
-    PPUBAS["publish-portable-assets: Checkout → Download portable artifacts → Download desktop artifacts → Create release/upload assets"]
+    PPUBAS["publish-release-assets: Download five AOT archives → Build source archives → Create/upload release"]
 
     PPRUNE["prune-releases: Prune old releases/tags"]
     PCLEAN["cleanup-actions-history: Delete old Actions runs/artifacts"]
     PPRUNEDOCK["prune-docker-images: Delete untagged images"]
 
-    PWAIT --> PPORT
-    PWAIT --> PAOT
-    PWAIT --> PAMD
-    PWAIT --> PARM
-    PRES --> PAMD
-    PRES --> PARM
+    PINT --> PAOT
+    PRES --> PAOT
+    PAOT --> PAMD
+    PAOT --> PARM
     PAMD --> PMERGE
     PARM --> PMERGE
     PMERGE --> PPUBAS
-    PPORT --> PPUBAS
     PAOT --> PPUBAS
     PPUBAS --> PPRUNE
     PPUBAS --> PCLEAN
     PMERGE --> PPRUNEDOCK
   end
 
-  %% Cross-workflow gate (implemented by polling in publish.yml)
-  IG6 -. "must complete successfully" .-> PWAIT
+  %% The publish workflow calls the integration gate for the immutable tag SHA.
+  IG6 -. "reused by the exact-tag job" .-> PINT
 
   %% Workitems lock
   subgraph WLOCK["Workitems archive lock (workitems-lock.yml)"]
