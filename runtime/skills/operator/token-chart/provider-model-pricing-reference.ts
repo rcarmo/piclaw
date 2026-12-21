@@ -5,6 +5,7 @@
  *   "role": "module"
  * }
  */
+import december21Pricing from "./pricing-2026-12-21.json";
 import claude52Pricing from "./pricing-2026-11-09.json";
 import terraPricing from "./pricing-2026-11-04.json";
 import latestPricing from "./pricing-2026-10-06.json";
@@ -31,7 +32,7 @@ interface ProviderModelPricingRule extends ProviderModelPricingReference {
 
 // Tag this reference snapshot with the commit date that introduced it so future
 // updates can track pricing provenance without guessing.
-export const PROVIDER_MODEL_PRICING_REFERENCE_TAG = "2026-11-09";
+export const PROVIDER_MODEL_PRICING_REFERENCE_TAG = "2026-12-21";
 
 const ANTHROPIC_PRICING_SOURCE = "https://docs.anthropic.com/en/docs/about-claude/pricing";
 const OPENAI_PRICING_SOURCE = "https://developers.openai.com/api/docs/pricing";
@@ -562,10 +563,18 @@ function normalizeModel(model: string): string {
     "gpt-5-6": "gpt-5.6",
     "gpt-6-1-sol": "gpt-6.1-sol",
     "gpt-6-1-terra": "gpt-6.1-terra",
+    "gpt-6-3-astra": "gpt-6.3-astra",
+    "gpt-6-3-astra-fast": "gpt-6.3-astra-fast",
+    "openai/gpt-6-3-astra": "openai/gpt-6.3-astra",
+    "openai/gpt-6-3-astra:batch": "openai/gpt-6.3-astra:batch",
     "gpt-5-6-sol": "gpt-5.6-sol",
     "gpt-5-6-sol-fast": "gpt-5.6-sol-fast",
     "claude-opus-5-5": "claude-opus-5.5",
     "claude-opus-5-5-fast": "claude-opus-5.5-fast",
+    "claude-opus-5-6": "claude-opus-5.6",
+    "claude-sonnet-5-6": "claude-sonnet-5.6",
+    "anthropic/claude-opus-5-6": "anthropic/claude-opus-5.6",
+    "anthropic/claude-sonnet-5-6": "anthropic/claude-sonnet-5.6",
     "claude-fable-5-1": "claude-fable-5.1",
     "claude-mythos-5-1": "claude-mythos-5.1",
     "claude-fable-5-2": "claude-fable-5.2",
@@ -618,12 +627,14 @@ export function resolveProviderModelPricing(provider: string, model: string): Pr
       candidate.models.includes(normalizedModel) &&
       (!candidate.providers || candidate.providers.includes(normalizedProvider)),
   );
-  const claude52 = claude52Pricing.find((entry) =>
-    entry.provider === normalizedProvider && normalizeModel(entry.model) === normalizedModel,
-  );
-  if (claude52) {
-    const { provider: _provider, model: _model, ...reference } = claude52;
-    return reference;
+  for (const snapshot of [december21Pricing, claude52Pricing]) {
+    const match = snapshot.find((entry) =>
+      entry.provider === normalizedProvider && normalizeModel(entry.model) === normalizedModel,
+    );
+    if (match) {
+      const { provider: _provider, model: _model, ...reference } = match;
+      return reference;
+    }
   }
   const terra = terraPricing.find((entry) =>
     entry.provider === normalizedProvider && normalizeModel(entry.model) === normalizedModel,

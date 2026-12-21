@@ -4,6 +4,8 @@ GPT-6.3 Astra keeps GPT-6.2 Astra's native API token prices in both context tier
 
 The [announcement](https://openai.com/index/introducing-gpt-6-3-astra/) and official model, pricing and Codex pages were retrieved directly with HTTP 200. This update adds documentation and research data only. It does not change the runtime estimator, model catalogue, profile, credentials or selected model.
 
+For newer provider listings and the estimator update, see the [21 December recheck](../2026-12-21/astra63/README.md). Prices and availability below describe the 11 December capture.
+
 ## Native API rates
 
 USD per million billed tokens, global processing:

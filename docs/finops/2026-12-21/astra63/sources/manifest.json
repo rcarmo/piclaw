@@ -1,0 +1,58 @@
+[
+  {
+    "name": "pricing.md",
+    "url": "https://developers.openai.com/api/docs/pricing.md",
+    "status": 200,
+    "file": "pricing.md.gz",
+    "retrievedAt": "2026-12-21T20:44:53.620Z",
+    "sha256": "6afeb283f6b6c552a91a5157be8b1c81dc9090d0f189e1f7ad8988fbf4917030"
+  },
+  {
+    "name": "model.md",
+    "url": "https://developers.openai.com/api/docs/models/gpt-6.3-astra.md",
+    "status": 200,
+    "file": "model.md.gz",
+    "retrievedAt": "2026-12-21T20:44:53.697Z",
+    "sha256": "7f2147460d072d67859de3d57abc4c76270830ae17d619b5405645060dc9770f"
+  },
+  {
+    "name": "codex.md",
+    "url": "https://learn.chatgpt.com/docs/pricing.md",
+    "status": 200,
+    "file": "codex.md.gz",
+    "retrievedAt": "2026-12-21T20:44:53.819Z",
+    "sha256": "1ed4caa2f76d9563b1d4b8f42f01bb621cbddbacfa4b44b69653100224d823f3"
+  },
+  {
+    "name": "copilot.md",
+    "url": "https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing.md",
+    "status": 200,
+    "file": "copilot.md.gz",
+    "retrievedAt": "2026-12-21T20:44:53.656Z",
+    "sha256": "805efa67defe4c44f332062a24e4a906b2d4f605947b271e77c141aab45136ac"
+  },
+  {
+    "name": "router.json",
+    "url": "https://openrouter.ai/api/v1/models",
+    "status": 200,
+    "file": "router.json.gz",
+    "retrievedAt": "2026-12-21T20:44:53.552Z",
+    "sha256": "3eaba94ce5831f64bc471a3b923a9fdcddc0d42919034769ae3505da09b19d19"
+  },
+  {
+    "name": "radius.json",
+    "url": "https://radius.earendil.com/v1/model-pricing",
+    "status": 200,
+    "file": "radius.json.gz",
+    "retrievedAt": "2026-12-21T20:44:53.738Z",
+    "sha256": "053b60446888b0349ac774293e7bcaac86cb9a24d02b67be809f9ea8c5655ffb"
+  },
+  {
+    "name": "azure.html",
+    "url": "https://azure.microsoft.com/en-us/pricing/details/azure-openai/",
+    "status": 200,
+    "file": "azure.html.gz",
+    "retrievedAt": "2026-12-21T20:45:09.043Z",
+    "sha256": "5074a0eb87b3dbab6db79cac26b0d10c9b1f909e77c9b2ef8289a5c958a936c7"
+  }
+]

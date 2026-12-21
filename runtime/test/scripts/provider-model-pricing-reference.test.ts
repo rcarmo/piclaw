@@ -6,6 +6,84 @@ import { PROVIDER_MODEL_PRICING_REFERENCE_TAG, resolveProviderModelPricing } fro
 import { generateProviderModelEstimatedCostChart } from "../../skills/operator/token-chart/token-cost-by-provider-model-chart.ts";
 
 describe("provider/model pricing reference", () => {
+  test("prices verified Astra 6.3 routes without inferring speed or provider", () => {
+    const model = "gpt-6.3-astra";
+    const base = { inputPerMTok: 8, outputPerMTok: 40, cacheReadPerMTok: 0.4, cacheWritePerMTok: 10 };
+    for (const provider of ["openai", "openai-codex", "github-copilot", "radius"]) {
+      const ref = resolveProviderModelPricing(provider, model);
+      expect(ref).toMatchObject(base);
+      expect(resolveProviderModelPricing(provider, " GPT-6_3-ASTRA ")).toEqual(ref);
+      expect(ref?.notes).toContain("272K");
+      if (provider !== "openai") expect(resolveProviderModelPricing(provider, `${model}-fast`)).toBeNull();
+    }
+    expect(resolveProviderModelPricing("openai-codex", model)?.notes).toContain("native cache-write assumption");
+    expect(resolveProviderModelPricing("openai", `${model}-fast`)).toMatchObject({ inputPerMTok: 16, outputPerMTok: 80, cacheReadPerMTok: 0.8, cacheWritePerMTok: 20 });
+    expect(resolveProviderModelPricing("openai", "gpt-6_3-astra-fast")).toEqual(resolveProviderModelPricing("openai", `${model}-fast`));
+    expect(resolveProviderModelPricing("openrouter", `openai/${model}`)).toMatchObject(base);
+    expect(resolveProviderModelPricing("openrouter", "openai/gpt-6_3-astra:batch")).toMatchObject({ inputPerMTok: 4, outputPerMTok: 20, cacheReadPerMTok: 0.2, cacheWritePerMTok: 5 });
+    for (const provider of ["azure-openai", "azure-foundry", "openrouter", "unknown"]) expect(resolveProviderModelPricing(provider, model)).toBeNull();
+    for (const suffix of [":batch", "-ultrafast", "-law", "-healthcare"]) expect(resolveProviderModelPricing("openai", `${model}${suffix}`)).toBeNull();
+  });
+
+  test("the Astra cost chart uses request-independent base tiers and retains unpriced routes", () => {
+    const fixture = createTempWorkspace("astra63-pricing-");
+    const dbPath = join(fixture.store, "usage.db");
+    try {
+      const db = new Database(dbPath);
+      db.exec("CREATE TABLE token_usage (run_at TEXT, provider TEXT, model TEXT, input_tokens INTEGER, output_tokens INTEGER, cache_read_tokens INTEGER, cache_write_tokens INTEGER)");
+      const insert = db.prepare("INSERT INTO token_usage VALUES (?, ?, ?, ?, ?, ?, ?)");
+      // Four individually short requests must not become one long-context request.
+      for (let i = 0; i < 4; i++) insert.run("2026-12-21T12:00:00Z", "github-copilot", "gpt-6.3-astra", 5_000, 10_000, 90_000, 5_000);
+      insert.run("2026-12-21T12:00:00Z", "openrouter", "openai/gpt-6.3-astra:batch", 5_000, 10_000, 90_000, 5_000);
+      insert.run("2026-12-21T12:00:00Z", "azure-openai", "gpt-6.3-astra", 5_000, 10_000, 90_000, 5_000);
+      db.close();
+      const chart = generateProviderModelEstimatedCostChart({ days: 1, dbPath, now: new Date("2026-12-21T13:00:00Z") });
+      expect(chart.knownSubtotal).toBeCloseTo(2.367, 12);
+      expect(chart.totalEstimatedCost).toBeNull();
+      expect(chart.seriesCount).toBe(2);
+      expect(chart.unpricedGroups).toBe(1);
+    } finally { fixture.cleanup(); }
+  });
+
+  test("prices only verified Claude 5.6 Standard routes and preserves native aliases", () => {
+    for (const [family, input] of [["opus", 4], ["sonnet", 2]] as const) {
+      const name = `claude-${family}-5.6`;
+      const quote = { inputPerMTok: input, outputPerMTok: input * 5, cacheReadPerMTok: input / 20, cacheWritePerMTok: input * 1.25 };
+      const native = resolveProviderModelPricing("anthropic", name);
+      expect(native).toMatchObject(quote);
+      expect(native?.basis).toContain("2026-12-21");
+      expect(resolveProviderModelPricing(" ANTHROPIC ", ` claude_${family}_5_6 `)).toEqual(native);
+      const routed = resolveProviderModelPricing("openrouter", `anthropic/${name}`);
+      expect(routed).toMatchObject(quote);
+      expect(routed?.basis).toContain("openrouter.ai/api/v1/models");
+      expect(resolveProviderModelPricing("openrouter", `anthropic/claude_${family}_5_6`)).toEqual(routed);
+      expect(resolveProviderModelPricing("anthropic", `anthropic/${name}`)).toBeNull();
+      for (const route of ["openrouter", "github-copilot", "radius", "amazon-bedrock", "azure-foundry", "google-vertex"]) {
+        expect(resolveProviderModelPricing(route, name)).toBeNull();
+      }
+      expect(resolveProviderModelPricing("anthropic", `${name}-fast`)).toBeNull();
+      expect(resolveProviderModelPricing("anthropic", `${name}:batch`)).toBeNull();
+    }
+  });
+
+  test("the cost chart keeps native and routed 5.6 prices separate and totals the four token categories", () => {
+    const fixture = createTempWorkspace("claude56-pricing-");
+    const dbPath = join(fixture.store, "usage.db");
+    try {
+      const db = new Database(dbPath);
+      db.exec("CREATE TABLE token_usage (run_at TEXT, provider TEXT, model TEXT, input_tokens INTEGER, output_tokens INTEGER, cache_read_tokens INTEGER, cache_write_tokens INTEGER)");
+      const insert = db.prepare("INSERT INTO token_usage VALUES (?, ?, ?, ?, ?, ?, ?)");
+      for (const [provider, model] of [["anthropic", "claude-opus-5-6"], ["openrouter", "anthropic/claude-sonnet-5.6"]]) {
+        insert.run("2026-12-21T12:00:00Z", provider, model, 5_000, 10_000, 90_000, 5_000);
+      }
+      db.close();
+      const chart = generateProviderModelEstimatedCostChart({ days: 1, dbPath, now: new Date("2026-12-21T13:00:00Z") });
+      expect(chart.totalEstimatedCost).toBeCloseTo(0.3945, 12);
+      expect(chart.seriesCount).toBe(2);
+      expect(chart.pricingReferenceTag).toBe("2026-12-21");
+    } finally { fixture.cleanup(); }
+  });
+
   test("prices native Fable and Mythos 5.2 with explicit Fast selectors and stable aliases", () => {
     for (const family of ["fable", "mythos"]) {
       const model = `claude-${family}-5.2`;

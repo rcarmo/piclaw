@@ -1,0 +1,122 @@
+[
+  {
+    "name": "launch.html",
+    "url": "https://www.anthropic.com/claude-opus-5-6-and-sonnet-5-6",
+    "file": "launch.html.gz",
+    "status": 200,
+    "retrievedAt": "2026-12-21T20:37:54.285Z",
+    "sha256": "d1f99add5dc77cf7ff7d8fde9869ddf9558f87d999a1e2d0514682700ea63bc4",
+    "encoding": "gzip",
+    "hashBasis": "uncompressed bytes"
+  },
+  {
+    "name": "pricing.md",
+    "url": "https://platform.claude.com/docs/en/about-claude/pricing.md",
+    "file": "pricing.md.gz",
+    "status": 200,
+    "retrievedAt": "2026-12-21T20:37:54.189Z",
+    "sha256": "40fe57cb9d5c75f2f14887f164ba6ee067ff8d6ec46969dd878cf566f4df42a7",
+    "encoding": "gzip",
+    "hashBasis": "uncompressed bytes"
+  },
+  {
+    "name": "opus.md",
+    "url": "https://platform.claude.com/docs/en/models/opus-5-6/overview.md",
+    "file": "opus.md.gz",
+    "status": 200,
+    "retrievedAt": "2026-12-21T20:39:25.547Z",
+    "sha256": "76acdbbd91bc87ec704cdba392267d2806073eed8c437a8fade1d7b2d773bfec",
+    "encoding": "gzip",
+    "hashBasis": "uncompressed bytes"
+  },
+  {
+    "name": "sonnet.md",
+    "url": "https://platform.claude.com/docs/en/models/sonnet-5-6/overview.md",
+    "file": "sonnet.md.gz",
+    "status": 200,
+    "retrievedAt": "2026-12-21T20:39:25.473Z",
+    "sha256": "5a1f37fe6344862cdd1f6f95e363fe399aa0cacedbfcdcad0fd9164c56841995",
+    "encoding": "gzip",
+    "hashBasis": "uncompressed bytes"
+  },
+  {
+    "name": "fast.md",
+    "url": "https://platform.claude.com/docs/en/build-with-claude/fast-mode.md",
+    "file": "fast.md.gz",
+    "status": 200,
+    "retrievedAt": "2026-12-21T20:37:54.455Z",
+    "sha256": "d43830c6542728a8ee5937433f3f42ea81509119c0bc87b584e1086cb3e449ea",
+    "encoding": "gzip",
+    "hashBasis": "uncompressed bytes"
+  },
+  {
+    "name": "holiday.html",
+    "url": "https://support.claude.com/en/articles/19096155-holiday-2026-usage-promotion",
+    "file": "holiday.html.gz",
+    "status": 200,
+    "retrievedAt": "2026-12-21T20:39:25.866Z",
+    "sha256": "21fd4af6608514399c46b810f4071e2d8e06928ab978bc39fd7e2ece07be5f41",
+    "encoding": "gzip",
+    "hashBasis": "uncompressed bytes"
+  },
+  {
+    "name": "router.json",
+    "url": "https://openrouter.ai/api/v1/models",
+    "file": "router.json.gz",
+    "status": 200,
+    "retrievedAt": "2026-12-21T20:37:54.029Z",
+    "sha256": "2e7f746ef746bdf4d87424e27b3d2683c44c93365c5d2124b3cd13d095082cef",
+    "encoding": "gzip",
+    "hashBasis": "uncompressed bytes"
+  },
+  {
+    "name": "copilot.md",
+    "url": "https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing.md",
+    "file": "copilot.md.gz",
+    "status": 200,
+    "retrievedAt": "2026-12-21T20:37:54.021Z",
+    "sha256": "805efa67defe4c44f332062a24e4a906b2d4f605947b271e77c141aab45136ac",
+    "encoding": "gzip",
+    "hashBasis": "uncompressed bytes"
+  },
+  {
+    "name": "radius.json",
+    "url": "https://radius.earendil.com/v1/model-pricing",
+    "file": "radius.json.gz",
+    "status": 200,
+    "retrievedAt": "2026-12-21T20:37:54.138Z",
+    "sha256": "053b60446888b0349ac774293e7bcaac86cb9a24d02b67be809f9ea8c5655ffb",
+    "encoding": "gzip",
+    "hashBasis": "uncompressed bytes"
+  },
+  {
+    "name": "google.html",
+    "url": "https://cloud.google.com/model-garden/pricing",
+    "file": "google.html.gz",
+    "status": 200,
+    "retrievedAt": "2026-12-21T20:39:25.880Z",
+    "sha256": "a4ce22dd0e908fc1705cf2bd7eb8d088c724e04edbd6b6628bd44983a0e33dfb",
+    "encoding": "gzip",
+    "hashBasis": "uncompressed bytes"
+  },
+  {
+    "name": "bedrock-us-east-1.json",
+    "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/us-east-1/index.json",
+    "file": "bedrock-us-east-1.json.gz",
+    "status": 200,
+    "retrievedAt": "2026-12-21T20:39:25.439Z",
+    "sha256": "9bb2cdc3c74a48470d351c1ede2c9d4c306c3cd324448de79dab3cd89152576b",
+    "encoding": "gzip",
+    "hashBasis": "uncompressed bytes"
+  },
+  {
+    "name": "bedrock-eu-west-1.json",
+    "url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/eu-west-1/index.json",
+    "file": "bedrock-eu-west-1.json.gz",
+    "status": 200,
+    "retrievedAt": "2026-12-21T20:39:25.465Z",
+    "sha256": "00257a7c10c4bac64c8345532444a5f8a842368832e9028862c99fcdbd2a9798",
+    "encoding": "gzip",
+    "hashBasis": "uncompressed bytes"
+  }
+]

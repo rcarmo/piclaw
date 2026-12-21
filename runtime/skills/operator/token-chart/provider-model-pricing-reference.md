@@ -1,8 +1,18 @@
 # Provider/model pricing reference
 
-_Reference tag: 2026-11-09_
+_Reference tag: 2026-12-21_
 
-This file records the sources and assumptions behind the token chart's **estimated API-equivalent** costs. The executable resolver is `provider-model-pricing-reference.ts`. Dated additions take precedence only for their exact provider/model rows: Fable/Mythos 5.2 on November 9, Terra 6.1 on November 4, native Mistral Large 4 on October 6 and native GPT-6.1 Sol on September 29. Older snapshots and rules remain explicitly dated fallbacks.
+This file records the sources and assumptions behind the token chart's **estimated API-equivalent** costs. The executable resolver is `provider-model-pricing-reference.ts`. Dated additions take precedence only for their exact provider/model rows: Astra 6.3 and Opus/Sonnet 5.6 on December 21, Fable/Mythos 5.2 on November 9, Terra 6.1 on November 4, native Mistral Large 4 on October 6 and native GPT-6.1 Sol on September 29. Older snapshots and rules remain explicitly dated fallbacks.
+
+## 21 December 2026 — GPT-6.3 Astra
+
+- OpenAI Standard, Copilot, OpenRouter and Radius independently quote **$8 input / $0.40 read / $10 short write / $40 output** per million at base context. Long-context quotes are **$16 / $0.80 / $20 / $60**. The estimator uses base rates; it cannot assign request-level thresholds to daily aggregates.
+- OpenAI Fast has its own local selector at 2× for the same context; OpenRouter Batch has an exact route at 0.5×. Codex uses the published USD input/read/output quote and an explicit native short-write assumption for API-equivalent estimates. No Azure price is inferred. [Dated provider quotes and verifier](../../../../docs/finops/2026-12-21/astra63/README.md).
+
+## 21 December 2026 — Claude Opus 5.6 and Sonnet 5.6
+
+- Anthropic Standard and the exact OpenRouter catalogue routes match: **Opus $4 input / $0.20 read / $5 five-minute write / $20 output; Sonnet $2 / $0.10 / $2.50 / $10**, all per million tokens. One-hour writes cost $8 and $4 respectively. Native rates match 5.5 and do not change across 1M context.
+- [Rate cards and source captures](../../../../docs/finops/2026-12-21/README.md) cover Batch, US-only, Anthropic-managed Google Cloud Opus Fast, and sampled Bedrock SKUs. The estimator does not infer those options, other provider prices or a native Fast selector.
 
 ## 9 November 2026 — Claude Fable 5.2 and Mythos 5.2
 

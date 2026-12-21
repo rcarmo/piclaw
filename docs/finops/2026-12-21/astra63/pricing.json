@@ -1,0 +1,144 @@
+{
+  "checkedAt": "2026-12-21T20:47:03.960Z",
+  "currency": "USD",
+  "unit": "per million tokens",
+  "nativeLongContextAbove": 272000,
+  "azure": {
+    "rates": null,
+    "reason": "No exact 6.3 Astra quote found on the sampled public Azure OpenAI price page"
+  },
+  "routes": [
+    {
+      "provider": "openai",
+      "model": "gpt-6.3-astra",
+      "mode": "standard",
+      "source": "pricing.md",
+      "short": {
+        "input": 8,
+        "output": 40,
+        "cacheRead": 0.4,
+        "cacheWrite": 10,
+        "cacheWrite12h": 20
+      },
+      "long": {
+        "input": 16,
+        "output": 60,
+        "cacheRead": 0.8,
+        "cacheWrite": 20,
+        "cacheWrite12h": 40
+      },
+      "notes": "Estimator uses the base <=272K per-request input tier; daily aggregates cannot infer long-context charges. Uses 30m cache writes; 12h writes $20/$40. Geography and discounted background windows need request metadata."
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-6.3-astra-fast",
+      "mode": "fast-selector",
+      "source": "pricing.md",
+      "short": {
+        "input": 16,
+        "output": 80,
+        "cacheRead": 0.8,
+        "cacheWrite": 20,
+        "cacheWrite12h": 40
+      },
+      "long": {
+        "input": 32,
+        "output": 120,
+        "cacheRead": 1.6,
+        "cacheWrite": 40,
+        "cacheWrite12h": 80
+      },
+      "notes": "Estimator uses the base <=272K per-request input tier; daily aggregates cannot infer long-context charges. Explicit local Fast pricing selector, not an upstream model ID. Uses 30m writes; 12h writes $40/$80."
+    },
+    {
+      "provider": "openai-codex",
+      "model": "gpt-6.3-astra",
+      "mode": "standard-api-equivalent",
+      "source": "codex.md",
+      "short": {
+        "input": 8,
+        "cacheRead": 0.4,
+        "output": 40,
+        "cacheWrite": null
+      },
+      "long": null,
+      "notes": "Estimator uses the base <=272K per-request input tier; daily aggregates cannot infer long-context charges. Codex publishes Standard USD input/read/output. A native cache-write assumption ($10/MTok, 30m) values separated writes for this API-equivalent estimate, not a subscription invoice."
+    },
+    {
+      "provider": "github-copilot",
+      "model": "gpt-6.3-astra",
+      "mode": "standard",
+      "source": "copilot.md",
+      "short": {
+        "input": 8,
+        "cacheRead": 0.4,
+        "cacheWrite": 10,
+        "output": 40
+      },
+      "long": {
+        "input": 16,
+        "cacheRead": 0.8,
+        "cacheWrite": 20,
+        "output": 60
+      },
+      "notes": "Estimator uses the base <=272K per-request input tier; daily aggregates cannot infer long-context charges. Published Copilot token rates; separate from included AI credits and account rollout. No 12h write rate inferred."
+    },
+    {
+      "provider": "openrouter",
+      "model": "openai/gpt-6.3-astra",
+      "mode": "standard",
+      "source": "router.json",
+      "short": {
+        "input": 8,
+        "output": 40,
+        "cacheRead": 0.4,
+        "cacheWrite": 10
+      },
+      "long": {
+        "input": 16,
+        "output": 60,
+        "cacheRead": 0.8,
+        "cacheWrite": 20
+      },
+      "notes": "Estimator uses the base <=272K per-request input tier; daily aggregates cannot infer long-context charges. Exact OpenRouter route; rate override retained in the dossier. Gateway fees and account terms are separate."
+    },
+    {
+      "provider": "openrouter",
+      "model": "openai/gpt-6.3-astra:batch",
+      "mode": "batch",
+      "source": "router.json",
+      "short": {
+        "input": 4,
+        "output": 20,
+        "cacheRead": 0.2,
+        "cacheWrite": 5
+      },
+      "long": {
+        "input": 8,
+        "output": 30,
+        "cacheRead": 0.4,
+        "cacheWrite": 10
+      },
+      "notes": "Estimator uses the base <=272K per-request input tier; daily aggregates cannot infer long-context charges. Explicit OpenRouter Batch route only; does not imply a native Batch model alias."
+    },
+    {
+      "provider": "radius",
+      "model": "gpt-6.3-astra",
+      "mode": "standard",
+      "source": "radius.json",
+      "short": {
+        "input": 8,
+        "output": 40,
+        "cacheRead": 0.4,
+        "cacheWrite": 10
+      },
+      "long": {
+        "input": 16,
+        "output": 60,
+        "cacheRead": 0.8,
+        "cacheWrite": 20
+      },
+      "notes": "Estimator uses the base <=272K per-request input tier; daily aggregates cannot infer long-context charges. Radius catalogue tariff; membership/PAYG terms and top-up fees are separate. Write TTL is not quoted."
+    }
+  ]
+}

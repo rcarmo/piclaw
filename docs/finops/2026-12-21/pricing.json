@@ -1,0 +1,664 @@
+{
+  "checkedAt": "2026-12-21T20:42:02.442Z",
+  "currency": "USD",
+  "unit": "per million tokens",
+  "contextWindow": 1000000,
+  "maxOutput": 128000,
+  "googleManaged": {
+    "standard": null,
+    "fast": null,
+    "reason": "Public pricing link redirected; exact rates not independently verified"
+  },
+  "unquoted": [
+    "github-copilot",
+    "radius"
+  ],
+  "cards": [
+    {
+      "provider": "anthropic",
+      "model": "Claude Opus 5.6",
+      "apiId": "claude-opus-5-6",
+      "tier": "standard",
+      "geography": "global",
+      "rates": {
+        "input": 4,
+        "cacheRead": 0.2,
+        "cacheWrite5m": 5,
+        "cacheWrite1h": 8,
+        "output": 20
+      },
+      "source": "pricing.md"
+    },
+    {
+      "provider": "anthropic",
+      "model": "Claude Opus 5.6",
+      "apiId": "claude-opus-5-6",
+      "tier": "standard",
+      "geography": "us-only",
+      "rates": {
+        "input": 4.4,
+        "cacheRead": 0.22,
+        "cacheWrite5m": 5.5,
+        "cacheWrite1h": 8.8,
+        "output": 22
+      },
+      "source": "pricing.md"
+    },
+    {
+      "provider": "anthropic",
+      "model": "Claude Opus 5.6",
+      "apiId": "claude-opus-5-6",
+      "tier": "batch",
+      "geography": "global",
+      "rates": {
+        "input": 2,
+        "cacheRead": 0.1,
+        "cacheWrite5m": 2.5,
+        "cacheWrite1h": 4,
+        "output": 10
+      },
+      "source": "pricing.md"
+    },
+    {
+      "provider": "anthropic",
+      "model": "Claude Opus 5.6",
+      "apiId": "claude-opus-5-6",
+      "tier": "batch",
+      "geography": "us-only",
+      "rates": {
+        "input": 2.2,
+        "cacheRead": 0.11,
+        "cacheWrite5m": 2.75,
+        "cacheWrite1h": 4.4,
+        "output": 11
+      },
+      "source": "pricing.md"
+    },
+    {
+      "provider": "openrouter",
+      "model": "Claude Opus 5.6",
+      "apiId": "anthropic/claude-opus-5.6",
+      "tier": "catalogue",
+      "geography": null,
+      "rates": {
+        "input": 4,
+        "cacheRead": 0.2,
+        "cacheWrite5m": 5,
+        "cacheWrite1h": 8,
+        "output": 20
+      },
+      "source": "router.json"
+    },
+    {
+      "provider": "claude-on-google-cloud-anthropic-managed",
+      "model": "Claude Opus 5.6",
+      "apiId": "claude-opus-5-6",
+      "tier": "fast",
+      "geography": "global",
+      "rates": {
+        "input": 8,
+        "cacheRead": 0.4,
+        "cacheWrite5m": 10,
+        "cacheWrite1h": 16,
+        "output": 40
+      },
+      "source": "fast.md"
+    },
+    {
+      "provider": "claude-on-google-cloud-anthropic-managed",
+      "model": "Claude Opus 5.6",
+      "apiId": "claude-opus-5-6",
+      "tier": "fast",
+      "geography": "us-only",
+      "rates": {
+        "input": 8.8,
+        "cacheRead": 0.44,
+        "cacheWrite5m": 11,
+        "cacheWrite1h": 17.6,
+        "output": 44
+      },
+      "source": "fast.md"
+    },
+    {
+      "provider": "anthropic",
+      "model": "Claude Sonnet 5.6",
+      "apiId": "claude-sonnet-5-6",
+      "tier": "standard",
+      "geography": "global",
+      "rates": {
+        "input": 2,
+        "cacheRead": 0.1,
+        "cacheWrite5m": 2.5,
+        "cacheWrite1h": 4,
+        "output": 10
+      },
+      "source": "pricing.md"
+    },
+    {
+      "provider": "anthropic",
+      "model": "Claude Sonnet 5.6",
+      "apiId": "claude-sonnet-5-6",
+      "tier": "standard",
+      "geography": "us-only",
+      "rates": {
+        "input": 2.2,
+        "cacheRead": 0.11,
+        "cacheWrite5m": 2.75,
+        "cacheWrite1h": 4.4,
+        "output": 11
+      },
+      "source": "pricing.md"
+    },
+    {
+      "provider": "anthropic",
+      "model": "Claude Sonnet 5.6",
+      "apiId": "claude-sonnet-5-6",
+      "tier": "batch",
+      "geography": "global",
+      "rates": {
+        "input": 1,
+        "cacheRead": 0.05,
+        "cacheWrite5m": 1.25,
+        "cacheWrite1h": 2,
+        "output": 5
+      },
+      "source": "pricing.md"
+    },
+    {
+      "provider": "anthropic",
+      "model": "Claude Sonnet 5.6",
+      "apiId": "claude-sonnet-5-6",
+      "tier": "batch",
+      "geography": "us-only",
+      "rates": {
+        "input": 1.1,
+        "cacheRead": 0.055,
+        "cacheWrite5m": 1.375,
+        "cacheWrite1h": 2.2,
+        "output": 5.5
+      },
+      "source": "pricing.md"
+    },
+    {
+      "provider": "openrouter",
+      "model": "Claude Sonnet 5.6",
+      "apiId": "anthropic/claude-sonnet-5.6",
+      "tier": "catalogue",
+      "geography": null,
+      "rates": {
+        "input": 2,
+        "cacheRead": 0.1,
+        "cacheWrite5m": 2.5,
+        "cacheWrite1h": 4,
+        "output": 10
+      },
+      "source": "router.json"
+    }
+  ],
+  "bedrock": [
+    {
+      "region": "eu-west-1",
+      "model": "Claude Opus 5.6",
+      "sku": "3JWYWPHSU5J88ZFW",
+      "usage": "EU-MP:EU_cache_read_tokens_global_standard-Units",
+      "unit": "1M tokens",
+      "usd": 0.2,
+      "effectiveDate": "2026-12-01T00:00:00Z",
+      "source": "bedrock-eu-west-1.json"
+    },
+    {
+      "region": "eu-west-1",
+      "model": "Claude Opus 5.6",
+      "sku": "FBDGF986WKRB8A54",
+      "usage": "EU-MP:EU_cache_write_tokens_1h_global_standard-Units",
+      "unit": "1M tokens",
+      "usd": 8,
+      "effectiveDate": "2026-12-01T00:00:00Z",
+      "source": "bedrock-eu-west-1.json"
+    },
+    {
+      "region": "eu-west-1",
+      "model": "Claude Opus 5.6",
+      "sku": "29YB3E5SB3FVBT3P",
+      "usage": "EU-MP:EU_cache_write_tokens_global_standard-Units",
+      "unit": "1M tokens",
+      "usd": 5,
+      "effectiveDate": "2026-12-01T00:00:00Z",
+      "source": "bedrock-eu-west-1.json"
+    },
+    {
+      "region": "eu-west-1",
+      "model": "Claude Opus 5.6",
+      "sku": "VMP49AU4TH84G3HJ",
+      "usage": "EU-MP:EU_input_tokens_global_batch-Units",
+      "unit": "1M tokens",
+      "usd": 2,
+      "effectiveDate": "2026-12-01T00:00:00Z",
+      "source": "bedrock-eu-west-1.json"
+    },
+    {
+      "region": "eu-west-1",
+      "model": "Claude Opus 5.6",
+      "sku": "YAMFVMZ285YXZPNA",
+      "usage": "EU-MP:EU_input_tokens_global_standard-Units",
+      "unit": "1M tokens",
+      "usd": 4,
+      "effectiveDate": "2026-12-01T00:00:00Z",
+      "source": "bedrock-eu-west-1.json"
+    },
+    {
+      "region": "eu-west-1",
+      "model": "Claude Opus 5.6",
+      "sku": "UXFSBP252RDV2RAU",
+      "usage": "EU-MP:EU_output_tokens_global_batch-Units",
+      "unit": "1M tokens",
+      "usd": 10,
+      "effectiveDate": "2026-12-01T00:00:00Z",
+      "source": "bedrock-eu-west-1.json"
+    },
+    {
+      "region": "eu-west-1",
+      "model": "Claude Opus 5.6",
+      "sku": "87Z9AVHAXG6TRA6Y",
+      "usage": "EU-MP:EU_output_tokens_global_standard-Units",
+      "unit": "1M tokens",
+      "usd": 20,
+      "effectiveDate": "2026-12-01T00:00:00Z",
+      "source": "bedrock-eu-west-1.json"
+    },
+    {
+      "region": "eu-west-1",
+      "model": "Claude Sonnet 5.6",
+      "sku": "2P62WCD9ZSV5DFWM",
+      "usage": "EU-MP:EU_cache_read_tokens_global_standard-Units",
+      "unit": "1M tokens",
+      "usd": 0.1,
+      "effectiveDate": "2026-12-01T00:00:00Z",
+      "source": "bedrock-eu-west-1.json"
+    },
+    {
+      "region": "eu-west-1",
+      "model": "Claude Sonnet 5.6",
+      "sku": "4D9ZPP7EHCMTZMF4",
+      "usage": "EU-MP:EU_cache_write_tokens_1h_global_standard-Units",
+      "unit": "1M tokens",
+      "usd": 4,
+      "effectiveDate": "2026-12-01T00:00:00Z",
+      "source": "bedrock-eu-west-1.json"
+    },
+    {
+      "region": "eu-west-1",
+      "model": "Claude Sonnet 5.6",
+      "sku": "QZ3PCFYRCFFAMBJ2",
+      "usage": "EU-MP:EU_cache_write_tokens_global_standard-Units",
+      "unit": "1M tokens",
+      "usd": 2.5,
+      "effectiveDate": "2026-12-01T00:00:00Z",
+      "source": "bedrock-eu-west-1.json"
+    },
+    {
+      "region": "eu-west-1",
+      "model": "Claude Sonnet 5.6",
+      "sku": "FTDJX4GR5XS4PAEE",
+      "usage": "EU-MP:EU_input_tokens_global_batch-Units",
+      "unit": "1M tokens",
+      "usd": 1,
+      "effectiveDate": "2026-12-01T00:00:00Z",
+      "source": "bedrock-eu-west-1.json"
+    },
+    {
+      "region": "eu-west-1",
+      "model": "Claude Sonnet 5.6",
+      "sku": "V5S4XMNMZWSHPG8K",
+      "usage": "EU-MP:EU_input_tokens_global_standard-Units",
+      "unit": "1M tokens",
+      "usd": 2,
+      "effectiveDate": "2026-12-01T00:00:00Z",
+      "source": "bedrock-eu-west-1.json"
+    },
+    {
+      "region": "eu-west-1",
+      "model": "Claude Sonnet 5.6",
+      "sku": "2XPQZ4G9UNAKYYZM",
+      "usage": "EU-MP:EU_output_tokens_global_batch-Units",
+      "unit": "1M tokens",
+      "usd": 5,
+      "effectiveDate": "2026-12-01T00:00:00Z",
+      "source": "bedrock-eu-west-1.json"
+    },
+    {
+      "region": "eu-west-1",
+      "model": "Claude Sonnet 5.6",
+      "sku": "WQCG7KXJ98VZBWRC",
+      "usage": "EU-MP:EU_output_tokens_global_standard-Units",
+      "unit": "1M tokens",
+      "usd": 10,
+      "effectiveDate": "2026-12-01T00:00:00Z",
+      "source": "bedrock-eu-west-1.json"
+    },
+    {
+      "region": "us-east-1",
+      "model": "Claude Opus 5.6",
+      "sku": "SA2GK3SVVE8ST4VK",
+      "usage": "USE1-MP:USE1_cache_read_tokens_global_standard-Units",
+      "unit": "1M tokens",
+      "usd": 0.2,
+      "effectiveDate": "2026-12-01T00:00:00Z",
+      "source": "bedrock-us-east-1.json"
+    },
+    {
+      "region": "us-east-1",
+      "model": "Claude Opus 5.6",
+      "sku": "3GNMB52GR9SXR64U",
+      "usage": "USE1-MP:USE1_cache_read_tokens_standard-Units",
+      "unit": "1M tokens",
+      "usd": 0.22,
+      "effectiveDate": "2026-12-01T00:00:00Z",
+      "source": "bedrock-us-east-1.json"
+    },
+    {
+      "region": "us-east-1",
+      "model": "Claude Opus 5.6",
+      "sku": "2K3UARNTXKWJMTP9",
+      "usage": "USE1-MP:USE1_cache_write_tokens_1h_global_standard-Units",
+      "unit": "1M tokens",
+      "usd": 8,
+      "effectiveDate": "2026-12-01T00:00:00Z",
+      "source": "bedrock-us-east-1.json"
+    },
+    {
+      "region": "us-east-1",
+      "model": "Claude Opus 5.6",
+      "sku": "H69SB4U6BWCDTA65",
+      "usage": "USE1-MP:USE1_cache_write_tokens_1h_standard-Units",
+      "unit": "1M tokens",
+      "usd": 8.8,
+      "effectiveDate": "2026-12-01T00:00:00Z",
+      "source": "bedrock-us-east-1.json"
+    },
+    {
+      "region": "us-east-1",
+      "model": "Claude Opus 5.6",
+      "sku": "KP68VFUPGT6Q43HF",
+      "usage": "USE1-MP:USE1_cache_write_tokens_global_standard-Units",
+      "unit": "1M tokens",
+      "usd": 5,
+      "effectiveDate": "2026-12-01T00:00:00Z",
+      "source": "bedrock-us-east-1.json"
+    },
+    {
+      "region": "us-east-1",
+      "model": "Claude Opus 5.6",
+      "sku": "FQ56Y8PD9XCCSJTN",
+      "usage": "USE1-MP:USE1_cache_write_tokens_standard-Units",
+      "unit": "1M tokens",
+      "usd": 5.5,
+      "effectiveDate": "2026-12-01T00:00:00Z",
+      "source": "bedrock-us-east-1.json"
+    },
+    {
+      "region": "us-east-1",
+      "model": "Claude Opus 5.6",
+      "sku": "3UC2MDSNPE7RX8W3",
+      "usage": "USE1-MP:USE1_input_tokens_batch-Units",
+      "unit": "1M tokens",
+      "usd": 2.2,
+      "effectiveDate": "2026-12-01T00:00:00Z",
+      "source": "bedrock-us-east-1.json"
+    },
+    {
+      "region": "us-east-1",
+      "model": "Claude Opus 5.6",
+      "sku": "QB5FTCUXGGRZRHZA",
+      "usage": "USE1-MP:USE1_input_tokens_global_batch-Units",
+      "unit": "1M tokens",
+      "usd": 2,
+      "effectiveDate": "2026-12-01T00:00:00Z",
+      "source": "bedrock-us-east-1.json"
+    },
+    {
+      "region": "us-east-1",
+      "model": "Claude Opus 5.6",
+      "sku": "SPPE9AHUW3DCNCCR",
+      "usage": "USE1-MP:USE1_input_tokens_global_standard-Units",
+      "unit": "1M tokens",
+      "usd": 4,
+      "effectiveDate": "2026-12-01T00:00:00Z",
+      "source": "bedrock-us-east-1.json"
+    },
+    {
+      "region": "us-east-1",
+      "model": "Claude Opus 5.6",
+      "sku": "UAN6WT847M7NHKA7",
+      "usage": "USE1-MP:USE1_input_tokens_standard-Units",
+      "unit": "1M tokens",
+      "usd": 4.4,
+      "effectiveDate": "2026-12-01T00:00:00Z",
+      "source": "bedrock-us-east-1.json"
+    },
+    {
+      "region": "us-east-1",
+      "model": "Claude Opus 5.6",
+      "sku": "C7YVNWMRB4EXS4AR",
+      "usage": "USE1-MP:USE1_output_tokens_batch-Units",
+      "unit": "1M tokens",
+      "usd": 11,
+      "effectiveDate": "2026-12-01T00:00:00Z",
+      "source": "bedrock-us-east-1.json"
+    },
+    {
+      "region": "us-east-1",
+      "model": "Claude Opus 5.6",
+      "sku": "WSKTKSK27VS7E7WM",
+      "usage": "USE1-MP:USE1_output_tokens_global_batch-Units",
+      "unit": "1M tokens",
+      "usd": 10,
+      "effectiveDate": "2026-12-01T00:00:00Z",
+      "source": "bedrock-us-east-1.json"
+    },
+    {
+      "region": "us-east-1",
+      "model": "Claude Opus 5.6",
+      "sku": "AU2BG5S4UYKXSUBY",
+      "usage": "USE1-MP:USE1_output_tokens_global_standard-Units",
+      "unit": "1M tokens",
+      "usd": 20,
+      "effectiveDate": "2026-12-01T00:00:00Z",
+      "source": "bedrock-us-east-1.json"
+    },
+    {
+      "region": "us-east-1",
+      "model": "Claude Opus 5.6",
+      "sku": "4DH73BWXVMAYKTGQ",
+      "usage": "USE1-MP:USE1_output_tokens_standard-Units",
+      "unit": "1M tokens",
+      "usd": 22,
+      "effectiveDate": "2026-12-01T00:00:00Z",
+      "source": "bedrock-us-east-1.json"
+    },
+    {
+      "region": "us-east-1",
+      "model": "Claude Sonnet 5.6",
+      "sku": "CDX7TCBPZNKGZTKM",
+      "usage": "USE1-MP:USE1_cache_read_tokens_global_standard-Units",
+      "unit": "1M tokens",
+      "usd": 0.1,
+      "effectiveDate": "2026-12-01T00:00:00Z",
+      "source": "bedrock-us-east-1.json"
+    },
+    {
+      "region": "us-east-1",
+      "model": "Claude Sonnet 5.6",
+      "sku": "QPA757VMECN7YVYR",
+      "usage": "USE1-MP:USE1_cache_read_tokens_standard-Units",
+      "unit": "1M tokens",
+      "usd": 0.11,
+      "effectiveDate": "2026-12-01T00:00:00Z",
+      "source": "bedrock-us-east-1.json"
+    },
+    {
+      "region": "us-east-1",
+      "model": "Claude Sonnet 5.6",
+      "sku": "57YJZTAYG329B86E",
+      "usage": "USE1-MP:USE1_cache_write_tokens_1h_global_standard-Units",
+      "unit": "1M tokens",
+      "usd": 4,
+      "effectiveDate": "2026-12-01T00:00:00Z",
+      "source": "bedrock-us-east-1.json"
+    },
+    {
+      "region": "us-east-1",
+      "model": "Claude Sonnet 5.6",
+      "sku": "RPQ2PUZPECCHJZM9",
+      "usage": "USE1-MP:USE1_cache_write_tokens_1h_standard-Units",
+      "unit": "1M tokens",
+      "usd": 4.4,
+      "effectiveDate": "2026-12-01T00:00:00Z",
+      "source": "bedrock-us-east-1.json"
+    },
+    {
+      "region": "us-east-1",
+      "model": "Claude Sonnet 5.6",
+      "sku": "TWGTJ98YU52BYQ4F",
+      "usage": "USE1-MP:USE1_cache_write_tokens_global_standard-Units",
+      "unit": "1M tokens",
+      "usd": 2.5,
+      "effectiveDate": "2026-12-01T00:00:00Z",
+      "source": "bedrock-us-east-1.json"
+    },
+    {
+      "region": "us-east-1",
+      "model": "Claude Sonnet 5.6",
+      "sku": "34NNAWB38TM459BE",
+      "usage": "USE1-MP:USE1_cache_write_tokens_standard-Units",
+      "unit": "1M tokens",
+      "usd": 2.75,
+      "effectiveDate": "2026-12-01T00:00:00Z",
+      "source": "bedrock-us-east-1.json"
+    },
+    {
+      "region": "us-east-1",
+      "model": "Claude Sonnet 5.6",
+      "sku": "EN7BEGTXE226ZYM7",
+      "usage": "USE1-MP:USE1_input_tokens_batch-Units",
+      "unit": "1M tokens",
+      "usd": 1.1,
+      "effectiveDate": "2026-12-01T00:00:00Z",
+      "source": "bedrock-us-east-1.json"
+    },
+    {
+      "region": "us-east-1",
+      "model": "Claude Sonnet 5.6",
+      "sku": "UBCADEJ9HHWUGDR4",
+      "usage": "USE1-MP:USE1_input_tokens_global_batch-Units",
+      "unit": "1M tokens",
+      "usd": 1,
+      "effectiveDate": "2026-12-01T00:00:00Z",
+      "source": "bedrock-us-east-1.json"
+    },
+    {
+      "region": "us-east-1",
+      "model": "Claude Sonnet 5.6",
+      "sku": "RYQZPZSUGDRVKBNM",
+      "usage": "USE1-MP:USE1_input_tokens_global_standard-Units",
+      "unit": "1M tokens",
+      "usd": 2,
+      "effectiveDate": "2026-12-01T00:00:00Z",
+      "source": "bedrock-us-east-1.json"
+    },
+    {
+      "region": "us-east-1",
+      "model": "Claude Sonnet 5.6",
+      "sku": "4Y9FHUVQGQCQCYCH",
+      "usage": "USE1-MP:USE1_input_tokens_standard-Units",
+      "unit": "1M tokens",
+      "usd": 2.2,
+      "effectiveDate": "2026-12-01T00:00:00Z",
+      "source": "bedrock-us-east-1.json"
+    },
+    {
+      "region": "us-east-1",
+      "model": "Claude Sonnet 5.6",
+      "sku": "TUB8YMDNJBXCJGTD",
+      "usage": "USE1-MP:USE1_output_tokens_batch-Units",
+      "unit": "1M tokens",
+      "usd": 5.5,
+      "effectiveDate": "2026-12-01T00:00:00Z",
+      "source": "bedrock-us-east-1.json"
+    },
+    {
+      "region": "us-east-1",
+      "model": "Claude Sonnet 5.6",
+      "sku": "YXQBFHVBN5N5S4PH",
+      "usage": "USE1-MP:USE1_output_tokens_global_batch-Units",
+      "unit": "1M tokens",
+      "usd": 5,
+      "effectiveDate": "2026-12-01T00:00:00Z",
+      "source": "bedrock-us-east-1.json"
+    },
+    {
+      "region": "us-east-1",
+      "model": "Claude Sonnet 5.6",
+      "sku": "NW3T3SVPJ225U2CK",
+      "usage": "USE1-MP:USE1_output_tokens_global_standard-Units",
+      "unit": "1M tokens",
+      "usd": 10,
+      "effectiveDate": "2026-12-01T00:00:00Z",
+      "source": "bedrock-us-east-1.json"
+    },
+    {
+      "region": "us-east-1",
+      "model": "Claude Sonnet 5.6",
+      "sku": "VRV8JHPY57XK2NTV",
+      "usage": "USE1-MP:USE1_output_tokens_standard-Units",
+      "unit": "1M tokens",
+      "usd": 11,
+      "effectiveDate": "2026-12-01T00:00:00Z",
+      "source": "bedrock-us-east-1.json"
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "cold-short",
+      "input": 100000,
+      "cacheRead": 0,
+      "cacheWrite": 0,
+      "output": 10000,
+      "costUSD": {
+        "claude-opus-5-6": 0.6,
+        "claude-sonnet-5-6": 0.3,
+        "claude-fable-5-2": 1.2,
+        "gpt-6.2-sol": 0.3,
+        "gpt-6.3-astra": 1.2
+      }
+    },
+    {
+      "id": "cached-short",
+      "input": 5000,
+      "cacheRead": 90000,
+      "cacheWrite": 5000,
+      "output": 10000,
+      "costUSD": {
+        "claude-opus-5-6": 0.263,
+        "claude-sonnet-5-6": 0.1315,
+        "claude-fable-5-2": 0.508,
+        "gpt-6.2-sol": 0.1315,
+        "gpt-6.3-astra": 0.526
+      }
+    },
+    {
+      "id": "cached-long",
+      "input": 20000,
+      "cacheRead": 360000,
+      "cacheWrite": 20000,
+      "output": 40000,
+      "costUSD": {
+        "claude-opus-5-6": 1.052,
+        "claude-sonnet-5-6": 0.526,
+        "claude-fable-5-2": 2.032,
+        "gpt-6.2-sol": 0.852,
+        "gpt-6.3-astra": 3.408
+      }
+    }
+  ]
+}
