@@ -10,10 +10,14 @@ export type CompiledBuildIdentity = Readonly<{
 
 declare const __PICLAW_COMPILED_IDENTITY__: CompiledBuildIdentity | undefined;
 
-// Bun's executable namespace. File-based installs continue to validate their
-// actual package graph even if somebody supplies a build define or environment variable.
-export function isCompiledCore(): boolean {
-  return import.meta.url.startsWith('file:///$bunfs/');
+// The Unix target uses Bun's $bunfs URL. Windows compiled entrypoints expose a
+// drive-backed URL, so use the embedded, compile-time identity as the primary
+// signal. File-based source installs have no such identity define.
+export function isCompiledCore(
+  importUrl = import.meta.url,
+  identity = typeof __PICLAW_COMPILED_IDENTITY__ === 'undefined' ? undefined : __PICLAW_COMPILED_IDENTITY__,
+): boolean {
+  return Boolean(identity) || importUrl.startsWith('file:///$bunfs/');
 }
 
 export function compiledBuildIdentity(): CompiledBuildIdentity | undefined {
