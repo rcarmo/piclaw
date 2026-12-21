@@ -1,0 +1,123 @@
+[
+  {
+    "provider": "anthropic",
+    "model": "claude-opus-5-6",
+    "canonicalModel": "Claude Opus 5.6",
+    "basis": "Published first-party Standard rates; verified 2026-12-21 (https://platform.claude.com/docs/en/about-claude/pricing.md)",
+    "inputPerMTok": 4,
+    "cacheReadPerMTok": 0.2,
+    "cacheWritePerMTok": 5,
+    "outputPerMTok": 20,
+    "notes": "5m write estimator; 1h writes $8/MTok. Global Standard across 1M context. Batch and US-only residency require request metadata. Not a subscription invoice."
+  },
+  {
+    "provider": "openrouter",
+    "model": "anthropic/claude-opus-5.6",
+    "canonicalModel": "Claude Opus 5.6 (OpenRouter)",
+    "basis": "Published exact OpenRouter route; verified 2026-12-21 (https://openrouter.ai/api/v1/models)",
+    "inputPerMTok": 4,
+    "cacheReadPerMTok": 0.2,
+    "cacheWritePerMTok": 5,
+    "outputPerMTok": 20,
+    "notes": "5m write estimator; 1h writes $8/MTok. Public catalogue rates; gateway fees or endpoint differences may apply. Not a subscription invoice."
+  },
+  {
+    "provider": "anthropic",
+    "model": "claude-sonnet-5-6",
+    "canonicalModel": "Claude Sonnet 5.6",
+    "basis": "Published first-party Standard rates; verified 2026-12-21 (https://platform.claude.com/docs/en/about-claude/pricing.md)",
+    "inputPerMTok": 2,
+    "cacheReadPerMTok": 0.1,
+    "cacheWritePerMTok": 2.5,
+    "outputPerMTok": 10,
+    "notes": "5m write estimator; 1h writes $4/MTok. Global Standard across 1M context. Batch and US-only residency require request metadata. Not a subscription invoice."
+  },
+  {
+    "provider": "openrouter",
+    "model": "anthropic/claude-sonnet-5.6",
+    "canonicalModel": "Claude Sonnet 5.6 (OpenRouter)",
+    "basis": "Published exact OpenRouter route; verified 2026-12-21 (https://openrouter.ai/api/v1/models)",
+    "inputPerMTok": 2,
+    "cacheReadPerMTok": 0.1,
+    "cacheWritePerMTok": 2.5,
+    "outputPerMTok": 10,
+    "notes": "5m write estimator; 1h writes $4/MTok. Public catalogue rates; gateway fees or endpoint differences may apply. Not a subscription invoice."
+  },
+  {
+    "provider": "openai",
+    "model": "gpt-6.3-astra",
+    "canonicalModel": "GPT-6.3 Astra",
+    "basis": "Published openai standard rates; verified 2026-12-21 (https://developers.openai.com/api/docs/pricing.md)",
+    "inputPerMTok": 8,
+    "outputPerMTok": 40,
+    "cacheReadPerMTok": 0.4,
+    "cacheWritePerMTok": 10,
+    "notes": "Estimator uses the base <=272K per-request input tier; daily aggregates cannot infer long-context charges. Uses 30m cache writes; 12h writes $20/$40. Geography and discounted background windows need request metadata."
+  },
+  {
+    "provider": "openai",
+    "model": "gpt-6.3-astra-fast",
+    "canonicalModel": "GPT-6.3 Astra (Fast)",
+    "basis": "Published openai fast-selector rates; verified 2026-12-21 (https://developers.openai.com/api/docs/pricing.md)",
+    "inputPerMTok": 16,
+    "outputPerMTok": 80,
+    "cacheReadPerMTok": 0.8,
+    "cacheWritePerMTok": 20,
+    "notes": "Estimator uses the base <=272K per-request input tier; daily aggregates cannot infer long-context charges. Explicit local Fast pricing selector, not an upstream model ID. Uses 30m writes; 12h writes $40/$80."
+  },
+  {
+    "provider": "openai-codex",
+    "model": "gpt-6.3-astra",
+    "canonicalModel": "GPT-6.3 Astra",
+    "basis": "Published openai-codex standard-api-equivalent rates; verified 2026-12-21 (https://learn.chatgpt.com/docs/pricing.md)",
+    "inputPerMTok": 8,
+    "outputPerMTok": 40,
+    "cacheReadPerMTok": 0.4,
+    "cacheWritePerMTok": 10,
+    "notes": "Estimator uses the base <=272K per-request input tier; daily aggregates cannot infer long-context charges. Codex publishes Standard USD input/read/output. A native cache-write assumption ($10/MTok, 30m) values separated writes for this API-equivalent estimate, not a subscription invoice."
+  },
+  {
+    "provider": "github-copilot",
+    "model": "gpt-6.3-astra",
+    "canonicalModel": "GPT-6.3 Astra",
+    "basis": "Published github-copilot standard rates; verified 2026-12-21 (https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing.md)",
+    "inputPerMTok": 8,
+    "outputPerMTok": 40,
+    "cacheReadPerMTok": 0.4,
+    "cacheWritePerMTok": 10,
+    "notes": "Estimator uses the base <=272K per-request input tier; daily aggregates cannot infer long-context charges. Published Copilot token rates; separate from included AI credits and account rollout. No 12h write rate inferred."
+  },
+  {
+    "provider": "openrouter",
+    "model": "openai/gpt-6.3-astra",
+    "canonicalModel": "GPT-6.3 Astra",
+    "basis": "Published openrouter standard rates; verified 2026-12-21 (https://openrouter.ai/api/v1/models)",
+    "inputPerMTok": 8,
+    "outputPerMTok": 40,
+    "cacheReadPerMTok": 0.4,
+    "cacheWritePerMTok": 10,
+    "notes": "Estimator uses the base <=272K per-request input tier; daily aggregates cannot infer long-context charges. Exact OpenRouter route; rate override retained in the dossier. Gateway fees and account terms are separate."
+  },
+  {
+    "provider": "openrouter",
+    "model": "openai/gpt-6.3-astra:batch",
+    "canonicalModel": "GPT-6.3 Astra (OpenRouter Batch)",
+    "basis": "Published openrouter batch rates; verified 2026-12-21 (https://openrouter.ai/api/v1/models)",
+    "inputPerMTok": 4,
+    "outputPerMTok": 20,
+    "cacheReadPerMTok": 0.2,
+    "cacheWritePerMTok": 5,
+    "notes": "Estimator uses the base <=272K per-request input tier; daily aggregates cannot infer long-context charges. Explicit OpenRouter Batch route only; does not imply a native Batch model alias."
+  },
+  {
+    "provider": "radius",
+    "model": "gpt-6.3-astra",
+    "canonicalModel": "GPT-6.3 Astra",
+    "basis": "Published radius standard rates; verified 2026-12-21 (https://radius.earendil.com/v1/model-pricing)",
+    "inputPerMTok": 8,
+    "outputPerMTok": 40,
+    "cacheReadPerMTok": 0.4,
+    "cacheWritePerMTok": 10,
+    "notes": "Estimator uses the base <=272K per-request input tier; daily aggregates cannot infer long-context charges. Radius catalogue tariff; membership/PAYG terms and top-up fees are separate. Write TTL is not quoted."
+  }
+]
