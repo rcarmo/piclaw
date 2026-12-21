@@ -19,7 +19,8 @@ export function checkPublishSmokeGate(workflow: Record<string, any>): void {
       `PLATFORM="linux/${arch}" ` +
       'EXPECTED_PICLAW_VERSION="${{ needs.resolve-runtime-versions.outputs.piclaw_version }}" ' +
       'EXPECTED_RESTIC_VERSION="${{ needs.resolve-runtime-versions.outputs.restic_version }}" ' +
-      'EXPECTED_DIP_VERSION="${{ needs.resolve-runtime-versions.outputs.dip_version }}"',
+      'EXPECTED_DIP_VERSION="${{ needs.resolve-runtime-versions.outputs.dip_version }}" ' +
+      'EXPECTED_BUN_VERSION="${{ needs.resolve-runtime-versions.outputs.bun_version }}"',
       `${arch} smoke must use the built digest, AOT Piclaw, Restic and pinned dip.`);
   }
 

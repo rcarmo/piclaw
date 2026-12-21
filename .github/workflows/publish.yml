@@ -234,7 +234,8 @@ jobs:
             PLATFORM="linux/amd64" \
             EXPECTED_PICLAW_VERSION="${{ needs.resolve-runtime-versions.outputs.piclaw_version }}" \
             EXPECTED_RESTIC_VERSION="${{ needs.resolve-runtime-versions.outputs.restic_version }}" \
-            EXPECTED_DIP_VERSION="${{ needs.resolve-runtime-versions.outputs.dip_version }}"
+            EXPECTED_DIP_VERSION="${{ needs.resolve-runtime-versions.outputs.dip_version }}" \
+            EXPECTED_BUN_VERSION="${{ needs.resolve-runtime-versions.outputs.bun_version }}"
 
   # Build ARM64 image on native ARM runner
   build-arm64:
@@ -293,7 +294,8 @@ jobs:
             PLATFORM="linux/arm64" \
             EXPECTED_PICLAW_VERSION="${{ needs.resolve-runtime-versions.outputs.piclaw_version }}" \
             EXPECTED_RESTIC_VERSION="${{ needs.resolve-runtime-versions.outputs.restic_version }}" \
-            EXPECTED_DIP_VERSION="${{ needs.resolve-runtime-versions.outputs.dip_version }}"
+            EXPECTED_DIP_VERSION="${{ needs.resolve-runtime-versions.outputs.dip_version }}" \
+            EXPECTED_BUN_VERSION="${{ needs.resolve-runtime-versions.outputs.bun_version }}"
 
   # Merge digests into a single multi-arch manifest
   merge:

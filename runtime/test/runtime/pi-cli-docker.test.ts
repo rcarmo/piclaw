@@ -42,11 +42,12 @@ test("Docker links PiClaw's own Pi launcher and preserves the SDK binary", async
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
-test("published images smoke the AOT server, imgcat and dip without Bun or pi", () => {
+test("published images smoke Bun, the AOT server, imgcat and dip without pi", () => {
   const source = readFileSync(join(repo, "scripts/docker/publish-smoke-test.sh"), "utf8");
   expect(source).toContain('piclaw --verify-compiled-install');
   expect(source).toContain('imgcat --version');
   expect(source).toContain('dip --version');
-  expect(source).toContain('test ! -e "$(command -v bun 2>/dev/null || echo /missing/bun)"');
+  expect(source).toContain('echo "=== Bun ===" && bun --version');
+  expect(source).not.toContain('test ! -e "$(command -v bun 2>/dev/null || echo /missing/bun)"');
   expect(source).toContain('test ! -e "$(command -v pi 2>/dev/null || echo /missing/pi)"');
 });

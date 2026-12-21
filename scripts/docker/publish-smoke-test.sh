@@ -7,7 +7,7 @@ set -euo pipefail
 
 usage() {
   cat <<'EOF'
-Usage: publish-smoke-test.sh <image-ref> <platform> <expected-piclaw-version> <expected-restic-version> <expected-dip-version>
+Usage: publish-smoke-test.sh <image-ref> <platform> <expected-piclaw-version> <expected-restic-version> <expected-dip-version> <expected-bun-version>
 
 Environment:
   STATIC_TIMEOUT_SEC   Timeout for one-shot binary/executable checks (default: 120)
@@ -18,7 +18,7 @@ Environment:
 EOF
 }
 
-if [ "$#" -ne 5 ]; then
+if [ "$#" -ne 6 ]; then
   usage >&2
   exit 64
 fi
@@ -28,6 +28,7 @@ PLATFORM="$2"
 EXPECTED_PICLAW_VERSION="$3"
 EXPECTED_RESTIC_VERSION="$4"
 EXPECTED_DIP_VERSION="$5"
+EXPECTED_BUN_VERSION="$6"
 STATIC_TIMEOUT_SEC="${STATIC_TIMEOUT_SEC:-120}"
 HTTP_TIMEOUT_SEC="${HTTP_TIMEOUT_SEC:-90}"
 CURL_MAX_TIME_SEC="${CURL_MAX_TIME_SEC:-5}"
@@ -94,6 +95,7 @@ echo "[smoke] running bounded binary checks"
 timeout -k 10s "${STATIC_TIMEOUT_SEC}s" \
   docker run --rm --entrypoint sh --platform "$PLATFORM" "$IMAGE_REF" -c '
     set -e
+    echo "=== Bun ===" && bun --version
     echo "=== Piclaw ===" && piclaw --version
     echo "=== Piclaw AOT verification ===" && piclaw --verify-compiled-install && echo "ok"
     echo "=== imgcat ===" && imgcat --version
@@ -101,11 +103,11 @@ timeout -k 10s "${STATIC_TIMEOUT_SEC}s" \
     echo "=== Restic ===" && restic version
     echo "=== Restic Azure ===" && if command -v strings >/dev/null 2>&1; then strings "$(command -v restic)" | grep -qi azure.Config && echo "ok"; else echo "skipped (strings missing)"; fi
     echo "=== Retired CLI checks ==="
-    test ! -e "$(command -v bun 2>/dev/null || echo /missing/bun)"
     test ! -e "$(command -v pi 2>/dev/null || echo /missing/pi)"
     echo "ok"
   ' | tee "$STATIC_OUTPUT"
 
+require_pattern "$EXPECTED_BUN_VERSION"
 require_pattern "$EXPECTED_PICLAW_VERSION"
 require_pattern "restic $EXPECTED_RESTIC_VERSION"
 require_pattern "$EXPECTED_DIP_VERSION"

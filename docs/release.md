@@ -19,7 +19,7 @@ It also publishes the deterministic source archives:
 - `piclaw-<version>-source.SHA256SUMS`
 - `piclaw-<version>-source.manifest.json`
 
-The AOT archives contain the Piclaw server and verified companion assets. They do not contain Bun, the `pi` CLI, `imgcat` or `dip`. The multi-arch GHCR images contain the same server build class plus AOT `imgcat` and a pinned [`rcarmo/dip`](https://github.com/rcarmo/dip) binary:
+The AOT archives contain the Piclaw server and verified companion assets. They do not contain Bun, the `pi` CLI, `imgcat` or `dip`. The multi-arch GHCR images contain Bun, the same server build class, AOT `imgcat` and a pinned [`rcarmo/dip`](https://github.com/rcarmo/dip) binary:
 
 - `ghcr.io/rcarmo/piclaw:<tag>`
 - `ghcr.io/rcarmo/piclaw:latest`
@@ -114,6 +114,7 @@ PLATFORM=linux/amd64 \
 EXPECTED_PICLAW_VERSION=$(jq -r .version package.json) \
 EXPECTED_RESTIC_VERSION=$(tr -d '[:space:]' < RESTIC_VERSION) \
 EXPECTED_DIP_VERSION=$(tr -d '[:space:]' < DIP_VERSION) \
+EXPECTED_BUN_VERSION=$(tr -d '[:space:]' < BUN_VERSION) \
 make publish-smoke
 ```
 

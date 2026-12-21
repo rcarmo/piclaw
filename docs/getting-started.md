@@ -42,7 +42,7 @@ Download the matching machine-code AOT server from [GitHub Releases](https://git
 | Apple Silicon macOS | `macos-arm64-aot.tar.gz` |
 | Windows x64 | `windows-x64-aot.zip` |
 
-Each archive contains the PiClaw server and its verified companion assets. It does not include Bun, `pi`, `imgcat` or `dip`. `imgcat` and `dip` ship in the amd64 and arm64 GHCR images. Workspace scripts that call `bun` need a separately installed Bun.
+Each archive contains the PiClaw server and its verified companion assets. It does not include Bun, `pi`, `imgcat` or `dip`. Bun, `imgcat` and `dip` ship in the amd64 and arm64 GHCR images. Native archive users need a separately installed Bun for workspace scripts that call it.
 
 The `source.*` downloads are source archives, not runnable bundles. `source.SHA256SUMS` covers the source archives; every AOT archive has a sibling `.sha256` file.
 
