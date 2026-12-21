@@ -212,6 +212,9 @@ expectTrue(aotJob?.steps?.some((step: Workflow) => step.run?.includes("--install
   "Published baseline AOT must qualify installed add-on lifecycle before upload.");
 expectTrue(aotJob?.steps?.some((step: Workflow) => step.run?.includes("--verify-compiled-install")),
   "Published AOT must verify its companion and installed identity before upload.");
+const archiveVerification = aotJob?.steps?.find((step: Workflow) => step.name === "Verify archive, manifest and installed identity")?.run ?? "";
+expectTrue(archiveVerification.includes("Expand-Archive -LiteralPath") && !archiveVerification.includes('unzip -q "$archive"'),
+  "Windows AOT publication verification must extract ZIP archives with PowerShell, not host unzip.");
 expectTrue(publish.concurrency === undefined, "Publish/tag work must never be cancellation-concurrent.");
 
 const e2e = workflow("e2e.yml");
