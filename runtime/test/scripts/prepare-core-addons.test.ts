@@ -50,6 +50,7 @@ describe("core add-on release preparation", () => {
           const bin = join(cwd, "node_modules/.bin");
           mkdirSync(bin, { recursive: true });
           symlinkSync(join(cwd, "node_modules", pins[0].name, "package.json"), join(bin, "addon-entry"));
+          symlinkSync(join(cwd, "node_modules", pins[0].name, "package.json"), join(cwd, "node_modules", "portable-link"));
         },
       });
       for (const pin of pins) {
