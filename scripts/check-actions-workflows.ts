@@ -183,6 +183,15 @@ const hostedHostRunner = readFileSync(resolve(ROOT, "runtime/scripts/host-test-s
 expectEqual(pkg.scripts["ci:fast:tests"], "bun run runtime/scripts/host-test-shards.ts", "Host CI must use the bounded shard runner.");
 expectTrue(hostedHostRunner.includes("\"--isolate\", \"--max-concurrency=1\", \"--files-from\""), "Hosted shards must preserve per-file isolation and serial work inside each shard.");
 
+const compiledLinux = workflow("compiled-linux.yml");
+const compiledLinuxRaw = readFileSync(resolve(ROOT, ".github/workflows/compiled-linux.yml"), "utf8");
+expectTrue(compiledLinuxRaw.includes("release:build-aot --target linux-x64-baseline"),
+  "Compiled Linux qualification must package the same AOT artifact as release publication.");
+expectTrue(!compiledLinuxRaw.includes("release:build-portable --experimental-aot-linux"),
+  "Compiled Linux qualification must not use the legacy AOT packaging path.");
+expectTrue(compiledLinux.jobs?.compile?.steps?.some((step: Workflow) => step.run?.includes("core-addons.lock.json")),
+  "Compiled Linux qualification must assert that the pinned core add-on seed is in the AOT archive.");
+
 const publish = workflow("publish.yml");
 checkPublishSmokeGate(publish);
 expectTrue(publish.jobs?.integration?.uses === "./.github/workflows/integration-gate.yml", "Publish must call the reusable exact-SHA integration gate.");
