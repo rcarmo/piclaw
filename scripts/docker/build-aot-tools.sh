@@ -8,7 +8,7 @@ esac
 : "${DIP_VERSION:?DIP_VERSION is required}"
 [[ $DIP_VERSION == 0.1.2 ]] || { echo "DIP_VERSION $DIP_VERSION has no pinned image checksums" >&2; exit 1; }
 repo=${PICLAW_REPO:-/home/agent/piclaw}
-out=${PICLAW_AOT_OUT:-/opt/piclaw-aot}
+out=${PICLAW_AOT_OUT:-/home/agent/piclaw-aot}
 bun=${BUN:-$(command -v bun)}
 mkdir -p "$out/bin" "$out/dip"
 "$bun" --no-env-file "$repo/scripts/release/prepare-core-addons.ts"
