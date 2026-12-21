@@ -29,6 +29,8 @@ test("AOT builder pins the exact Bun target and includes platform installers", (
   expect(source).toContain("install-aot-unix.sh");
   expect(source).toContain("install-aot-windows.ps1");
   expect(source).toContain("`bun-${spec.bun}`");
+  const unixInstaller = readFileSync(join(root, "scripts/release/install-aot-unix.sh"), "utf8");
+  expect(unixInstaller).not.toContain("chmod 755 --");
 });
 
 test("AOT container composition is pinned and excludes JIT tools", () => {

@@ -45,25 +45,20 @@ async function ensureArchive(): Promise<void> {
   writeFileSync(ARCHIVE_PATH, bytes);
 }
 
-function extractArchiveFile(archivePath: string, outputFile: string): void {
+export async function extractArchiveFile(archivePath: string, outputFile: string): Promise<void> {
   mkdirSync(dirname(outputFile), { recursive: true });
-  const proc = Bun.spawnSync(["unzip", "-p", ARCHIVE_PATH, archivePath], {
-    cwd: process.cwd(),
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  if (proc.exitCode !== 0) {
-    throw new Error(proc.stderr.toString() || `Failed to extract ${archivePath}`);
-  }
-  writeFileSync(outputFile, proc.stdout);
+  const archive = new Bun.Archive(readFileSync(ARCHIVE_PATH));
+  const entry = (await archive.files()).get(archivePath);
+  if (!entry) throw new Error(`Failed to extract ${archivePath}: archive member is missing`);
+  writeFileSync(outputFile, new Uint8Array(await entry.arrayBuffer()));
 }
 
 async function main(): Promise<void> {
   await ensureArchive();
 
-  const outputs = OUTPUTS.map((entry) => {
+  const outputs = await Promise.all(OUTPUTS.map(async (entry) => {
     const outputPath = resolve(process.cwd(), entry.outputFile);
-    extractArchiveFile(entry.archivePath, outputPath);
+    await extractArchiveFile(entry.archivePath, outputPath);
     return {
       archive_path: entry.archivePath,
       output_file: entry.outputFile,
@@ -72,7 +67,7 @@ async function main(): Promise<void> {
       sha256: sha256ForFile(outputPath),
       size_bytes: readFileSync(outputPath).byteLength,
     };
-  });
+  }));
 
   const metadata = {
     manifest_id: "firacode-nerd-font-mono",
