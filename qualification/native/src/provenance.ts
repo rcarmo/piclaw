@@ -15,7 +15,11 @@ const names = ["chord", "pi-ai", "pi-codemode", "pi-durable", "pi-mcp", "pi-tele
 type PackageEvidence = { name: string; version: string; tarball: string; sha1: string; integrity: string; files: Record<string, string> };
 type Evidence = { registry: string; recordedAt: string; packages: PackageEvidence[] };
 const digest = (bytes: Uint8Array, algorithm = "sha256", encoding: "hex" | "base64" = "hex") => createHash(algorithm).update(bytes).digest(encoding);
-async function filesAt(dir: string, allowBunPatchMarker = false): Promise<Record<string, string>> {
+export function canonicalPackagePath(path: string): string {
+  return path.replaceAll("\\", "/");
+}
+
+export async function filesAt(dir: string, allowBunPatchMarker = false): Promise<Record<string, string>> {
   const files: Record<string, string> = Object.create(null);
   let markerSeen = false;
   async function walk(relative: string) {
@@ -29,7 +33,7 @@ async function filesAt(dir: string, allowBunPatchMarker = false): Promise<Record
         // Bun uses an install-specific unpadded hexadecimal empty cache marker for patched packages.
         // Admit no other sidecar or changed payload, and only at package root.
         if (allowBunPatchMarker && !relative && /^\.bun-tag-[a-f0-9]{1,16}$/.test(entry.name) && bytes.length === 0 && !markerSeen) markerSeen = true;
-        else files[path] = digest(bytes);
+        else files[canonicalPackagePath(path)] = digest(bytes);
       } else throw new Error(`Unexpected non-file package entry: ${path}`);
     }
   }

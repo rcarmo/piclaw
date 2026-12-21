@@ -3,6 +3,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { assertNativeInventory, assertNativeOutcomes, candidateFingerprint, drainStageOutput, nativePreflight, nativeScratchRoot, nativeStages, readContract, ROOT, runRequiredStages } from '../../scripts/native-test-suite.ts';
+import { canonicalPackagePath } from '../../qualification/native/src/provenance.ts';
 
 import { DEFAULT_NATIVE_FILE_TIMEOUT_MS, nativeFileTimeout } from '../../scripts/native-test-deadlines.ts';
 
@@ -70,6 +71,19 @@ describe('canonical offline native contract', () => {
     expect(provenance.packages.every((pkg:{version:string})=>pkg.version===contract.sdkVersion)).toBe(true);
     await expect(nativePreflight({...contract,sdkVersion:'1.3.0'},{})).rejects.toThrow('SDK qualification target must match');
     expect(contract.catalogDependencies).toBe('qualification/native/node_modules');
+  });
+
+  test('installed package provenance canonicalises Windows receipt separators without changing bytes', () => {
+    expect(canonicalPackagePath('dist\\contracts\\index.js')).toBe('dist/contracts/index.js');
+    expect(canonicalPackagePath('dist/contracts/index.js')).toBe('dist/contracts/index.js');
+    expect(canonicalPackagePath('package.json')).toBe('package.json');
+    const provenance = JSON.parse(readFileSync(join(ROOT, 'qualification/native/provenance-1.10.0.json'), 'utf8')) as {
+      packages: Array<{ name: string; files: Record<string, string> }>;
+    };
+    const chord = provenance.packages.find(pkg => pkg.name === '@earendil-works/chord');
+    expect(chord).toBeDefined();
+    expect(Object.keys(chord!.files).some(path => path.includes('\\'))).toBe(false);
+    expect(chord!.files['dist/contracts/index.js']).toBeDefined();
   });
 
   test('provenance and patch bytes survive a Windows autocrlf checkout unchanged', () => {
