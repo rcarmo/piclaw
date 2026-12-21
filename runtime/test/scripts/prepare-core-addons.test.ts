@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { createTempWorkspace } from "../helpers.js";
 import { coreCatalogEntries, prepareCoreAddons, readCoreAddonLock } from "../../../scripts/release/prepare-core-addons.js";
 
@@ -30,15 +30,43 @@ describe("core add-on release preparation", () => {
     } finally { ws.cleanup(); }
   });
 
-  test("builds the vendored seed offline and checks each installed package", async () => {
+  test("uses a hoisted linker for the generated offline seed", () => {
+    expect(readFileSync(join(repo, "scripts/release/prepare-core-addons.ts"), "utf8")).toContain("--linker=hoisted");
+  });
+
+  test("builds a portable vendored seed from the installed packages", async () => {
     const ws = createTempWorkspace("piclaw-core-pack-");
     try {
       const target = join(ws.base, "seed");
-      await prepareCoreAddons({ outputDir: target });
       const pins = readCoreAddonLock().addons;
+      await prepareCoreAddons({
+        outputDir: target,
+        install: cwd => {
+          for (const pin of pins) {
+            const manifest = join(cwd, "node_modules", pin.name, "package.json");
+            mkdirSync(dirname(manifest), { recursive: true });
+            writeFileSync(manifest, JSON.stringify({ name: pin.name, version: pin.version }));
+          }
+          const bin = join(cwd, "node_modules/.bin");
+          mkdirSync(bin, { recursive: true });
+          symlinkSync(join(cwd, "node_modules", pins[0].name, "package.json"), join(bin, "addon-entry"));
+        },
+      });
       for (const pin of pins) {
         expect(JSON.parse(readFileSync(join(target, "node_modules", pin.name, "package.json"), "utf8")).version).toBe(pin.version);
       }
+      const symlinks: string[] = [];
+      const visit = (dir: string): void => {
+        for (const entry of readdirSync(dir)) {
+          const path = join(dir, entry);
+          const stat = lstatSync(path);
+          if (stat.isSymbolicLink()) symlinks.push(path);
+          else if (stat.isDirectory()) visit(path);
+        }
+      };
+      visit(target);
+      expect(symlinks).toEqual([]);
+      expect(existsSync(join(target, "node_modules/.bin"))).toBe(false);
       expect(JSON.parse(readFileSync(join(target, "package.json"), "utf8")).dependencies[pins[0].name]).toBe(pins[0].url);
     } finally { ws.cleanup(); }
   }, 90_000);

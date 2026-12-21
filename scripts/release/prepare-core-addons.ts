@@ -91,12 +91,15 @@ export async function prepareCoreAddons(options: { outputDir?: string; tarballsD
       name: "piclaw-default-addons", private: true,
       dependencies: Object.fromEntries(pins.map((pin) => [pin.name, `file:${pin.slug}.tgz`])),
     }, null, 2) + "\n");
-    (options.install ?? ((cwd) => run("bun", ["install", "--production", "--frozen-lockfile", "--omit=peer", "--ignore-scripts"], cwd)))(staging);
+    (options.install ?? ((cwd) => run("bun", ["install", "--production", "--frozen-lockfile", "--omit=peer", "--ignore-scripts", "--linker=hoisted"], cwd)))(staging);
     validateInstalledCoreAddons(staging, pins);
     mkdirSync(dirname(outputDir), { recursive: true });
     rmSync(tempOutput, { recursive: true, force: true });
     mkdirSync(tempOutput);
-    cpSync(join(staging, "node_modules"), join(tempOutput, "node_modules"), { recursive: true });
+    cpSync(join(staging, "node_modules"), join(tempOutput, "node_modules"), {
+      recursive: true,
+      filter: source => !/(^|[\\/])node_modules[\\/]\.bin(?:[\\/]|$)/.test(source),
+    });
     writeFileSync(join(tempOutput, "package.json"), JSON.stringify({
       name: "piclaw-local-addons", private: true,
       dependencies: Object.fromEntries(pins.map((pin) => [pin.name, pin.url])),
