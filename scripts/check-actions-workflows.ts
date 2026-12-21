@@ -218,6 +218,11 @@ expectTrue(archiveVerification.includes('archive_win=$(cygpath -w "$archive")') 
     archiveVerification.includes("Expand-Archive -LiteralPath") &&
     !archiveVerification.includes('unzip -q "$archive"'),
   "Windows AOT publication verification must translate Git Bash paths for PowerShell ZIP extraction, not invoke host unzip.");
+expectTrue(archiveVerification.includes('installer_win=$(cygpath -w "$stage/install.ps1")') &&
+    archiveVerification.includes('prefix_win=$(cygpath -w "$prefix")') &&
+    archiveVerification.includes("-Action '--install' -Prefix \"$prefix_win\"") &&
+    !archiveVerification.includes('-File "$stage/install.ps1" --install'),
+  "Windows AOT verification must bind explicit Action and Prefix parameters to the installer using Windows paths.");
 expectTrue(publish.concurrency === undefined, "Publish/tag work must never be cancellation-concurrent.");
 
 const e2e = workflow("e2e.yml");

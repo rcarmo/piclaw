@@ -146,7 +146,9 @@ jobs:
             '.version==$version and .target==$target and .compilation=="aot"' "$stage/MANIFEST.json"
           if [[ ${{ matrix.target }} == windows-x64 ]]; then
             prefix="$RUNNER_TEMP/installed-aot"
-            powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File "$stage/install.ps1" --install "$prefix"
+            installer_win=$(cygpath -w "$stage/install.ps1")
+            prefix_win=$(cygpath -w "$prefix")
+            powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File "$installer_win" -Action '--install' -Prefix "$prefix_win"
             binary=$(cygpath -u "$prefix/current/bin/piclaw.exe")
             "$binary" --version
             "$binary" --verify-compiled-install
