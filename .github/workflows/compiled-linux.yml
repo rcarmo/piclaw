@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/compiled-linux.yml'
       - 'scripts/qualification/compiled-core-*'
+      - 'runtime/src/utils/raster-codec*'
       - 'scripts/release/build-compiled-linux-artifact.ts'
       - 'scripts/release/build-portable-artifact.ts'
       - 'scripts/release/build-aot-artifact.ts'
@@ -80,6 +81,23 @@ jobs:
           bash "$stage/install.sh" --install "$out/install"
           "$out/install/current/bin/piclaw" --version
           printf 'Archive bytes: %s\nInstalled bytes: %s\n' "$(stat -c %s "$archive")" "$(du -sb "$out/install/current/" | cut -f1)" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Verify the installed baseline archive without AVX
+        if: ${{ matrix.mode == 'aot' }}
+        run: |
+          sudo apt-get install -y qemu-user
+          bash scripts/qualification/compiled-core-no-avx.sh "$RUNNER_TEMP/archive-aot/install/current/bin/piclaw"
+
+      - name: Preserve the qualified baseline archive for hardware testing
+        if: matrix.mode == 'aot' && github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: qualified-linux-x64-baseline-aot
+          retention-days: 7
+          path: |
+            ${{ runner.temp }}/archive-aot/*.tar.gz
+            ${{ runner.temp }}/archive-aot/*.tar.gz.sha256
+          if-no-files-found: error
+
       - name: Run Code Mode and the add-on lifecycle from the installed AOT archive
         if: ${{ matrix.mode == 'aot' }}
         run: |
@@ -377,7 +395,7 @@ jobs:
 
   image-recombination:
     name: Rebuild and install with modified libheif wasm32
-    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'refactor/pack-without-sharp' && github.event.pull_request.head.repo.full_name == github.repository }}
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
@@ -398,7 +416,7 @@ jobs:
           docker run --rm --cpus=2 \
             --mount "type=bind,src=$PWD/scripts/qualification/compiled-core-image-recombine.sh,dst=/recombine.sh,readonly" \
             --mount "type=bind,src=$out,dst=/output" \
-            emscripten/emsdk:6.0.6 bash -euc '
+            emscripten/emsdk:6.0.6@sha256:e70c319784885fc4740761e3d473dbfa5bf092c5b55b6d08f41f7b2c9248c4a4 bash -euc '
               apt-get update -qq
               apt-get install -y -qq autogen autoconf ca-certificates curl git gperf libtool locales pkg-config shtool unzip
               locale-gen en_US.UTF-8
@@ -410,9 +428,9 @@ jobs:
           set -euo pipefail
           out="$RUNNER_TEMP/image-recombined"
           bun install --frozen-lockfile
-          original="$(realpath node_modules/@imagemagick/magick-wasm/dist/x86/magick.wasm)"
+          original="$GITHUB_WORKSPACE/runtime/src/utils/raster-codec-scalar.wasm"
           test -f "$original"
-          if cmp -s "$out/magick.wasm" "$original"; then echo 'The replacement must differ from the stock codec' >&2; exit 1; fi
+          if cmp -s "$out/magick.wasm" "$original"; then echo 'The replacement must differ from the shipped codec' >&2; exit 1; fi
           replacement="$(mktemp "$(dirname "$original")/.magick-replacement.XXXXXX")"
           cat "$out/magick.wasm" > "$replacement"
           mv -f "$replacement" "$original"

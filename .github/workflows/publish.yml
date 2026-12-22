@@ -160,6 +160,13 @@ jobs:
             "$RUNNER_TEMP/installed-aot/current/bin/piclaw" --verify-compiled-install
           fi
 
+      - name: Verify the installed baseline archive without AVX
+        if: matrix.target == 'linux-x64-baseline'
+        shell: bash
+        run: |
+          sudo apt-get install -y qemu-user
+          bash scripts/qualification/compiled-core-no-avx.sh "$RUNNER_TEMP/installed-aot/current/bin/piclaw"
+
       - name: Verify installed AOT add-on lifecycle
         if: matrix.target == 'linux-x64-baseline'
         shell: bash
