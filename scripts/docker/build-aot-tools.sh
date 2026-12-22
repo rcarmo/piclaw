@@ -6,7 +6,7 @@ case "${TARGETARCH:?TARGETARCH is required}" in
   *) echo "Unsupported container architecture: $TARGETARCH" >&2; exit 1;;
 esac
 : "${DIP_VERSION:?DIP_VERSION is required}"
-[[ $DIP_VERSION == 0.1.2 ]] || { echo "DIP_VERSION $DIP_VERSION has no pinned image checksums" >&2; exit 1; }
+[[ $DIP_VERSION == 1.11.0 ]] || { echo "DIP_VERSION $DIP_VERSION has no pinned image checksums" >&2; exit 1; }
 repo=${PICLAW_REPO:-/home/agent/piclaw}
 out=${PICLAW_AOT_OUT:-/home/agent/piclaw-aot}
 bun=${BUN:-$(command -v bun)}
@@ -22,8 +22,8 @@ asset="dip-$DIP_VERSION-$dip_arch.tar.gz"
 archive="$out/dip/$asset"
 curl -fsSL --fail "https://github.com/rcarmo/dip/releases/download/v$DIP_VERSION/$asset" -o "$archive"
 case "$asset" in
-  *linux-x64*) expected=37a0cd12c6d5193eae5fd51ef328b1d3b01a18d727cb168e2aa0e948a47449d8;;
-  *linux-arm64*) expected=b7176fdeb47321080d6ede91aa418f0310694e40cfdddd43963f300c0d3ecb15;;
+  *linux-x64*) expected=ceca3cf158000516f32837a384b2f77b67ae1fc8e657602594d0e27fba0572cc;;
+  *linux-arm64*) expected=6722d1d419b8eaa6e57a6d987847c5b9b3b425f2fb3a3fa1fc541daec7e82a17;;
 esac
 printf '%s  %s\n' "$expected" "$archive" | sha256sum -c -
 tar -xzf "$archive" -C "$out/dip"
