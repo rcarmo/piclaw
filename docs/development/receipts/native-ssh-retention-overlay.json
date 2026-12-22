@@ -16,7 +16,7 @@
     {
       "path": "runtime/src/service-effects/tool-preparation/manifest.ts",
       "beforeSha256": "b5cce8d3556eef7420062d8a10cb467b33958a7973fcb70b05bcd255103fe115",
-      "afterSha256": "dbd8da0ca95af4a1c6e6c0902f86d5854feb1c38a3c8576711fde6e558d66dea",
+      "afterSha256": "86c30a429b3d1dcca896180a9120b28a9ae5f9193fc5cea710d8159552b97a29",
       "purpose": "Record the native SSH sources for profile control and the remote tool effect ports."
     }
   ]

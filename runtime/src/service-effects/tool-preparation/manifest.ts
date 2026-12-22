@@ -17,7 +17,7 @@ function rows(toolNames: readonly string[], shared: SharedPreparation): ToolPrep
 
 const source = {
   core: "@earendil-works/pi-coding-agent core tools; runtime/durable-engine/src/host-builtins.ts; runtime/src/extensions/ssh-core.ts",
-  effectiveSearch: "runtime/src/agent-pool/host-grep.ts; runtime/durable-engine/src/host-builtins.ts; runtime/durable-engine/src/host-ssh-files.ts",
+  effectiveSearch: "@earendil-works/pi-coding-agent tool definitions; runtime/src/agent-pool/host-grep.ts; runtime/durable-engine/src/host-builtins.ts; runtime/durable-engine/src/host-ssh-files.ts",
   context: "runtime/extensions/integrations/context-mode.ts; runtime/src/tools/context-tools.ts",
   attachments: "runtime/src/extensions/file-attachments.ts",
   models: "runtime/src/extensions/model-control.ts",
