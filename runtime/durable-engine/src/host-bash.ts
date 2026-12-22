@@ -5,23 +5,27 @@ import {projectBashOutput} from './bash-output.ts';
 import { captureBashDiagnostics } from './bash-diagnostics.ts';
 import type { JsonValue } from "@earendil-works/chord/json";
 import { createTrackedBashOperations, TrackedBashTimeoutError, type TrackedBashOperationsOptions } from "../../../runtime/src/tools/tracked-bash.ts";
+import type { HostSshRoute } from './host-builtins.js';
+import { sshQuote, type HostSshConnection } from './host-ssh-transport.js';
 
-/** Opt-in local tracked-bash port only. Does not qualify arbitrary tools, SSH,
- * context-output persistence or the untouched public SDK local backend.
+/** Local tracked Bash with an optional, source-bound SSH effect port.
  * A fresh tool/operations closure is bound per invocation, never globally.
  */
 export function createHostBashTool(options: {
   cwd: string;
   authority: { assertAllowed(): void };
   shellPath?: TrackedBashOperationsOptions["shellPath"];
+  name?: 'bash' | 'local_bash';
+  connectSsh?: HostSshRoute;
   toolOptions?: Omit<BashToolOptions, "operations" | "shellPath">;
   captureSourceGuard?: (call: { conversationId: import("@earendil-works/pi-durable").ConversationId; taskId: import("@earendil-works/pi-durable").TaskId; toolCallId: string }) => Promise<() => void>;
 }) {
   const schema = createBashTool(options.cwd, options.toolOptions);
   return defineTool({
-    name: schema.name, description: schema.description, parameters: schema.parameters,
-    structuredOutputSchema: schema.outputSchema,
-    callers: options.captureSourceGuard ? ["model", "tools"] : ["model"], replay: "unsafe",
+    name: options.name ?? schema.name,
+    description: options.name === 'local_bash' ? 'Run Bash on the Piclaw host, bypassing SSH redirection.' : schema.description,
+    parameters: schema.parameters, structuredOutputSchema: schema.outputSchema,
+    callers: options.captureSourceGuard && options.name !== 'local_bash' ? ["model", "tools"] : ["model"], replay: "unsafe",
     async execute(args, api, context) {
       let sourceGuard: (() => void) | undefined;
       try {
@@ -51,11 +55,22 @@ export function createHostBashTool(options: {
         validateSpawn: () => { assertAllowed(); return true; },
       });
       let timeoutFailure: Error | undefined;
+      let remote: HostSshConnection | undefined;
+      let remoteWork: Promise<unknown> | undefined;
       const tool = createBashTool(options.cwd, {
         ...options.toolOptions,
         operations: {
           async exec(...args) {
-            try { return await operations.exec(...args); }
+            try {
+              if (!remote) return await operations.exec(...args);
+              assertAllowed();
+              const [command, , request] = args;
+              const pending = remote.exec(`bash -c ${sshQuote(command)}`, { timeout: request.timeout, stream(data, channel) {
+                assertAllowed(); diagnostics.append(data, channel); request.onData(data);
+              } }).then(({ code }) => ({ exitCode: code }));
+              remoteWork = pending;
+              return await pending;
+            }
             catch (error) {
               // Identify the timeout before the legacy tool can flatten it into
               // an error string containing command output. The Harness retains
@@ -72,6 +87,10 @@ export function createHostBashTool(options: {
       let updates = Promise.resolve();
       try {
         assertAllowed();
+        if (options.connectSsh) {
+          remote = await options.connectSsh(sourceGuard, { conversationId: api.conversationId, taskId: api.taskId, toolCallId: api.callId }, assertAllowed, signal);
+          assertAllowed();
+        }
         const result = await tool.execute(api.callId, args, signal, update => {
           if (progressFailed || !active) return;
           try {
@@ -111,7 +130,11 @@ export function createHostBashTool(options: {
         assertAllowed();
         if (timeoutFailure && error === timeoutFailure) throw timeoutFailure;
         throw new Error("Bash execution failed");
-      } finally { active = false; }
+      } finally {
+        active = false;
+        await remoteWork?.catch(() => {});
+        remote?.dispose();
+      }
     },
   });
 }

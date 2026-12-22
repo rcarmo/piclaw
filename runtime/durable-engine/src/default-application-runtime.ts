@@ -91,6 +91,9 @@ import { createHostA2uiRendererTool } from './host-a2ui-renderer-tool.js';
 import { RendererRpcBroker } from '../../src/channels/web/a2ui/renderer-rpc.js';
 import { createHostAutoresearch, type AutoresearchNativeExports } from "./host-autoresearch-tool.js";
 import { createHostBuiltinTools } from "./host-builtins.js";
+import { createHostBashTool } from './host-bash.js';
+import { createHostSshTool, HostSshDoc } from './host-ssh-tool.js';
+import { connectHostSsh } from './host-ssh-transport.js';
 import { createHostModelTools, nativeToolInstructions } from "./host-model-controls.js";
 import { createHostKeychainTool } from "./host-keychain-tool.js";
 import { keychainInstructions } from "../../src/secure/keychain-inventory.js";
@@ -509,6 +512,7 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
     if (!captureRuntime) throw Error("Host capture runtime unavailable");
     return captureRuntime;
   };
+  const sshSourceOperations = new WeakMap<() => void, string>();
   const captureSource = async (call: { conversationId: ConversationId; taskId: import("@earendil-works/pi-durable").TaskId; toolCallId: string }) => {
     const dream = await captureDreamSource({conversationId:call.conversationId,taskId:call.taskId,taskKind:'pi.tool',callId:call.toolCallId,signal:taskModelToolScope(call)?.signal});
     if(dream)return dream.assertCurrent;
@@ -516,7 +520,9 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
     const authority = createHostOperationAuthority(root, captured, () => {
       assert(); lifetime.signal.throwIfAborted(); runtime().assertCapturedSourceCurrent(captured.inputs);
     }, true);
-    return () => { authority.assertCurrent(); if (captured.delegateModel) assertDelegateModel(captured.delegateModel, captured.delegateModel.parent); };
+    const guard = () => { authority.assertCurrent(); if (captured.delegateModel) assertDelegateModel(captured.delegateModel, captured.delegateModel.parent); };
+    if (captured.native && !captured.delegateModel) sshSourceOperations.set(guard, captured.operation.operationId);
+    return guard;
   };
   type DelegateModelRef = { provider: string; modelId: string };
   let assertDelegateModel: (model: DelegateModelRef, parent: DelegateModelRef | undefined) => void = () => { throw Error("Delegate unavailable"); };
@@ -1187,13 +1193,31 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
   const readGoalState = (chat: string) => withExtensionKvAuthority({ extensionId: "goal", chatJid: chat,
     assertCurrent: assertGoal, write<T>(_body: () => T): T { throw Error("Goal projection read cannot write"); } },
     () => coreGoal.loadThreadGoal(chat));
-  const tools = createHostBuiltinTools({ cwd: WORKSPACE_DIR,
-    captureSourceGuard: captureSource,
-    authority: { assertAllowed() {
+  const assertHostTool = () => {
     assert(); lifetime.signal.throwIfAborted();
-    if (readAccessConfig().mode !== "single-user") throw Error("Host tool permission denied");
-  } }, signal: lifetime.signal, shellPath: () => settings.getShellPath(), names: defaultToolNames });
+    if (readAccessConfig().mode !== 'single-user') throw Error('Host tool permission denied');
+  };
+  const tools = createHostBuiltinTools({ cwd: WORKSPACE_DIR,
+    captureSourceGuard: captureSource, authority: { assertAllowed: assertHostTool },
+    signal: lifetime.signal, shellPath: () => settings.getShellPath(), names: defaultToolNames,
+    async connectSsh(source, call, check, signal) {
+      const operation = source && sshSourceOperations.get(source);
+      if (!operation) return;
+      check();
+      const doc = await runtime().coreExtensionHarness().snapshot(HostSshDoc, call.conversationId, context);
+      check();
+      if (doc?.operation === operation && doc.profile) return connectHostSsh(doc.profile, check, signal);
+    },
+  });
   const builtins = [...tools];
+  tools.push(
+    createHostSshTool({ runtime, assertOwner: assertHostTool, async verify(profile, check, signal) {
+      const connection = await connectHostSsh(profile, check, signal);
+      connection.dispose();
+    } }),
+    createHostBashTool({ name: 'local_bash', cwd: WORKSPACE_DIR, shellPath: () => settings.getShellPath(),
+      authority: { assertAllowed: assertHostTool }, captureSourceGuard: captureSource }),
+  );
   const a2uiRendererRpc = new RendererRpcBroker();
   const assertA2uiOwner = () => {
     assert(); lifetime.signal.throwIfAborted();

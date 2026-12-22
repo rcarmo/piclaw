@@ -55,6 +55,25 @@ test("owner revoked after path stat denies actual spawn and sanitizes private er
   } finally { spawn.mockRestore(); rmSync(cwd, { recursive: true, force: true }); }
 });
 
+test("grep rechecks authority after asynchronous SSH routing even when the call stays local", async () => {
+  const cwd = mkdtempSync(join(tmpdir(), "host-grep-route-fence-"));
+  let allowed = true, routed = false;
+  const spawn = spyOn(Bun, "spawn");
+  const [tool] = createHostBuiltinTools({ cwd, names: ["grep"], authority: { assertAllowed() {
+    if (!allowed) throw Error("PRIVATE_OWNER");
+  } }, async connectSsh() {
+    await Promise.resolve();
+    routed = true;
+    allowed = false;
+    return undefined;
+  } });
+  try {
+    await expect(tool!.execute({ pattern: "x" } as never, api as never, context)).rejects.toThrow("Host tool authority unavailable");
+    expect(routed).toBe(true);
+    expect(spawn).not.toHaveBeenCalled();
+  } finally { spawn.mockRestore(); rmSync(cwd, { recursive: true, force: true }); }
+});
+
 for (const mode of ["abort", "timeout", "overflow", "stderr"] as const) test(`grep joins child on ${mode}`, async () => {
   const cwd = mkdtempSync(join(tmpdir(), "host-grep-process-")), previous = process.env.PATH;
   const pidFile = join(cwd, "pid"), before = listTrackedProcesses(), controller = new AbortController();
