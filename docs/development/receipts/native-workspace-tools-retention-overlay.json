@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "sourceParent": "2ca3dbb7b67479488918b5c4c6b478edda0e2994",
+  "sourceParent": "061292c8ad59eff503f963bb4998d0b97dab8796",
   "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
   "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
-  "previousOverlay": "docs/development/receipts/compiled-addon-loader-retention-overlay.json",
-  "previousOverlaySha256": "ed8e5f7f7680d319864a96032597f8dd72ed47b9ae6b38e529ee064cd5836470",
+  "previousOverlay": "docs/development/receipts/native-ssh-retention-overlay.json",
+  "previousOverlaySha256": "efa7060578ca37b102d9d6274489afb15b781c71df2463a362cac785b67017d6",
   "scope": "Restore the nine workspace tools with native source checks and no legacy session.",
   "rows": [
     {
@@ -15,8 +15,8 @@
     },
     {
       "path": "runtime/durable-engine/src/default-application-runtime.ts",
-      "beforeSha256": "4e1571a8e80e6bedd879976e8404edb63fb969338dd2e50001faa8a6d9ef0187",
-      "afterSha256": "e5c995730a816ce864cef4f465ac5580ba6b84dd3a91f713a407c29941f5539c",
+      "beforeSha256": "57fbf062c1ca4b37127c388d601ebc48fe824211cfd1f8f0eefa926068e706af",
+      "afterSha256": "92acaed74fe444a5b116bafdd0fdb008393d8fb9b3a0e0494f7a024b51443ab5",
       "purpose": "Register the nine workspace tools under existing foreground input and channel ownership."
     }
   ]

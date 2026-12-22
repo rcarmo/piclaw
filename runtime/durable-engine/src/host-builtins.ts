@@ -10,6 +10,11 @@ import { createHostTool } from "./host-tools.js";
 import { createHostBashTool } from "./host-bash.js";
 import { runHostToolProcess } from "../../src/agent-pool/host-tool-process.js";
 import { createHostGrepDefinition } from "../../src/agent-pool/host-grep.js";
+import { createHostSshFileTool } from './host-ssh-files.js';
+import type { HostSshConnection } from './host-ssh-transport.js';
+import type { SshCall } from './host-ssh-tool.js';
+
+export type HostSshRoute = (source: (() => void) | undefined, call: SshCall, assert: () => void, signal?: AbortSignal) => Promise<HostSshConnection | undefined>;
 
 const EDIT_EXCERPT_CHARS = 3000;
 
@@ -25,11 +30,12 @@ export function createHostBuiltinTools(options: {
   shellPath?: () => string | undefined;
   signal?: AbortSignal;
   names?: readonly string[];
+  connectSsh?: HostSshRoute;
   captureSourceGuard?: (call: { conversationId: import("@earendil-works/pi-durable").ConversationId; taskId: import("@earendil-works/pi-durable").TaskId; toolCallId: string }) => Promise<() => void>;
 }) {
   // Capture the approved callback, not a mutable caller-owned options object.
   // Its closure still observes live owner/lifetime state on every effect.
-  const { cwd, shellPath, signal: lifetime } = options;
+  const { cwd, shellPath, signal: lifetime, connectSsh } = options;
   const assertAuthority = options.authority.assertAllowed.bind(options.authority);
   const names = [...(options.names ?? ["read", "bash", "edit", "write", "find", "ls", "grep"])];
   type Definition = ToolDefinition<TSchema, JsonValue>;
@@ -114,22 +120,33 @@ export function createHostBuiltinTools(options: {
     }
   };
   return names.map(name => {
-    if (name === "bash") return createHostBashTool({ cwd, shellPath, authority: { assertAllowed: assertAuthority }, captureSourceGuard: options.captureSourceGuard });
+    if (name === 'bash' || name === 'local_bash') return createHostBashTool({ cwd, shellPath, name,
+      connectSsh: name === 'bash' ? connectSsh : undefined,
+      authority: { assertAllowed: assertAuthority }, captureSourceGuard: options.captureSourceGuard });
     const schema = build(name, assertAuthority);
     return createHostTool(schema, {
       authority: { check: assertAuthority }, effectFence: "host-effect-port",
       async invoke(args, call) {
         const signals = [lifetime, call.signal].filter((signal): signal is AbortSignal => !!signal);
         const signal = signals.length ? AbortSignal.any(signals) : undefined;
-        let pending: Promise<unknown> | undefined;
+        const pending = new Set<Promise<unknown>>();
+        const track = <T>(operation: Promise<T>) => {
+          pending.add(operation);
+          void operation.finally(() => pending.delete(operation)).catch(() => {});
+          return operation;
+        };
         const sourceGuard = options.captureSourceGuard ? await options.captureSourceGuard(call) : undefined;
-        const assert = () => { call.assertAllowed(); sourceGuard?.(); };
-        const tool = build(name, assert, signal, operation => { pending = operation; });
+        const assert = () => { call.assertAllowed(); sourceGuard?.(); signal?.throwIfAborted(); };
         assert();
-        // These SDK builtins use their captured cwd without an extension context.
-        // No session, extension host, nested tool access or private state is fabricated.
+        const remote = connectSsh ? await connectSsh(sourceGuard, call, assert, signal) : undefined;
+        // Recheck after asynchronous routing. Without a router, keep the
+        // original local admission sequence and let the effect port recheck.
         try {
+          if (connectSsh) assert();
+          const tool = remote ? createHostSshFileTool(name, cwd, remote, track) as unknown as Definition
+            : build(name, assert, signal, track);
           const result = await tool.execute(call.toolCallId, args, signal, call.onUpdate, undefined as never);
+          assert();
           if (result.isError) return result;
           if (name === "edit" && result.details && typeof result.details === "object" && !Array.isArray(result.details)) {
             const { diff } = result.details;
@@ -156,9 +173,10 @@ export function createHostBuiltinTools(options: {
           }
           return result;
         } finally {
-          // SDK find rejects on abort before its custom glob finishes. Retain
-          // invocation ownership until our child and readers have actually joined.
-          await pending?.catch(() => {});
+          // SDK tools can reject on abort while an operation is finishing.
+          // Join the physical work before retiring connection material.
+          await Promise.allSettled(pending);
+          remote?.dispose();
         }
       },
     }, { callers: options.captureSourceGuard ? ["model", "tools"] : ["model"] });

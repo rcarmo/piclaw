@@ -429,7 +429,7 @@ export function createMemorySearchExtension(chatJid?: string): ExtensionFactory 
     };
     const { run: _query, ...query } = metadata.query;
     const { run: _get, ...get } = metadata.get;
-    pi.registerTool<TSchema, unknown>({ ...query, name: 'memory_query', execute: execute('memory_query') });
-    pi.registerTool<TSchema, unknown>({ ...get, name: 'memory_get', execute: execute('memory_get') });
+    pi.registerTool<TSchema, unknown>({ ...query, name: 'memory_query', parameters: querySchema, execute: execute('memory_query') });
+    pi.registerTool<TSchema, unknown>({ ...get, name: 'memory_get', parameters: schema, execute: execute('memory_get') });
   };
 }
