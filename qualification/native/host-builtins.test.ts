@@ -309,7 +309,7 @@ test('edit receipts show a bounded diff and image reads label the requested path
     const filename = 'chart $&.png';
     writeFileSync(join(cwd, filename), Buffer.from(png, 'base64'));
     const image = await run('read', { path: filename });
-    expect(image.output).toContainEqual(expect.objectContaining({ type: 'text', text: expect.stringContaining(`Read image "${filename}" [image/png]`) }));
+    expect(image.output).toContainEqual(expect.objectContaining({ type: 'text', text: expect.stringContaining(`Read image file ${filename} [image/png]`) }));
     expect(image.output).toContainEqual(expect.objectContaining({ type: 'image', mimeType: 'image/png', data: png }));
   } finally { rmSync(cwd, { recursive: true, force: true }); }
 });

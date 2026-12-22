@@ -18,8 +18,8 @@ let bootstrapRequests = 0;
 const denyBootstrap = () => { bootstrapRequests++; throw new Error("Unexpected import request."); };
 globalThis.fetch = Object.assign(denyBootstrap, { preconnect: denyBootstrap });
 const root = import.meta.resolve("@earendil-works/pi-ai");
-assert.equal(JSON.parse(readFileSync(fileURLToPath(new URL("../package.json", root)), "utf8")).version, "1.10.0");
-const sdkFileSha256 = JSON.parse(readFileSync(new URL("./provider-oauth-1100-hashes.json", import.meta.url), "utf8")).files;
+assert.equal(JSON.parse(readFileSync(fileURLToPath(new URL("../package.json", root)), "utf8")).version, "1.11.0");
+const sdkFileSha256 = JSON.parse(readFileSync(new URL("./provider-oauth-1110-hashes.json", import.meta.url), "utf8")).files;
 for (const [file, hash] of Object.entries(sdkFileSha256)) assert.equal(createHash("sha256").update(readFileSync(fileURLToPath(new URL(file, root)))).digest("hex"), hash);
 const modes = ["browser-success", "browser-bad-state-first", "browser-denied", "browser-token-denied", "browser-discovery-malformed", "browser-cancel", "device-pending-success", "device-slow-down", "device-denied", "device-malformed", "device-expiry", "device-poll-cancel", "device-wait-cancel", "refresh-success", "refresh-denied", "unknown-selection", "pre-abort"];
 const gateway = "https://radius-fixture.invalid";
@@ -63,7 +63,7 @@ try {
   for (const mode of modes) {
     const controller = new AbortController(), counts = { discovery: 0, device: 0, token: 0, refresh: 0, callback: 0, unexpected: 0 };
     const polls = [];
-    let callbackFailure, authUrl, callbackWork, deviceEvent = false, progressEvents = 0, selectPrompts = 0, abortObserved = false, abortAt = 0;
+    let callbackFailure, authUrl, callbackWork, deviceEvent = false, progressEvents = 0, selectPrompts = 0, manualPrompts = 0, abortObserved = false, abortAt = 0;
     let timer, settled = false, lateEvents = 0, lateRequests = 0, rejectDeadline;
     const deadline = new Promise((_resolve, reject) => { rejectDeadline = reject; });
     const watchdog = setTimeout(() => { rejectDeadline(new Error("Fixture deadline exceeded.")); queueMicrotask(() => controller.abort()); }, 12_000);
@@ -116,10 +116,14 @@ try {
       const interaction = {
         signal: controller.signal,
         prompt: async prompt => {
-          selectPrompts++; assert.equal(prompt.type, "select"); assert.equal(prompt.message, "Sign in to Synthetic Radius:");
-          assert.deepEqual(prompt.options.map(option => option.id), ["browser", "device-code"]);
           controller.signal.throwIfAborted();
-          return mode === "unknown-selection" ? "unsupported" : mode.startsWith("browser-") ? "browser" : "device-code";
+          if (prompt.type === "select") {
+            selectPrompts++; assert.equal(prompt.message, "Sign in to Synthetic Radius:");
+            assert.deepEqual(prompt.options.map(option => option.id), ["browser", "device-code"]);
+            return mode === "unknown-selection" ? "unsupported" : mode.startsWith("browser-") ? "browser" : "device-code";
+          }
+          manualPrompts++; assert.equal(prompt.type, "manual_code");
+          return new Promise((_resolve, reject) => prompt.signal.addEventListener("abort", () => reject(new DOMException("Manual prompt closed by callback", "AbortError")), { once: true }));
         },
         notify: event => {
           if (settled) { lateEvents++; throw new Error("Late event."); }
@@ -171,7 +175,8 @@ try {
       await callbackWork; if (callbackFailure) throw callbackFailure;
       settled = true; const before = { ...counts }; await Bun.sleep(100);
       assert.deepEqual(counts, before); assert.equal(lateEvents, 0); assert.equal(lateRequests, 0); assert.equal(counts.unexpected, 0);
-      assert.equal(selectPrompts, refreshOnly ? 0 : 1);
+      assert.equal(selectPrompts, refreshOnly || mode === "pre-abort" ? 0 : 1);
+      assert.equal(manualPrompts, mode.startsWith("browser-") && mode !== "browser-discovery-malformed" ? 1 : 0);
       assert.equal(counts.discovery, mode.startsWith("browser-") ? 1 : 0);
       assert.equal(counts.device, mode.startsWith("device-") ? 1 : 0);
       const expectedTokens = ["browser-success", "browser-bad-state-first", "browser-token-denied", "device-denied", "device-expiry", "device-poll-cancel", "device-wait-cancel"].includes(mode) ? 1 : ["device-pending-success", "device-slow-down"].includes(mode) ? 2 : 0;
@@ -204,6 +209,6 @@ try {
   assert.equal(malformedRequests, 1); assert.equal(invalid.access, undefined); assert.equal(invalid.refresh, undefined); assert.equal(Number.isFinite(invalid.expires), false);
   const malformedResponse = { outcome: "sdk_invalid_credential_observed", requests: malformedRequests, credentialPersistence: "none", coreDisposition: "rejected_by_existing_serialized_write_owner_regression" };
   assert.equal(results.length, modes.length); assert.equal(new Set(results.map(row => row.mode)).size, modes.length);
-  console.log(JSON.stringify({ version: "1.10.0", runtime: `Bun ${Bun.version}`, scope: "public_radius_browser_device_refresh_methods_only", results, sdkFileSha256, malformedResponse,
+  console.log(JSON.stringify({ version: "1.11.0", runtime: `Bun ${Bun.version}`, scope: "public_radius_browser_device_refresh_methods_only", results, sdkFileSha256, malformedResponse,
     bootstrapRequests, credentialPersistence: "none", inference: "not_invoked", networkGuard: "distinct_loopback_only_os_namespace_guarded_fetch_owned_ipv4_callback" }));
 } finally { globalThis.fetch = originalFetch; }

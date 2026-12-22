@@ -10,13 +10,13 @@ const denyBootstrap = () => { bootstrapRequests++; throw new Error("Unexpected p
 globalThis.fetch = Object.assign(denyBootstrap, { preconnect: denyBootstrap });
 const { builtinProviders } = await import("@earendil-works/pi-ai/providers/all");
 assert.equal(bootstrapRequests, 0);
-// Current 1.10.0 OAuth implementation hashes are independently measured; historical archives stay unchanged.
+// Current 1.11.0 OAuth implementation hashes are independently measured; historical archives stay unchanged.
 const manifestPath = fileURLToPath(new URL("../package.json", import.meta.resolve("@earendil-works/pi-ai")));
 const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
-assert.equal(manifest.version, "1.10.0", "Exact published pi-ai 1.10.0 required");
+assert.equal(manifest.version, "1.11.0", "Exact published pi-ai 1.11.0 required");
 const sdkFileSha256 = {};
 for (const [path, expected] of [
-  ["auth/oauth/openai-codex.js","0b94a219ddb5982f0ee543ef03138ed0254ce6ee0a57c9d89d39c242e2eaf6f6"],
+  ["auth/oauth/openai-codex.js","0b24a27439122b4416866a0c7efeb318060a9c60f7d8534fb6bf6e414449ad5c"],
   ["auth/oauth/device-code.js","8f197cc9af67be64b82939573d719d1b55388f96f2e53cb8c47f9618fc1297eb"],
 ]) {
   const bytes = await readFile(fileURLToPath(new URL(path, import.meta.resolve("@earendil-works/pi-ai"))));

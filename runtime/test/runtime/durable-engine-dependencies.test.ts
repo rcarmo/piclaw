@@ -14,18 +14,18 @@ test("startup admits the single patched SDK and rejects stock or shadowing copie
     return dir;
   };
   const copy = (short: string, path: string) => {
-    const dir = manifest(root, short, "1.10.0");
+    const dir = manifest(root, short, "1.11.0");
     mkdirSync(dirname(join(dir, path)), { recursive: true });
     copyFileSync(join(repo, "node_modules/@earendil-works", short, path), join(dir, path));
   };
   try {
     mkdirSync(engine, { recursive: true });
-    for (const short of ["pi-coding-agent", ...DURABLE_ENGINE_SDK_PACKAGES]) manifest(root, short, "1.10.0");
+    for (const short of ["pi-coding-agent", ...DURABLE_ENGINE_SDK_PACKAGES]) manifest(root, short, "1.11.0");
     expect(() => assertDurableEngineDependencies(root)).toThrow("legacy fallback is disabled");
     copy("pi-ai", "dist/api/openai-codex-responses.js");
     copy("pi-durable", "dist/harness/harness.js");
     expect(() => assertDurableEngineDependencies(root)).not.toThrow();
-    manifest(engine, "pi-ai", "1.10.0");
+    manifest(engine, "pi-ai", "1.11.0");
     expect(() => assertDurableEngineDependencies(root)).toThrow("incompatible");
     rmSync(join(engine, "node_modules"), { recursive: true });
     manifest(root, "pi-durable", "1.9.0");
@@ -39,11 +39,11 @@ test.skipIf(process.platform !== "linux")("compiled verification rejects an abse
   const source = join(repo, "runtime/src/runtime/durable-engine-dependencies.ts");
   try {
     writeFileSync(buildInput, `import { assertDurableEngineDependencies } from ${JSON.stringify(source)};\nassertDurableEngineDependencies();`);
-    const executionEnv = { PATH: "/nonexistent", HOME: root, PICLAW_COMPILED_IDENTITY: '{"sdkVersion":"1.10.0"}' };
+    const executionEnv = { PATH: "/nonexistent", HOME: root, PICLAW_COMPILED_IDENTITY: '{"sdkVersion":"1.11.0"}' };
     for (const [label, identity, diagnostic] of [
       ["missing", undefined, "no verified build identity"],
       ["version", { version: "4.0.7", sdkVersion: "0.0.0" }, "SDK or patch identity"],
-      ["patch", { version: "4.0.7", sdkVersion: "1.10.0", codexSha256: "wrong", erasureSha256: "wrong" }, "SDK or patch identity"],
+      ["patch", { version: "4.0.7", sdkVersion: "1.11.0", codexSha256: "wrong", erasureSha256: "wrong" }, "SDK or patch identity"],
     ] as const) {
       const output = join(root, label);
       const child = Bun.spawnSync([process.execPath, "--no-env-file", "build", "--compile", "--no-compile-autoload-dotenv",

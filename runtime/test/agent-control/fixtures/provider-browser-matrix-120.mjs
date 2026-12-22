@@ -25,13 +25,17 @@ globalThis.fetch = Object.assign(denyBootstrap, { preconnect: denyBootstrap });
 
 const root = import.meta.resolve("@earendil-works/pi-ai");
 const { version } = JSON.parse(await readFile(fileURLToPath(new URL("../package.json", root)), "utf8"));
-assert.ok(version === "1.6.0" || version === "1.8.0" || version === "1.10.0", "Exact measured pi-ai release required");
+assert.ok(version === "1.6.0" || version === "1.8.0" || version === "1.11.0", "Exact measured pi-ai release required");
 const fingerprints = {
-  "anthropic.js":"835268caed5dab6a0c7f157c551ed59a00635c76305e6e0c41b579c41aa07bc5",
+  "anthropic.js": version === "1.11.0"
+    ? "3a6b16206d4f10ad9b6e62eade23efd7b5c36fe021fafea8fa67766fde406b07"
+    : "835268caed5dab6a0c7f157c551ed59a00635c76305e6e0c41b579c41aa07bc5",
   "openrouter.js":"b69e807ed855095aa17b2c0d1a15f350c77e3a49f2a66853f227916daacb4703",
-  "callback-server.js": version !== "1.6.0"
-    ? "751bc256b9ec676fbc3f22b84f686013da5429e23dc343af213eaa429111e473"
-    : "2dda468f4937edcf7bb5e8528de4bf7753efbe5b48610a3f9ea47ff2c4908ede",
+  "callback-server.js": version === "1.6.0"
+    ? "2dda468f4937edcf7bb5e8528de4bf7753efbe5b48610a3f9ea47ff2c4908ede"
+    : version === "1.11.0"
+      ? "18ec5666d9897fb68b7dcdffe74a8e99c3efad5ff8754fb76c1ce7b168dd6e9d"
+      : "751bc256b9ec676fbc3f22b84f686013da5429e23dc343af213eaa429111e473",
   "pkce.js":"d54668654e89d6fe6994a09a7f9399e732a411fcb31c99eb8b5e60349763708c",
 };
 for (const [file, expected] of Object.entries(fingerprints)) assert.equal(createHash("sha256").update(await readFile(fileURLToPath(new URL(`auth/oauth/${file}`, root)))).digest("hex"), expected);

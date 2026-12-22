@@ -75,14 +75,14 @@ async function* terminalEncryptedReasoningEvents(): AsyncIterable<any> {
 }
 
 describe("Earendil provider regressions (SDK 1.4.0)", () => {
-  test("built-in catalogs expose Fable 5 max, Copilot MAI 1.1 Responses, corrected OpenRouter context, and OpenCode affinity", () => {
+  test("built-in catalogs expose Fable 5 max, Copilot MAI 2 Responses, corrected OpenRouter context, and OpenCode affinity", () => {
     const anthropicFable = getBuiltinModels("anthropic").find((model) => model.id === "claude-fable-5");
     expect(anthropicFable?.thinkingLevelMap).toMatchObject({ xhigh: "xhigh", max: "max" });
 
     // SDK 1.4.0 dist/providers/data/github-copilot.json replaces the retired picker.
     const copilotModels = getBuiltinModels("github-copilot");
     expect(copilotModels.some((model) => model.id === "mai-code-1-flash-picker")).toBe(false);
-    const copilotMai = copilotModels.find((model) => model.id === "mai-code-1.1-flash");
+    const copilotMai = copilotModels.find((model) => model.id === "mai-code-2-flash");
     expect(copilotMai).toBeDefined();
     expect(copilotMai?.api).toBe("openai-responses");
     // SDK 1.4 retires the picker alias; require the current MAI entry explicitly.

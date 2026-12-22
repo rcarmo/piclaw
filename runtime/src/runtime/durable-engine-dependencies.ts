@@ -6,10 +6,10 @@ import { compiledBuildIdentity } from "./compiled-build-identity.js";
 
 const APP_DIRECTORY = fileURLToPath(new URL("../../../", import.meta.url));
 export const DURABLE_ENGINE_SDK_PACKAGES = ["chord", "pi-ai", "pi-codemode", "pi-durable", "pi-mcp", "pi-telemetry"] as const;
-const sdkVersion = "1.10.0";
+const sdkVersion = "1.11.0";
 const patchWitnesses = {
   "pi-ai": ["dist/api/openai-codex-responses.js", "8d81156cd89c3b2172d1a61cab2526736ec4a91a8717b00725f580b8412e1ff0"],
-  "pi-durable": ["dist/harness/harness.js", "89eb2532380f4b71ad9ba9003c0c566a8f2e13b4cab383ffae488c6f367cde5b"],
+  "pi-durable": ["dist/harness/harness.js", "7316e1fb9e7a345ddfdeda240d365e5c48f6adb71b647a61e3a6c56a887741a6"],
 } as const;
 
 /** Verify the exact shared SDK before importing the engine or opening native storage. */
