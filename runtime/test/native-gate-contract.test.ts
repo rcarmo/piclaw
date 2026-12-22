@@ -64,10 +64,10 @@ describe('canonical offline native contract', () => {
 
   test('qualification targets current SDK pins and rejects historical-version drift', async () => {
     const rootPackage=JSON.parse(readFileSync(join(ROOT,'package.json'),'utf8'));
-    expect(contract.sdkVersion).toBe('1.10.0');
+    expect(contract.sdkVersion).toBe('1.11.0');
     expect(rootPackage.dependencies['@earendil-works/pi-coding-agent']).toBe(contract.sdkVersion);
     expect(rootPackage.dependencies['@earendil-works/pi-durable']).toBe(contract.sdkVersion);
-    const provenance=JSON.parse(readFileSync(join(ROOT,'qualification/native/provenance-1.10.0.json'),'utf8'));
+    const provenance=JSON.parse(readFileSync(join(ROOT,'qualification/native/provenance-1.11.0.json'),'utf8'));
     expect(provenance.packages.every((pkg:{version:string})=>pkg.version===contract.sdkVersion)).toBe(true);
     await expect(nativePreflight({...contract,sdkVersion:'1.3.0'},{})).rejects.toThrow('SDK qualification target must match');
     expect(contract.catalogDependencies).toBe('qualification/native/node_modules');
@@ -77,7 +77,7 @@ describe('canonical offline native contract', () => {
     expect(canonicalPackagePath('dist\\contracts\\index.js')).toBe('dist/contracts/index.js');
     expect(canonicalPackagePath('dist/contracts/index.js')).toBe('dist/contracts/index.js');
     expect(canonicalPackagePath('package.json')).toBe('package.json');
-    const provenance = JSON.parse(readFileSync(join(ROOT, 'qualification/native/provenance-1.10.0.json'), 'utf8')) as {
+    const provenance = JSON.parse(readFileSync(join(ROOT, 'qualification/native/provenance-1.11.0.json'), 'utf8')) as {
       packages: Array<{ name: string; files: Record<string, string> }>;
     };
     const chord = provenance.packages.find(pkg => pkg.name === '@earendil-works/chord');
@@ -89,12 +89,12 @@ describe('canonical offline native contract', () => {
   test('provenance and patch bytes survive a Windows autocrlf checkout unchanged', () => {
     const directory = mkdtempSync(join(tmpdir(), 'native-provenance-autocrlf-'));
     const immutable = [
-      'qualification/native/provenance-1.10.0.json',
-      'qualification/native/provenance-piclaw-erasure-1.10.0.json',
-      'qualification/native/provenance-piclaw-codex-sse-1.10.0.json',
+      'qualification/native/provenance-1.11.0.json',
+      'qualification/native/provenance-piclaw-erasure-1.11.0.json',
+      'qualification/native/provenance-piclaw-codex-sse-1.11.0.json',
       'patches/@a2ui%2Fweb_core@0.15.0.patch',
-      'patches/pi-ai@1.10.0.direct-utf8-sse.patch',
-      'patches/pi-durable@1.10.0.piclaw-session-erase.patch',
+      'patches/pi-ai@1.11.0.direct-utf8-sse.patch',
+      'patches/pi-durable@1.11.0.piclaw-session-erase.patch',
     ];
     const run = (...args: string[]) => {
       const result = Bun.spawnSync(['git', '-C', directory, ...args], { stdout: 'pipe', stderr: 'pipe' });

@@ -1,0 +1,3970 @@
+{
+  "schemaVersion": 1,
+  "currentVersion": "1.11.0",
+  "referenceGitHead": "968e93846beaa5c881d32ed95dd8b7be072e323f",
+  "scope": "current installed Root nine-package loop including SDK-owned pi-schema; historical receipts unchanged; private engine has separate provenance",
+  "packages": [
+    {
+      "name": "@earendil-works/chord",
+      "version": "1.11.0",
+      "tarball": "https://registry.npmjs.org/@earendil-works/chord/-/chord-1.11.0.tgz",
+      "integrity": "sha512-ImmOl10SKGSQG9m7ohtEGj5u3dG7h6hKjW7Ue0v30mxoxkwN5CxWb5AKKpKmkuppZyTLnZdx+Pc1iB3D7MIBcQ==",
+      "shasum": "67e0cce2320b1935c883f982c644886d49ee3032",
+      "archiveTreeSha256": "e3f2742c64e5e508fb550c52b015429d9666abd788d1f46d934432a49dd2284d",
+      "archiveFileCount": 1619,
+      "archiveSha256": "f12e58d6eb7f9b958aa3240c2fea62331325afbb195205833cbddb7ff179aeba",
+      "archiveBytes": 4723856,
+      "engines": {
+        "node": ">=22.19.0"
+      },
+      "publicExports": {
+        ".": {
+          "types": "./dist/index.d.ts",
+          "import": "./dist/index.js",
+          "source": "./src/index.ts"
+        },
+        "./app": {
+          "types": "./dist/node/app/index.d.ts",
+          "import": "./dist/node/app/index.js",
+          "source": "./src/node/app/index.ts"
+        },
+        "./tui": {
+          "types": "./dist/tui/index.d.ts",
+          "import": "./dist/tui/index.js",
+          "source": "./src/tui/index.ts"
+        },
+        "./web": {
+          "types": "./dist/web/index.d.ts",
+          "import": "./dist/web/index.js",
+          "source": "./src/web/index.ts"
+        },
+        "./http": {
+          "types": "./dist/node/http/index.d.ts",
+          "import": "./dist/node/http/index.js",
+          "source": "./src/node/http/index.ts"
+        },
+        "./json": {
+          "types": "./dist/json.d.ts",
+          "import": "./dist/json.js",
+          "source": "./src/json.ts"
+        },
+        "./sync": {
+          "types": "./dist/sync/index.d.ts",
+          "import": "./dist/sync/index.js",
+          "source": "./src/sync/index.ts"
+        },
+        "./delta": {
+          "types": "./dist/delta/index.d.ts",
+          "import": "./dist/delta/index.js",
+          "source": "./src/delta/index.ts"
+        },
+        "./files": {
+          "types": "./dist/node/files/index.d.ts",
+          "import": "./dist/node/files/index.js",
+          "source": "./src/node/files/index.ts"
+        },
+        "./react": {
+          "types": "./dist/react/index.d.ts",
+          "import": "./dist/react/index.js",
+          "source": "./src/react/index.ts"
+        },
+        "./watch": {
+          "types": "./dist/watch.d.ts",
+          "import": "./dist/watch.js",
+          "source": "./src/watch.ts"
+        },
+        "./output": {
+          "types": "./dist/output.d.ts",
+          "import": "./dist/output.js",
+          "source": "./src/output.ts"
+        },
+        "./sqlite": {
+          "types": "./dist/sqlite/index.d.ts",
+          "import": "./dist/sqlite/index.js",
+          "source": "./src/sqlite/index.ts"
+        },
+        "./context": {
+          "types": "./dist/context/index.d.ts",
+          "import": "./dist/context/index.js",
+          "source": "./src/context/index.ts"
+        },
+        "./plugins": {
+          "types": "./dist/node/plugins/index.d.ts",
+          "import": "./dist/node/plugins/index.js",
+          "source": "./src/node/plugins/index.ts"
+        },
+        "./workers": {
+          "types": "./dist/node/workers/index.d.ts",
+          "import": "./dist/node/workers/index.js",
+          "source": "./src/node/workers/index.ts"
+        },
+        "./surfaces": {
+          "types": "./dist/node/surfaces/index.d.ts",
+          "import": "./dist/node/surfaces/index.js",
+          "source": "./src/node/surfaces/index.ts"
+        },
+        "./app/files": {
+          "types": "./dist/node/app/files-entry.d.ts",
+          "import": "./dist/node/app/files-entry.js",
+          "source": "./src/node/app/files-entry.ts"
+        },
+        "./compression": {
+          "types": "./dist/node/compression.d.ts",
+          "import": "./dist/node/compression.js",
+          "source": "./src/node/compression.ts"
+        },
+        "./sqlite/node": {
+          "types": "./dist/sqlite/node.d.ts",
+          "import": "./dist/sqlite/node.js",
+          "source": "./src/sqlite/node.ts"
+        },
+        "./package.json": "./package.json",
+        "./tui/launcher": {
+          "types": "./dist/node/tui/index.d.ts",
+          "import": "./dist/node/tui/index.js",
+          "source": "./src/node/tui/index.ts"
+        },
+        "./workers/child": {
+          "types": "./dist/node/workers/child.d.ts",
+          "import": "./dist/node/workers/child.js",
+          "source": "./src/node/workers/child.ts"
+        },
+        "./plugins/runtime": {
+          "types": "./dist/node/plugins/runtime.d.ts",
+          "import": "./dist/node/plugins/runtime.js",
+          "source": "./src/node/plugins/runtime.ts"
+        },
+        "./telemetry-ingest": {
+          "types": "./dist/telemetry-ingest/index.d.ts",
+          "import": "./dist/telemetry-ingest/index.js",
+          "source": "./src/telemetry-ingest/index.ts"
+        },
+        "./telemetry-sqlite": {
+          "types": "./dist/telemetry-sqlite/index.d.ts",
+          "import": "./dist/telemetry-sqlite/index.js",
+          "source": "./src/telemetry-sqlite/index.ts"
+        },
+        "./sqlite/cloudflare": {
+          "types": "./dist/sqlite/cloudflare.d.ts",
+          "import": "./dist/sqlite/cloudflare.js",
+          "source": "./src/sqlite/cloudflare.ts"
+        },
+        "./telemetry-sqlite/node": {
+          "types": "./dist/telemetry-sqlite/node.d.ts",
+          "import": "./dist/telemetry-sqlite/node.js",
+          "source": "./src/telemetry-sqlite/node.ts"
+        }
+      },
+      "main": "./dist/index.js",
+      "types": "./dist/index.d.ts",
+      "dependencies": {
+        "@earendil-works/pi-schema": "1.11.0",
+        "@earendil-works/pi-telemetry": "1.11.0"
+      },
+      "lockEntry": [
+        "@earendil-works/chord@1.11.0",
+        "",
+        {
+          "dependencies": {
+            "@earendil-works/pi-schema": "1.11.0",
+            "@earendil-works/pi-telemetry": "1.11.0"
+          },
+          "peerDependencies": {
+            "esbuild": "^0.28.2",
+            "react": "^19.3.0",
+            "ws": "^8.21.0"
+          },
+          "optionalPeers": [
+            "esbuild",
+            "react",
+            "ws"
+          ]
+        },
+        "sha512-ImmOl10SKGSQG9m7ohtEGj5u3dG7h6hKjW7Ue0v30mxoxkwN5CxWb5AKKpKmkuppZyTLnZdx+Pc1iB3D7MIBcQ=="
+      ],
+      "exportFingerprints": [
+        {
+          "condition": "/./types",
+          "target": "./dist/index.d.ts",
+          "sha256": "57b73c8bd0ad66129b0094be1438423f4b0a0d519b3aa5ca049025b80d0b9dc2"
+        },
+        {
+          "condition": "/./import",
+          "target": "./dist/index.js",
+          "sha256": "ba6d3e7732f3522dc51d00bea7d7c597cf7ae0b2fcf731f4ac8bc5bef7e9a584"
+        },
+        {
+          "condition": "/./source",
+          "target": "./src/index.ts",
+          "status": "advertised_source_not_shipped"
+        },
+        {
+          "condition": "/./app/types",
+          "target": "./dist/node/app/index.d.ts",
+          "sha256": "a7791e47c41328d77f9b37869e41b5548d92e8e0a51cf072c8f32124679454e1"
+        },
+        {
+          "condition": "/./app/import",
+          "target": "./dist/node/app/index.js",
+          "sha256": "3f29ba3f27da4a4a061d287abede77dc3c5ef9dcfbdbf27a70df43582f350f4c"
+        },
+        {
+          "condition": "/./app/source",
+          "target": "./src/node/app/index.ts",
+          "status": "advertised_source_not_shipped"
+        },
+        {
+          "condition": "/./tui/types",
+          "target": "./dist/tui/index.d.ts",
+          "sha256": "9f150bacf301d0edf6a8fd810bad658cbdc526171622c0af14aa984ceaedc267"
+        },
+        {
+          "condition": "/./tui/import",
+          "target": "./dist/tui/index.js",
+          "sha256": "f90bc70a7833d5980f5876bf7f4f18330a772f3527805f2b3f8aaa835aed207b"
+        },
+        {
+          "condition": "/./tui/source",
+          "target": "./src/tui/index.ts",
+          "status": "advertised_source_not_shipped"
+        },
+        {
+          "condition": "/./web/types",
+          "target": "./dist/web/index.d.ts",
+          "sha256": "5be90830af2232f6e1d94a3a096e3cea8576b4ab96692a8e17183d163a747030"
+        },
+        {
+          "condition": "/./web/import",
+          "target": "./dist/web/index.js",
+          "sha256": "8fa8633ce33e48f20d8f462350b0bc4555470bec4bd9fe25e0f70ce4e35c34cf"
+        },
+        {
+          "condition": "/./web/source",
+          "target": "./src/web/index.ts",
+          "status": "advertised_source_not_shipped"
+        },
+        {
+          "condition": "/./http/types",
+          "target": "./dist/node/http/index.d.ts",
+          "sha256": "031f6e2e366a6e248b498f28dff248a42b5da7fc60b4f1ba54ffbfed8566f4d9"
+        },
+        {
+          "condition": "/./http/import",
+          "target": "./dist/node/http/index.js",
+          "sha256": "b5275125058e7ee5e78c2db219ffbcd7994b73ec1af52a69f6bccd62ee157363"
+        },
+        {
+          "condition": "/./http/source",
+          "target": "./src/node/http/index.ts",
+          "status": "advertised_source_not_shipped"
+        },
+        {
+          "condition": "/./json/types",
+          "target": "./dist/json.d.ts",
+          "sha256": "1e91cef3a633692f317bcb4b611d7af93dfe29ea18aafddb7e50540c0fc1407b"
+        },
+        {
+          "condition": "/./json/import",
+          "target": "./dist/json.js",
+          "sha256": "671e8953a01808904e0dcaa76c964802585fe854df154b63e6c86efa80fc33e6"
+        },
+        {
+          "condition": "/./json/source",
+          "target": "./src/json.ts",
+          "status": "advertised_source_not_shipped"
+        },
+        {
+          "condition": "/./sync/types",
+          "target": "./dist/sync/index.d.ts",
+          "sha256": "1bbdb2d347ca2c85107214226e5efcdc44511f2e7f336f9e462eae1e2f869a21"
+        },
+        {
+          "condition": "/./sync/import",
+          "target": "./dist/sync/index.js",
+          "sha256": "0a88e2bd9421cd3445e3885ebd2d8bd0c18c02ea9eda2fe829fa0a6726d4ce98"
+        },
+        {
+          "condition": "/./sync/source",
+          "target": "./src/sync/index.ts",
+          "status": "advertised_source_not_shipped"
+        },
+        {
+          "condition": "/./delta/types",
+          "target": "./dist/delta/index.d.ts",
+          "sha256": "80d4545ebd9c5a0339b33e627cc03f7c38e6d0d7bfa115e6d1bc40f14db249fb"
+        },
+        {
+          "condition": "/./delta/import",
+          "target": "./dist/delta/index.js",
+          "sha256": "bd4922b80863584ce0fb918ab2288e6430aed49192dd84582b8cb8c1d8ba2305"
+        },
+        {
+          "condition": "/./delta/source",
+          "target": "./src/delta/index.ts",
+          "status": "advertised_source_not_shipped"
+        },
+        {
+          "condition": "/./files/types",
+          "target": "./dist/node/files/index.d.ts",
+          "sha256": "25e3c00ce633c54b5cbf3960ae0e7e455e99c27c5bf194581d68a68f3ca5fce7"
+        },
+        {
+          "condition": "/./files/import",
+          "target": "./dist/node/files/index.js",
+          "sha256": "2dd215d5bf3cfbf985db76b1bc20bd0c56345b242f0ac70bd71a00bef76f5c3f"
+        },
+        {
+          "condition": "/./files/source",
+          "target": "./src/node/files/index.ts",
+          "status": "advertised_source_not_shipped"
+        },
+        {
+          "condition": "/./react/types",
+          "target": "./dist/react/index.d.ts",
+          "sha256": "11e7bc981ea4db7692ee3e907b9dbe115facc231b24fce37d108b7a027454e7b"
+        },
+        {
+          "condition": "/./react/import",
+          "target": "./dist/react/index.js",
+          "sha256": "8dbbaf7690bd20672664d9958f081fdc35ea6aee57e739eb241b1b994d4cdd1b"
+        },
+        {
+          "condition": "/./react/source",
+          "target": "./src/react/index.ts",
+          "status": "advertised_source_not_shipped"
+        },
+        {
+          "condition": "/./watch/types",
+          "target": "./dist/watch.d.ts",
+          "sha256": "b72617dd70bab8b2a5570c8ad3ed810198b649ac280d726d4fe4ad0d8bc2f576"
+        },
+        {
+          "condition": "/./watch/import",
+          "target": "./dist/watch.js",
+          "sha256": "0ba45354b9a059c81b91ec307aec1be961c1d63e981ef064e078fb0e01e21093"
+        },
+        {
+          "condition": "/./watch/source",
+          "target": "./src/watch.ts",
+          "status": "advertised_source_not_shipped"
+        },
+        {
+          "condition": "/./output/types",
+          "target": "./dist/output.d.ts",
+          "sha256": "ab0c556ca2620d585688540156806f30727e664bba3a3b23e7786cc3a12a4f4d"
+        },
+        {
+          "condition": "/./output/import",
+          "target": "./dist/output.js",
+          "sha256": "29042b527f7c5b8eb703aff6a03b14a5b019848449a83bf8483c6ecd1d4ffe0c"
+        },
+        {
+          "condition": "/./output/source",
+          "target": "./src/output.ts",
+          "status": "advertised_source_not_shipped"
+        },
+        {
+          "condition": "/./sqlite/types",
+          "target": "./dist/sqlite/index.d.ts",
+          "sha256": "b296a1ff54eee8e33e61581ff6bf1bdd971bca4662cafda5c431554654ae36aa"
+        },
+        {
+          "condition": "/./sqlite/import",
+          "target": "./dist/sqlite/index.js",
+          "sha256": "0fb57947c58e2e1d3eaa075ee406b58d6e0e162cb123bc8615b978861e047bc8"
+        },
+        {
+          "condition": "/./sqlite/source",
+          "target": "./src/sqlite/index.ts",
+          "status": "advertised_source_not_shipped"
+        },
+        {
+          "condition": "/./context/types",
+          "target": "./dist/context/index.d.ts",
+          "sha256": "93e94d9987905365ec710a35accfa11934b3f50bc8d5db87dbd91f8fad17b398"
+        },
+        {
+          "condition": "/./context/import",
+          "target": "./dist/context/index.js",
+          "sha256": "f77f6128f8be9e44746aa63cff74bfdaefbf5db6aef2fcb319002c0b8d8a9d89"
+        },
+        {
+          "condition": "/./context/source",
+          "target": "./src/context/index.ts",
+          "status": "advertised_source_not_shipped"
+        },
+        {
+          "condition": "/./plugins/types",
+          "target": "./dist/node/plugins/index.d.ts",
+          "sha256": "4bfe582d7c83eb11903a57be3c5eb4e595b9a4cc48452ae87ee294b6b2990611"
+        },
+        {
+          "condition": "/./plugins/import",
+          "target": "./dist/node/plugins/index.js",
+          "sha256": "fb88a624c3677c603de6a6ce1d4216d7882f11aab159de0ecc52418372948ad7"
+        },
+        {
+          "condition": "/./plugins/source",
+          "target": "./src/node/plugins/index.ts",
+          "status": "advertised_source_not_shipped"
+        },
+        {
+          "condition": "/./workers/types",
+          "target": "./dist/node/workers/index.d.ts",
+          "sha256": "24719d1d3b614fbb21692eea9946202e2793c58751f0bec1e3aff88d67f31462"
+        },
+        {
+          "condition": "/./workers/import",
+          "target": "./dist/node/workers/index.js",
+          "sha256": "6ac1e7263f44b3f15ceba326830e1d980cdba091a02fca3399dbfc8d935948cd"
+        },
+        {
+          "condition": "/./workers/source",
+          "target": "./src/node/workers/index.ts",
+          "status": "advertised_source_not_shipped"
+        },
+        {
+          "condition": "/./surfaces/types",
+          "target": "./dist/node/surfaces/index.d.ts",
+          "sha256": "c0e5713ea6ab052dfcfb973e4fb54e1d102e008240394dd24b3ef16d4bf3e4d5"
+        },
+        {
+          "condition": "/./surfaces/import",
+          "target": "./dist/node/surfaces/index.js",
+          "sha256": "96cb9e5bcd3c58013fde07ae3f6cc9007b085b3498468983002923de6b8f7374"
+        },
+        {
+          "condition": "/./surfaces/source",
+          "target": "./src/node/surfaces/index.ts",
+          "status": "advertised_source_not_shipped"
+        },
+        {
+          "condition": "/./app/files/types",
+          "target": "./dist/node/app/files-entry.d.ts",
+          "sha256": "f77fd64d191acc018957d18a230878368b100b388ce93ed00204dce65d5d9f0e"
+        },
+        {
+          "condition": "/./app/files/import",
+          "target": "./dist/node/app/files-entry.js",
+          "sha256": "23ee6a8e37d83fd228df69b51a4b69c2413d35b797936665be41117fbaeeb8ca"
+        },
+        {
+          "condition": "/./app/files/source",
+          "target": "./src/node/app/files-entry.ts",
+          "status": "advertised_source_not_shipped"
+        },
+        {
+          "condition": "/./compression/types",
+          "target": "./dist/node/compression.d.ts",
+          "sha256": "f19c140ba74794c9afcaaf6014155726e574c895227b0fb329ae49935a68a8c4"
+        },
+        {
+          "condition": "/./compression/import",
+          "target": "./dist/node/compression.js",
+          "sha256": "130e82608b8876571a5d8691a4494be8f5843daca44fe70a331c789b0f06a111"
+        },
+        {
+          "condition": "/./compression/source",
+          "target": "./src/node/compression.ts",
+          "status": "advertised_source_not_shipped"
+        },
+        {
+          "condition": "/./sqlite/node/types",
+          "target": "./dist/sqlite/node.d.ts",
+          "sha256": "2831bf81ed0f3ae39cdca43731bf1163a943b3f654662ebb086128f3dd68d199"
+        },
+        {
+          "condition": "/./sqlite/node/import",
+          "target": "./dist/sqlite/node.js",
+          "sha256": "ad0d45b5f454adb1e591e14c5c4267beddb75a24e06b9880301b210ab85ed4b9"
+        },
+        {
+          "condition": "/./sqlite/node/source",
+          "target": "./src/sqlite/node.ts",
+          "status": "advertised_source_not_shipped"
+        },
+        {
+          "condition": "/./package.json",
+          "target": "./package.json",
+          "sha256": "de6a44d09dec819275e255b4039f34c99d59aa58aa29e64c23688deefa3d8043"
+        },
+        {
+          "condition": "/./tui/launcher/types",
+          "target": "./dist/node/tui/index.d.ts",
+          "sha256": "75192f707c9f29d5cc339126f0cf64ea48b9f177d1a714769309050dee3ecd0c"
+        },
+        {
+          "condition": "/./tui/launcher/import",
+          "target": "./dist/node/tui/index.js",
+          "sha256": "ca341e0e58185320543ff5fcd147357880a703a128a23daca1fdc0ebec584523"
+        },
+        {
+          "condition": "/./tui/launcher/source",
+          "target": "./src/node/tui/index.ts",
+          "status": "advertised_source_not_shipped"
+        },
+        {
+          "condition": "/./workers/child/types",
+          "target": "./dist/node/workers/child.d.ts",
+          "sha256": "fb6fed14d9ec8165a4b46f1ec79072491ef6b9472f64b197bcfa05529637c7dc"
+        },
+        {
+          "condition": "/./workers/child/import",
+          "target": "./dist/node/workers/child.js",
+          "sha256": "5e26422e879ce52144c9be95db518bd7771787bac5e51c3547cc093c60fe3436"
+        },
+        {
+          "condition": "/./workers/child/source",
+          "target": "./src/node/workers/child.ts",
+          "status": "advertised_source_not_shipped"
+        },
+        {
+          "condition": "/./plugins/runtime/types",
+          "target": "./dist/node/plugins/runtime.d.ts",
+          "sha256": "20c12546d1b71dec412acf0d590da8843fe30dd9ad86619bf2fbeb875ce5ed20"
+        },
+        {
+          "condition": "/./plugins/runtime/import",
+          "target": "./dist/node/plugins/runtime.js",
+          "sha256": "41b1870f4ca90f850a87a1dfd9db3615114bb05d9739ee9732d7d91968301715"
+        },
+        {
+          "condition": "/./plugins/runtime/source",
+          "target": "./src/node/plugins/runtime.ts",
+          "status": "advertised_source_not_shipped"
+        },
+        {
+          "condition": "/./telemetry-ingest/types",
+          "target": "./dist/telemetry-ingest/index.d.ts",
+          "sha256": "0c7fa9658e7feb54096c72ae06b99a23ed99a670868f1a3d26d0efa553b1f747"
+        },
+        {
+          "condition": "/./telemetry-ingest/import",
+          "target": "./dist/telemetry-ingest/index.js",
+          "sha256": "9681e55507ebc2f089dcae90c990b96406df7c3a6f3fd21cd232e12b333b82a9"
+        },
+        {
+          "condition": "/./telemetry-ingest/source",
+          "target": "./src/telemetry-ingest/index.ts",
+          "status": "advertised_source_not_shipped"
+        },
+        {
+          "condition": "/./telemetry-sqlite/types",
+          "target": "./dist/telemetry-sqlite/index.d.ts",
+          "sha256": "02b751ea74fa9eef129f0e4fed0eabd5025b39b8af94800a783b89f959832655"
+        },
+        {
+          "condition": "/./telemetry-sqlite/import",
+          "target": "./dist/telemetry-sqlite/index.js",
+          "sha256": "614ff23a99d11b25816034060a193b42969e75fd8cb7beaa42f4ce7400ad3482"
+        },
+        {
+          "condition": "/./telemetry-sqlite/source",
+          "target": "./src/telemetry-sqlite/index.ts",
+          "status": "advertised_source_not_shipped"
+        },
+        {
+          "condition": "/./sqlite/cloudflare/types",
+          "target": "./dist/sqlite/cloudflare.d.ts",
+          "sha256": "06edb899374e4674eb8bb0fbbdc6d53190df07e0d9cbe5a79ddcc91d1b1bcbfd"
+        },
+        {
+          "condition": "/./sqlite/cloudflare/import",
+          "target": "./dist/sqlite/cloudflare.js",
+          "sha256": "49eaad4430e684782b03c23c4decabb7f77a8f40974773f73529ff8e7ca19382"
+        },
+        {
+          "condition": "/./sqlite/cloudflare/source",
+          "target": "./src/sqlite/cloudflare.ts",
+          "status": "advertised_source_not_shipped"
+        },
+        {
+          "condition": "/./telemetry-sqlite/node/types",
+          "target": "./dist/telemetry-sqlite/node.d.ts",
+          "sha256": "3815837ac185ccdafb51244585da4a1a235355e6e73181e8fcb844acfe3b5f27"
+        },
+        {
+          "condition": "/./telemetry-sqlite/node/import",
+          "target": "./dist/telemetry-sqlite/node.js",
+          "sha256": "4e2f06a05067cab7b463020f3208918cd4f856703712d88e77f5c30c1db801d3"
+        },
+        {
+          "condition": "/./telemetry-sqlite/node/source",
+          "target": "./src/telemetry-sqlite/node.ts",
+          "status": "advertised_source_not_shipped"
+        }
+      ],
+      "provenance": {
+        "attestationUrl": "https://registry.npmjs.org/-/npm/v1/attestations/@earendil-works%2fchord@1.11.0",
+        "bundleSha256": "8c91e5e1b0a4f93e3d806da68bf8c2cb877a323bfbc0a061d0f877aeb754ac7d",
+        "statements": [
+          {
+            "_type": "https://in-toto.io/Statement/v0.1",
+            "subject": [
+              {
+                "name": "pkg:npm/%40earendil-works/chord@1.11.0",
+                "digest": {
+                  "sha512": "22698e975d122864901bd9bba21b441a3e6eddd1bb87a84a8d6ed47b4bf7d26c68c64c0de42c566f900a2a92a692ea696724cb9d9771f8f735881dc3ecc20171"
+                }
+              }
+            ],
+            "predicateType": "https://github.com/npm/attestation/tree/main/specs/publish/v0.1",
+            "predicate": {
+              "name": "@earendil-works/chord",
+              "version": "1.11.0",
+              "registry": "https://registry.npmjs.org"
+            }
+          },
+          {
+            "_type": "https://in-toto.io/Statement/v1",
+            "subject": [
+              {
+                "name": "pkg:npm/%40earendil-works/chord@1.11.0",
+                "digest": {
+                  "sha512": "22698e975d122864901bd9bba21b441a3e6eddd1bb87a84a8d6ed47b4bf7d26c68c64c0de42c566f900a2a92a692ea696724cb9d9771f8f735881dc3ecc20171"
+                }
+              }
+            ],
+            "predicateType": "https://slsa.dev/provenance/v1",
+            "predicate": {
+              "buildDefinition": {
+                "buildType": "https://slsa-framework.github.io/github-actions-buildtypes/workflow/v1",
+                "externalParameters": {
+                  "workflow": {
+                    "ref": "refs/tags/v1.11.0",
+                    "repository": "https://github.com/earendil-works/pi",
+                    "path": ".github/workflows/build-binaries.yml"
+                  }
+                },
+                "internalParameters": {
+                  "github": {
+                    "event_name": "push",
+                    "repository_id": "1035029907",
+                    "repository_owner_id": "207902832"
+                  }
+                },
+                "resolvedDependencies": [
+                  {
+                    "uri": "git+https://github.com/earendil-works/pi@refs/tags/v1.11.0",
+                    "digest": {
+                      "gitCommit": "968e93846beaa5c881d32ed95dd8b7be072e323f"
+                    }
+                  }
+                ]
+              },
+              "runDetails": {
+                "builder": {
+                  "id": "https://github.com/actions/runner/github-hosted"
+                },
+                "metadata": {
+                  "invocationId": "https://github.com/earendil-works/pi/actions/runs/50908159934/attempts/1"
+                }
+              }
+            }
+          }
+        ],
+        "verification": "registry-served statement decoded; subject digest/ref/commit matched; signature not independently verified"
+      }
+    },
+    {
+      "name": "@earendil-works/pi-ai",
+      "version": "1.11.0",
+      "tarball": "https://registry.npmjs.org/@earendil-works/pi-ai/-/pi-ai-1.11.0.tgz",
+      "integrity": "sha512-6quCF6jSNXafeD/zgE7rZR8dahTE31w+UQ4WRCzCxqi3Yuzv3dZrtDbmuwV/QfgCWxUJktvwAGWCRYfvbClyjQ==",
+      "shasum": "3484f11996f4015496bfbe18bc54d66e3c0c1db2",
+      "archiveTreeSha256": "4864e332030fa34d6d4ea1d46a3e90eb44845df37a4fabedfae23f056e120963",
+      "archiveFileCount": 975,
+      "installedTreeSha256": "b4bab8b1a3097e6eb36b9fa3de300f58a82f1bd4852895d66d86bb934eadfdb7",
+      "installedFileCount": 976,
+      "archiveSha256": "b1ccd2f7bdb787ed8d7ee7255e7354a691f9a0a6108addbc6637ef751453ee01",
+      "archiveBytes": 997975,
+      "engines": {
+        "node": ">=22.19.0"
+      },
+      "publicExports": {
+        ".": {
+          "types": "./dist/index.d.ts",
+          "import": "./dist/index.js"
+        },
+        "./api/*": {
+          "types": "./dist/api/*.d.ts",
+          "import": "./dist/api/*.js"
+        },
+        "./oauth": {
+          "types": "./dist/oauth.d.ts",
+          "import": "./dist/oauth.js"
+        },
+        "./compat": {
+          "types": "./dist/compat.d.ts",
+          "import": "./dist/compat.js"
+        },
+        "./models": {
+          "types": "./dist/models.d.ts",
+          "import": "./dist/models.js"
+        },
+        "./utils/*": {
+          "types": "./dist/utils/*.d.ts",
+          "import": "./dist/utils/*.js"
+        },
+        "./bun-oauth": {
+          "types": "./dist/bun-oauth.d.ts",
+          "import": "./dist/bun-oauth.js"
+        },
+        "./lazy-oauth": {
+          "types": "./dist/lazy-oauth.d.ts",
+          "import": "./dist/lazy-oauth.js"
+        },
+        "./providers/*": {
+          "types": "./dist/providers/*.d.ts",
+          "import": "./dist/providers/*.js"
+        },
+        "./bedrock-provider": {
+          "types": "./dist/bedrock-provider.d.ts",
+          "import": "./dist/bedrock-provider.js"
+        },
+        "./session-resources": {
+          "types": "./dist/session-resources.d.ts",
+          "import": "./dist/session-resources.js"
+        },
+        "./lazy-bedrock-provider": {
+          "types": "./dist/lazy-bedrock-provider.d.ts",
+          "import": "./dist/lazy-bedrock-provider.js"
+        }
+      },
+      "main": "./dist/index.js",
+      "types": "./dist/index.d.ts",
+      "dependencies": {
+        "openai": "7.59.0",
+        "partial-json": "0.1.7",
+        "@google/genai": "3.6.1",
+        "http-proxy-agent": "9.1.0",
+        "@anthropic-ai/sdk": "0.129.0",
+        "https-proxy-agent": "9.1.0",
+        "@earendil-works/pi-schema": "1.11.0",
+        "@smithy/node-http-handler": "4.12.1",
+        "@earendil-works/pi-telemetry": "1.11.0",
+        "@aws-sdk/client-bedrock-runtime": "3.1127.0",
+        "@aws-sdk/credential-provider-node": "3.972.82"
+      },
+      "lockEntry": [
+        "@earendil-works/pi-ai@1.11.0",
+        "",
+        {
+          "dependencies": {
+            "@anthropic-ai/sdk": "0.129.0",
+            "@aws-sdk/client-bedrock-runtime": "3.1127.0",
+            "@aws-sdk/credential-provider-node": "3.972.82",
+            "@earendil-works/pi-schema": "1.11.0",
+            "@earendil-works/pi-telemetry": "1.11.0",
+            "@google/genai": "3.6.1",
+            "@smithy/node-http-handler": "4.12.1",
+            "http-proxy-agent": "9.1.0",
+            "https-proxy-agent": "9.1.0",
+            "openai": "7.59.0",
+            "partial-json": "0.1.7"
+          },
+          "bin": {
+            "pi-ai": "dist/cli.js"
+          }
+        },
+        "sha512-6quCF6jSNXafeD/zgE7rZR8dahTE31w+UQ4WRCzCxqi3Yuzv3dZrtDbmuwV/QfgCWxUJktvwAGWCRYfvbClyjQ=="
+      ],
+      "exportFingerprints": [
+        {
+          "condition": "/./types",
+          "target": "./dist/index.d.ts",
+          "sha256": "dd0a6e4caf500462039ed66b1564e22f75785d210bbb5933e54ed9cee32c7ef1"
+        },
+        {
+          "condition": "/./import",
+          "target": "./dist/index.js",
+          "sha256": "dae2e8973404eab96233f9c36a99f0981fbb14205f07fec1b0bcbc84f476fffe"
+        },
+        {
+          "condition": "/./api/*/types",
+          "target": "./dist/api/pi-image.lazy.d.ts",
+          "sha256": "d5664bc64e9348265b1ce3c7bc581799a5672d208d6b80bd1c4ce417cdc531ff"
+        },
+        {
+          "condition": "/./api/*/types",
+          "target": "./dist/api/openai-responses.lazy.d.ts",
+          "sha256": "05cb457d26146e00f96223eaa23cac7a64f6f2f41e33df1866e6dc59286e64f8"
+        },
+        {
+          "condition": "/./api/*/types",
+          "target": "./dist/api/google-generative-ai.d.ts",
+          "sha256": "bb295d0561a997af466ce82f2934cc55cc612803f3c92544039d361e5156b795"
+        },
+        {
+          "condition": "/./api/*/types",
+          "target": "./dist/api/transform-messages.d.ts",
+          "sha256": "c0ae533a0955a98346cc32ecfd410bd4837397b903d50e3e8765917d9ba40191"
+        },
+        {
+          "condition": "/./api/*/types",
+          "target": "./dist/api/openai-responses.d.ts",
+          "sha256": "eb5a2eedb289d61733b5ae5290aa31753604b59a2cc28aceac33b8e2cdeb9b08"
+        },
+        {
+          "condition": "/./api/*/types",
+          "target": "./dist/api/openrouter-images.d.ts",
+          "sha256": "1d97b4b8bcea66a0baea78b83e8be50ec0b3ff50cd93930b11ba6682ee7e3027"
+        },
+        {
+          "condition": "/./api/*/types",
+          "target": "./dist/api/mistral-conversations.lazy.d.ts",
+          "sha256": "e78f7fc136fad6f26a1455d8741baf26222c4a8a4b200c6a35fc83d47d34782c"
+        },
+        {
+          "condition": "/./api/*/types",
+          "target": "./dist/api/google-vertex.lazy.d.ts",
+          "sha256": "bd7ab33cc0cae91b285475aa336422ef6b9b0fdfc239443ca9cd5ed3fb3ee959"
+        },
+        {
+          "condition": "/./api/*/types",
+          "target": "./dist/api/llama-cpp-classify.d.ts",
+          "sha256": "299e5c9548830feac587218cc797fceb18fb1a8d2b3a6d5943758b306c94d1ce"
+        },
+        {
+          "condition": "/./api/*/types",
+          "target": "./dist/api/system-one-shared.d.ts",
+          "sha256": "7d2d75f73ab57b1bb4a1fb600f600ae8fbf60456c9c3a1223d88687987c0d94d"
+        },
+        {
+          "condition": "/./api/*/types",
+          "target": "./dist/api/azure-openai-responses.lazy.d.ts",
+          "sha256": "de3f5825d46a10f39d3c2d9f09e2cdbe392baa37c65e9e3b7826a1f0d8f69f48"
+        },
+        {
+          "condition": "/./api/*/types",
+          "target": "./dist/api/llama-cpp-classify.lazy.d.ts",
+          "sha256": "94673493bfb80f81b896ac37923cd7f9d1ca60dd68b531ac13496bf06daf67a7"
+        },
+        {
+          "condition": "/./api/*/types",
+          "target": "./dist/api/cloudflare-ai-binding.d.ts",
+          "sha256": "4a46677ab8b7ee5db3b92aa2c91c7c301432914af4902ae519b1491af5a0e50f"
+        },
+        {
+          "condition": "/./api/*/types",
+          "target": "./dist/api/pi-decision.d.ts",
+          "sha256": "5832a8c81a96d514aae447efae84c9871d15badfe35d9a5729f0a70fd6bdec2c"
+        },
+        {
+          "condition": "/./api/*/types",
+          "target": "./dist/api/cloudflare-workers-ai-system-one.lazy.d.ts",
+          "sha256": "b0785418c35ccd2f9b3e1d1cee76e5ab54ea01754fd984c27564ebd09438cd0d"
+        },
+        {
+          "condition": "/./api/*/types",
+          "target": "./dist/api/openrouter-chat-images.lazy.d.ts",
+          "sha256": "f608255b7417a00ececbf83b64a37f88336ae80bae15361d43a8587eac2c87e4"
+        },
+        {
+          "condition": "/./api/*/types",
+          "target": "./dist/api/github-copilot-headers.d.ts",
+          "sha256": "117e46840a0c3c0f3702fc97e2e014980c7ff38a8e97e9b353075bfb8b56e4b0"
+        },
+        {
+          "condition": "/./api/*/types",
+          "target": "./dist/api/openai-decisions.d.ts",
+          "sha256": "34752ee512e8dd7e72816ef61f97a4a79eada53b9dddb8b5505450e2e1f82b4a"
+        },
+        {
+          "condition": "/./api/*/types",
+          "target": "./dist/api/bedrock-converse-stream.d.ts",
+          "sha256": "eab65b157a3320275b67af3f0d2cdc86a1aa19f8a6fe1b934fcb2fbf6fd932ff"
+        },
+        {
+          "condition": "/./api/*/types",
+          "target": "./dist/api/google-interactions-errors.d.ts",
+          "sha256": "89351b224030f7fae2e812b6b4157ffc08d0163a3efb9f4a2873f91aa290d2d7"
+        },
+        {
+          "condition": "/./api/*/types",
+          "target": "./dist/api/json-request.d.ts",
+          "sha256": "27c47a0f21e75a972dc15597c5b0e6eac3dd0c0d3f84309627216674829712b1"
+        },
+        {
+          "condition": "/./api/*/types",
+          "target": "./dist/api/constrained-sampling.d.ts",
+          "sha256": "c463b212f04003cc9446044de03e318836c15f1588c9f5acac576ecff94e77c6"
+        },
+        {
+          "condition": "/./api/*/types",
+          "target": "./dist/api/openai-completions-reasoning.d.ts",
+          "sha256": "348f9fc3ac30fc544bd8be2cfd7e258bebc33908cedb885bebf3cd56ed7d99d6"
+        },
+        {
+          "condition": "/./api/*/types",
+          "target": "./dist/api/openai-decisions.lazy.d.ts",
+          "sha256": "0922e56610d01182a369852164f6c9a97cbaf6002a50bdd4b09ff3742eb6b34c"
+        },
+        {
+          "condition": "/./api/*/types",
+          "target": "./dist/api/openai-prompt-cache.d.ts",
+          "sha256": "2dbf2ea17da7321bdec87a741d04cbfedece1089f573aa3ca44add2cb4cbf3bd"
+        },
+        {
+          "condition": "/./api/*/types",
+          "target": "./dist/api/google-shared.d.ts",
+          "sha256": "517bcabfb47a2f56f51dcbf5bf8ce550b3dca6be68c0095dde7aac6bb1b72b63"
+        },
+        {
+          "condition": "/./api/*/types",
+          "target": "./dist/api/google-model-id.d.ts",
+          "sha256": "bdbf6647bad7341b3f53a6f6c6c31ed1b7342a6317a1b2d038276d143c19f01f"
+        },
+        {
+          "condition": "/./api/*/types",
+          "target": "./dist/api/openai-completions.d.ts",
+          "sha256": "e5208aa356211a8e7bdae76caa7f342a04fb6b318a259dbdf6ca0f5ad156763d"
+        },
+        {
+          "condition": "/./api/*/types",
+          "target": "./dist/api/google-generative-ai.lazy.d.ts",
+          "sha256": "bdcbc9f3999a9722f479502ca59d2e6a8fbf18d4bdf8a864eb55ce9f616e245d"
+        },
+        {
+          "condition": "/./api/*/types",
+          "target": "./dist/api/simple-options.d.ts",
+          "sha256": "e64aa31cdd3c000aa08ab4ad7d0698395686490c89319afa435575ca584d1aea"
+        },
+        {
+          "condition": "/./api/*/types",
+          "target": "./dist/api/google-interactions.d.ts",
+          "sha256": "59f528ffba325eee2bf9a57fc1397fbbeef0ff24040a0f1df18d4cb7d44b0fd1"
+        },
+        {
+          "condition": "/./api/*/types",
+          "target": "./dist/api/typesafe-system-one.lazy.d.ts",
+          "sha256": "4da48aa17d15b3945a1bea83b76a996ddec7ebfc7e166238cc8ba0fde12e6e9b"
+        },
+        {
+          "condition": "/./api/*/types",
+          "target": "./dist/api/openai-codex-responses.d.ts",
+          "sha256": "a1e45bf4733690b417c463f450c36c0c42b8060cfa14213b9281c0d35770d030"
+        },
+        {
+          "condition": "/./api/*/types",
+          "target": "./dist/api/google-interactions.lazy.d.ts",
+          "sha256": "d7028d6a268c0af6be11be1f1dcf89faf14ff46dbdddfad4a90810a9653282ec"
+        },
+        {
+          "condition": "/./api/*/types",
+          "target": "./dist/api/strict-tool-rejections.d.ts",
+          "sha256": "7c75c94a5464c5493fe37bd50b3cf61ba35709acebc5b21ff84b543a0d63b4b5"
+        },
+        {
+          "condition": "/./api/*/types",
+          "target": "./dist/api/openrouter-images-shared.d.ts",
+          "sha256": "e031489299332e3f31302066b5181abc5cf9cc05fcf90bba99d2650144348fdd"
+        },
+        {
+          "condition": "/./api/*/types",
+          "target": "./dist/api/openai-codex-responses.lazy.d.ts",
+          "sha256": "c4d7dbd64b557173225e1e46b9863123b02d52bd503562c35127024bdaf5b62e"
+        },
+        {
+          "condition": "/./api/*/types",
+          "target": "./dist/api/bedrock-converse-stream.lazy.d.ts",
+          "sha256": "614034a5cd1c6f92e841f648b483b8fe8e446a46576da29064f534ef1ebd7117"
+        },
+        {
+          "condition": "/./api/*/types",
+          "target": "./dist/api/google-vertex.d.ts",
+          "sha256": "6ce1450a8a7cfa26988f5d2397e748c15d3fb9b14f66d98f20b41883f5dd5245"
+        },
+        {
+          "condition": "/./api/*/types",
+          "target": "./dist/api/azure-openai-config.d.ts",
+          "sha256": "04d1752534cf6a6a1bc1ca5b8eea136466388338fb1c13f2d8313d7f7ee9221c"
+        },
+        {
+          "condition": "/./api/*/types",
+          "target": "./dist/api/openrouter-chat-images.d.ts",
+          "sha256": "e7a2b06608278222ca90ff000d3a3809cbc66392c0ff7b6959e787d4d5dd93d5"
+        },
+        {
+          "condition": "/./api/*/types",
+          "target": "./dist/api/cloudflare.d.ts",
+          "sha256": "ee1e5dafb7124bd4cf92e5616f7b5aa61ce4bcf5cb7d5ea68e52cc6c8191c79d"
+        },
+        {
+          "condition": "/./api/*/types",
+          "target": "./dist/api/cloudflare-workers-ai-system-one.d.ts",
+          "sha256": "a28e52dd538d594a17af465637e91bb47ea47924c88549fbb6d5da5bcd132234"
+        },
+        {
+          "condition": "/./api/*/types",
+          "target": "./dist/api/azure-openai-responses.d.ts",
+          "sha256": "4d4828258fd70092e0defba540106f4536c3a0c03fd8bc9b407c532008f07cc7"
+        },
+        {
+          "condition": "/./api/*/types",
+          "target": "./dist/api/classifier-shared.d.ts",
+          "sha256": "5691608254c557cf67207b3358850d9f56aba87c8f5027096ea5259f6c732f4f"
+        },
+        {
+          "condition": "/./api/*/types",
+          "target": "./dist/api/typesafe-system-one.d.ts",
+          "sha256": "34a7548961c5e6e1650b1eb7452cc91d61db8417aaa3f4d94906ffffa732dcb2"
+        },
+        {
+          "condition": "/./api/*/types",
+          "target": "./dist/api/pi-image.d.ts",
+          "sha256": "54b176bcac42b189b24d1514e29ef53bff68cf45fea7a30fcaf4de73b621b8c8"
+        },
+        {
+          "condition": "/./api/*/types",
+          "target": "./dist/api/pi-messages.lazy.d.ts",
+          "sha256": "560e2aaab48f4a25b143aede1f13d2284a1d7551b49b28b508b3733ff883f1bc"
+        },
+        {
+          "condition": "/./api/*/types",
+          "target": "./dist/api/lazy.d.ts",
+          "sha256": "c36a6837822f06afd37c044948f5da7db7b0a6d84091e97cf26f67ffad33fde8"
+        },
+        {
+          "condition": "/./api/*/types",
+          "target": "./dist/api/openai-completions.lazy.d.ts",
+          "sha256": "940f4e6991ad18271c22fdb1fa745bb9af846eedde48d828b9b066f8ace513fb"
+        },
+        {
+          "condition": "/./api/*/types",
+          "target": "./dist/api/openrouter-images.lazy.d.ts",
+          "sha256": "94f04313b4e2f0526e7614e6a083156dc4626bd3b768be54bd6e36e76e447a73"
+        },
+        {
+          "condition": "/./api/*/types",
+          "target": "./dist/api/anthropic-messages.lazy.d.ts",
+          "sha256": "d81a9c0d665f89a444e3cc5a894b8c9b27bb170bc838b81eada8eeaca9a9a1b9"
+        },
+        {
+          "condition": "/./api/*/types",
+          "target": "./dist/api/openai-responses-shared.d.ts",
+          "sha256": "f9066a954fe0a063234eb6959326b313fb6f04899b4c784d2760bd8c7299b039"
+        },
+        {
+          "condition": "/./api/*/types",
+          "target": "./dist/api/pi-decision.lazy.d.ts",
+          "sha256": "c2eb71d99547d3b085a517c43fdef53d93b16274b59efc1b5e2e1e13de0c61e0"
+        },
+        {
+          "condition": "/./api/*/types",
+          "target": "./dist/api/anthropic-messages.d.ts",
+          "sha256": "3be07afe4690270c0c718dd17ec71913a5355a9078e25ea9d3791a98cf84e2d7"
+        },
+        {
+          "condition": "/./api/*/types",
+          "target": "./dist/api/pi-messages.d.ts",
+          "sha256": "bc8f287ab810e9e5c3c1198e3e40683446d0cac40c2e2062dc913b48b092b6c8"
+        },
+        {
+          "condition": "/./api/*/types",
+          "target": "./dist/api/mistral-conversations.d.ts",
+          "sha256": "d1502db6105c1e2cdda1605bc771d1d541e62f2a9ceff8f1bf7885a7003ec912"
+        },
+        {
+          "condition": "/./api/*/import",
+          "target": "./dist/api/google-interactions.lazy.js",
+          "sha256": "04e93f2520b0dfb746cebd9cb9395d014fb4d4f77f095d8b2bf78475f8bd79c5"
+        },
+        {
+          "condition": "/./api/*/import",
+          "target": "./dist/api/openai-responses-shared.js",
+          "sha256": "b3a84cba157b7284d56ecf1b32d5204076d93e41668a7f05a747d069bbff9e43"
+        },
+        {
+          "condition": "/./api/*/import",
+          "target": "./dist/api/pi-messages.lazy.js",
+          "sha256": "857a77e2a89923a9c88c136bc06072b9c9577574dd01da97ce2966a646f7d430"
+        },
+        {
+          "condition": "/./api/*/import",
+          "target": "./dist/api/openai-completions.js",
+          "sha256": "528d9347477e0362545abf35a84a59bb8f5e74d3627011564f77b67f28c12a1c"
+        },
+        {
+          "condition": "/./api/*/import",
+          "target": "./dist/api/system-one-shared.js",
+          "sha256": "579ce36a053307f33fbbf695e90cc87b68911d9138a556232cbf35ccad806d68"
+        },
+        {
+          "condition": "/./api/*/import",
+          "target": "./dist/api/openai-decisions.lazy.js",
+          "sha256": "53ecd3713b1c3f1d4966e45618047acb3315aba420bd34c8c01a376b096c25c0"
+        },
+        {
+          "condition": "/./api/*/import",
+          "target": "./dist/api/typesafe-system-one.js",
+          "sha256": "417c4ed4fafa09fde463b767682f96c0a92b219856990305f772f26ada8c8922"
+        },
+        {
+          "condition": "/./api/*/import",
+          "target": "./dist/api/openai-decisions.js",
+          "sha256": "d901beabd6898c402ea88be7c03dd5a4397911d9cd3734caee0643ec802901f3"
+        },
+        {
+          "condition": "/./api/*/import",
+          "target": "./dist/api/anthropic-messages.lazy.js",
+          "sha256": "435cd81bb3dbcabe26c46126f93feace445f4991f47aa07cfd0be22a5c74bb70"
+        },
+        {
+          "condition": "/./api/*/import",
+          "target": "./dist/api/google-interactions-errors.js",
+          "sha256": "2d59f8ae8fec4bb78a8475ba14c34ee2052c84d002e4c39324d40ca5f41822fc"
+        },
+        {
+          "condition": "/./api/*/import",
+          "target": "./dist/api/google-interactions.js",
+          "sha256": "5f00d49bc033e3e1eb5760a6fa6ae6babf7d5828c7a929a1abe66754e9c4eb09"
+        },
+        {
+          "condition": "/./api/*/import",
+          "target": "./dist/api/anthropic-messages.js",
+          "sha256": "ca324a711d1cd97d82801d6e155a2b618ce490518ecc3dbc73f2a46a934b2ee7"
+        },
+        {
+          "condition": "/./api/*/import",
+          "target": "./dist/api/azure-openai-responses.js",
+          "sha256": "f866fd3d3dbb17ade00c0708214e6276e2625840ac6d67dfd4c0dca7b15489bf"
+        },
+        {
+          "condition": "/./api/*/import",
+          "target": "./dist/api/bedrock-converse-stream.js",
+          "sha256": "3b98d3a45111560587cfcf6ebf24b6124a0d9908f3bb9d2a68c9021b9c19d9c1"
+        },
+        {
+          "condition": "/./api/*/import",
+          "target": "./dist/api/google-model-id.js",
+          "sha256": "ea30f3168bbb39826d945e1c6942c17a1955e16b161b6b69b922ed9d4cd2fe48"
+        },
+        {
+          "condition": "/./api/*/import",
+          "target": "./dist/api/cloudflare-workers-ai-system-one.lazy.js",
+          "sha256": "12339f3ef1ebf42d4148098734c6e1035d704a58656f95f4cd601b1bb8f7e96c"
+        },
+        {
+          "condition": "/./api/*/import",
+          "target": "./dist/api/azure-openai-config.js",
+          "sha256": "8a55ebc297d4def398a2e27c15d2a9f3f04ce52cd47f039f645f46e2eb74abc8"
+        },
+        {
+          "condition": "/./api/*/import",
+          "target": "./dist/api/mistral-conversations.js",
+          "sha256": "559ea423b9ff1d25956cf84df9d97a3c0aad33d9d86a485f80a4eb49e930d01e"
+        },
+        {
+          "condition": "/./api/*/import",
+          "target": "./dist/api/google-shared.js",
+          "sha256": "8d65ce89d2a123e84f3d47df34063d5a20c1401eca941a6962392cc264412ee2"
+        },
+        {
+          "condition": "/./api/*/import",
+          "target": "./dist/api/openai-prompt-cache.js",
+          "sha256": "cdb4c30de4e8918994e18556529077ee5d952db0d6960bb299a76f6d8d139d2a"
+        },
+        {
+          "condition": "/./api/*/import",
+          "target": "./dist/api/llama-cpp-classify.js",
+          "sha256": "c67759abb96314b8623fba15c7c77168886499ff07e4d8f0e7ddd346b0c2d614"
+        },
+        {
+          "condition": "/./api/*/import",
+          "target": "./dist/api/json-request.js",
+          "sha256": "607949ea34dca0312bafe5bd7a703f2bac18cc18229a75dc66abc36b72ce7bce"
+        },
+        {
+          "condition": "/./api/*/import",
+          "target": "./dist/api/strict-tool-rejections.js",
+          "sha256": "3e368b376275e05542034ef4be38026048e4ad3aefa835acb0238877b67f8133"
+        },
+        {
+          "condition": "/./api/*/import",
+          "target": "./dist/api/openai-responses.js",
+          "sha256": "14abe6fe44bc6b40268c44c6d7372ae46bb23662db95be8b28d3d0cb905636dd"
+        },
+        {
+          "condition": "/./api/*/import",
+          "target": "./dist/api/google-generative-ai.lazy.js",
+          "sha256": "5bd07bbf12fc55c73b0e2a26770f192026036aff6d9e4e39a9edda57b214d0a0"
+        },
+        {
+          "condition": "/./api/*/import",
+          "target": "./dist/api/openai-codex-responses.js",
+          "sha256": "8bcfc825f0304c77b2d13c6bbe4502987c75c3e88c53fc87fea07d8f2c6e71ce",
+          "installedSha256": "8d81156cd89c3b2172d1a61cab2526736ec4a91a8717b00725f580b8412e1ff0"
+        },
+        {
+          "condition": "/./api/*/import",
+          "target": "./dist/api/lazy.js",
+          "sha256": "8b8cdd13fdc49ff6e1785ecbdc8e20e86206892a18079a4349ca2910afb4d4b4"
+        },
+        {
+          "condition": "/./api/*/import",
+          "target": "./dist/api/classifier-shared.js",
+          "sha256": "5fa28958e17f8b47f5123e677f3d33d9d189edecad66223b75e3638cad2c23de"
+        },
+        {
+          "condition": "/./api/*/import",
+          "target": "./dist/api/pi-decision.js",
+          "sha256": "3d62976ff6e9a5583e7df7c9faa9d72eee0c3cddf537fe6d0dd142e19488ca32"
+        },
+        {
+          "condition": "/./api/*/import",
+          "target": "./dist/api/pi-decision.lazy.js",
+          "sha256": "44ed2e3af411d23ed58fd91c330320524bf47a552828b5fbe02fc727278a8135"
+        },
+        {
+          "condition": "/./api/*/import",
+          "target": "./dist/api/simple-options.js",
+          "sha256": "7e80e985f50d968dfd4422ed501d87280236470bff996c8f05f18d220dce1e53"
+        },
+        {
+          "condition": "/./api/*/import",
+          "target": "./dist/api/openai-completions-reasoning.js",
+          "sha256": "9188638416d32f14c56ef89c757e0d2d1aa00e29874c4e8619a4e8265023a4cf"
+        },
+        {
+          "condition": "/./api/*/import",
+          "target": "./dist/api/typesafe-system-one.lazy.js",
+          "sha256": "9dff2f5316c78d265d02a1c908047bc890c4fa0b13769806f07f326d71adfac2"
+        },
+        {
+          "condition": "/./api/*/import",
+          "target": "./dist/api/llama-cpp-classify.lazy.js",
+          "sha256": "6c84b196abf0adbe46acea77acb89dbe4f027122c95eb6165bdf4b7d713253c2"
+        },
+        {
+          "condition": "/./api/*/import",
+          "target": "./dist/api/openai-responses.lazy.js",
+          "sha256": "ff6755b78f76a83ab50aee5603eb8f5efd8b9608be449a535847d49c0be0f0ca"
+        },
+        {
+          "condition": "/./api/*/import",
+          "target": "./dist/api/transform-messages.js",
+          "sha256": "5654d81fdacdf3f3e9ca9eb89c4dfa71b742b852163ecd49ba38307f876db63e"
+        },
+        {
+          "condition": "/./api/*/import",
+          "target": "./dist/api/cloudflare.js",
+          "sha256": "5227d5b29a437d7371690dae10e04d704622692385738977a6f1c32f74f74298"
+        },
+        {
+          "condition": "/./api/*/import",
+          "target": "./dist/api/openrouter-chat-images.js",
+          "sha256": "c83524127e260bff6683d341965546f21a99cab2de65aaad914963f71f91d585"
+        },
+        {
+          "condition": "/./api/*/import",
+          "target": "./dist/api/cloudflare-workers-ai-system-one.js",
+          "sha256": "5716639fed706375c8dd9040feb964617edebae16aeae902387682c0da04eb87"
+        },
+        {
+          "condition": "/./api/*/import",
+          "target": "./dist/api/google-vertex.lazy.js",
+          "sha256": "944686a19ce1563146a82464dc35532725c006ecff1b66a3e00e5cbce41fb170"
+        },
+        {
+          "condition": "/./api/*/import",
+          "target": "./dist/api/openrouter-chat-images.lazy.js",
+          "sha256": "4b1dcb481cebbb39d718f52c53674aaf8cf08fd08a296a9355c34d9728100d5e"
+        },
+        {
+          "condition": "/./api/*/import",
+          "target": "./dist/api/pi-image.lazy.js",
+          "sha256": "b500553a96baa060643fc009b79f533b4a0505aa998b1c9530d8620ca031629b"
+        },
+        {
+          "condition": "/./api/*/import",
+          "target": "./dist/api/openai-completions.lazy.js",
+          "sha256": "a3d37d272ed600ddae2a9b05884e1c11c65487c1d8aa30d0b19ba571ffc7ea76"
+        },
+        {
+          "condition": "/./api/*/import",
+          "target": "./dist/api/openrouter-images.js",
+          "sha256": "b94ced6fad6de276a97053a227de8ec3cf866e1db786316dd21cfe41585f78a4"
+        },
+        {
+          "condition": "/./api/*/import",
+          "target": "./dist/api/azure-openai-responses.lazy.js",
+          "sha256": "7ed84bd0e2dcd46223cc741b4217051e88c4972c4482e2f12367e5e5e3361dd7"
+        },
+        {
+          "condition": "/./api/*/import",
+          "target": "./dist/api/pi-image.js",
+          "sha256": "a0223b3be4d79d30d36bf78aaf2bcec4b5ad20ed64bf9fb39a69e9a96dbe5717"
+        },
+        {
+          "condition": "/./api/*/import",
+          "target": "./dist/api/mistral-conversations.lazy.js",
+          "sha256": "df0028011c26593830914429185f22bc60fa942e86ac871faa361abd2eaaf83e"
+        },
+        {
+          "condition": "/./api/*/import",
+          "target": "./dist/api/google-vertex.js",
+          "sha256": "823498a63b69ee5c104826f5798336a9282410447c7e7caaf790054b9342c9da"
+        },
+        {
+          "condition": "/./api/*/import",
+          "target": "./dist/api/github-copilot-headers.js",
+          "sha256": "cd09a447ea282f5df02aab057f372d48ab95d72adb1d9d74510a2b5e1c7d78b3"
+        },
+        {
+          "condition": "/./api/*/import",
+          "target": "./dist/api/pi-messages.js",
+          "sha256": "64b0067005f32b8dfcf932527fc13ca43466fa4674bb164beeef08f333367c6b"
+        },
+        {
+          "condition": "/./api/*/import",
+          "target": "./dist/api/cloudflare-ai-binding.js",
+          "sha256": "4a0fba5a6cc07b1d8366cfb50a93e404a5157483a2250225477450843d2dc39d"
+        },
+        {
+          "condition": "/./api/*/import",
+          "target": "./dist/api/bedrock-converse-stream.lazy.js",
+          "sha256": "12fd03952e02c4bcf35e2d512262fbb219a39bc875838a25bba98dcd74e082ca"
+        },
+        {
+          "condition": "/./api/*/import",
+          "target": "./dist/api/openrouter-images-shared.js",
+          "sha256": "1d107236f563c00e6c6f3085ab301e8bbcc2fb98ad8e1c1b6a7384d04a8aef9a"
+        },
+        {
+          "condition": "/./api/*/import",
+          "target": "./dist/api/constrained-sampling.js",
+          "sha256": "9a619022c698206e572ba650f9da0a35e762719507adc636d957c0546aaf4429"
+        },
+        {
+          "condition": "/./api/*/import",
+          "target": "./dist/api/google-generative-ai.js",
+          "sha256": "132f83ecc07c84242f29dee7789dbdc6f6649b7e9c1da51fb81a0cb6ecbac085"
+        },
+        {
+          "condition": "/./api/*/import",
+          "target": "./dist/api/openrouter-images.lazy.js",
+          "sha256": "0ae9c490e8050e8e958d076a9c7ecb21715aa8bc5f85127619d822ca10bc62a6"
+        },
+        {
+          "condition": "/./api/*/import",
+          "target": "./dist/api/openai-codex-responses.lazy.js",
+          "sha256": "cc69ef7cb93175b8ae30e9b6f749cc5c978cd0c168d0bf379ed48a3d7e9c120a"
+        },
+        {
+          "condition": "/./oauth/types",
+          "target": "./dist/oauth.d.ts",
+          "sha256": "0bdb6caddd0aec40d15226afccae7e4126a26bb7744847dac222e09056c32e7a"
+        },
+        {
+          "condition": "/./oauth/import",
+          "target": "./dist/oauth.js",
+          "sha256": "bcdee371a91250a4d60f56b272d03959c9f6c401e73c3a1065d0a0dd002eec1a"
+        },
+        {
+          "condition": "/./compat/types",
+          "target": "./dist/compat.d.ts",
+          "sha256": "9e0f3222c4e7985e5e57f7ab01291b074a317ad0a975f01f3dbdcd1d9e041452"
+        },
+        {
+          "condition": "/./compat/import",
+          "target": "./dist/compat.js",
+          "sha256": "265f6603427b8b2c9de89581eb41ca5d3b1146a7fbbef599bd38961e3386a2b8"
+        },
+        {
+          "condition": "/./models/types",
+          "target": "./dist/models.d.ts",
+          "sha256": "850727a348dc7cc1c82d1187a9cf4371b85c82575918121a253577828f1306a6"
+        },
+        {
+          "condition": "/./models/import",
+          "target": "./dist/models.js",
+          "sha256": "62809e06b4c74bac0906e24320a9947d46effa44dc5ec0708b720c7634afc39e"
+        },
+        {
+          "condition": "/./utils/*/types",
+          "target": "./dist/utils/uuid.d.ts",
+          "sha256": "224e438067cbb10c53d992e10c7c1501332d0d2a00b708bd2b6784eff8909019"
+        },
+        {
+          "condition": "/./utils/*/types",
+          "target": "./dist/utils/provider-env.d.ts",
+          "sha256": "d802442f1b94325ffe8bf5678502898be0c8f242a387166ff5d0c458f324b43a"
+        },
+        {
+          "condition": "/./utils/*/types",
+          "target": "./dist/utils/streaming-json.d.ts",
+          "sha256": "2f4c1207afd096d8e33401fc5d33edc8b583ca33ae382f1e5166739cdc8fe8bd"
+        },
+        {
+          "condition": "/./utils/*/types",
+          "target": "./dist/utils/identity.d.ts",
+          "sha256": "f5cbcba961ff4a7938d17159fbf7e5c5593a8a03c25f25099ebfb675a85261a3"
+        },
+        {
+          "condition": "/./utils/*/types",
+          "target": "./dist/utils/estimate.d.ts",
+          "sha256": "60cb197502623a86dc56c39fae073f31d1524460ca2d32552bbb5d570d7deb96"
+        },
+        {
+          "condition": "/./utils/*/types",
+          "target": "./dist/utils/node-http-proxy.d.ts",
+          "sha256": "72f664037b3879bf80a0fb085285d741a31a1038e20dce8d357f4b077cbb519f"
+        },
+        {
+          "condition": "/./utils/*/types",
+          "target": "./dist/utils/string-enum.d.ts",
+          "sha256": "0beeb39cf1306461490ee230d655a50b4408244578d3ee6a16b2d2f43a11692c"
+        },
+        {
+          "condition": "/./utils/*/types",
+          "target": "./dist/utils/openrouter-finish-reason.d.ts",
+          "sha256": "c62ae13250952ff6cdb0ea5e97fb7c494916f590dd342ed4781b6f716880ddc5"
+        },
+        {
+          "condition": "/./utils/*/types",
+          "target": "./dist/utils/text.d.ts",
+          "sha256": "0be6cb40133d5930ea2ad397a934d5853fb80dd26d1edb6bbb069960331495fc"
+        },
+        {
+          "condition": "/./utils/*/types",
+          "target": "./dist/utils/event-stream.d.ts",
+          "sha256": "e26941ca8943d32b168550b06e29ae79e3c1f500ca812996357426fe800ec176"
+        },
+        {
+          "condition": "/./utils/*/types",
+          "target": "./dist/utils/abort.d.ts",
+          "sha256": "2b79d404f940a30ea6798a38092c9c86ff60a62341b10f803c06596138bad018"
+        },
+        {
+          "condition": "/./utils/*/types",
+          "target": "./dist/utils/diagnostics.d.ts",
+          "sha256": "ca69c6883f6a82f8e87dd87b0d8f4ef8b643cafda20eaaaf1dffb633f4fc6ce6"
+        },
+        {
+          "condition": "/./utils/*/types",
+          "target": "./dist/utils/version.d.ts",
+          "sha256": "1702ff124e342ec42cebb7daa60d0853dac6535b6f4120011a9c74cf1ac2e634"
+        },
+        {
+          "condition": "/./utils/*/types",
+          "target": "./dist/utils/abort-signals.d.ts",
+          "sha256": "f2acfd9914dca5afe623342850f75676edfc14000f85588ffc1567837a83feaf"
+        },
+        {
+          "condition": "/./utils/*/types",
+          "target": "./dist/utils/provider-retry.d.ts",
+          "sha256": "6502deecc7108c24b26a67170b796f3ae3057a3ce18039132e701bdff275a13b"
+        },
+        {
+          "condition": "/./utils/*/types",
+          "target": "./dist/utils/json-parse.d.ts",
+          "sha256": "bfea838d10b24cb14344cd92d210faf7ce8be862c1e11c0eb646447c1b2aea90"
+        },
+        {
+          "condition": "/./utils/*/types",
+          "target": "./dist/utils/transcript.d.ts",
+          "sha256": "5db3701ae323ea1a08a5624b61b923ac1bb27c119f9afb3ae6bd118f7049075f"
+        },
+        {
+          "condition": "/./utils/*/types",
+          "target": "./dist/utils/sse.d.ts",
+          "sha256": "cbd37601ad033cc69f9c2bfcdca981f2e230aa46eaba0ed075c6e3e25e033528"
+        },
+        {
+          "condition": "/./utils/*/types",
+          "target": "./dist/utils/openrouter-cost.d.ts",
+          "sha256": "45983ef9632445e42f0386b2dfb39737392e3f6020bcebc14b439a14dff44534"
+        },
+        {
+          "condition": "/./utils/*/types",
+          "target": "./dist/utils/validation.d.ts",
+          "sha256": "fca07b0fc5b7b26f4e43adb698ec87d778d3ed936dccc850e18ff77a548d8d1b"
+        },
+        {
+          "condition": "/./utils/*/types",
+          "target": "./dist/utils/error-body.d.ts",
+          "sha256": "574370734ade69dcd0eb29b698e462d158ec99d26a80235909d4d76c81e8425e"
+        },
+        {
+          "condition": "/./utils/*/types",
+          "target": "./dist/utils/retry.d.ts",
+          "sha256": "94a42e824a329cad3371f2426f6c7fd5b2fdaf4df295b574748b80a14eeb3c6b"
+        },
+        {
+          "condition": "/./utils/*/types",
+          "target": "./dist/utils/models-error.d.ts",
+          "sha256": "19c3f342e7533faa66ab18d00ca6b82b7f79cfbba3a1b02ed206295d34b5697f"
+        },
+        {
+          "condition": "/./utils/*/types",
+          "target": "./dist/utils/overflow.d.ts",
+          "sha256": "c822630c038ebd9f649422456aeb9402a160152fef57aedf5153e7188bfe5fe1"
+        },
+        {
+          "condition": "/./utils/*/types",
+          "target": "./dist/utils/headers.d.ts",
+          "sha256": "bd1d70282dd41a73ca82cac309ff331cf9911010a53030d2b9cb218f717a8fb6"
+        },
+        {
+          "condition": "/./utils/*/types",
+          "target": "./dist/utils/sanitize-unicode.d.ts",
+          "sha256": "43213704832ba5e616acc2d3abffdb4eb996c73cafa18161f25f68396de231f1"
+        },
+        {
+          "condition": "/./utils/*/types",
+          "target": "./dist/utils/sleep.d.ts",
+          "sha256": "96cf8543e7e80ef1aaa4f647b690ffb295dd73c31f5708317c03ec8e1c05caa2"
+        },
+        {
+          "condition": "/./utils/*/types",
+          "target": "./dist/utils/model-operations.d.ts",
+          "sha256": "570e1ba5dbd96a0ba61a29b0f649ba0696c2661a67c2225406225d265091287c"
+        },
+        {
+          "condition": "/./utils/*/types",
+          "target": "./dist/utils/hash.d.ts",
+          "sha256": "b320808cfe8e3ded5f1ca029dbfe4aaeab3b871611fd504eec564f4cd6dcb3e2"
+        },
+        {
+          "condition": "/./utils/*/types",
+          "target": "./dist/utils/oauth-page.d.ts",
+          "sha256": "143440ea3fe92577f885e675cdef0e04cfcfa44fb7d2bc407b0b64359aa23143"
+        },
+        {
+          "condition": "/./utils/*/import",
+          "target": "./dist/utils/error-body.js",
+          "sha256": "801ecb214fdd46b059454c515f09624c3c968eb669722dcec846b79017bd04f2"
+        },
+        {
+          "condition": "/./utils/*/import",
+          "target": "./dist/utils/string-enum.js",
+          "sha256": "069199a4c608591902c42ffa782e47b7e4bec80a68cb85474000506b4885bd2c"
+        },
+        {
+          "condition": "/./utils/*/import",
+          "target": "./dist/utils/provider-env.js",
+          "sha256": "e1f64c60f0fde39a3a649e541d8248a85fdeefe414ff8b4dddf5f1be962d47e6"
+        },
+        {
+          "condition": "/./utils/*/import",
+          "target": "./dist/utils/headers.js",
+          "sha256": "69a355967b3e735a9b22d46f4cf41b901eb2ce29c2c438b20d46de67668533c7"
+        },
+        {
+          "condition": "/./utils/*/import",
+          "target": "./dist/utils/sse.js",
+          "sha256": "fc4d385578633bf02b65f9ba25008a38e42512207b0b90eafad2e99b5ee19eb3"
+        },
+        {
+          "condition": "/./utils/*/import",
+          "target": "./dist/utils/abort.js",
+          "sha256": "17326034a23e443ca216f0b6ecb73db1dfd36a06698643ef77dc3ba9401f0636"
+        },
+        {
+          "condition": "/./utils/*/import",
+          "target": "./dist/utils/uuid.js",
+          "sha256": "4e444c68e031550dfd534bf2cf2f123ba5a1053dd0953005ee720ef4e0487bf5"
+        },
+        {
+          "condition": "/./utils/*/import",
+          "target": "./dist/utils/event-stream.js",
+          "sha256": "fe0d774b75db25ff0149d4267884bc4fd34db82d53c26843758d0eda2467ce65"
+        },
+        {
+          "condition": "/./utils/*/import",
+          "target": "./dist/utils/openrouter-cost.js",
+          "sha256": "bbfe526825fb9338ee3ca58ee3822171736b0521e4716a9ae018fd04884e05a3"
+        },
+        {
+          "condition": "/./utils/*/import",
+          "target": "./dist/utils/identity.js",
+          "sha256": "2c6d23be1551a4e53fd7996d6e787914c1dbe021709d5b7f542022f4688fcb4f"
+        },
+        {
+          "condition": "/./utils/*/import",
+          "target": "./dist/utils/hash.js",
+          "sha256": "7dd6b602e479f30b32d1babeacb1fcb96bd234b13355991caa169013f7885d57"
+        },
+        {
+          "condition": "/./utils/*/import",
+          "target": "./dist/utils/json-parse.js",
+          "sha256": "ffb5960ed8ba38a01ea338e129dbca589088c211c9da623ffb61102a1d27ce56"
+        },
+        {
+          "condition": "/./utils/*/import",
+          "target": "./dist/utils/estimate.js",
+          "sha256": "b5b606011ab0dce2a5db309dd812c9b8ddd0bbcbc9416de699fb9cd087cc84d6"
+        },
+        {
+          "condition": "/./utils/*/import",
+          "target": "./dist/utils/diagnostics.js",
+          "sha256": "698070e564b12f303927b0c28845a0ec51f2f3dd29434724dcdffddd31b0b469"
+        },
+        {
+          "condition": "/./utils/*/import",
+          "target": "./dist/utils/sanitize-unicode.js",
+          "sha256": "77cb844b43f502cc24b25ef284ec5a6f6ac375ac994bcf688275848e1475bc80"
+        },
+        {
+          "condition": "/./utils/*/import",
+          "target": "./dist/utils/text.js",
+          "sha256": "f27664e8761b986b64adc7c5aedf98449f68aa6b6b94e9fae43aa05b0a73aa52"
+        },
+        {
+          "condition": "/./utils/*/import",
+          "target": "./dist/utils/model-operations.js",
+          "sha256": "56264f6289f4822db8bed91a2e47aee387bfa70383b724e58f6aa6b96a0f4358"
+        },
+        {
+          "condition": "/./utils/*/import",
+          "target": "./dist/utils/retry.js",
+          "sha256": "497d4ebfda1b903fa0dacf3884c378d99fb4b9c479ad03380b45fdec5bc53335"
+        },
+        {
+          "condition": "/./utils/*/import",
+          "target": "./dist/utils/oauth-page.js",
+          "sha256": "5fea72c5416866225a5a0dd0bd0567e5fb59ae353064dd36a212f18d4dfa7d3c"
+        },
+        {
+          "condition": "/./utils/*/import",
+          "target": "./dist/utils/provider-retry.js",
+          "sha256": "98477eb5e02c33d7d46c35ed2b781a76a8f77093c4805eae59ee947cb0c388ca"
+        },
+        {
+          "condition": "/./utils/*/import",
+          "target": "./dist/utils/sleep.js",
+          "sha256": "c09f7f9033a4516bfc3ec5796d587dea958c1bc0fc5d3fe4b847ca10bddbed4f"
+        },
+        {
+          "condition": "/./utils/*/import",
+          "target": "./dist/utils/version.js",
+          "sha256": "53d2579c4ba71d18a84cc5a9aa3e8c749ae01bd3cc3d3a4baa120f847b7b5fb4"
+        },
+        {
+          "condition": "/./utils/*/import",
+          "target": "./dist/utils/transcript.js",
+          "sha256": "f01f0d0350ad47b6b91ce5ff788a3321deb40f3a7ac657cce360a91e1590f74d"
+        },
+        {
+          "condition": "/./utils/*/import",
+          "target": "./dist/utils/openrouter-finish-reason.js",
+          "sha256": "22b107a975b0cf0694a065b3de6da067fa7c939b4104551084026d748c4f9360"
+        },
+        {
+          "condition": "/./utils/*/import",
+          "target": "./dist/utils/overflow.js",
+          "sha256": "5c83a55c8ab1c9a8234f8be07a5d2c686df6f4245115937b4352a088e5eac789"
+        },
+        {
+          "condition": "/./utils/*/import",
+          "target": "./dist/utils/streaming-json.js",
+          "sha256": "3691cb5d87570a0f3491cb58df90ad6d6e345066d70d4bda89c986b5ec646baf"
+        },
+        {
+          "condition": "/./utils/*/import",
+          "target": "./dist/utils/validation.js",
+          "sha256": "5d26e3a8b3621d895f96f94b917b69c3ffc0f5b882cd1a899ed490ebca284e3f"
+        },
+        {
+          "condition": "/./utils/*/import",
+          "target": "./dist/utils/abort-signals.js",
+          "sha256": "9f68d51e0862b3deafc21bc0349d652410a8b283688af72c937272cb7b87cdc5"
+        },
+        {
+          "condition": "/./utils/*/import",
+          "target": "./dist/utils/models-error.js",
+          "sha256": "7c8f802c2c77671f4b1721a07f3fefd007a2b332b222cd644ba285b3a74d9693"
+        },
+        {
+          "condition": "/./utils/*/import",
+          "target": "./dist/utils/node-http-proxy.js",
+          "sha256": "9f29307b06dd11207f7f1a30cf07801c9b12741f715b8c61b90807dfa730580a"
+        },
+        {
+          "condition": "/./bun-oauth/types",
+          "target": "./dist/bun-oauth.d.ts",
+          "sha256": "0bddabad787c366bd8ab5e82dd883f8479f87ea33e6ccd2faae0548a8387954b"
+        },
+        {
+          "condition": "/./bun-oauth/import",
+          "target": "./dist/bun-oauth.js",
+          "sha256": "8440dd8f9eeca1a94b741f5f3ce36dc9c08cfa3030ce45c7989d493b3147eb91"
+        },
+        {
+          "condition": "/./lazy-oauth/types",
+          "target": "./dist/lazy-oauth.d.ts",
+          "sha256": "c15e43bad3efe08d4fb06a330d0b73d1bd4d7650c26fdf49ac0fec11cfa0f511"
+        },
+        {
+          "condition": "/./lazy-oauth/import",
+          "target": "./dist/lazy-oauth.js",
+          "sha256": "11c2ad60bac02543df2329e23560eb6c561ceabe566005e822dc02af49c518ea"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/moonshotai-cn.d.ts",
+          "sha256": "c29fae1e3a30c2bf2339a18b3c842e82f8646b8539fea308fc9c202bc75307ef"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/openrouter.d.ts",
+          "sha256": "ca5ac8c8c7730182f92dca7590e71a4e2fbb5f69ceaa1a3ff8b023b48d3bb7a8"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/deepseek.models.d.ts",
+          "sha256": "8eabf5ad71e18dec49f14207703b7b864bf6b2ccf2cff929da2ba9668b818251"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/fireworks.d.ts",
+          "sha256": "1cb255da5f8fafb7dcd058c7dcf87b24f7ec3a7c959699c4621f050b66b118c9"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/cloudflare-ai-gateway.models.d.ts",
+          "sha256": "a4c8ab2d2fdb51cfadae8c807567c97cb245ad3031481107b3be276398c22f69"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/baseten.models.d.ts",
+          "sha256": "fab605dea2ca3cf8d9dfc23784a4df3d7f3e71e1dc3e8a25b7d439ea6c700c9a"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/xiaomi-token-plan-cn.models.d.ts",
+          "sha256": "48f2e90d500e7369eb710adca3fa3b020175b0f423c7ab0cf4dd30ecd2cc2aa9"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/xiaomi-token-plan-ams.models.d.ts",
+          "sha256": "5959d15e98bb0c9acde77371fb6f6b82416d431c75f22c90b2ff2a580e8c0663"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/qwen-token-plan.d.ts",
+          "sha256": "b973519bf08c39d64a23e24357f15e2c61147443fd1e2ecf58c8f5541c982f86"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/faux.d.ts",
+          "sha256": "a694b2cd3ce60e795696b91fd4151ff790a13e66c857211d38ab1193cc24817e"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/minimax.d.ts",
+          "sha256": "55ca49fb6d8ff7d99ec1cfdc2a51f90ce2b12782d088583f20b0b19f9bf13408"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/zai.models.d.ts",
+          "sha256": "45e071166be0cbf036fe89cf8d05fa64012de51bd50fff4697a2a28f0beb3bb5"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/google-vertex.models.d.ts",
+          "sha256": "02509cb7a5ce609cacebd3cf5e2d7cd1f17ec263f3ed3a7d89842584885474fc"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/fireworks.models.d.ts",
+          "sha256": "e726f1a231f2a46369f56c24470b20c1ca8219912be7f051eece1826f13bcb14"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/amazon-bedrock.d.ts",
+          "sha256": "8713e9d7ad0b55ee1b46c2f02d7cded0e9e32d5e4ebfce998febc2c4d9041d45"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/huggingface.models.d.ts",
+          "sha256": "ddb88969bc28410404d082ac5639ca6a950aa857beb18d0df8ef24d5fe6f7ad0"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/cloudflare-workers-ai.d.ts",
+          "sha256": "22a2214537b8ec90a4aa21132dc2bbf31a827d59181dc646ec144b0526687854"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/cerebras.models.d.ts",
+          "sha256": "ba681bbeddd47fa1f6efbecac82fa74b7fe4ac5cb3f8be20a1772e074943e093"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/minimax-cn.d.ts",
+          "sha256": "c87a99c8f91b0a310366367450cf9c265b9a9fd627d324dc3b9f0a2c0517e596"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/amazon-bedrock.models.d.ts",
+          "sha256": "cc755f9bdfcaaf54ac06c164337e2a122f19ac0659f69d9e7786e62898ebf1e2"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/groq.d.ts",
+          "sha256": "ed8e8b0fd8dac30696c4ab0684711948f168a0763fc1a94bccba10a9a81baf86"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/kimi-coding.d.ts",
+          "sha256": "f9b5ed5bb37a8f0483d19c21c19db96ad44ecf024942e44cb1fd64f665fd6029"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/openai.d.ts",
+          "sha256": "98a49f218818656f8120ed5f0fb98b4980cca72531bf0eeb768376a7a3114909"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/google-ai-ultra.d.ts",
+          "sha256": "3e4c0f39ca8854d6a50e81899d0b08c5363433c40e396311c9d2849bf794a168"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/groq.models.d.ts",
+          "sha256": "a76d33cfc591cf8c438adf33353d3d567da626ff20563a2c334906985f92b617"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/moonshotai.models.d.ts",
+          "sha256": "27166a981d95c7b44a6ef19e16db0f416eba6042bb75636361374a9a120dcf24"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/mistral.d.ts",
+          "sha256": "c121715017b5de9e3c0461e11662866b2ba442856fccb0da6b58b8491cb99c2b"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/openai-codex.d.ts",
+          "sha256": "8e6e5ecd856767d6c061c3c00c2aaed47352ea883108159b517649d36a103651"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/qwen-token-plan-individual-cn.models.d.ts",
+          "sha256": "961eac1cb2f149ef57500654848b24bd16dd3b3e640d68a1ef16fb6e2ca4ee13"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/opencode-headers.d.ts",
+          "sha256": "429fe3674c7950eb89080f08859d7b70838b8c3b522b2b2742cebad974e37423"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/openrouter-api.d.ts",
+          "sha256": "22b3267eb8066cbedc9288d4af74959ec17a1f6620c899f617a98de8e5fe0429"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/compat-schema.d.ts",
+          "sha256": "7222c158cbc3a9a6580abada9b237fe23e1062bdc6cbcbcbbf22a5a79df71e07"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/qwen-token-plan-individual-cn.d.ts",
+          "sha256": "14087884e1f739fd86747a76899714eb378289a0494c30f25a11fa895d04f9bc"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/ant-ling.d.ts",
+          "sha256": "002424f991b58637c3ff48cfd4da4baf7d6dba1b0c526f9e03e0855be4890667"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/schema-builders.d.ts",
+          "sha256": "05336395f6edccc4b61b3dab239d53b55a123ca52a266223e10641b649688c15"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/minimax-cn.models.d.ts",
+          "sha256": "48262e1845c4589f9bb611d5bef1f03ce94d7b5828ab36a11010e37a2d42a034"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/azure.models.d.ts",
+          "sha256": "5d517b8eca4369d0d75a74c7610d448d5c6586a338c46da91f900a23dd43db80"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/qwen-token-plan.models.d.ts",
+          "sha256": "95a64c03e1b1ff4cdd4de20cdd37525ca7f3b677aa877ce1a3710fdf4de1bfea"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/mistral.models.d.ts",
+          "sha256": "0749fcb44510664fa7026adb85714ecb4f6927bb6ead882d72a6bda6d5fb2dab"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/opencode.models.d.ts",
+          "sha256": "ad59e35377515084c6738c46ec930c272e7bba06de26633d79948e24d5386937"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/cloudflare-ai-gateway.d.ts",
+          "sha256": "87cbce10763094b5870c5e9167a8b32ba78b38f83d6edd5404645c703a046ee2"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/xiaomi-token-plan-sgp.models.d.ts",
+          "sha256": "191175d2a663a37016f69a26109f996e6ad0145ea0942ad8d36dfc440168efc4"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/nvidia.d.ts",
+          "sha256": "3ebd2a65043811e188ac57f8a31578e657714269b0c08bebce1a5123b717fedb"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/ant-ling.models.d.ts",
+          "sha256": "041acadfa64a5ae022024f6474d6ebcfbe032ae222306f98849e15f40c3e125c"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/meta.models.d.ts",
+          "sha256": "b2f3ce346446b571385797db866f1e4e5431d0c99ae94dfc1cdd71accb9b15aa"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/xiaomi.d.ts",
+          "sha256": "3e6eddbfc54223a54eff20fab5cc4a561b4af7d420b6f1956f8cb26e1fdedfd1"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/qwen-token-plan-individual.d.ts",
+          "sha256": "06797e3a11817352455d9f67a82b4b6b859c1dd572443baa77d4cce5d84dc6c2"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/xiaomi-token-plan-ams.d.ts",
+          "sha256": "de6f81d35a566af2274f954fa217c84de08589f35a687094425bb21dcbf9a2c5"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/xai.models.d.ts",
+          "sha256": "fee69c359fe7a9b2ecb881f5393340c7b2d62ca089689b990236ba74e2f5ebad"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/vercel-ai-gateway.d.ts",
+          "sha256": "22cab4fa4a1819aeb04997071a1a6264503667e7601b70a2762cd6b295824cb7"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/typesafe.d.ts",
+          "sha256": "d4103d3ce35bdf98231c2e6558acff1fad9ed94e5fbdce324a8583e7d770262a"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/opencode.d.ts",
+          "sha256": "8da53a0fdfdd4823cf165efd7ebd3dc8ad912d3d75871a8df21a34e30fbebac1"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/qwen-token-plan-cn.d.ts",
+          "sha256": "bd8b9d58b231417da4159fc4f376ff3865dca6aa83fd7425d29e11632bcfd350"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/all.d.ts",
+          "sha256": "3404219795c76827fd43c50d564fd028d9a1d86adb0a6ff24149ed9e1027766f"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/openrouter-user-models.d.ts",
+          "sha256": "025de9fe26a703d26063de9de6b799f992e1ef2ff33afb42d51fdc585de34e10"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/xiaomi-token-plan-sgp.d.ts",
+          "sha256": "9b53bd93cbf46b45049c29f679b5bd46fb94f0c05627241b171821db460e108c"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/azure.d.ts",
+          "sha256": "05ae2fea997be72748d7540f38a32266c843967cdaec9151b4907e57c6d07a40"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/cerebras.d.ts",
+          "sha256": "2deecd47264b3d8357e52f96ae357f4a4fb787ba15071faf03b3d9a33b6108e5"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/cloudflare-workers-ai.models.d.ts",
+          "sha256": "d8fde80d0e3cffcb70b5a3765b05d022fcd7f196b3147cf6b87850ff56564cc4"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/together.d.ts",
+          "sha256": "d059089054c45934d1c53d075ec96160521282a76f59081b8e15f2acc58c7c4e"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/anthropic.d.ts",
+          "sha256": "3cce4e23fa9a122e125f20cb715b7dd067548da519e8e59cb37426cc0aae66ba"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/qwen-token-plan-cn.models.d.ts",
+          "sha256": "020c4095e5dbc33d122b3375f8777f36dacb99a166661610a4d878d1c7edf885"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/opencode-go.d.ts",
+          "sha256": "2357d0dbe203f92e064661b5fab7050a886ab9b6c648007620894745be072363"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/cloudflare-auth.d.ts",
+          "sha256": "5ae331a39af35de1c986a706383841fd79c3b7dd8c7fae258cc8ae225499f4c1"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/typesafe.models.d.ts",
+          "sha256": "af4ef1a6b87c1354c5dfe349002c1f9c8bfda286ab432d6d7dd34e0c64afe5b7"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/xiaomi.models.d.ts",
+          "sha256": "62d419c51c7e0b55746c60c7fed12d8bda7fee0257ba7f61285408d61bfcd97a"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/github-copilot.models.d.ts",
+          "sha256": "aa636561f670605f4e15582f9b6787d40da06d253505ba82f5694e13ef71e6ec"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/zai-coding-cn.models.d.ts",
+          "sha256": "59a9d9f5a9d805cd65f68eb954854140663b64ab6a5974660ba9b8c75164b7c9"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/github-copilot.d.ts",
+          "sha256": "341c0958f024875be5f93e6f2ad7c199c411ccf53aa6e0cd07ab92d0e1a812bb"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/openai.models.d.ts",
+          "sha256": "662e15021db148ce5d8c558abfd137799361e9e79569cf0edd57b9b00ba678bb"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/xiaomi-token-plan-cn.d.ts",
+          "sha256": "b13fb954ae4c7fe1c6c1a7bf032c423a9306bdc087ebf4b2f9232d3e3c65ade9"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/google-vertex.d.ts",
+          "sha256": "a9f39c96f20d6f7dda4b62f3b4f8eb2a1c7f662164d2dcdcb9a092398500b464"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/openrouter.models.d.ts",
+          "sha256": "007e7ddddbbc7bd78da32d92f0ccd117adb1d6a16ef690759a1ed449e344bd52"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/radius.d.ts",
+          "sha256": "a458f0dbf1746b7e7140e93d54fd6c1f7edf21b5b78e1f4bfc6b1876f8a0809b"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/model-schema.d.ts",
+          "sha256": "79dd84a282fd67f13c4a1fb53d46bd9e0f5851807e223ac18898d4d19f3e9ae2"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/google.d.ts",
+          "sha256": "bd5b2fd5c13a8115c98295e04050d93b27266ddc8eebd57f0467a42eca2a138e"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/model-data-generated-at.d.ts",
+          "sha256": "75cf634b85de1f2b2a889bcc01e9afd692245330fb54ec193ce00233e7df7a87"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/together.models.d.ts",
+          "sha256": "12ef99bd02efd23f41d616696b06fb31db0abccb6e6dc7258edbed37cbe2874e"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/qwen-token-plan-individual.models.d.ts",
+          "sha256": "723b9c0125ae3f4fc163f98e02f03b60df90e82fd3be86b03f684d1e339d5977"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/anthropic.models.d.ts",
+          "sha256": "d84b4e10a56fcdd2009f2fdd00304ade4924d3927e8cec89f381ece85683e587"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/meta.d.ts",
+          "sha256": "d85eb5b9314097836777f892ca1ab06b9202615f40af0b107499aa66cdf6fc41"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/kimi-coding.models.d.ts",
+          "sha256": "0d34193857579b4010dd545d20d08c39946bf6a5ee1cc967f299198a3cd0543c"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/google.models.d.ts",
+          "sha256": "ecc1c0a7327c707ad379ed958c90f44da7b360a164d1d56c6ba87b7379f7591c"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/xai.d.ts",
+          "sha256": "20a5b197d251df9e76652d7d9ae65317179b8f9346340456a2b17939a395d9f5"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/vercel-ai-gateway.models.d.ts",
+          "sha256": "1396d5adce099cd2ce984f98f12542ec8606d74ac99b12b9ba64184107e6ddbc"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/baseten.d.ts",
+          "sha256": "5f3343c5290488107bd2aa7dc0f985ee10c186a6e2bd0cfded9b1cf3cbcb4b31"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/cloudflare-stream.d.ts",
+          "sha256": "58dcef8737fe94310bff56b5f66afc2fc2271b883514be234aaea2d67179c3b9"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/openai-codex.models.d.ts",
+          "sha256": "acb25b3cfe5ea5e47bceb7a685303786a5eac8ac6039ada6a023b54027c3296b"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/nvidia.models.d.ts",
+          "sha256": "ab1fb8edf0c97f9454e83ddb6d5fedf7b80d43069385e73be6e5acef7fdae14a"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/google-ai-ultra.models.d.ts",
+          "sha256": "59683830b5c3dd7ef1b363d73ff3e06eaf0133830b235854c53f29225eba3f08"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/moonshotai.d.ts",
+          "sha256": "0cec9732a8b7f7f2b896e387e9f10b20515952700a575739e9ca7938c6210c95"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/deepseek.d.ts",
+          "sha256": "53deec0dcebf303dd6002f0f0217fcf6fc4e2c3b88e1999dce3e402ab16d2fa9"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/moonshotai-cn.models.d.ts",
+          "sha256": "0ae31b13e6152a3cd779656daf7f68f7aaae2c2694c52728af41faf6d5291671"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/opencode-go.models.d.ts",
+          "sha256": "db237a3096045ce1b3a58d3a3a291c7fb951faef8afd823b5b6e47a5bc27a412"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/huggingface.d.ts",
+          "sha256": "d495a8e91b11285b55ee9de1722ed175e1807f55820c8d5dda319f5602957246"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/minimax.models.d.ts",
+          "sha256": "841ea3b113ec501d996587326aeb65f19063b5770fb9641179bf47e2b38261a7"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/radius-config.d.ts",
+          "sha256": "df1fa385758f5bc87b1c5ecaabbbf1319d5461f935481167f767e4afdb709430"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/zai.d.ts",
+          "sha256": "6f7a51e461d3fd2347e975f6d264703c4545e473faefd9dab3684d3c09717558"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/radius.models.d.ts",
+          "sha256": "9293b3420e229a5ad49fd64979a06330ed896cfaab4fe9ac858526e52fde88b2"
+        },
+        {
+          "condition": "/./providers/*/types",
+          "target": "./dist/providers/zai-coding-cn.d.ts",
+          "sha256": "6443a4c6bcb641d92223fbb661aac20bbc21abd0df1b22c4f70421baa6365101"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/opencode.js",
+          "sha256": "04f3cacca930d54738fbd81b1cdbb9283b40706d74b37515d9561075a1fbb309"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/qwen-token-plan-individual.js",
+          "sha256": "b325260a8529a05e2fe82d5e45aba4847777bd2524a4c1f53658b786ea64e12e"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/radius.models.js",
+          "sha256": "52037865a46978a32bcbeb3c96384bbe9332686dbfb827cef455d2f077adf63a"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/xiaomi.models.js",
+          "sha256": "57742ce3e38bac583db502aa654ed86475a266ae091140f9616cd9389873ff8e"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/amazon-bedrock.js",
+          "sha256": "2529299b0e820465cb3bcbec1ef4d4f2e3513385084e25b80c0e4c016779fa2e"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/baseten.models.js",
+          "sha256": "69535143a7b40eb8647db1660711648325987b664a0a8d7cbf044c5b5c942511"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/opencode-headers.js",
+          "sha256": "24b5878ceb19abaa3987c2526ac14afdd6fc1e796f6e187a49e71b058972a741"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/kimi-coding.models.js",
+          "sha256": "1bd7e6042dbad48330e4905cc28f1a78ee9ab374582f11ad510a3da0873f871a"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/google.models.js",
+          "sha256": "cf10bc192daf6bc1727802f5099c3d12a48bcbfe7a498354dd9a040e69fc7762"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/typesafe.models.js",
+          "sha256": "d5ec8cd6a5455a4b6ad52c59d8368f85f5c44da64a0d3de9db3a0c1931c2ba80"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/all.js",
+          "sha256": "b0184bb48c4838e4cb3da3a31107cb775da2735e8eb19f4ffb7681943de5b86a"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/model-data-generated-at.js",
+          "sha256": "b5cd28182901ac72c9f755b9178d9ccd98979bb6b3e4b2fce94b0514e3ed4ae0"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/google-ai-ultra.js",
+          "sha256": "2481edc96690734cabab982b856e03eefdb326c860384f99c18955d72baf16e6"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/xiaomi-token-plan-cn.models.js",
+          "sha256": "d9c6d38961661077ae40918c379031b22d3c700add5f55bf6de847efea027ddd"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/qwen-token-plan-cn.js",
+          "sha256": "79301d2375e2aa1b47e1e8a98657f3716d2cf7729e4263aa4354465e76776fe7"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/amazon-bedrock.models.js",
+          "sha256": "74d55ec86b8b897dd748a2f8f2fce75a539434a723352f16279d512b0487684a"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/ant-ling.models.js",
+          "sha256": "84c0dcd8574d4afe72d871008a89de56274dc258696ab42d1077a768a7c7b075"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/zai.js",
+          "sha256": "d897597f9bd9749ccc674c34e5c3bb738d9b90911b04c7f7fc7bc66150d6ff40"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/google-ai-ultra.models.js",
+          "sha256": "4354828361ef6f87fb3ab875a60d62231d08126bed8a8757f2f384215f8ed452"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/cloudflare-auth.js",
+          "sha256": "5a3aaf34dadc97773b77150be31b2327532dab92c8982c77ca8d32e1d84faa59"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/kimi-coding.js",
+          "sha256": "aa4c115c5f57750281176a6d5d7a42e19689a5bef10dcfd11f4b4ae0e3f7c8cc"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/compat-schema.js",
+          "sha256": "8ac498681518f8cdfb98203a7e3387f2064ad0a62c44a31d742ac6ead0031d6f"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/xiaomi-token-plan-cn.js",
+          "sha256": "201773161e1b98269671fd4f23b6b01d7d661fb029e2a6762e261c2a8cf0be09"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/cloudflare-workers-ai.js",
+          "sha256": "d07ebc882420d601fd54493deda1fac0a0c37c4f48a65dc7f3b93e93786969c5"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/huggingface.models.js",
+          "sha256": "a5313c8d0ecd6b127fbaf85efb70aca8f99ce8b7b0133a8df1af84ad2037f9cd"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/openrouter-user-models.js",
+          "sha256": "73732faa645471658162e922f1cb4e7ee30268bffd5fc8164693da4d0d3a674d"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/schema-builders.js",
+          "sha256": "33c299ca8a000cfdef6ac42994c45d10ed353e046037ef389a24c0baf78b7f8a"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/google-vertex.js",
+          "sha256": "26c13449ea7b57d40878742db956210e70af0c89638cb87a1d9b4739f2bac59a"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/deepseek.js",
+          "sha256": "d0a155e9c724a36c60ebabd71c47e2f7e26799e1b8b7079a835e9ccec33378f0"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/anthropic.js",
+          "sha256": "c6154469c73ff689062a32f888cbac2793e1d7d20a8039bcc4d38d45f774c03d"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/google-vertex.models.js",
+          "sha256": "8a84c8a4b4098399dbfa2f01bfb342cc07a7dab74a7ba9cfeed619dc153f9364"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/typesafe.js",
+          "sha256": "83fc7cf71dc4fe705480c7494c3d624ddf3612f63818ec11434b2ad1e3e05460"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/opencode.models.js",
+          "sha256": "77954b67447aaf5e649b9e332c385a2751fa04e1619e50b8282baca4792258f3"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/openai-codex.models.js",
+          "sha256": "7936bb7da4138b7b3598e1f2788eeea1bea7dbec3c96ee2c64a982249456db0b"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/azure.js",
+          "sha256": "365152aaae1ffde873497da5e3af4b93faebf2628ffb7a798c989be06bda7e71"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/qwen-token-plan-individual.models.js",
+          "sha256": "44c6838b3a56138ca66ec9541937cb7cec6f4a9f697ba50e4a0af7f5829e7972"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/azure.models.js",
+          "sha256": "84d521cf42c0fad8730bc457cb785722176b096df9e6129407772d468f732b24"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/openrouter.js",
+          "sha256": "88570d2b5941a5033af0b5be7ee3e55a42f1b2272010cb6ad89072304d535c9c"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/mistral.js",
+          "sha256": "9f7861fb15beb9a42b8c3031ec5ba751c68f0bcd8ce258b0922a9e52c225f3a6"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/fireworks.models.js",
+          "sha256": "9e04277934b19dcfbb3012782a7404c2007d49851fe4b9aa47532a8c1e37f527"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/qwen-token-plan-cn.models.js",
+          "sha256": "d119dcda8d495bd00018514dfecd4d920180115056a738e1defc69eb2a9c1a42"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/model-schema.js",
+          "sha256": "cb185ea62592e67a5bd0f3439e2c4c512786697351901d42c988310ac863f870"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/xiaomi-token-plan-sgp.js",
+          "sha256": "61019ea4bd04801c227f51b69ae7da4c3c64242124e2da0f89d9971bf50ed0cd"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/moonshotai.models.js",
+          "sha256": "21ea92f74e495252d223b1d01d034b6c50d12304b214bd918137b9785f1755fe"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/xai.js",
+          "sha256": "e5d69e97c788ce044f6c225fb38c04ec5b04defa639c02abfb022b466a90b9e9"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/moonshotai.js",
+          "sha256": "e8763b3bd10b596a1ad6963904b8fe82795cf6ba5a84fc24273e12976018a41c"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/xai.models.js",
+          "sha256": "baed06118ee3d97e8969c9999f0c06a164ca0a5534c01a99fd99dbc54db444e5"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/qwen-token-plan.models.js",
+          "sha256": "eba8420038da8787b58d254cdb906c42c5591eac27911611a73799f2c0fe0e33"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/xiaomi.js",
+          "sha256": "e57526646b06815287d13fd320d23944e869c53e046dd4b9f4795b8240226587"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/ant-ling.js",
+          "sha256": "518587507d88641fa3ca4da014297b72a4d80900c21fe423bb513fd147836504"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/groq.models.js",
+          "sha256": "9a0e0a6cea69fa9aa927f8ed52206266a9e18a36b40dfd7ae2db94fc876833d1"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/zai-coding-cn.models.js",
+          "sha256": "383554e8b492f87228c55f3dcedf4a6ce99ee226c49c8fbec045c8f20e3ffd8a"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/minimax.js",
+          "sha256": "db9842be5c86f9498355acdc12e58cc47c1c537d0bcb024d05fa2802e76f9802"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/moonshotai-cn.models.js",
+          "sha256": "d6ca5a6bfc7dc800695ff1e9c23049fc8deb68a4debaa4e448167635d1afbb77"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/cloudflare-ai-gateway.models.js",
+          "sha256": "da583d68cdbe2efd3db873e8d75218260b581a7f2c4264bc5fe39d66ed00ffb2"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/vercel-ai-gateway.js",
+          "sha256": "ab6bdd6097782f102bbd81bac979e30199c368e76a01e2f34980404ce2ba727c"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/openai.js",
+          "sha256": "9dc3881e858b0280e809ec04b8b17f22580fcb1871da2edf3cfbdfa3c13747b3"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/openai-codex.js",
+          "sha256": "769490a94a5bcb062c22e768cf0621c91fb1c5d6be3565e6a6fa765eeeabe674"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/minimax-cn.js",
+          "sha256": "a4287d33e5dc3b91b63c18a0dae07bb3f113b11a8f748343b073b098af84113f"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/faux.js",
+          "sha256": "cb92830dc8b586949b23f93b250526f1d98a47b9fbdcdb8dc8ffecffe9433c27"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/zai.models.js",
+          "sha256": "2f802c6cfc18ebb275f18e136bafc345d5522e8d1e72f9a41c5df501d5d645ee"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/cerebras.models.js",
+          "sha256": "b36806464fdc12d50352b11adf5d613b08e06d0d0f53e404fb92ae7d92c885c8"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/github-copilot.models.js",
+          "sha256": "e858fe39d313e7a235b16493c18d7f1e0538bc9349f8945eec0386bfcb1dcb7f"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/meta.js",
+          "sha256": "f0ba7b97a407336f30cfb230c4c32bece9e0fd23b0ebdbdae11503374e5ab44c"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/moonshotai-cn.js",
+          "sha256": "bb34cb02d69423877c2db14736918ee879b8a789d0f247bf92ed512714d7b078"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/openrouter.models.js",
+          "sha256": "eb1097639997735d514cbe8bb7b175747b54f2847e275857fce68f79315ebf31"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/together.js",
+          "sha256": "40a43f847c9320d1f46cc3df3a785f0bb4e246d5f49877d03f5242c033dd1528"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/qwen-token-plan.js",
+          "sha256": "7e5b375cc62907685ee10b4f8125c3fd9e668f215d6d23f734bb4142d2b5d758"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/qwen-token-plan-individual-cn.models.js",
+          "sha256": "240b4f7a71bad40b0cde26b0894ab0ccdb86bda253de0fa785cf3e4901ec4770"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/nvidia.models.js",
+          "sha256": "d02151599cc841c6301175d06ce6a7794fe362c7d248b2fc7b38c5ca8ee73e2e"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/github-copilot.js",
+          "sha256": "e6805007d1f76a8d1f9a96b494751088760d8457d03b19d965980c34c5dfa183"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/huggingface.js",
+          "sha256": "0b98efc192c8b9bcfbfcfcd123bba32ebed01e003668f37384fbe25416b983f5"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/minimax-cn.models.js",
+          "sha256": "bc4e43d7656e111639c608745ee9721b53240bebfa5cab6bb917aadf1956fa4d"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/deepseek.models.js",
+          "sha256": "96d23f1156d903719d87187a11616fa7f0f9463b4ca5484c5e6e36057d870d85"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/opencode-go.js",
+          "sha256": "86cd26340ebfb3f998f779a421cf5bdce97e1597b864f026d7890716ccbc4a4b"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/opencode-go.models.js",
+          "sha256": "2a6805fb41edd5e48ac401bd6a60c35b9d981a1d3630882d1f809a62929fd20a"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/radius.js",
+          "sha256": "ab00f27a9bc48a0b51be77e5680cafd199a47791e649d75ecf14745d1df86bd8"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/zai-coding-cn.js",
+          "sha256": "3820dea6091183bafa6b0c37e2cca684fba6d50674f190db259b2765c70efa85"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/baseten.js",
+          "sha256": "bb0c9ced43725e9912c6bc9c8eedec8193b41cc990f11e4db10315b85016fa24"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/qwen-token-plan-individual-cn.js",
+          "sha256": "51d071f113d725749ff3d955291ca1b28c9b8ed3d87a76f00ea5e517b93fdde0"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/groq.js",
+          "sha256": "25e580e96ab18f0eaff2791ceaa1384c2d5623b0da5e0376f5aff1ee17bc32b9"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/mistral.models.js",
+          "sha256": "d790b9d691cc6d810a8841e37d7e7a82dbf38032e80d6e455364dd2230540746"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/xiaomi-token-plan-sgp.models.js",
+          "sha256": "5d106a0560c32fb5b7aaf8551baa58e75c4711df9d332b88ed2143278445ef12"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/nvidia.js",
+          "sha256": "37cb9c92fd0523ddb7cb2a64d0a3549f81e2a9e7070c6d021897654d464aefb9"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/cloudflare-stream.js",
+          "sha256": "b815d17959fe76c2b916d16f74be51f6393939aaf640e865db514832e0fadbf4"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/minimax.models.js",
+          "sha256": "94f9ad085578873ebf596312438284f9bcf5c8a6a123d4e07979c17610bbb6e3"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/xiaomi-token-plan-ams.models.js",
+          "sha256": "a15c958ab381f04cc7f7be381540483a8c816f5e954bf0ead107bb407e578ac4"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/xiaomi-token-plan-ams.js",
+          "sha256": "fe4bfede6558715e94e5e8997dd51fbd176bab8e651a972fe3be667218605222"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/radius-config.js",
+          "sha256": "dd0b999782d5ae3aa5706df41002e9cf0d806ac1febaa6f3df7a9e83bc88c009"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/cloudflare-workers-ai.models.js",
+          "sha256": "26cc6745c56393030dac55414f0a04d6f48500c21f269dcbcc15cb7cbf13a72a"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/openai.models.js",
+          "sha256": "5ecca7b91ac52df918ced1695c94ee247090bb5877fc211dfc8c64d09f89db9e"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/meta.models.js",
+          "sha256": "bff5a7924e04988ec78decf645d62f4731c06d4d07c217a62e1dda9ff8ff72e2"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/cloudflare-ai-gateway.js",
+          "sha256": "e099b01f7df70041f7e9f5d3237f4da25eabef7e7015e77c13b465036e90ea59"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/google.js",
+          "sha256": "a3593ee2fa77efa4f867e8ba2a8f3e1a947bf6e873552b92b554145e847e5df0"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/cerebras.js",
+          "sha256": "54ad3fdb12d934bf06d69bfc7e586a7e038966eab579539583e02349860784cd"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/fireworks.js",
+          "sha256": "e5aaf35df7f54f7f1684cc18c464135f3f1bf0d4a169acff9c9e91ccaf39d0fd"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/together.models.js",
+          "sha256": "e6719ed1b6cc9ed2371fd2f0590b9cd7c076dc5177df2ce5f3cfab86e013161e"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/vercel-ai-gateway.models.js",
+          "sha256": "8fc9e251cdbe9fd3737c82f37cc236cc1313431b543f41496a22e757a45e2ee9"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/openrouter-api.js",
+          "sha256": "e07f71ee2ff55fdead69f7e0fbd6939be1406c1ad8b274718063c518d7094200"
+        },
+        {
+          "condition": "/./providers/*/import",
+          "target": "./dist/providers/anthropic.models.js",
+          "sha256": "ce70bb4ce4064362823edb4934a89f9f41c06fe385b61de08e1aa948392e47e0"
+        },
+        {
+          "condition": "/./bedrock-provider/types",
+          "target": "./dist/bedrock-provider.d.ts",
+          "sha256": "4c10e21760ad77d437cbb0689a1d35dc61ea42cecbf6228d954a997a3dd0d976"
+        },
+        {
+          "condition": "/./bedrock-provider/import",
+          "target": "./dist/bedrock-provider.js",
+          "sha256": "96834cdb63f47c93cdb0cf13622c1ffa7b3d4b0866c46dc4b2a84ed1338c79b4"
+        },
+        {
+          "condition": "/./session-resources/types",
+          "target": "./dist/session-resources.d.ts",
+          "sha256": "973c50db03e0708ddb07b4df3c7a3c1427031f8eb55751ee66e2449d01774b7b"
+        },
+        {
+          "condition": "/./session-resources/import",
+          "target": "./dist/session-resources.js",
+          "sha256": "9228618eeaebc6b5a1746d28d1859b1e23f0f65e978dc9f6e20eb29d65b17e2a"
+        },
+        {
+          "condition": "/./lazy-bedrock-provider/types",
+          "target": "./dist/lazy-bedrock-provider.d.ts",
+          "sha256": "b542ad400da9ff4aad07b32a8266ae1507b58b4d26583cacdc904835c9511084"
+        },
+        {
+          "condition": "/./lazy-bedrock-provider/import",
+          "target": "./dist/lazy-bedrock-provider.js",
+          "sha256": "3ab398fefee3b596805a4db4c2e75f4678d341781929d0ba2d2d600537f6582d"
+        }
+      ],
+      "provenance": {
+        "attestationUrl": "https://registry.npmjs.org/-/npm/v1/attestations/@earendil-works%2fpi-ai@1.11.0",
+        "bundleSha256": "e221c114f4ac20c2c8c2fe0c9878e0952f38ec1d67c05ef8375db0ffa43964fe",
+        "statements": [
+          {
+            "_type": "https://in-toto.io/Statement/v0.1",
+            "subject": [
+              {
+                "name": "pkg:npm/%40earendil-works/pi-ai@1.11.0",
+                "digest": {
+                  "sha512": "eaab8217a8d235769f783ff3804eeb651f1d6a14c4df5c3e510e16442cc2c6a8b762ecefddd66bb436e6bb057f41f8025b150992dbf00065824587ef6c29728d"
+                }
+              }
+            ],
+            "predicateType": "https://github.com/npm/attestation/tree/main/specs/publish/v0.1",
+            "predicate": {
+              "name": "@earendil-works/pi-ai",
+              "version": "1.11.0",
+              "registry": "https://registry.npmjs.org"
+            }
+          },
+          {
+            "_type": "https://in-toto.io/Statement/v1",
+            "subject": [
+              {
+                "name": "pkg:npm/%40earendil-works/pi-ai@1.11.0",
+                "digest": {
+                  "sha512": "eaab8217a8d235769f783ff3804eeb651f1d6a14c4df5c3e510e16442cc2c6a8b762ecefddd66bb436e6bb057f41f8025b150992dbf00065824587ef6c29728d"
+                }
+              }
+            ],
+            "predicateType": "https://slsa.dev/provenance/v1",
+            "predicate": {
+              "buildDefinition": {
+                "buildType": "https://slsa-framework.github.io/github-actions-buildtypes/workflow/v1",
+                "externalParameters": {
+                  "workflow": {
+                    "ref": "refs/tags/v1.11.0",
+                    "repository": "https://github.com/earendil-works/pi",
+                    "path": ".github/workflows/build-binaries.yml"
+                  }
+                },
+                "internalParameters": {
+                  "github": {
+                    "event_name": "push",
+                    "repository_id": "1035029907",
+                    "repository_owner_id": "207902832"
+                  }
+                },
+                "resolvedDependencies": [
+                  {
+                    "uri": "git+https://github.com/earendil-works/pi@refs/tags/v1.11.0",
+                    "digest": {
+                      "gitCommit": "968e93846beaa5c881d32ed95dd8b7be072e323f"
+                    }
+                  }
+                ]
+              },
+              "runDetails": {
+                "builder": {
+                  "id": "https://github.com/actions/runner/github-hosted"
+                },
+                "metadata": {
+                  "invocationId": "https://github.com/earendil-works/pi/actions/runs/50908159934/attempts/1"
+                }
+              }
+            }
+          }
+        ],
+        "verification": "registry-served statement decoded; subject digest/ref/commit matched; signature not independently verified"
+      }
+    },
+    {
+      "name": "@earendil-works/pi-agent-core",
+      "version": "1.11.0",
+      "tarball": "https://registry.npmjs.org/@earendil-works/pi-agent-core/-/pi-agent-core-1.11.0.tgz",
+      "integrity": "sha512-boAyTmukKuMKiLKhwI23OOiJhADYvlEW7S+hgvZwuSUTwjeBQnuYvfGS6thK02ea5aT9jG3/qX2VEZWhfGKa0A==",
+      "shasum": "7a5a2b2d183c569876f64a46b36d70911f30aedb",
+      "archiveTreeSha256": "203c270ed967962d16a7e3a976be014ec141d46682199a22ab96303412d88f78",
+      "archiveFileCount": 26,
+      "archiveSha256": "c9e101a69a5046a66857abe37d9f9176d56bab90b47c474f37f8777a429b7ed4",
+      "archiveBytes": 64125,
+      "engines": {
+        "node": ">=22.19.0"
+      },
+      "publicExports": {
+        ".": {
+          "types": "./dist/index.d.ts",
+          "import": "./dist/index.js"
+        },
+        "./package.json": "./package.json"
+      },
+      "main": "./dist/index.js",
+      "types": "./dist/index.d.ts",
+      "dependencies": {
+        "@earendil-works/pi-ai": "1.11.0",
+        "@earendil-works/pi-schema": "1.11.0"
+      },
+      "lockEntry": [
+        "@earendil-works/pi-agent-core@1.11.0",
+        "",
+        {
+          "dependencies": {
+            "@earendil-works/pi-ai": "1.11.0",
+            "@earendil-works/pi-schema": "1.11.0"
+          }
+        },
+        "sha512-boAyTmukKuMKiLKhwI23OOiJhADYvlEW7S+hgvZwuSUTwjeBQnuYvfGS6thK02ea5aT9jG3/qX2VEZWhfGKa0A=="
+      ],
+      "exportFingerprints": [
+        {
+          "condition": "/./types",
+          "target": "./dist/index.d.ts",
+          "sha256": "3d2ae60fb1d593012f101155e15a5b1316fe00c81256d8c28240a4f3f363541d"
+        },
+        {
+          "condition": "/./import",
+          "target": "./dist/index.js",
+          "sha256": "40cb358d7f05594e9b67845a78ae50ad05e8375f0cfa8cee8a74801556c09afd"
+        },
+        {
+          "condition": "/./package.json",
+          "target": "./package.json",
+          "sha256": "ef4b11125eb085ab586ca8cbb6181e4a5029de4ccffad6aceeb4f158c592b131"
+        }
+      ],
+      "provenance": {
+        "attestationUrl": "https://registry.npmjs.org/-/npm/v1/attestations/@earendil-works%2fpi-agent-core@1.11.0",
+        "bundleSha256": "0626a4dcc8fcb91392eebdedbbb89f8c350a4cbe6d223a1e4c3f609c4b4c9a3d",
+        "statements": [
+          {
+            "_type": "https://in-toto.io/Statement/v0.1",
+            "subject": [
+              {
+                "name": "pkg:npm/%40earendil-works/pi-agent-core@1.11.0",
+                "digest": {
+                  "sha512": "6e80324e6ba42ae30a88b2a1c08db738e8898400d8be5116ed2fa182f670b92513c23781427b98bdf192ead84ad3679ae5a4fd8c6dffa97d951195a17c629ad0"
+                }
+              }
+            ],
+            "predicateType": "https://github.com/npm/attestation/tree/main/specs/publish/v0.1",
+            "predicate": {
+              "name": "@earendil-works/pi-agent-core",
+              "version": "1.11.0",
+              "registry": "https://registry.npmjs.org"
+            }
+          },
+          {
+            "_type": "https://in-toto.io/Statement/v1",
+            "subject": [
+              {
+                "name": "pkg:npm/%40earendil-works/pi-agent-core@1.11.0",
+                "digest": {
+                  "sha512": "6e80324e6ba42ae30a88b2a1c08db738e8898400d8be5116ed2fa182f670b92513c23781427b98bdf192ead84ad3679ae5a4fd8c6dffa97d951195a17c629ad0"
+                }
+              }
+            ],
+            "predicateType": "https://slsa.dev/provenance/v1",
+            "predicate": {
+              "buildDefinition": {
+                "buildType": "https://slsa-framework.github.io/github-actions-buildtypes/workflow/v1",
+                "externalParameters": {
+                  "workflow": {
+                    "ref": "refs/tags/v1.11.0",
+                    "repository": "https://github.com/earendil-works/pi",
+                    "path": ".github/workflows/build-binaries.yml"
+                  }
+                },
+                "internalParameters": {
+                  "github": {
+                    "event_name": "push",
+                    "repository_id": "1035029907",
+                    "repository_owner_id": "207902832"
+                  }
+                },
+                "resolvedDependencies": [
+                  {
+                    "uri": "git+https://github.com/earendil-works/pi@refs/tags/v1.11.0",
+                    "digest": {
+                      "gitCommit": "968e93846beaa5c881d32ed95dd8b7be072e323f"
+                    }
+                  }
+                ]
+              },
+              "runDetails": {
+                "builder": {
+                  "id": "https://github.com/actions/runner/github-hosted"
+                },
+                "metadata": {
+                  "invocationId": "https://github.com/earendil-works/pi/actions/runs/50908159934/attempts/1"
+                }
+              }
+            }
+          }
+        ],
+        "verification": "registry-served statement decoded; subject digest/ref/commit matched; signature not independently verified"
+      }
+    },
+    {
+      "name": "@earendil-works/pi-codemode",
+      "version": "1.11.0",
+      "tarball": "https://registry.npmjs.org/@earendil-works/pi-codemode/-/pi-codemode-1.11.0.tgz",
+      "integrity": "sha512-Kt34Hc8aobrXYfbzjKFXrZB4BznAsubtfE3/aSFb0jkhALpQ40cNqWtEIpYRhDf4x7ImmRYiyJNpevbmMBglCA==",
+      "shasum": "508cd9c6c12cf0f1fb67afca53cb16741406d9a5",
+      "archiveTreeSha256": "98aba2dd5c88178f1834c491eba81f514a3f6901a3cf82810451cc9c20e0b30b",
+      "archiveFileCount": 74,
+      "archiveSha256": "d4ee9fe9963aa99b2d19a7b1da17ca681a2245cc8e9791db8b4b1b2165b9e2dd",
+      "archiveBytes": 154277,
+      "engines": {
+        "node": ">=22.19.0"
+      },
+      "publicExports": {
+        ".": {
+          "types": "./dist/index.d.ts",
+          "import": "./dist/index.js",
+          "source": "./src/index.ts"
+        },
+        "./names": {
+          "types": "./dist/names.d.ts",
+          "import": "./dist/names.js",
+          "source": "./src/names.ts"
+        },
+        "./source": {
+          "types": "./dist/source.d.ts",
+          "import": "./dist/source.js",
+          "source": "./src/source.ts"
+        },
+        "./worker": {
+          "types": "./dist/runtime/worker.d.ts",
+          "import": "./dist/runtime/worker.js",
+          "source": "./src/runtime/worker.ts"
+        },
+        "./portable": {
+          "types": "./dist/portable.d.ts",
+          "import": "./dist/portable.js",
+          "source": "./src/portable.ts"
+        },
+        "./discovery": {
+          "types": "./dist/discovery.d.ts",
+          "import": "./dist/discovery.js",
+          "source": "./src/discovery.ts"
+        },
+        "./cloudflare": {
+          "types": "./dist/cloudflare.d.ts",
+          "import": "./dist/cloudflare.js",
+          "source": "./src/cloudflare.ts"
+        },
+        "./declarations": {
+          "types": "./dist/declarations.d.ts",
+          "import": "./dist/declarations.js",
+          "source": "./src/declarations.ts"
+        }
+      },
+      "main": "./dist/index.js",
+      "types": "./dist/index.d.ts",
+      "dependencies": {
+        "quickjs-wasi": "3.6.2"
+      },
+      "lockEntry": [
+        "@earendil-works/pi-codemode@1.11.0",
+        "",
+        {
+          "dependencies": {
+            "quickjs-wasi": "3.6.2"
+          }
+        },
+        "sha512-Kt34Hc8aobrXYfbzjKFXrZB4BznAsubtfE3/aSFb0jkhALpQ40cNqWtEIpYRhDf4x7ImmRYiyJNpevbmMBglCA=="
+      ],
+      "exportFingerprints": [
+        {
+          "condition": "/./types",
+          "target": "./dist/index.d.ts",
+          "sha256": "a21d29ae0f02c7a7ec6fb8740544a3082579b1aeec963b0940a60a4cee1f2636"
+        },
+        {
+          "condition": "/./import",
+          "target": "./dist/index.js",
+          "sha256": "5c5c11b6828e14c8a94943c6c3f62c929593033722c7fb7b6e9e7a30ed25e227"
+        },
+        {
+          "condition": "/./source",
+          "target": "./src/index.ts",
+          "status": "advertised_source_not_shipped"
+        },
+        {
+          "condition": "/./names/types",
+          "target": "./dist/names.d.ts",
+          "sha256": "289229c6f20b7e672af7927a3fdfa6b01e072c3b2969c7eef019fce295d9c984"
+        },
+        {
+          "condition": "/./names/import",
+          "target": "./dist/names.js",
+          "sha256": "942cf2f23a7b98d9a84ef548cbf25664005497fcdca95e1930ae6a62eb9a4a37"
+        },
+        {
+          "condition": "/./names/source",
+          "target": "./src/names.ts",
+          "status": "advertised_source_not_shipped"
+        },
+        {
+          "condition": "/./source/types",
+          "target": "./dist/source.d.ts",
+          "sha256": "6343b69e5d7b72d2ce9f686f00879cc8c40c3e2a9afb9132a661a2ee3dcf9f16"
+        },
+        {
+          "condition": "/./source/import",
+          "target": "./dist/source.js",
+          "sha256": "d663e1052d683a6a698cce4a53cd9d829577c112e8080ee011ad1aad34be82b9"
+        },
+        {
+          "condition": "/./source/source",
+          "target": "./src/source.ts",
+          "status": "advertised_source_not_shipped"
+        },
+        {
+          "condition": "/./worker/types",
+          "target": "./dist/runtime/worker.d.ts",
+          "sha256": "14e7397ad7aab084b1c5b23b9f101c079611e43e872d5b4250f2be5499a6a273"
+        },
+        {
+          "condition": "/./worker/import",
+          "target": "./dist/runtime/worker.js",
+          "sha256": "22f72950eaaa7e7e3a816db5ce1203f2a685de0328ea097278fd74b11263d813"
+        },
+        {
+          "condition": "/./worker/source",
+          "target": "./src/runtime/worker.ts",
+          "status": "advertised_source_not_shipped"
+        },
+        {
+          "condition": "/./portable/types",
+          "target": "./dist/portable.d.ts",
+          "sha256": "6aec5bfa3a3e2e7844a17190f432c0514bd5efbd12b0e369bc7e0a38f2a7dc4f"
+        },
+        {
+          "condition": "/./portable/import",
+          "target": "./dist/portable.js",
+          "sha256": "312599b4d5e54c2fed02b4313688d0ec42a952fbcfae2eda513d7fec1adc5844"
+        },
+        {
+          "condition": "/./portable/source",
+          "target": "./src/portable.ts",
+          "status": "advertised_source_not_shipped"
+        },
+        {
+          "condition": "/./discovery/types",
+          "target": "./dist/discovery.d.ts",
+          "sha256": "9bc7e15787b1f62f1bf535146dcbfcfe13ae2154bece17c385c3f9618a2be1e6"
+        },
+        {
+          "condition": "/./discovery/import",
+          "target": "./dist/discovery.js",
+          "sha256": "b1523540261a6bc14fbab1f8a28dcf9503e961d3b5a89000d0ffdd97ec3b9fec"
+        },
+        {
+          "condition": "/./discovery/source",
+          "target": "./src/discovery.ts",
+          "status": "advertised_source_not_shipped"
+        },
+        {
+          "condition": "/./cloudflare/types",
+          "target": "./dist/cloudflare.d.ts",
+          "sha256": "c457da9317dc6a30e052571cd86e80f2e3b072ab9a71556ba24682aa28977c73"
+        },
+        {
+          "condition": "/./cloudflare/import",
+          "target": "./dist/cloudflare.js",
+          "sha256": "db734638eff2e3ac65a60725d57e4ddc9298f424a847724db7d112ea76d698ad"
+        },
+        {
+          "condition": "/./cloudflare/source",
+          "target": "./src/cloudflare.ts",
+          "status": "advertised_source_not_shipped"
+        },
+        {
+          "condition": "/./declarations/types",
+          "target": "./dist/declarations.d.ts",
+          "sha256": "be1928eeb9ce5b288fd3b3cc610ffd930457d63a82c7cee092058b8ed95ce89d"
+        },
+        {
+          "condition": "/./declarations/import",
+          "target": "./dist/declarations.js",
+          "sha256": "eb2f9166192807e2faf720cb7a148546f4beed32f8e63275e11dee15f0623e86"
+        },
+        {
+          "condition": "/./declarations/source",
+          "target": "./src/declarations.ts",
+          "status": "advertised_source_not_shipped"
+        }
+      ],
+      "provenance": {
+        "attestationUrl": "https://registry.npmjs.org/-/npm/v1/attestations/@earendil-works%2fpi-codemode@1.11.0",
+        "bundleSha256": "5a242946fdc72be1dfc3fe1c6d282a4aa84e72cc111a5015dd422c0c4fb43d6a",
+        "statements": [
+          {
+            "_type": "https://in-toto.io/Statement/v0.1",
+            "subject": [
+              {
+                "name": "pkg:npm/%40earendil-works/pi-codemode@1.11.0",
+                "digest": {
+                  "sha512": "2addf81dcf1aa1bad761f6f38ca157ad90780739c0b2e6ed7c4dff69215bd2392100ba50e3470da96b442296118437f8c7b226991622c893697af6e630182508"
+                }
+              }
+            ],
+            "predicateType": "https://github.com/npm/attestation/tree/main/specs/publish/v0.1",
+            "predicate": {
+              "name": "@earendil-works/pi-codemode",
+              "version": "1.11.0",
+              "registry": "https://registry.npmjs.org"
+            }
+          },
+          {
+            "_type": "https://in-toto.io/Statement/v1",
+            "subject": [
+              {
+                "name": "pkg:npm/%40earendil-works/pi-codemode@1.11.0",
+                "digest": {
+                  "sha512": "2addf81dcf1aa1bad761f6f38ca157ad90780739c0b2e6ed7c4dff69215bd2392100ba50e3470da96b442296118437f8c7b226991622c893697af6e630182508"
+                }
+              }
+            ],
+            "predicateType": "https://slsa.dev/provenance/v1",
+            "predicate": {
+              "buildDefinition": {
+                "buildType": "https://slsa-framework.github.io/github-actions-buildtypes/workflow/v1",
+                "externalParameters": {
+                  "workflow": {
+                    "ref": "refs/tags/v1.11.0",
+                    "repository": "https://github.com/earendil-works/pi",
+                    "path": ".github/workflows/build-binaries.yml"
+                  }
+                },
+                "internalParameters": {
+                  "github": {
+                    "event_name": "push",
+                    "repository_id": "1035029907",
+                    "repository_owner_id": "207902832"
+                  }
+                },
+                "resolvedDependencies": [
+                  {
+                    "uri": "git+https://github.com/earendil-works/pi@refs/tags/v1.11.0",
+                    "digest": {
+                      "gitCommit": "968e93846beaa5c881d32ed95dd8b7be072e323f"
+                    }
+                  }
+                ]
+              },
+              "runDetails": {
+                "builder": {
+                  "id": "https://github.com/actions/runner/github-hosted"
+                },
+                "metadata": {
+                  "invocationId": "https://github.com/earendil-works/pi/actions/runs/50908159934/attempts/1"
+                }
+              }
+            }
+          }
+        ],
+        "verification": "registry-served statement decoded; subject digest/ref/commit matched; signature not independently verified"
+      }
+    },
+    {
+      "name": "@earendil-works/pi-coding-agent",
+      "version": "1.11.0",
+      "tarball": "https://registry.npmjs.org/@earendil-works/pi-coding-agent/-/pi-coding-agent-1.11.0.tgz",
+      "integrity": "sha512-fbrXgetaUwe5gn6rU4KUe5kzqZOzuupjmerbTNCa+0KPtkdJpVUkQEMC1WF93T1zT6qC+oOk961uUFKv24WbPA==",
+      "shasum": "12922e5f21489b7a92766b3d0f691b29053f5e33",
+      "archiveTreeSha256": "e0ee971406960f28fd3007259bbdafeee1585a45830f1c2fc80833054c5b355b",
+      "archiveFileCount": 1363,
+      "archiveSha256": "a8d6a684af4c6744dafc12a72a58e85aa188534f54dee4db03a277e3a9e2638e",
+      "archiveBytes": 8189494,
+      "engines": {
+        "node": ">=22.19.0"
+      },
+      "publicExports": {
+        ".": {
+          "types": "./dist/index.d.ts",
+          "import": "./dist/index.js"
+        },
+        "./rpc-entry": {
+          "import": "./dist/bundle/rpc-entry.js"
+        }
+      },
+      "main": "./dist/index.js",
+      "types": "./dist/index.d.ts",
+      "dependencies": {
+        "diff": "8.0.4",
+        "jiti": "2.7.0",
+        "yaml": "2.9.0",
+        "chalk": "6.0.0",
+        "ignore": "7.0.8",
+        "semver": "7.8.5",
+        "undici": "8.12.4",
+        "typebox": "1.3.27",
+        "minimatch": "11.0.13",
+        "cross-spawn": "7.1.2",
+        "highlight.js": "10.7.3",
+        "quickjs-wasi": "3.6.2",
+        "lovely-mermaid": "0.3.3",
+        "brace-expansion": "5.0.12",
+        "hosted-git-info": "9.0.3",
+        "proper-lockfile": "4.1.2",
+        "@earendil-works/pi-ai": "1.11.0",
+        "@earendil-works/pi-mcp": "1.11.0",
+        "@earendil-works/pi-tui": "1.11.0",
+        "@earendil-works/pi-schema": "1.11.0",
+        "@silvia-odwyer/photon-node": "0.3.4",
+        "@earendil-works/pi-codemode": "1.11.0",
+        "@earendil-works/pi-agent-core": "1.11.0"
+      },
+      "lockEntry": [
+        "@earendil-works/pi-coding-agent@1.11.0",
+        "",
+        {
+          "dependencies": {
+            "@earendil-works/pi-agent-core": "1.11.0",
+            "@earendil-works/pi-ai": "1.11.0",
+            "@earendil-works/pi-codemode": "1.11.0",
+            "@earendil-works/pi-mcp": "1.11.0",
+            "@earendil-works/pi-schema": "1.11.0",
+            "@earendil-works/pi-tui": "1.11.0",
+            "@silvia-odwyer/photon-node": "0.3.4",
+            "brace-expansion": "5.0.12",
+            "chalk": "6.0.0",
+            "cross-spawn": "7.1.2",
+            "diff": "8.0.4",
+            "highlight.js": "10.7.3",
+            "hosted-git-info": "9.0.3",
+            "ignore": "7.0.8",
+            "jiti": "2.7.0",
+            "lovely-mermaid": "0.3.3",
+            "minimatch": "11.0.13",
+            "proper-lockfile": "4.1.2",
+            "quickjs-wasi": "3.6.2",
+            "semver": "7.8.5",
+            "typebox": "1.3.27",
+            "undici": "8.12.4",
+            "yaml": "2.9.0"
+          },
+          "bin": {
+            "pi": "dist/bundle/cli.js"
+          }
+        },
+        "sha512-fbrXgetaUwe5gn6rU4KUe5kzqZOzuupjmerbTNCa+0KPtkdJpVUkQEMC1WF93T1zT6qC+oOk961uUFKv24WbPA=="
+      ],
+      "exportFingerprints": [
+        {
+          "condition": "/./types",
+          "target": "./dist/index.d.ts",
+          "sha256": "c11e0b9866c25beca811d37691f5c764a98433ed179ced530f6542295bf6ff58"
+        },
+        {
+          "condition": "/./import",
+          "target": "./dist/index.js",
+          "sha256": "f3613e52d6c59b3dab0cce11218b30c2a798596bb118f223e50aa7525d857d32"
+        },
+        {
+          "condition": "/./rpc-entry/import",
+          "target": "./dist/bundle/rpc-entry.js",
+          "sha256": "fd2c14b2ff9aeb6272e5972f02aefb33f768bb98b1c1de043c620f922b56bf78"
+        }
+      ],
+      "provenance": {
+        "attestationUrl": "https://registry.npmjs.org/-/npm/v1/attestations/@earendil-works%2fpi-coding-agent@1.11.0",
+        "bundleSha256": "5dea0020dd9665fd4819f4624469ab49dd6e8849863479b49702f93e44481f51",
+        "statements": [
+          {
+            "_type": "https://in-toto.io/Statement/v0.1",
+            "subject": [
+              {
+                "name": "pkg:npm/%40earendil-works/pi-coding-agent@1.11.0",
+                "digest": {
+                  "sha512": "7dbad781eb5a5307b9827eab5382947b9933a993b3baea6399eadb4cd09afb428fb64749a55524404302d5617ddd3d734faa82fa83a4f7ad6e5052afdb859b3c"
+                }
+              }
+            ],
+            "predicateType": "https://github.com/npm/attestation/tree/main/specs/publish/v0.1",
+            "predicate": {
+              "name": "@earendil-works/pi-coding-agent",
+              "version": "1.11.0",
+              "registry": "https://registry.npmjs.org"
+            }
+          },
+          {
+            "_type": "https://in-toto.io/Statement/v1",
+            "subject": [
+              {
+                "name": "pkg:npm/%40earendil-works/pi-coding-agent@1.11.0",
+                "digest": {
+                  "sha512": "7dbad781eb5a5307b9827eab5382947b9933a993b3baea6399eadb4cd09afb428fb64749a55524404302d5617ddd3d734faa82fa83a4f7ad6e5052afdb859b3c"
+                }
+              }
+            ],
+            "predicateType": "https://slsa.dev/provenance/v1",
+            "predicate": {
+              "buildDefinition": {
+                "buildType": "https://slsa-framework.github.io/github-actions-buildtypes/workflow/v1",
+                "externalParameters": {
+                  "workflow": {
+                    "ref": "refs/tags/v1.11.0",
+                    "repository": "https://github.com/earendil-works/pi",
+                    "path": ".github/workflows/build-binaries.yml"
+                  }
+                },
+                "internalParameters": {
+                  "github": {
+                    "event_name": "push",
+                    "repository_id": "1035029907",
+                    "repository_owner_id": "207902832"
+                  }
+                },
+                "resolvedDependencies": [
+                  {
+                    "uri": "git+https://github.com/earendil-works/pi@refs/tags/v1.11.0",
+                    "digest": {
+                      "gitCommit": "968e93846beaa5c881d32ed95dd8b7be072e323f"
+                    }
+                  }
+                ]
+              },
+              "runDetails": {
+                "builder": {
+                  "id": "https://github.com/actions/runner/github-hosted"
+                },
+                "metadata": {
+                  "invocationId": "https://github.com/earendil-works/pi/actions/runs/50908159934/attempts/1"
+                }
+              }
+            }
+          }
+        ],
+        "verification": "registry-served statement decoded; subject digest/ref/commit matched; signature not independently verified"
+      }
+    },
+    {
+      "name": "@earendil-works/pi-mcp",
+      "version": "1.11.0",
+      "tarball": "https://registry.npmjs.org/@earendil-works/pi-mcp/-/pi-mcp-1.11.0.tgz",
+      "integrity": "sha512-MgvbfURIOT/ZfwrlivD7a4MtB6St85vhKOkb3FsMVmmJnr7bQP0UfaLkSyzBqjHP7QUjsJxGh89Jw8K5mb0YYQ==",
+      "shasum": "9610be70b41b9a0c89f5e8f0700774683a685bf8",
+      "archiveTreeSha256": "e61ff44211621e7ce11cebbdbc9313ae5657d5ba9f79a9056d357cd032ba589f",
+      "archiveFileCount": 136,
+      "archiveSha256": "c4b052f7d830afb091952b24e1bf88a2ce28351d2daaab7d3538c6254db230dd",
+      "archiveBytes": 197045,
+      "engines": {
+        "node": ">=22.19.0"
+      },
+      "publicExports": {
+        ".": {
+          "types": "./dist/index.d.ts",
+          "import": "./dist/index.js",
+          "source": "./src/index.ts"
+        },
+        "./oauth": {
+          "types": "./dist/oauth/index.d.ts",
+          "import": "./dist/oauth/index.js",
+          "source": "./src/oauth/index.ts"
+        },
+        "./testing": {
+          "types": "./dist/testing/index.d.ts",
+          "import": "./dist/testing/index.js",
+          "source": "./src/testing/index.ts"
+        },
+        "./config-schema": {
+          "types": "./dist/config-schema.d.ts",
+          "import": "./dist/config-schema.js",
+          "source": "./src/config-schema.ts"
+        }
+      },
+      "main": "./dist/index.js",
+      "types": "./dist/index.d.ts",
+      "dependencies": {
+        "cross-spawn": "7.1.2",
+        "@earendil-works/pi-schema": "1.11.0"
+      },
+      "lockEntry": [
+        "@earendil-works/pi-mcp@1.11.0",
+        "",
+        {
+          "dependencies": {
+            "@earendil-works/pi-schema": "1.11.0",
+            "cross-spawn": "7.1.2"
+          }
+        },
+        "sha512-MgvbfURIOT/ZfwrlivD7a4MtB6St85vhKOkb3FsMVmmJnr7bQP0UfaLkSyzBqjHP7QUjsJxGh89Jw8K5mb0YYQ=="
+      ],
+      "exportFingerprints": [
+        {
+          "condition": "/./types",
+          "target": "./dist/index.d.ts",
+          "sha256": "ebaae212429f62bf2f783ee31dbfb764032028a91a7f01db14fff1e56d48eb31"
+        },
+        {
+          "condition": "/./import",
+          "target": "./dist/index.js",
+          "sha256": "bbd5d20afb7b3108105a6298f09bee6a96f9306938385e4fec75fb323ed02757"
+        },
+        {
+          "condition": "/./source",
+          "target": "./src/index.ts",
+          "status": "advertised_source_not_shipped"
+        },
+        {
+          "condition": "/./oauth/types",
+          "target": "./dist/oauth/index.d.ts",
+          "sha256": "bef6ceb447b2456df5bd7fe598a158b9cfcda16fc89dba6ec4f91bf296cef075"
+        },
+        {
+          "condition": "/./oauth/import",
+          "target": "./dist/oauth/index.js",
+          "sha256": "490ef2589e12b8812ee23aa2ddcd67ea693e7630577ff74d2ceecbc4d06c5be2"
+        },
+        {
+          "condition": "/./oauth/source",
+          "target": "./src/oauth/index.ts",
+          "status": "advertised_source_not_shipped"
+        },
+        {
+          "condition": "/./testing/types",
+          "target": "./dist/testing/index.d.ts",
+          "sha256": "560a00fc0eb00be58c72e8030c1a5514773776304df871db135f71837fdb113b"
+        },
+        {
+          "condition": "/./testing/import",
+          "target": "./dist/testing/index.js",
+          "sha256": "1fb2f47831e8b12aadcd5b9630edd94e9a676a00ed223cf9ccfe24047877a018"
+        },
+        {
+          "condition": "/./testing/source",
+          "target": "./src/testing/index.ts",
+          "status": "advertised_source_not_shipped"
+        },
+        {
+          "condition": "/./config-schema/types",
+          "target": "./dist/config-schema.d.ts",
+          "sha256": "80efa4aa27ae497faff10f0a3be5b2853f97a490bedb77297b9efde15c30dca6"
+        },
+        {
+          "condition": "/./config-schema/import",
+          "target": "./dist/config-schema.js",
+          "sha256": "49c586033b26a31c76d7c3be3082fd5ace0bfec10bc4aaa579ce5cce93774684"
+        },
+        {
+          "condition": "/./config-schema/source",
+          "target": "./src/config-schema.ts",
+          "status": "advertised_source_not_shipped"
+        }
+      ],
+      "provenance": {
+        "attestationUrl": "https://registry.npmjs.org/-/npm/v1/attestations/@earendil-works%2fpi-mcp@1.11.0",
+        "bundleSha256": "beeee9b03fafe7978111b6a6f270d3d83d87cae4a1381ec6b7e9d75c97ea5f06",
+        "statements": [
+          {
+            "_type": "https://in-toto.io/Statement/v0.1",
+            "subject": [
+              {
+                "name": "pkg:npm/%40earendil-works/pi-mcp@1.11.0",
+                "digest": {
+                  "sha512": "320bdb7d4448393fd97f0ae58af0fb6b832d07a4adf39be128e91bdc5b0c5669899ebedb40fd147da2e44b2cc1aa31cfed0523b09c4687cf49c3c2b999bd1861"
+                }
+              }
+            ],
+            "predicateType": "https://github.com/npm/attestation/tree/main/specs/publish/v0.1",
+            "predicate": {
+              "name": "@earendil-works/pi-mcp",
+              "version": "1.11.0",
+              "registry": "https://registry.npmjs.org"
+            }
+          },
+          {
+            "_type": "https://in-toto.io/Statement/v1",
+            "subject": [
+              {
+                "name": "pkg:npm/%40earendil-works/pi-mcp@1.11.0",
+                "digest": {
+                  "sha512": "320bdb7d4448393fd97f0ae58af0fb6b832d07a4adf39be128e91bdc5b0c5669899ebedb40fd147da2e44b2cc1aa31cfed0523b09c4687cf49c3c2b999bd1861"
+                }
+              }
+            ],
+            "predicateType": "https://slsa.dev/provenance/v1",
+            "predicate": {
+              "buildDefinition": {
+                "buildType": "https://slsa-framework.github.io/github-actions-buildtypes/workflow/v1",
+                "externalParameters": {
+                  "workflow": {
+                    "ref": "refs/tags/v1.11.0",
+                    "repository": "https://github.com/earendil-works/pi",
+                    "path": ".github/workflows/build-binaries.yml"
+                  }
+                },
+                "internalParameters": {
+                  "github": {
+                    "event_name": "push",
+                    "repository_id": "1035029907",
+                    "repository_owner_id": "207902832"
+                  }
+                },
+                "resolvedDependencies": [
+                  {
+                    "uri": "git+https://github.com/earendil-works/pi@refs/tags/v1.11.0",
+                    "digest": {
+                      "gitCommit": "968e93846beaa5c881d32ed95dd8b7be072e323f"
+                    }
+                  }
+                ]
+              },
+              "runDetails": {
+                "builder": {
+                  "id": "https://github.com/actions/runner/github-hosted"
+                },
+                "metadata": {
+                  "invocationId": "https://github.com/earendil-works/pi/actions/runs/50908159934/attempts/1"
+                }
+              }
+            }
+          }
+        ],
+        "verification": "registry-served statement decoded; subject digest/ref/commit matched; signature not independently verified"
+      }
+    },
+    {
+      "name": "@earendil-works/pi-schema",
+      "version": "1.11.0",
+      "tarball": "https://registry.npmjs.org/@earendil-works/pi-schema/-/pi-schema-1.11.0.tgz",
+      "integrity": "sha512-x2wQrUxVFrieosCDYMOIgZ7OABBbVVTjnpA4nl68yqAiiYE8vY6MwHEzP4kDwBBirbui1EijceexZCqbrit6XA==",
+      "shasum": "a4571e9b51866f9440dfcc0709b9e3469aac924d",
+      "archiveTreeSha256": "50db31dcb77ec1b4e17d85ce21277ecca6a7d7834cd0bcb4ff7fd6377a6703bc",
+      "archiveFileCount": 176,
+      "archiveSha256": "057f012d92617451a77c757fbc0ef7639bc322f7f810b8c54c73d96303d353b0",
+      "archiveBytes": 145222,
+      "engines": {
+        "node": ">=22.19.0"
+      },
+      "publicExports": {
+        ".": {
+          "types": "./dist/index.d.ts",
+          "import": "./dist/index.js",
+          "source": "./src/index.ts"
+        },
+        "./formats": {
+          "types": "./dist/formats/index.d.ts",
+          "import": "./dist/formats/index.js",
+          "source": "./src/formats/index.ts"
+        }
+      },
+      "main": "./dist/index.js",
+      "types": "./dist/index.d.ts",
+      "dependencies": {},
+      "lockEntry": [
+        "@earendil-works/pi-schema@1.11.0",
+        "",
+        {},
+        "sha512-x2wQrUxVFrieosCDYMOIgZ7OABBbVVTjnpA4nl68yqAiiYE8vY6MwHEzP4kDwBBirbui1EijceexZCqbrit6XA=="
+      ],
+      "exportFingerprints": [
+        {
+          "condition": "/./types",
+          "target": "./dist/index.d.ts",
+          "sha256": "02eed81ba78157bc2457f4da08f52e86c6d4a8a91978a042762d21e8f6892f70"
+        },
+        {
+          "condition": "/./import",
+          "target": "./dist/index.js",
+          "sha256": "2dff58fcad6a5ccf851fabf3367f5c931e9da6a6ee655a04b750d5a2c9278f9e"
+        },
+        {
+          "condition": "/./source",
+          "target": "./src/index.ts",
+          "status": "advertised_source_not_shipped"
+        },
+        {
+          "condition": "/./formats/types",
+          "target": "./dist/formats/index.d.ts",
+          "sha256": "77e7d24f2f350817fcb6a03486186e33295275b02a0e717a36fd2b4fabd91a35"
+        },
+        {
+          "condition": "/./formats/import",
+          "target": "./dist/formats/index.js",
+          "sha256": "19a3252baa0590645a990574183060dabf6f12af505b242ff4db2567df744ed5"
+        },
+        {
+          "condition": "/./formats/source",
+          "target": "./src/formats/index.ts",
+          "status": "advertised_source_not_shipped"
+        }
+      ],
+      "provenance": {
+        "attestationUrl": "https://registry.npmjs.org/-/npm/v1/attestations/@earendil-works%2fpi-schema@1.11.0",
+        "bundleSha256": "f6430a10d062b494e7c28136dbc20e956ff6453126317c72881290263d5d2358",
+        "statements": [
+          {
+            "_type": "https://in-toto.io/Statement/v0.1",
+            "subject": [
+              {
+                "name": "pkg:npm/%40earendil-works/pi-schema@1.11.0",
+                "digest": {
+                  "sha512": "c76c10ad4c5516b89ea2c08360c388819ece00105b5554e39e90389e5ebccaa02289813cbd8e8cc071333f8903c01062adbba2d448a371e7b1642a9bae2b7a5c"
+                }
+              }
+            ],
+            "predicateType": "https://github.com/npm/attestation/tree/main/specs/publish/v0.1",
+            "predicate": {
+              "name": "@earendil-works/pi-schema",
+              "version": "1.11.0",
+              "registry": "https://registry.npmjs.org"
+            }
+          },
+          {
+            "_type": "https://in-toto.io/Statement/v1",
+            "subject": [
+              {
+                "name": "pkg:npm/%40earendil-works/pi-schema@1.11.0",
+                "digest": {
+                  "sha512": "c76c10ad4c5516b89ea2c08360c388819ece00105b5554e39e90389e5ebccaa02289813cbd8e8cc071333f8903c01062adbba2d448a371e7b1642a9bae2b7a5c"
+                }
+              }
+            ],
+            "predicateType": "https://slsa.dev/provenance/v1",
+            "predicate": {
+              "buildDefinition": {
+                "buildType": "https://slsa-framework.github.io/github-actions-buildtypes/workflow/v1",
+                "externalParameters": {
+                  "workflow": {
+                    "ref": "refs/tags/v1.11.0",
+                    "repository": "https://github.com/earendil-works/pi",
+                    "path": ".github/workflows/build-binaries.yml"
+                  }
+                },
+                "internalParameters": {
+                  "github": {
+                    "event_name": "push",
+                    "repository_id": "1035029907",
+                    "repository_owner_id": "207902832"
+                  }
+                },
+                "resolvedDependencies": [
+                  {
+                    "uri": "git+https://github.com/earendil-works/pi@refs/tags/v1.11.0",
+                    "digest": {
+                      "gitCommit": "968e93846beaa5c881d32ed95dd8b7be072e323f"
+                    }
+                  }
+                ]
+              },
+              "runDetails": {
+                "builder": {
+                  "id": "https://github.com/actions/runner/github-hosted"
+                },
+                "metadata": {
+                  "invocationId": "https://github.com/earendil-works/pi/actions/runs/50908159934/attempts/1"
+                }
+              }
+            }
+          }
+        ],
+        "verification": "registry-served statement decoded; subject digest/ref/commit matched; signature not independently verified"
+      }
+    },
+    {
+      "name": "@earendil-works/pi-telemetry",
+      "version": "1.11.0",
+      "tarball": "https://registry.npmjs.org/@earendil-works/pi-telemetry/-/pi-telemetry-1.11.0.tgz",
+      "integrity": "sha512-vMX/Y+T+M55ei6l8P5VSteFDLsUHCiAV9CuBob3+H9vTXfDNbABao8qZxTtc+hPMqT+i90A/BuwH5B/DEfqDfg==",
+      "shasum": "55299514d9145b8541a82f3053801dfbcdb099b5",
+      "archiveTreeSha256": "5c856d1924ad8449994f4918fc44e627ae5e8c0d580388ec9fd8a64a32dd832b",
+      "archiveFileCount": 34,
+      "archiveSha256": "a775ba97c42233fa45a0ff513eb53a2d2cf998600e5eb2d62fb399891db50f50",
+      "archiveBytes": 51954,
+      "engines": {
+        "node": ">=22.19.0"
+      },
+      "publicExports": {
+        ".": {
+          "types": "./dist/index.d.ts",
+          "import": "./dist/index.js",
+          "source": "./src/index.ts"
+        },
+        "./render": {
+          "types": "./dist/render.d.ts",
+          "import": "./dist/render.js",
+          "source": "./src/render.ts"
+        },
+        "./testing": {
+          "types": "./dist/testing/index.d.ts",
+          "import": "./dist/testing/index.js",
+          "source": "./src/testing/index.ts"
+        }
+      },
+      "main": "./dist/index.js",
+      "types": "./dist/index.d.ts",
+      "dependencies": {},
+      "lockEntry": [
+        "@earendil-works/pi-telemetry@1.11.0",
+        "",
+        {},
+        "sha512-vMX/Y+T+M55ei6l8P5VSteFDLsUHCiAV9CuBob3+H9vTXfDNbABao8qZxTtc+hPMqT+i90A/BuwH5B/DEfqDfg=="
+      ],
+      "exportFingerprints": [
+        {
+          "condition": "/./types",
+          "target": "./dist/index.d.ts",
+          "sha256": "ae265b824cbd05aa245c3480257afefab629ed865d6955ac8a12b161267cb487"
+        },
+        {
+          "condition": "/./import",
+          "target": "./dist/index.js",
+          "sha256": "36c7065227f131fbfb47edf0b87085d47f661c0c0d52195d1b412161114a34bd"
+        },
+        {
+          "condition": "/./source",
+          "target": "./src/index.ts",
+          "status": "advertised_source_not_shipped"
+        },
+        {
+          "condition": "/./render/types",
+          "target": "./dist/render.d.ts",
+          "sha256": "a185f8b6fb369dd5cd93edc18d34f69c73e7d4850215444256da7e336bce4006"
+        },
+        {
+          "condition": "/./render/import",
+          "target": "./dist/render.js",
+          "sha256": "50d3842b269917fc75c85df7200ae0f91d57f369974f3f22f3c666ab926e1cb7"
+        },
+        {
+          "condition": "/./render/source",
+          "target": "./src/render.ts",
+          "status": "advertised_source_not_shipped"
+        },
+        {
+          "condition": "/./testing/types",
+          "target": "./dist/testing/index.d.ts",
+          "sha256": "b1103d6ad4ce9f4937ed60ad9b27cc0c6570fbd051285cd7f031b12f89d92b3e"
+        },
+        {
+          "condition": "/./testing/import",
+          "target": "./dist/testing/index.js",
+          "sha256": "134c0ff503f8a161c2f3ca88858cdf5b38d5afb3a394b5ae4adcc6412b269f83"
+        },
+        {
+          "condition": "/./testing/source",
+          "target": "./src/testing/index.ts",
+          "status": "advertised_source_not_shipped"
+        }
+      ],
+      "provenance": {
+        "attestationUrl": "https://registry.npmjs.org/-/npm/v1/attestations/@earendil-works%2fpi-telemetry@1.11.0",
+        "bundleSha256": "539e0fe8bf393d33919e1b1531ec45b3a1553b7d223245ce371fbf84458ff78c",
+        "statements": [
+          {
+            "_type": "https://in-toto.io/Statement/v0.1",
+            "subject": [
+              {
+                "name": "pkg:npm/%40earendil-works/pi-telemetry@1.11.0",
+                "digest": {
+                  "sha512": "bcc5ff63e4fe339e5e8ba97c3f9552b5e1432ec5070a2015f42b81a1bdfe1fdbd35df0cd6c005aa3ca99c53b5cfa13cca93fa2f7403f06ec07e41fc311fa837e"
+                }
+              }
+            ],
+            "predicateType": "https://github.com/npm/attestation/tree/main/specs/publish/v0.1",
+            "predicate": {
+              "name": "@earendil-works/pi-telemetry",
+              "version": "1.11.0",
+              "registry": "https://registry.npmjs.org"
+            }
+          },
+          {
+            "_type": "https://in-toto.io/Statement/v1",
+            "subject": [
+              {
+                "name": "pkg:npm/%40earendil-works/pi-telemetry@1.11.0",
+                "digest": {
+                  "sha512": "bcc5ff63e4fe339e5e8ba97c3f9552b5e1432ec5070a2015f42b81a1bdfe1fdbd35df0cd6c005aa3ca99c53b5cfa13cca93fa2f7403f06ec07e41fc311fa837e"
+                }
+              }
+            ],
+            "predicateType": "https://slsa.dev/provenance/v1",
+            "predicate": {
+              "buildDefinition": {
+                "buildType": "https://slsa-framework.github.io/github-actions-buildtypes/workflow/v1",
+                "externalParameters": {
+                  "workflow": {
+                    "ref": "refs/tags/v1.11.0",
+                    "repository": "https://github.com/earendil-works/pi",
+                    "path": ".github/workflows/build-binaries.yml"
+                  }
+                },
+                "internalParameters": {
+                  "github": {
+                    "event_name": "push",
+                    "repository_id": "1035029907",
+                    "repository_owner_id": "207902832"
+                  }
+                },
+                "resolvedDependencies": [
+                  {
+                    "uri": "git+https://github.com/earendil-works/pi@refs/tags/v1.11.0",
+                    "digest": {
+                      "gitCommit": "968e93846beaa5c881d32ed95dd8b7be072e323f"
+                    }
+                  }
+                ]
+              },
+              "runDetails": {
+                "builder": {
+                  "id": "https://github.com/actions/runner/github-hosted"
+                },
+                "metadata": {
+                  "invocationId": "https://github.com/earendil-works/pi/actions/runs/50908159934/attempts/1"
+                }
+              }
+            }
+          }
+        ],
+        "verification": "registry-served statement decoded; subject digest/ref/commit matched; signature not independently verified"
+      }
+    },
+    {
+      "name": "@earendil-works/pi-tui",
+      "version": "1.11.0",
+      "tarball": "https://registry.npmjs.org/@earendil-works/pi-tui/-/pi-tui-1.11.0.tgz",
+      "integrity": "sha512-9o02tJbfWlCpbwZUo/6F/r51kTbqIeM5VirJo2qA7mwbJiM1E6rwsBh465t81JD8vCPdRMSQo98Y3N3Wj/rAfg==",
+      "shasum": "2426272fbf2b810b091db276e718576b61f18a18",
+      "archiveTreeSha256": "3d2e41e7ca24fff059cf0afee70f6b4b6cca603c49ad67b6b6e8999a42730f11",
+      "archiveFileCount": 208,
+      "archiveSha256": "ed0f3d7a107f7e72f67649953fc9940ee905c13663d7ab69de422240c1d049d3",
+      "archiveBytes": 588013,
+      "engines": {
+        "node": ">=22.19.0"
+      },
+      "publicExports": null,
+      "main": "dist/index.js",
+      "types": "./dist/index.d.ts",
+      "dependencies": {
+        "marked": "18.0.11",
+        "marked-cjk-friendly": "0.1.2",
+        "get-east-asian-width": "1.6.0"
+      },
+      "lockEntry": [
+        "@earendil-works/pi-tui@1.11.0",
+        "",
+        {
+          "dependencies": {
+            "get-east-asian-width": "1.6.0",
+            "marked": "18.0.11",
+            "marked-cjk-friendly": "0.1.2"
+          }
+        },
+        "sha512-9o02tJbfWlCpbwZUo/6F/r51kTbqIeM5VirJo2qA7mwbJiM1E6rwsBh465t81JD8vCPdRMSQo98Y3N3Wj/rAfg=="
+      ],
+      "exportFingerprints": [
+        {
+          "condition": "/main",
+          "target": "dist/index.js",
+          "sha256": "c9593f63f212838d882618b8d1a32be13bc14cbaa53b162c10f9b5448579fbf5"
+        },
+        {
+          "condition": "/types",
+          "target": "./dist/index.d.ts",
+          "sha256": "0bed67cf0583a0ede45cf329c77c5c9995b9e34df60549dfdadf824de80e8626"
+        }
+      ],
+      "provenance": {
+        "attestationUrl": "https://registry.npmjs.org/-/npm/v1/attestations/@earendil-works%2fpi-tui@1.11.0",
+        "bundleSha256": "e16be7194c8ddef132ea443ec617d04bb0a6375804b1b0081a411137c75c9919",
+        "statements": [
+          {
+            "_type": "https://in-toto.io/Statement/v0.1",
+            "subject": [
+              {
+                "name": "pkg:npm/%40earendil-works/pi-tui@1.11.0",
+                "digest": {
+                  "sha512": "f68d36b496df5a50a96f0654a3fe85febe759136ea21e339562ac9a36a80ee6c1b26233513aaf0b01878eb9b7cd490fcbc23dd44c490a3df18dcddd68ffac07e"
+                }
+              }
+            ],
+            "predicateType": "https://github.com/npm/attestation/tree/main/specs/publish/v0.1",
+            "predicate": {
+              "name": "@earendil-works/pi-tui",
+              "version": "1.11.0",
+              "registry": "https://registry.npmjs.org"
+            }
+          },
+          {
+            "_type": "https://in-toto.io/Statement/v1",
+            "subject": [
+              {
+                "name": "pkg:npm/%40earendil-works/pi-tui@1.11.0",
+                "digest": {
+                  "sha512": "f68d36b496df5a50a96f0654a3fe85febe759136ea21e339562ac9a36a80ee6c1b26233513aaf0b01878eb9b7cd490fcbc23dd44c490a3df18dcddd68ffac07e"
+                }
+              }
+            ],
+            "predicateType": "https://slsa.dev/provenance/v1",
+            "predicate": {
+              "buildDefinition": {
+                "buildType": "https://slsa-framework.github.io/github-actions-buildtypes/workflow/v1",
+                "externalParameters": {
+                  "workflow": {
+                    "ref": "refs/tags/v1.11.0",
+                    "repository": "https://github.com/earendil-works/pi",
+                    "path": ".github/workflows/build-binaries.yml"
+                  }
+                },
+                "internalParameters": {
+                  "github": {
+                    "event_name": "push",
+                    "repository_id": "1035029907",
+                    "repository_owner_id": "207902832"
+                  }
+                },
+                "resolvedDependencies": [
+                  {
+                    "uri": "git+https://github.com/earendil-works/pi@refs/tags/v1.11.0",
+                    "digest": {
+                      "gitCommit": "968e93846beaa5c881d32ed95dd8b7be072e323f"
+                    }
+                  }
+                ]
+              },
+              "runDetails": {
+                "builder": {
+                  "id": "https://github.com/actions/runner/github-hosted"
+                },
+                "metadata": {
+                  "invocationId": "https://github.com/earendil-works/pi/actions/runs/50908159934/attempts/1"
+                }
+              }
+            }
+          }
+        ],
+        "verification": "registry-served statement decoded; subject digest/ref/commit matched; signature not independently verified"
+      }
+    }
+  ]
+}

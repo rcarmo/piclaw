@@ -21,11 +21,11 @@ function tree(input: string, patched: boolean): string {
   };
   visit(base); return createHash("sha256").update(rows.join("\n")).digest("hex");
 }
-test("actual exact1.10.0 admission binds exact package payloads, registry and providers", async () => {
-  const r = JSON.parse(readFileSync(join(receipts, "earendil-1100-package-admission.json"), "utf8"));
-  const registry = JSON.parse(readFileSync(join(receipts, "earendil-1100-registry.json"), "utf8"));
-  const providers = JSON.parse(readFileSync(join(receipts, "earendil-1100-provider-auth.json"), "utf8"));
-  expect(r.expected).toEqual({ version: "1.10.0", gitHead: "23b38e60d3506a7fefc2b31db65e680f4d7a8350" });
+test("actual exact1.11.0 admission binds exact package payloads, registry and providers", async () => {
+  const r = JSON.parse(readFileSync(join(receipts, "earendil-1110-package-admission.json"), "utf8"));
+  const registry = JSON.parse(readFileSync(join(receipts, "earendil-1110-registry.json"), "utf8"));
+  const providers = JSON.parse(readFileSync(join(receipts, "earendil-1110-provider-auth.json"), "utf8"));
+  expect(r.expected).toEqual({ version: "1.11.0", gitHead: "968e93846beaa5c881d32ed95dd8b7be072e323f" });
   expect(r.tarballVerification.map((p: { name: string }) => p.name).sort()).toEqual(names);
   expect(r.registryReceipt.packages.map((p: { name: string }) => p.name).sort()).toEqual(names);
   expect(registry.map((p: { name: string }) => p.name).sort()).toEqual(names);
@@ -36,11 +36,11 @@ test("actual exact1.10.0 admission binds exact package payloads, registry and pr
   const shared = await verifyProvenance();
   for (const p of r.tarballVerification) {
     const registered = registry.find((entry: { name: string }) => entry.name === p.name); expect(registered).toBeDefined();
-    expect(registered.version).toBe("1.10.0"); expect(registered.gitHead).toBeUndefined();
-    expect(p.shasum).toBe(registered.dist.shasum); expect(p.integrity).toBe(registered.dist.integrity); expect(p.tarball).toContain("-1.10.0.tgz");
+    expect(registered.version).toBe("1.11.0"); expect(registered.gitHead).toBeUndefined();
+    expect(p.shasum).toBe(registered.dist.shasum); expect(p.integrity).toBe(registered.dist.integrity); expect(p.tarball).toContain("-1.11.0.tgz");
     const canonical = r.registryReceipt.packages.find((entry: { name: string }) => entry.name === p.name);
-    expect(canonical.version).toBe("1.10.0"); expect(canonical.shasum).toBe(p.shasum); expect(canonical.integrity).toBe(p.integrity);
-    expect(JSON.parse(readFileSync(join(root, "node_modules", p.name, "package.json"), "utf8")).version).toBe("1.10.0");
+    expect(canonical.version).toBe("1.11.0"); expect(canonical.shasum).toBe(p.shasum); expect(canonical.integrity).toBe(p.integrity);
+    expect(JSON.parse(readFileSync(join(root, "node_modules", p.name, "package.json"), "utf8")).version).toBe("1.11.0");
     const patched = p.name === "@earendil-works/pi-ai";
     expect(p.installedTreeSha256).toBe(tree(join(root, "node_modules", p.name), patched));
     if (patched) {

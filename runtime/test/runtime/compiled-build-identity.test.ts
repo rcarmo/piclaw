@@ -3,7 +3,7 @@ import { isCompiledCore } from "../../src/runtime/compiled-build-identity.js";
 
 const identity = {
   version: "4.1.0",
-  sdkVersion: "1.10.0",
+  sdkVersion: "1.11.0",
   codexSha256: "a".repeat(64),
   erasureSha256: "b".repeat(64),
 } as const;

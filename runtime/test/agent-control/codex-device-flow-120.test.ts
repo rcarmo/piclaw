@@ -14,7 +14,7 @@ test("public Codex device flow preserves endpoint, failure, cancellation and rea
     expect(err).toBe("");
     expect(exit).toBe(0);
     const result = JSON.parse(out);
-    expect(result.version).toBe("1.10.0");
+    expect(result.version).toBe("1.11.0");
     expect(result.runtime).toBe(`Bun ${Bun.version}`);
     expect(result.scope).toBe("public_builtin_openai_codex_synthetic_device_flow");
     expect(result.inferenceExecution).toBe("none");
@@ -29,7 +29,7 @@ test("public Codex device flow preserves endpoint, failure, cancellation and rea
       expect(receipt.version).toBe("1.7.0");
       expect(receipt.runtime).toBe("Bun 1.4.4");
       expect(receipt.results).toEqual(result.results);
-      expect(receipt.sdkFileSha256).toEqual(result.sdkFileSha256);
+      expect(receipt.sdkFileSha256).not.toEqual(result.sdkFileSha256);
       expect(receipt.runtime).toMatch(runtime === "node" ? /^Node / : /^Bun /);
       expect(receipt.credentialPersistence).toBe("none");
     }

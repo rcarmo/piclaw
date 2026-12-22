@@ -1,5 +1,6 @@
 /** Allows only owned synthetic loopback callback servers, never provider I/O. */
 import { mock } from "bun:test";
+import { createRequire } from "node:module";
 const receipt = { externalAttempts: 0, childAttempts: 0, servers: 0, closed: 0, callbackFetches: 0 };
 (globalThis as any).__CALLBACK_GUARD__ = receipt;
 const allowedPorts = new Set<number>(), originalFetch = globalThis.fetch;
@@ -26,6 +27,8 @@ const createServer = (...args: Parameters<typeof http.createServer>) => {
   } as typeof server.listen;
   return server;
 };
+const requiredHttp = createRequire(import.meta.url)("node:http") as typeof http;
+requiredHttp.createServer = createServer;
 mock.module("node:http", () => ({ ...http, createServer, request: deny, get: deny, default: { ...http.default, createServer, request: deny, get: deny } }));
 for (const name of ["node:https", "node:net", "node:tls", "node:dgram"]) {
   const original = await import(name), denied = { request: deny, get: deny, connect: deny, createConnection: deny, createSocket: deny, createServer: deny };

@@ -120,7 +120,10 @@ export function checkMcpPublic191(repoRoot = resolve(import.meta.dir, "..")) {
 export function checkMcpPublic1100(repoRoot = resolve(import.meta.dir, "..")) {
   return checkMcpPublic(repoRoot, "1.10.0", "23b38e60d3506a7fefc2b31db65e680f4d7a8350");
 }
+export function checkMcpPublic1110(repoRoot = resolve(import.meta.dir, "..")) {
+  return checkMcpPublic(repoRoot, "1.11.0", "968e93846beaa5c881d32ed95dd8b7be072e323f");
+}
 if (import.meta.main) {
-  const check = process.argv.includes('--release=1.10.0') ? checkMcpPublic1100 : process.argv.includes('--release=1.9.1') ? checkMcpPublic191 : process.argv.includes('--release=1.9.0') ? checkMcpPublic190 : process.argv.includes('--release=1.8.0') ? checkMcpPublic180 : process.argv.includes('--release=1.7.0') ? checkMcpPublic170 : process.argv.includes('--release=1.6.1') ? checkMcpPublic161 : checkMcpPublic160;
+  const check = process.argv.includes('--release=1.11.0') ? checkMcpPublic1110 : process.argv.includes('--release=1.10.0') ? checkMcpPublic1100 : process.argv.includes('--release=1.9.1') ? checkMcpPublic191 : process.argv.includes('--release=1.9.0') ? checkMcpPublic190 : process.argv.includes('--release=1.8.0') ? checkMcpPublic180 : process.argv.includes('--release=1.7.0') ? checkMcpPublic170 : process.argv.includes('--release=1.6.1') ? checkMcpPublic161 : checkMcpPublic160;
   console.log(JSON.stringify(check(), null, 2));
 }

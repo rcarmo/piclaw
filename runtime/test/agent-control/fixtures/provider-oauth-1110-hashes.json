@@ -1,0 +1,20 @@
+{
+  "package": "@earendil-works/pi-ai",
+  "version": "1.11.0",
+  "source": "current frozen admitted package; metadata is not login execution",
+  "files": {
+    "auth/oauth/meta.js": "ac46ea86a9eda96c8cb528cb5c89c97cbdd7b1b4e771290d8db23bd641e226d0",
+    "auth/oauth/xai.js": "d34783560dc2ac75d6e717b248136eb75a902fbd53b3e56fb9f2ec50c6c793d7",
+    "auth/oauth/radius.js": "5a92be90405f780f13553443868cb3afde501aefae585efdbe25ac6cff19e3a3",
+    "auth/oauth/callback-server.js": "18ec5666d9897fb68b7dcdffe74a8e99c3efad5ff8754fb76c1ce7b168dd6e9d",
+    "auth/oauth/device-code.js": "8f197cc9af67be64b82939573d719d1b55388f96f2e53cb8c47f9618fc1297eb",
+    "auth/oauth/pkce.js": "d54668654e89d6fe6994a09a7f9399e732a411fcb31c99eb8b5e60349763708c",
+    "auth/oauth/trusted-url.js": "d9b646305f2ae986eb1743841e80a0461ce71b5b273d8a2d3322c03bd088b7c2",
+    "auth/oauth/load.js": "7cf97378bdc83a888e69e467c932626760d28a08794a0b8dd1e8dfa81771fda4",
+    "auth/helpers.js": "ef25e39c7894d9e385261336eff91e740c2daad0e4cd04a053bff11f6972271f",
+    "providers/meta.js": "f0ba7b97a407336f30cfb230c4c32bece9e0fd23b0ebdbdae11503374e5ab44c",
+    "providers/xai.js": "e5d69e97c788ce044f6c225fb38c04ec5b04defa639c02abfb022b466a90b9e9",
+    "providers/radius.js": "ab00f27a9bc48a0b51be77e5680cafd199a47791e649d75ecf14745d1df86bd8",
+    "providers/radius-config.js": "dd0b999782d5ae3aa5706df41002e9cf0d806ac1febaa6f3df7a9e83bc88c009"
+  }
+}
