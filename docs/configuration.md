@@ -459,7 +459,7 @@ Example tool payload:
 
 Each remote operation uses a bounded OpenSSH command. Relative paths start in the configured remote directory. `find` needs `fd` or `fdfind` on the remote host; `grep` needs `rg`. Commands do not share shell variables or inherit the local environment. A remote failure never falls back to local execution. Cancelling an operation stops the local SSH client; it cannot guarantee that a remote command already sent has stopped.
 
-The next turn starts locally. `ssh get` can still describe the saved profile; use `ssh set` again to reconnect. The native runtime does not activate profiles from legacy SSH extensions or `PICLAW_SSH_TARGET`.
+The next turn starts locally. `ssh get` can still describe the saved profile; use `ssh set` again to reconnect. Native sessions do not use legacy SSH profiles, `PICLAW_SSH_TARGET` or `PICLAW_SSH_PORT`.
 
 ### Assistant name and avatar
 
