@@ -35,7 +35,7 @@ export function createHostBuiltinTools(options: {
 }) {
   // Capture the approved callback, not a mutable caller-owned options object.
   // Its closure still observes live owner/lifetime state on every effect.
-  const { cwd, shellPath, signal: lifetime } = options;
+  const { cwd, shellPath, signal: lifetime, connectSsh } = options;
   const assertAuthority = options.authority.assertAllowed.bind(options.authority);
   const names = [...(options.names ?? ["read", "bash", "edit", "write", "find", "ls", "grep"])];
   type Definition = ToolDefinition<TSchema, JsonValue>;
@@ -121,7 +121,7 @@ export function createHostBuiltinTools(options: {
   };
   return names.map(name => {
     if (name === 'bash' || name === 'local_bash') return createHostBashTool({ cwd, shellPath, name,
-      connectSsh: name === 'bash' ? options.connectSsh : undefined,
+      connectSsh: name === 'bash' ? connectSsh : undefined,
       authority: { assertAllowed: assertAuthority }, captureSourceGuard: options.captureSourceGuard });
     const schema = build(name, assertAuthority);
     return createHostTool(schema, {
@@ -138,10 +138,11 @@ export function createHostBuiltinTools(options: {
         const sourceGuard = options.captureSourceGuard ? await options.captureSourceGuard(call) : undefined;
         const assert = () => { call.assertAllowed(); sourceGuard?.(); signal?.throwIfAborted(); };
         assert();
-        const remote = await options.connectSsh?.(sourceGuard, call, assert, signal);
-        // These SDK builtins use their captured cwd without an extension context.
+        const remote = connectSsh ? await connectSsh(sourceGuard, call, assert, signal) : undefined;
+        // Recheck after asynchronous routing. Without a router, keep the
+        // original local admission sequence and let the effect port recheck.
         try {
-          assert();
+          if (connectSsh) assert();
           const tool = remote ? createHostSshFileTool(name, cwd, remote, track) as unknown as Definition
             : build(name, assert, signal, track);
           const result = await tool.execute(call.toolCallId, args, signal, call.onUpdate, undefined as never);
