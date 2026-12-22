@@ -229,6 +229,12 @@ export class ManagedCdpBrowserDesktop {
     this.containerRuntime = options.containerRuntime ?? detectContainerRuntime;
   }
 
+  currentBrowser(): { port: number; identity: object } | null {
+    const active = this.active;
+    return active && !this.disposed && this.processes.length && this.processes.every(({ child }) => child.exitCode === null && !child.killed)
+      ? { port: active.cdpPort, identity: active } : null;
+  }
+
   async prepare(): Promise<ManagedCdpBrowserPrepareResult> {
     if (this.disposed) return this.failure("Managed CDP browser view is shutting down.", []);
     if (this.active && this.processes.every(({ child }) => child.exitCode === null && !child.killed)) {

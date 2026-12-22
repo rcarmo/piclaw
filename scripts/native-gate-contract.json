@@ -162,6 +162,7 @@
     "native-ui-projection.test.ts",
     "native-view-close.test.ts",
     "native-web-queue-contract.test.ts",
+    "native-workspace-tools.test.ts",
     "newcodex-default-factory.test.ts",
     "newregrets-enabled-default-factory.test.ts",
     "offline-maintenance-default-factory.test.ts",

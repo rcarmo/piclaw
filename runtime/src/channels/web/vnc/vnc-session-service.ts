@@ -57,7 +57,7 @@ export interface VncSessionServiceOptions {
   /** Optional socket factory override for tests or custom transports. */
   createSocket?: (target: VncTargetRecord) => Socket;
   /** Optional managed CDP browser desktop override for tests. */
-  managedCdpBrowserDesktop?: Pick<ManagedCdpBrowserDesktop, "prepare" | "shutdown">;
+  managedCdpBrowserDesktop?: Pick<ManagedCdpBrowserDesktop, "prepare" | "shutdown"> & Partial<Pick<ManagedCdpBrowserDesktop, "currentBrowser">>;
   /** Managed CDP browser desktop construction overrides. */
   managedCdpBrowserDesktopOptions?: ManagedCdpBrowserDesktopOptions;
 }
@@ -211,7 +211,7 @@ export class VncSessionService {
   private readonly connectTimeoutMs: number;
   private readonly handoffTtlMs: number;
   private readonly bridge: WebSocketTcpBridge<VncSocketData, VncTargetRecord>;
-  private readonly managedCdpBrowserDesktop: Pick<ManagedCdpBrowserDesktop, "prepare" | "shutdown">;
+  private readonly managedCdpBrowserDesktop: Pick<ManagedCdpBrowserDesktop, "prepare" | "shutdown"> & Partial<Pick<ManagedCdpBrowserDesktop, "currentBrowser">>;
   private managedCdpBrowserTarget: VncTargetRecord | null = null;
 
   /**
@@ -358,6 +358,8 @@ export class VncSessionService {
    * @param targetRef Target id or direct host:port reference.
    * @returns The normalized target record when allowed and valid, otherwise null.
    */
+  currentManagedBrowser() { return this.managedCdpBrowserDesktop.currentBrowser?.() ?? null; }
+
   resolveTargetReference(targetRef: string): VncTargetRecord | null {
     const allowlisted = this.getTarget(targetRef);
     if (allowlisted) return allowlisted;

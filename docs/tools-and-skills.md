@@ -235,12 +235,16 @@ Image-editing example:
   - `add` (insert a row, optionally attaching media)
   - `post` (store + broadcast a message with structured presentation blocks; use `send_a2ui` for forms)
   - `delete` (thread-cascade delete, optional `dry_run`, optional `force`)
-- `search_workspace` — full‑text search across configured workspace FTS roots (notes + skills by default, with aggressive cleanup and size limits)
-- `refresh_workspace_index` — rebuild workspace FTS indexing for the configured roots (the same index state surfaced in the workspace explorer status chip)
+- `search_workspace` — full-text search across the configured workspace roots (notes and skills by default).
+- `memory_query` and `memory_get` — search indexed Markdown notes and retrieve exact, source-verified citations. An empty or partial result does not prove absence.
+- `provider_quota` — inspect credential-bound provider limits. `refresh: true` requests the shared usage warmer.
+- `chat_project` — get, set, clear or inherit the current chat repository for numeric issue links.
+- `cdp_browser` — list, open, navigate, inspect, click and screenshot tabs in the running Classic-managed Browser pane. Open the pane first and use its exact tab IDs. Arbitrary JavaScript and other browser profiles are unavailable.
+- `refresh_workspace_index` — queue a rebuild of workspace search for the configured roots. The workspace explorer shows progress.
 - `list_models` — list authenticated, Pi-scoped models allowed by Settings → Models → Enabled models
 - `set_model` — inspect current model/thinking with `{}`, or set `model`, `thinking_level`, or both for the next request
 - `keychain` — [list local credential references and eligible shell variables](keychain.md#agent-tool); use Settings → Keychain to manage secrets
-- `env` — get, set, or clear persistent workspace-scoped environment variables (managed block in `/workspace/.env.sh`, with immediate `process.env` updates for later tool calls; `set` also accepts `$NAME`/`${NAME}` copies)
+- `env` — list names, set literal non-secret values or clear workspace environment overrides in Settings. It neither returns nor copies ambient values. Use Keychain for secrets.
 - `scheduled_tasks` — create, list, inspect, pause, resume, mute or delete tasks in the current single-user session. Use `include_run_logs` with `get` for recent runs. Cron accepts an IANA `timezone` and saves the server zone if omitted.
 - `schedule_task` — compatibility alias for `scheduled_tasks` with `action: "create"`.
 The legacy `introspect_sql` executor is retired. Native conversations do not register arbitrary SQL execution; use the existing authorised `messages` query surface.
@@ -251,7 +255,7 @@ The legacy `introspect_sql` executor is retired. Native conversations do not reg
 - `send_dashboard_widget` — post an interactive widget with agent-authored HTML to the web timeline (opens in floating pane with piclawWidget bridge; vendored libs: Three.js, ECharts, D3). See [vendored-widget-libraries.md](vendored-widget-libraries.md) for API reference.
 
   ![ECharts treemap widget example](echarts-treemap-widget.png)
-- `open_workspace_file` — ask the active web UI to open a workspace file in an editor tab or popout window; popout requests are blocked on small viewports so the agent does not force unusable layouts
+- `open_workspace_file` — open an existing workspace file in a Classic editor or viewer tab. Files outside the workspace and popout requests are refused.
 - `image_help` — native image operation index, focused parameter help and reusable recipes. It does not open or modify image files.
 - `image_process` — workspace image inspection and editing for JPEG, PNG, WebP, GIF, TIFF, AVIF and SVG input. Use `image_help` for the supported operations and recipes, including transparency, overlays and GIF workflows. Output defaults to a new path beside the input. File replacement requires `overwrite: true`. SVG text uses bundled fonts; results do not depend on host-installed fonts.
 - `exec_batch` — run multiple shell commands and return concise summaries for each
