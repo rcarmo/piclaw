@@ -191,6 +191,8 @@ expectTrue(!compiledLinuxRaw.includes("release:build-portable --experimental-aot
   "Compiled Linux qualification must not use the legacy AOT packaging path.");
 expectTrue(compiledLinux.jobs?.compile?.steps?.some((step: Workflow) => step.run?.includes("core-addons.lock.json")),
   "Compiled Linux qualification must assert that the pinned core add-on seed is in the AOT archive.");
+expectTrue(compiledLinux.jobs?.compile?.steps?.some((step: Workflow) => step.run?.includes("compiled-core-no-avx.sh")),
+  "Compiled Linux qualification must run the full installed baseline verifier without AVX.");
 
 const publish = workflow("publish.yml");
 checkPublishSmokeGate(publish);
@@ -210,7 +212,12 @@ expectTrue(aotJob?.steps?.some((step: Workflow) => step.run?.includes("--install
   "Published baseline AOT must qualify installed add-on lifecycle before upload.");
 expectTrue(aotJob?.steps?.some((step: Workflow) => step.run?.includes("--verify-compiled-install")),
   "Published AOT must verify its companion and installed identity before upload.");
-const archiveVerification = aotJob?.steps?.find((step: Workflow) => step.name === "Verify archive, manifest and installed identity")?.run ?? "";
+const aotSteps = aotJob?.steps ?? [];
+const noAvxIndex = aotSteps.findIndex((step: Workflow) => step.run?.includes("compiled-core-no-avx.sh"));
+expectTrue(noAvxIndex >= 0 && aotSteps[noAvxIndex].if === "matrix.target == 'linux-x64-baseline'" &&
+    noAvxIndex < aotSteps.findIndex((step: Workflow) => step.name === "Upload AOT archive"),
+  "Publish must run the full installed baseline verifier without AVX before uploading the archive.");
+const archiveVerification = aotSteps.find((step: Workflow) => step.name === "Verify archive, manifest and installed identity")?.run ?? "";
 expectTrue(archiveVerification.includes('archive_win=$(cygpath -w "$archive")') &&
     archiveVerification.includes('destination_win=$(cygpath -w "$PWD")') &&
     archiveVerification.includes("Expand-Archive -LiteralPath") &&

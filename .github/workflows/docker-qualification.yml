@@ -26,6 +26,7 @@ on:
       - 'release/core-addons.lock.json'
       - 'release/core-addons/**'
       - 'runtime/src/runtime/workspace-bootstrap-entries.ts'
+      - 'runtime/src/utils/raster-codec*'
       - 'runtime/scripts/validate-supervisor-config.ts'
       - 'runtime/test/runtime/entrypoint-supervisor-validation.test.ts'
       - 'runtime/test/runtime/pi-cli-docker.test.ts'
