@@ -224,6 +224,8 @@ export class WebChannel implements WebChannelLike {
     return interaction;
   }
 
+  currentManagedBrowser() { return this._vncService?.currentManagedBrowser() ?? null; }
+
   requestWorkspaceFileOpen(chatJid: string, path: string, label: string): Promise<unknown> {
     return this.uiBridge.openWorkspaceFile(chatJid, path, label);
   }

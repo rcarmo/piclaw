@@ -19,7 +19,7 @@ export interface RuntimeBackend {
   readonly sessionOptions: Readonly<Pick<AgentPoolOptions, "getDurableSession" | "createDurableRootSession" | "forkDurableSession" | "purgeArchivedSession" | "prepareInterruptedScheduledHarness" | "dispatchScheduledAgent" | "dispatchSidePrompt" | "dispatchHostCommand" | "dispatchDreamOperation">>;
   readonly bind: (options: Pick<WebChannelOpts, "queue" | "agentPool">) => Readonly<WebChannelOpts>;
   /** Attach the actual constructed channel, never a global channel lookup. */
-  attachChannel?(channel: NativeTurnViewChannel & { resumePendingChats?(chatJid?: string): void; requestWorkspaceFileOpen?(chatJid: string, path: string, label: string): Promise<unknown> }, origin?: "cold-start"): void;
+  attachChannel?(channel: NativeTurnViewChannel & { resumePendingChats?(chatJid?: string): void; requestWorkspaceFileOpen?(chatJid: string, path: string, label: string): Promise<unknown>; currentManagedBrowser?(): { port: number; identity: object } | null }, origin?: "cold-start"): void;
   /** Wake queue-owned observers before queue join; do not dispose storage yet. */
   stop(): void;
   /** Close the borrowed scope after queue join, never the application's global owner. */

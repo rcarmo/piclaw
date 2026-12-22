@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "sourceParent": "061292c8ad59eff503f963bb4998d0b97dab8796",
+  "baseManifest": "docs/development/receipts/expense-final-retention-1875.json",
+  "baseManifestSha256": "9fb13a721eddd67160bb9e0df21265414f19fb936304c6c1cd9c3f1d47757aac",
+  "previousOverlay": "docs/development/receipts/native-ssh-retention-overlay.json",
+  "previousOverlaySha256": "efa7060578ca37b102d9d6274489afb15b781c71df2463a362cac785b67017d6",
+  "scope": "Restore the nine workspace tools with native source checks and no legacy session.",
+  "rows": [
+    {
+      "path": "docs/tools-and-skills.md",
+      "beforeSha256": "40afff2fd379f1d566c0ba6033cc0a3047132a9da6a19fdf7f1082bffe420f01",
+      "afterSha256": "c750417af53f5bf648e3b1a76a1a1c03c0e35ff4f021286250c5ac50c25b8810",
+      "purpose": "Describe the nine restored Durable tools and their supported use in Classic."
+    },
+    {
+      "path": "runtime/durable-engine/src/default-application-runtime.ts",
+      "beforeSha256": "57fbf062c1ca4b37127c388d601ebc48fe824211cfd1f8f0eefa926068e706af",
+      "afterSha256": "92acaed74fe444a5b116bafdd0fdb008393d8fb9b3a0e0494f7a024b51443ab5",
+      "purpose": "Register the nine workspace tools under existing foreground input and channel ownership."
+    }
+  ]
+}

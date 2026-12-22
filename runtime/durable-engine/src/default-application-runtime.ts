@@ -91,6 +91,7 @@ import { createHostA2uiRendererTool } from './host-a2ui-renderer-tool.js';
 import { RendererRpcBroker } from '../../src/channels/web/a2ui/renderer-rpc.js';
 import { createHostAutoresearch, type AutoresearchNativeExports } from "./host-autoresearch-tool.js";
 import { createHostBuiltinTools } from "./host-builtins.js";
+import { createHostWorkspaceTools } from "./host-workspace-tools.js";
 import { createHostBashTool } from './host-bash.js';
 import { createHostSshTool, HostSshDoc } from './host-ssh-tool.js';
 import { connectHostSsh } from './host-ssh-transport.js';
@@ -421,6 +422,7 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
     lifecycle: { resources_discover: () => ({ skillPaths: regrets.skillPaths }) },
     commands: { regrets: regretsCommand } }) : undefined;
   let workspaceFileOpener: WorkspaceFileOpener | undefined;
+  let managedBrowser: (() => { port: number; identity: object } | null) | undefined;
   let widgetPublisher: WidgetPublisher | undefined;
   let terminalBroadcast: ((type: string, data: Record<string, unknown>) => void) | undefined;
   let firstUnannouncedNativeAnswer = Number.MAX_SAFE_INTEGER;
@@ -1277,6 +1279,11 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
     return () => { source(); if (readAccessConfig().mode !== "single-user") throw Error("Host fetch permission denied"); };
   } }));
 
+  tools.push(...createHostWorkspaceTools({ root, runtime, cwd: WORKSPACE_DIR, models: host.modelRuntime,
+    assertOwner() { assert(); lifetime.signal.throwIfAborted(); },
+    opener: () => workspaceFileOpener, browser: () => managedBrowser?.() ?? null,
+  }));
+
   if (restic) tools.push(createHostResticTool(restic.addon, { root, runtime,
     assertOwner() { assert(); lifetime.signal.throwIfAborted(); restic.assertCurrent(); } }));
   const notifyGoal = (chatJid: string, source: "tool" | "api" | "command" | "runtime", action: string) => {
@@ -2057,6 +2064,7 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
       liveChannel = channel;
       for (const target of bundle.sessionTargets.list()) ensureLiveWatch(target.chatJid);
       workspaceFileOpener = channel.requestWorkspaceFileOpen?.bind(channel);
+      managedBrowser = channel.currentManagedBrowser?.bind(channel);
       widgetPublisher = (chatJid, key, content, options) => {
         assert(); lifetime.signal.throwIfAborted();
         broadcast("extension_ui_widget", { chat_jid: chatJid, key, content, options });
@@ -2069,7 +2077,7 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
       stopLiveViews();
       bundle.bindInputProjection(undefined);
       terminalBroadcast = undefined; pendingTerminalEvents.clear(); publishedTerminalEvents.clear();
-      widgetPublisher = undefined; workspaceFileOpener = undefined;
+      widgetPublisher = undefined; workspaceFileOpener = undefined; managedBrowser = undefined;
       // Stop producers/observers, not execution dependencies. Aborting the model
       // bridge while the SDK can still commit would manufacture model_error and
       // consume the accepted input instead of preserving its request checkpoint.
@@ -2078,7 +2086,7 @@ export async function createDefaultApplicationRuntime(owner: RuntimeLockHandle, 
       return closing ??= (async () => {
       autoresearchHost?.dispose();
       bundle.bindInputProjection(undefined);
-      widgetPublisher = undefined; workspaceFileOpener = undefined;
+      widgetPublisher = undefined; workspaceFileOpener = undefined; managedBrowser = undefined;
       bundle.stop();
       // Finish/stop display handshakes while their SDK reader still exists.
       // Admission is already sealed; neither watch nor delivery may restart it.

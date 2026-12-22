@@ -226,16 +226,25 @@ export async function getTargets(port: number, signal?: MaybeAbortSignal): Promi
   return targets.filter((target) => target.type === "page");
 }
 
-export async function connectToTab(port: number, match?: string, signal?: MaybeAbortSignal): Promise<{ ws: WebSocket; target: any }> {
-  const pages = await getTargets(port, signal);
+export async function connectToTab(port: number, match?: string, signal?: MaybeAbortSignal,
+  scope?: { tabId: string; check(): void; list(): Promise<any[]> }): Promise<{ ws: WebSocket; target: any }> {
+  scope?.check();
+  const pages = await (scope ? scope.list() : getTargets(port, signal));
   throwIfAborted(signal);
-  const target = match
+  const target = scope ? pages.find(page => page.id === scope.tabId) : match
     ? pages.find((page) => page.url?.includes(match) || page.title?.toLowerCase().includes(match.toLowerCase()))
     : pages[0];
+  if (!target && scope) throw Error("Managed tab is unavailable");
   if (!target) throw new Error(`No tab matching "${match}". Available: ${pages.map((page) => page.title).join(", ")}`);
 
+  let endpoint = target.webSocketDebuggerUrl;
+  if (scope) {
+    if (!/^[a-zA-Z0-9_-]+$/.test(scope.tabId)) throw Error('Invalid managed tab ID');
+    scope.check();
+    endpoint = `ws://127.0.0.1:${port}/devtools/page/${scope.tabId}`;
+  }
   const ws = await new Promise<WebSocket>((resolve, reject) => {
-    const socket = new WebSocket(target.webSocketDebuggerUrl);
+    const socket = new WebSocket(endpoint);
     let settled = false;
     const finishReject = (error: Error) => {
       if (settled) return;
@@ -266,8 +275,9 @@ export async function withConnectedTab<T>(
   match: string | undefined,
   run: (ws: WebSocket, target: any) => Promise<T>,
   signal?: MaybeAbortSignal,
+  scope?: { tabId: string; check(): void; list(): Promise<any[]> },
 ): Promise<T> {
-  const { ws, target } = await connectToTab(port, match, signal);
+  const { ws, target } = await connectToTab(port, match, signal, scope);
   try {
     return await run(ws, target);
   } finally {
@@ -410,7 +420,7 @@ export async function printToPdf(options: PrintToPdfOptions): Promise<{ file: st
   } finally {
     if (createdTargetId) {
       await runCdpCleanup(
-        () => closeTab(port, createdTargetId, signal),
+        () => closeTab(port, createdTargetId!, signal),
         { port, targetId: createdTargetId },
       );
     }

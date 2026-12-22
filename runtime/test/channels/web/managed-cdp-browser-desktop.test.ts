@@ -111,8 +111,12 @@ describe("ManagedCdpBrowserDesktop", () => {
         },
       });
 
+      expect(service.currentBrowser()).toBeNull();
       const [first, concurrent] = await Promise.all([service.prepare(), service.prepare()]);
+      const published = service.currentBrowser();
       const reused = await service.prepare();
+      expect(published?.port).toBe(9224);
+      expect(service.currentBrowser()?.identity).toBe(published?.identity);
       expect(first).toMatchObject({
         ok: true,
         target: { id: MANAGED_CDP_VNC_TARGET_ID, host: "127.0.0.1", port: 5901, readOnly: false },
@@ -137,8 +141,11 @@ describe("ManagedCdpBrowserDesktop", () => {
       expect(calls.every((call) => call.env.XAUTHORITY?.includes(".piclaw/browser/Xauthority-90"))).toBe(true);
       expect(authority).toEqual([{ path: join(root, ".piclaw", "browser", "Xauthority-90"), display: 90 }]);
 
+      children[2]!.exitCode = 1;
+      expect(service.currentBrowser()).toBeNull();
       service.shutdown();
-      expect(children.every((child) => child.killed)).toBe(true);
+      expect(service.currentBrowser()).toBeNull();
+      expect(children.slice(0, 2).every((child) => child.killed)).toBe(true);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

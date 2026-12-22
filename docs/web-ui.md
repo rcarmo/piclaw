@@ -173,8 +173,9 @@ Configuration details live in [configuration.md](configuration.md).
 - **`image_help` and `image_process`** — discover and run workspace image operations,
   including resize, crop, conversion, metadata inspection, text and overlays,
   SVG rasterisation, and GIF assembly and frame extraction
-- **`cdp_browser`** — Chromium/Edge/Chrome automation via CDP for navigation,
-  DOM clicking, JS evaluation, and screenshots
+- **`cdp_browser`** — list, open, navigate, inspect, click and screenshot tabs in
+  the running Classic-managed Browser pane. The tool does not attach to personal
+  browser profiles or execute arbitrary JavaScript.
 - **`mcp` via `pi-mcp-adapter`** — token-efficient MCP access through
   shared `.mcp.json` plus optional Pi-specific `.pi/mcp.json` overrides
 - **Remote Peer add-on** — optional paired-instance messaging and mediated work through generic core add-on transport APIs

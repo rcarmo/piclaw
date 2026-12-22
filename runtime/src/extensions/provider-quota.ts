@@ -126,78 +126,9 @@ export function createProviderQuotaExtension(options: { modelRuntime?: UsageRunt
       description: "Read credential-bound cached quota/usage for the current or selected provider. Authentication resolution and cache/refresh waits are bounded (up to 5 seconds each) and cancellable. refresh=true requests the existing shared usage warmer, which may reuse fresh cache or in-flight work; it does not force a network fetch. Never changes provider configuration.",
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
       promptSnippet: "provider_quota: inspect cached provider quota; set refresh=true only when a bounded wait for the shared provider usage warmer is needed.",
-      parameters: Type.Object({
-        provider: Type.Optional(Type.String({ description: "Provider ID; defaults to the current model provider." })),
-        refresh: Type.Optional(Type.Boolean({ description: "Request the existing shared usage warmer and wait briefly; fresh cache or in-flight work may be reused, not a forced network fetch. Default false reads credential-bound cache only (authentication may still be resolved)." })),
-      }),
+      parameters: ProviderQuotaSchema,
       async execute(_id, params, signal, _update, ctx) {
-        const provider = typeof params.provider === "string" ? params.provider.trim() : ctx.model?.provider?.trim();
-        if (!provider) return result(`No model/provider is selected. Supported providers: ${SUPPORTED_PROVIDER_QUOTA_IDS.join(", ")}.`, {
-          ok: false, reason: "no_model", provider: null, supported_providers: SUPPORTED_PROVIDER_QUOTA_IDS,
-        });
-        if (!(SUPPORTED_PROVIDER_QUOTA_IDS as readonly string[]).includes(provider)) return result(`Provider "${provider}" is unsupported for quota reporting. Supported providers: ${SUPPORTED_PROVIDER_QUOTA_IDS.join(", ")}.`, {
-          ok: false, reason: "unsupported_provider", provider, supported_providers: SUPPORTED_PROVIDER_QUOTA_IDS,
-        });
-        const runtime = (ctx as typeof ctx & { modelRuntime?: UsageRuntime }).modelRuntime ?? options.modelRuntime;
-        if (!runtime) return result(`Provider quota for ${provider} is unavailable because no model runtime is present.`, {
-          ok: false, reason: "no_model_runtime", provider, supported_providers: SUPPORTED_PROVIDER_QUOTA_IDS,
-        });
-
-        const refreshRequested = params.refresh === true;
-        let waitOutcome: WaitOutcome | "not_requested" = refreshRequested ? "cancelled" : "not_requested";
-        let cacheOutcome: WaitOutcome | "not_requested" = "not_requested";
-        let refreshStarted = false;
-        const reply = (text: string, details: Record<string, unknown>) => result([
-          text,
-          `Refresh requested: ${display(refreshRequested)}.`,
-          `Shared warmer started: ${display(refreshStarted)}.`,
-          `Refresh wait: ${waitOutcome}.`,
-          `Credential-bound cache wait: ${cacheOutcome}.`,
-          `Supported providers: ${SUPPORTED_PROVIDER_QUOTA_IDS.join(", ")}.`,
-        ].join("\n"), {
-          ...details, provider, refresh_requested: refreshRequested, refresh_started: refreshStarted,
-          refresh_wait: waitOutcome, cache_wait: cacheOutcome, supported_providers: SUPPORTED_PROVIDER_QUOTA_IDS,
-        });
-        const cancelled = () => reply(refreshStarted
-          ? "Provider quota lookup cancelled. The shared warmer and authentication lookup have no abort support; already-started work may continue. No further quota work was started."
-          : "Provider quota lookup cancelled. No shared warmer was started; any already-started authentication lookup may continue.",
-          { ok: false, reason: "cancelled" });
-        if (signal?.aborted) return cancelled();
-        if (refreshRequested) {
-          const warmed = await boundedWait(() => {
-            refreshStarted = true;
-            return dependencies.warm(runtime, provider);
-          }, signal, dependencies.refreshWaitMs, provider, "refresh");
-          waitOutcome = warmed.outcome;
-          if (waitOutcome === "cancelled") return cancelled();
-        }
-        const cached = await boundedWait(() => dependencies.peek(runtime, provider, { allowStale: true }), signal, dependencies.cacheWaitMs, provider, "cache");
-        cacheOutcome = cached.outcome;
-        if (cached.outcome === "cancelled") return cancelled();
-        if (cached.outcome === "timed_out") return reply(`Credential-bound quota cache/authentication lookup for ${provider} timed out. No unverified cached quota is returned; already-started work may continue.`, {
-          ok: false, reason: "cache_wait_timed_out",
-        });
-        if (cached.outcome === "failed") return reply(`Unable to read credential-bound cached quota data for ${provider}. Authentication or cache lookup failed; no internal error or credential details are exposed.`, {
-          ok: false, reason: "auth_or_cache_error",
-        });
-        // Cancellation can occur between completed operations; do not return account data then.
-        if (signal?.aborted) return cancelled();
-        const refreshNote = !refreshRequested ? null : [
-          "Refresh requests the existing shared usage warmer; fresh cache or in-flight work may be reused. It does not force a network fetch.",
-          waitOutcome === "timed_out"
-            ? "Refresh wait timed out. The shared warmer has no abort support; already-started work may still update its cache. Showing credential-bound cached data when available."
-            : waitOutcome === "failed" ? "The shared warmer failed. Showing credential-bound cached data when available." : "The shared warmer wait completed.",
-        ].join("\n");
-        if (cached.value === null) {
-          const base = refreshRequested
-            ? "No credential-bound quota data is cached after the bounded shared-warmer wait. Credentials may be unavailable, authentication may have failed, or the quota request may have failed."
-            : "No credential-bound cached quota data is available. No quota API refresh was requested; retry with refresh=true to request the shared usage warmer.";
-          return reply(`${base}${refreshNote ? `\n${refreshNote}` : ""}`, {
-            ok: false, reason: refreshRequested ? "no_data_after_refresh" : "no_cached_data",
-          });
-        }
-        const snapshot = ageSnapshot(cached.value);
-        return reply(formatSnapshot(snapshot, refreshNote), { ok: snapshot.availability === "available", snapshot });
+        return readProviderQuota(params, ctx.model?.provider, (ctx as typeof ctx & { modelRuntime?: UsageRuntime }).modelRuntime ?? options.modelRuntime, signal, dependencies);
       },
     });
   };
@@ -205,3 +136,77 @@ export function createProviderQuotaExtension(options: { modelRuntime?: UsageRunt
 
 /** Default factory; parent integrations should use createProviderQuotaExtension({ modelRuntime }). */
 export const providerQuota: ExtensionFactory = createProviderQuotaExtension();
+
+export const ProviderQuotaSchema = Type.Object({
+  provider: Type.Optional(Type.String({ description: "Provider ID; defaults to the current model provider." })),
+  refresh: Type.Optional(Type.Boolean({ description: "Request the existing shared usage warmer and wait briefly; fresh cache or in-flight work may be reused, not a forced network fetch. Default false reads credential-bound cache only (authentication may still be resolved)." })),
+});
+
+export async function readProviderQuota(params: { provider?: string; refresh?: boolean }, defaultProvider: string | undefined, runtime: UsageRuntime | undefined, signal?: AbortSignal, dependencies = DEFAULT_DEPS, assert: () => void = () => {}) {
+  const provider = typeof params.provider === "string" ? params.provider.trim() : defaultProvider?.trim();
+  if (!provider) return result(`No model/provider is selected. Supported providers: ${SUPPORTED_PROVIDER_QUOTA_IDS.join(", ")}.`, {
+    ok: false, reason: "no_model", provider: null, supported_providers: SUPPORTED_PROVIDER_QUOTA_IDS,
+  });
+  if (!(SUPPORTED_PROVIDER_QUOTA_IDS as readonly string[]).includes(provider)) return result(`Provider "${provider}" is unsupported for quota reporting. Supported providers: ${SUPPORTED_PROVIDER_QUOTA_IDS.join(", ")}.`, {
+    ok: false, reason: "unsupported_provider", provider, supported_providers: SUPPORTED_PROVIDER_QUOTA_IDS,
+  });
+  if (!runtime) return result(`Provider quota for ${provider} is unavailable because no model runtime is present.`, {
+    ok: false, reason: "no_model_runtime", provider, supported_providers: SUPPORTED_PROVIDER_QUOTA_IDS,
+  });
+
+  const refreshRequested = params.refresh === true;
+  let waitOutcome: WaitOutcome | "not_requested" = refreshRequested ? "cancelled" : "not_requested";
+  let cacheOutcome: WaitOutcome | "not_requested" = "not_requested";
+  let refreshStarted = false;
+  const reply = (text: string, details: Record<string, unknown>) => result([
+    text,
+    `Refresh requested: ${display(refreshRequested)}.`,
+    `Shared warmer started: ${display(refreshStarted)}.`,
+    `Refresh wait: ${waitOutcome}.`,
+    `Credential-bound cache wait: ${cacheOutcome}.`,
+    `Supported providers: ${SUPPORTED_PROVIDER_QUOTA_IDS.join(", ")}.`,
+  ].join("\n"), {
+    ...details, provider, refresh_requested: refreshRequested, refresh_started: refreshStarted,
+    refresh_wait: waitOutcome, cache_wait: cacheOutcome, supported_providers: SUPPORTED_PROVIDER_QUOTA_IDS,
+  });
+  const cancelled = () => reply(refreshStarted
+    ? "Provider quota lookup cancelled. The shared warmer and authentication lookup have no abort support; already-started work may continue. No further quota work was started."
+    : "Provider quota lookup cancelled. No shared warmer was started; any already-started authentication lookup may continue.",
+    { ok: false, reason: "cancelled" });
+  if (signal?.aborted) return cancelled();
+  if (refreshRequested) {
+    const warmed = await boundedWait(() => {
+      assert(); refreshStarted = true;
+      return dependencies.warm(runtime, provider);
+    }, signal, dependencies.refreshWaitMs, provider, "refresh");
+    waitOutcome = warmed.outcome;
+    if (waitOutcome === "cancelled") return cancelled();
+  }
+  const cached = await boundedWait(() => { assert(); return dependencies.peek(runtime, provider, { allowStale: true }); }, signal, dependencies.cacheWaitMs, provider, "cache");
+  cacheOutcome = cached.outcome;
+  if (cached.outcome === "cancelled") return cancelled();
+  if (cached.outcome === "timed_out") return reply(`Credential-bound quota cache/authentication lookup for ${provider} timed out. No unverified cached quota is returned; already-started work may continue.`, {
+    ok: false, reason: "cache_wait_timed_out",
+  });
+  if (cached.outcome === "failed") return reply(`Unable to read credential-bound cached quota data for ${provider}. Authentication or cache lookup failed; no internal error or credential details are exposed.`, {
+    ok: false, reason: "auth_or_cache_error",
+  });
+  // Cancellation can occur between completed operations; do not return account data then.
+  if (signal?.aborted) return cancelled();
+  const refreshNote = !refreshRequested ? null : [
+    "Refresh requests the existing shared usage warmer; fresh cache or in-flight work may be reused. It does not force a network fetch.",
+    waitOutcome === "timed_out"
+      ? "Refresh wait timed out. The shared warmer has no abort support; already-started work may still update its cache. Showing credential-bound cached data when available."
+      : waitOutcome === "failed" ? "The shared warmer failed. Showing credential-bound cached data when available." : "The shared warmer wait completed.",
+  ].join("\n");
+  if (cached.value === null) {
+    const base = refreshRequested
+      ? "No credential-bound quota data is cached after the bounded shared-warmer wait. Credentials may be unavailable, authentication may have failed, or the quota request may have failed."
+      : "No credential-bound cached quota data is available. No quota API refresh was requested; retry with refresh=true to request the shared usage warmer.";
+    return reply(`${base}${refreshNote ? `\n${refreshNote}` : ""}`, {
+      ok: false, reason: refreshRequested ? "no_data_after_refresh" : "no_cached_data",
+    });
+  }
+  const snapshot = ageSnapshot(cached.value);
+  return reply(formatSnapshot(snapshot, refreshNote), { ok: snapshot.availability === "available", snapshot });
+}

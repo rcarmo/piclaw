@@ -21,7 +21,7 @@ export type ScriptRoleFilter = ScriptDiscoveryRole | "all";
 
 export const SCRIPT_JDOC_MARKER = "SCRIPT_JDOC:";
 
-const ListRuntimeScriptsSchema = Type.Object({
+export const ListRuntimeScriptsSchema = Type.Object({
   query: Type.Optional(Type.String({ description: "Filter by script path/summary substring." })),
   intent: Type.Optional(Type.String({ description: "Short natural-language goal for compact script recommendations." })),
   scope: Type.Optional(Type.Union([
@@ -338,7 +338,7 @@ const RUNTIME_SCRIPTS_HINT = [
   "When a script has a workspace-relative path, prefer bun_run to execute it without a shell.",
 ].join("\n");
 
-const VISIBLE_SCRIPT_HINT = "Hint: use scope=packaged|workspace|all, role=entrypoint|module|all, and prefer bun_run for workspace-relative entrypoints.";
+const VISIBLE_SCRIPT_HINT = "Hint: use scope=packaged|workspace|all, role=entrypoint|module|all, and run the selected entrypoint with bun.";
 
 /** Extension factory that registers list_scripts. */
 export const runtimeScripts: ExtensionFactory = (pi: ExtensionAPI) => {
@@ -352,95 +352,98 @@ export const runtimeScripts: ExtensionFactory = (pi: ExtensionAPI) => {
     description: "Discover packaged skill scripts plus workspace skill/note scripts with compact summaries and bun invocation hints.",
     promptSnippet: "list_scripts: discover packaged skill or workspace scripts, then use bun_run for workspace-relative entrypoints when appropriate.",
     parameters: ListRuntimeScriptsSchema,
-    async execute(_toolCallId, params: RuntimeScriptParams): Promise<AgentToolResult<Record<string, unknown>>> {
-      const scope = params.scope ?? "packaged";
-      const role = params.role ?? "entrypoint";
-      const query = params.query?.trim().toLowerCase() || "";
-      const intent = params.intent?.trim() || "";
-      const limit = clampLimit(params.limit, 100);
-      const includeMetadata = Boolean(params.include_metadata);
-      const catalog = loadScriptCatalogEntries({ scope, role });
-      const filtered = filterCatalog(catalog, query);
-
-      if (intent) {
-        const recommendations = filtered
-          .map((entry) => scoreIntent(entry, intent))
-          .filter((entry): entry is RecommendationMatch => Boolean(entry))
-          .sort((a, b) => b.score - a.score || a.script.displayPath.localeCompare(b.script.displayPath))
-          .slice(0, Math.min(limit, 8));
-
-        if (recommendations.length === 0) {
-          return {
-            content: [{ type: "text", text: `No strong script recommendation for "${intent}".\n${VISIBLE_SCRIPT_HINT}` }],
-            details: { total: filtered.length, count: 0, intent, query: params.query?.trim() || undefined, scope, role, scripts: [] },
-          };
-        }
-
-        const lines = recommendations.map(({ script }) => `• ${script.displayPath} — ${script.summary} {${script.collection}} [${script.kind}, ${script.weight}, ${script.role}]`);
-        return {
-          content: [{ type: "text", text: `Recommended scripts for "${intent}": ${recommendations.length}.\n${VISIBLE_SCRIPT_HINT}\n${lines.join("\n")}` }],
-          details: {
-            total: filtered.length,
-            count: recommendations.length,
-            intent,
-            query: params.query?.trim() || undefined,
-            scope,
-            role,
-            scripts: recommendations.map(({ script, score, matchedTerms, matchedSources }) => ({
-              name: script.name,
-              path: script.displayPath,
-              workspace_path: script.workspacePath,
-              collection: script.collection,
-              scope: script.scope,
-              role: script.role,
-              kind: script.kind,
-              weight: script.weight,
-              summary: script.summary,
-              score,
-              matched_terms: matchedTerms,
-              matched_sources: matchedSources,
-              invocation: script.invocation,
-              ...(includeMetadata && script.metadata ? { metadata: script.metadata } : {}),
-            })),
-          },
-        };
-      }
-
-      const scripts = filtered.slice(0, limit);
-      if (scripts.length === 0) {
-        return {
-          content: [{ type: "text", text: query ? `No scripts found matching "${params.query}".\n${VISIBLE_SCRIPT_HINT}` : `No scripts found.\n${VISIBLE_SCRIPT_HINT}` }],
-          details: { total: filtered.length, count: 0, query: params.query?.trim() || undefined, scope, role, scripts: [] },
-        };
-      }
-
-      const header = query
-        ? `Available scripts (filtered): ${scripts.length} of ${filtered.length}.`
-        : `Available scripts: ${scripts.length} of ${filtered.length}.`;
-      const lines = scripts.map((script) => `• ${script.displayPath} — ${script.summary} {${script.collection}} [${script.kind}, ${script.weight}, ${script.role}]`);
-      return {
-        content: [{ type: "text", text: `${header}\n${VISIBLE_SCRIPT_HINT}\n${lines.join("\n")}` }],
-        details: {
-          total: filtered.length,
-          count: scripts.length,
-          query: params.query?.trim() || undefined,
-          scope,
-          role,
-          scripts: scripts.map((script) => ({
-            name: script.name,
-            path: script.displayPath,
-            workspace_path: script.workspacePath,
-            collection: script.collection,
-            scope: script.scope,
-            role: script.role,
-            kind: script.kind,
-            weight: script.weight,
-            summary: script.summary,
-            invocation: script.invocation,
-            ...(includeMetadata && script.metadata ? { metadata: script.metadata } : {}),
-          })),
-        },
-      };
-    },
+    async execute(_id, args) { return discoverRuntimeScripts(args); },
   });
 };
+
+export function discoverRuntimeScripts(params: RuntimeScriptParams, workspaceDir?: string): AgentToolResult<Record<string, unknown>> {
+  const scope = params.scope ?? "packaged";
+  const role = params.role ?? "entrypoint";
+  const query = params.query?.trim().toLowerCase() || "";
+  const intent = params.intent?.trim() || "";
+  const limit = clampLimit(params.limit, 100);
+  const includeMetadata = Boolean(params.include_metadata);
+  const catalog = loadScriptCatalogEntries({ scope, role, workspaceDir });
+  const invocation = (script: ScriptCatalogEntry) => workspaceDir ? { ...script.invocation, via: "bun" } : script.invocation;
+  const filtered = filterCatalog(catalog, query);
+
+  if (intent) {
+    const recommendations = filtered
+      .map((entry) => scoreIntent(entry, intent))
+      .filter((entry): entry is RecommendationMatch => Boolean(entry))
+      .sort((a, b) => b.score - a.score || a.script.displayPath.localeCompare(b.script.displayPath))
+      .slice(0, Math.min(limit, 8));
+
+    if (recommendations.length === 0) {
+      return {
+        content: [{ type: "text", text: `No strong script recommendation for "${intent}".\n${VISIBLE_SCRIPT_HINT}` }],
+        details: { total: filtered.length, count: 0, intent, query: params.query?.trim() || undefined, scope, role, scripts: [] },
+      };
+    }
+
+    const lines = recommendations.map(({ script }) => `• ${script.displayPath} — ${script.summary} {${script.collection}} [${script.kind}, ${script.weight}, ${script.role}]`);
+    return {
+      content: [{ type: "text", text: `Recommended scripts for "${intent}": ${recommendations.length}.\n${VISIBLE_SCRIPT_HINT}\n${lines.join("\n")}` }],
+      details: {
+        total: filtered.length,
+        count: recommendations.length,
+        intent,
+        query: params.query?.trim() || undefined,
+        scope,
+        role,
+        scripts: recommendations.map(({ script, score, matchedTerms, matchedSources }) => ({
+          name: script.name,
+          path: script.displayPath,
+          workspace_path: script.workspacePath,
+          collection: script.collection,
+          scope: script.scope,
+          role: script.role,
+          kind: script.kind,
+          weight: script.weight,
+          summary: script.summary,
+          score,
+          matched_terms: matchedTerms,
+          matched_sources: matchedSources,
+          invocation: invocation(script),
+          ...(includeMetadata && script.metadata ? { metadata: script.metadata } : {}),
+        })),
+      },
+    };
+  }
+
+  const scripts = filtered.slice(0, limit);
+  if (scripts.length === 0) {
+    return {
+      content: [{ type: "text", text: query ? `No scripts found matching "${params.query}".\n${VISIBLE_SCRIPT_HINT}` : `No scripts found.\n${VISIBLE_SCRIPT_HINT}` }],
+      details: { total: filtered.length, count: 0, query: params.query?.trim() || undefined, scope, role, scripts: [] },
+    };
+  }
+
+  const header = query
+    ? `Available scripts (filtered): ${scripts.length} of ${filtered.length}.`
+    : `Available scripts: ${scripts.length} of ${filtered.length}.`;
+  const lines = scripts.map((script) => `• ${script.displayPath} — ${script.summary} {${script.collection}} [${script.kind}, ${script.weight}, ${script.role}]`);
+  return {
+    content: [{ type: "text", text: `${header}\n${VISIBLE_SCRIPT_HINT}\n${lines.join("\n")}` }],
+    details: {
+      total: filtered.length,
+      count: scripts.length,
+      query: params.query?.trim() || undefined,
+      scope,
+      role,
+      scripts: scripts.map((script) => ({
+        name: script.name,
+        path: script.displayPath,
+        workspace_path: script.workspacePath,
+        collection: script.collection,
+        scope: script.scope,
+        role: script.role,
+        kind: script.kind,
+        weight: script.weight,
+        summary: script.summary,
+        invocation: invocation(script),
+        ...(includeMetadata && script.metadata ? { metadata: script.metadata } : {}),
+      })),
+    },
+  };
+}
