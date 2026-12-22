@@ -158,6 +158,7 @@
     "native-session-history-bootstrap.test.ts",
     "native-side-input.test.ts",
     "native-source-cursor-ack.test.ts",
+    "native-ssh-tool.test.ts",
     "native-startup-cleanup.test.ts",
     "native-ui-projection.test.ts",
     "native-view-close.test.ts",

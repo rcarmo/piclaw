@@ -84,6 +84,7 @@ probe_installed_aot() (
   turn timeout
   # A fresh execution after the cancelled script must still reach the worker.
   turn quickjs
+  turn ssh
   stop
   install_addon 0.1.4 a39dd4d7f2a5c85d491abd2e165877b76e8a176f6273a1515bff99cc5f7955de
   # The older release predates Core's synchronous summary contract. Assert the
@@ -109,9 +110,9 @@ probe_installed_aot() (
   turn remove
   [[ $(sql 'PRAGMA integrity_check;') == ok && -z $(sql 'PRAGMA foreign_key_check;') ]]
   stop
-  jq -se '[.[].name] == ["none","timeout","timeout","quickjs","quickjs","install","install","remove"] and all(.[]; .passed)' "$cwd/provider.ndjson" >/dev/null
+  jq -se '[.[].name] == ["none","timeout","timeout","quickjs","quickjs","ssh","ssh","install","install","remove"] and all(.[]; .passed)' "$cwd/provider.ndjson" >/dev/null
   jq -n --arg executable "$(sha256sum "$release/bin/piclaw" | cut -d' ' -f1)" \
     --arg companion "$(sha256sum "$release/bin/piclaw-assets/manifest.json" | cut -d' ' -f1)" \
     --slurpfile provider "$cwd/provider.ndjson" \
-    '{executableSha256:$executable,companionManifestSha256:$companion,codeMode:{cancelled:true,executedAfterCancellation:true},editableTable:{before:false,incompatibleRejected:"0.1.4",installedAndInvoked:"0.1.5",afterRemoval:false},sameStore:true,integrity:"ok",provider:$provider}' > "$cwd/result.json"
+    '{executableSha256:$executable,companionManifestSha256:$companion,codeMode:{cancelled:true,executedAfterCancellation:true},ssh:{advertised:true,profileReadInvoked:true,remoteConnected:false},editableTable:{before:false,incompatibleRejected:"0.1.4",installedAndInvoked:"0.1.5",afterRemoval:false},sameStore:true,integrity:"ok",provider:$provider}' > "$cwd/result.json"
 )

@@ -17,7 +17,7 @@ function rows(toolNames: readonly string[], shared: SharedPreparation): ToolPrep
 
 const source = {
   core: "@earendil-works/pi-coding-agent core tools; runtime/durable-engine/src/host-builtins.ts; runtime/src/extensions/ssh-core.ts",
-  effectiveSearch: "@earendil-works/pi-coding-agent read-only tool definitions; effective Piclaw execution surface advertised by runtime/src/extensions/ssh.ts; no branch-local direct constructor",
+  effectiveSearch: "runtime/src/agent-pool/host-grep.ts; runtime/durable-engine/src/host-builtins.ts; runtime/durable-engine/src/host-ssh-files.ts",
   context: "runtime/extensions/integrations/context-mode.ts; runtime/src/tools/context-tools.ts",
   attachments: "runtime/src/extensions/file-attachments.ts",
   models: "runtime/src/extensions/model-control.ts",
@@ -77,7 +77,7 @@ export const TOOL_PREPARATION_MANIFEST: readonly ToolPreparationSpec[] = Object.
     protectedFields: ["params.path", "params.pattern", "result.content"],
   }),
   ...rows(["local_bash"], {
-    currentSource: "runtime/src/extensions/ssh-core.ts",
+    currentSource: "runtime/durable-engine/src/host-bash.ts; runtime/src/extensions/ssh-core.ts",
     effectClass: "mutation",
     replay: "never",
     contextFields: ["localEnv"],
@@ -350,7 +350,7 @@ export const TOOL_PREPARATION_MANIFEST: readonly ToolPreparationSpec[] = Object.
     protectedFields: ["params.query", "params.name", "params.secret", "params.username", "result.content", "result.details"],
   }),
   ...rows(["ssh"], {
-    currentSource: "runtime/extensions/integrations/ssh/index.ts; runtime/src/extensions/ssh.ts; runtime/src/extensions/ssh-core.ts",
+    currentSource: "runtime/durable-engine/src/host-ssh-tool.ts; runtime/durable-engine/src/host-ssh-transport.ts; runtime/src/extensions/ssh.ts",
     effectClass: "mixed",
     replay: "never",
     contextFields: ["chatJid", "operationId"],

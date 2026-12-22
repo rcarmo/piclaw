@@ -7,6 +7,7 @@ const cases: Record<string, { tool?: string; args?: object; receipt?: string }> 
   none: {},
   timeout: { tool: "codemode", args: { code: '// @options: {"timeout_ms": 1200}\nfor (;;) {}' }, receipt: "Script timed out:" },
   quickjs: { tool: "codemode", args: { code: 'text("installed-aot-" + String.fromCodePoint(0x2713));' }, receipt: "installed-aot-✓" },
+  ssh: { tool: 'ssh', args: { action: 'get' }, receipt: 'No native SSH profile. Core tools run locally.' },
   install: { tool: "editable_table", args: { markdown: "| Fruit | Count |\n| --- | --- |\n| Plum | 2 |" }, receipt: "Opened the editable table widget." },
   remove: {},
 };
@@ -38,7 +39,8 @@ Bun.serve({ hostname: "127.0.0.1", port: 18150, async fetch(request) {
   const requestedToolOffered = !scenario.tool || tools.includes(scenario.tool);
   const isAddonCase = scenario.tool === "editable_table";
   const call = ordinal === 1 && !!scenario.tool;
-  const passed = addonOffered === isAddonCase && requestedToolOffered && (ordinal === 1 ? result.length === 0 : ordinal === 2 && !!scenario.tool && receipt);
+  const passed = addonOffered === isAddonCase && requestedToolOffered && (name !== 'ssh' || tools.includes('local_bash'))
+    && (ordinal === 1 ? result.length === 0 : ordinal === 2 && !!scenario.tool && receipt);
   appendFileSync(join(out, "provider.ndjson"), `${JSON.stringify({ name, ordinal, addonOffered, requestedToolOffered, receipt, passed })}\n`);
   if (!passed) return new Response("unexpected tool list or tool result", { status: 400 });
   const delta = call ? { role: "assistant", tool_calls: [{ index: 0, id: `installed-aot-${name}`, type: "function", function: { name: scenario.tool, arguments: JSON.stringify(scenario.args) } }] }

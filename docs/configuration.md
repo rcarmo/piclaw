@@ -438,31 +438,9 @@ Deprecated env names (still supported): `ASSISTANT_NAME`, `ASSISTANT_AVATAR`, `A
 
 ## SSH-backed remote core tools
 
-Piclaw can redirect the core file/shell tools (`read`, `write`, `edit`, `bash`) to a remote host over SSH.
+The native runtime on Linux and macOS can redirect `read`, `write`, `edit`, `bash`, `find`, `grep` and `ls` over SSH for one foreground turn. Use `ssh get` to inspect the profile, `ssh set` to connect or `ssh clear` to return to local tools. `local_bash` always runs on the Piclaw host.
 
-There are two ways to enable it:
-
-1. **Startup/default session config** via env vars:
-
-| Variable | Default | Purpose |
-|----------|---------|---------|
-| `PICLAW_SSH_TARGET` | _(empty)_ | SSH target as `user@host` or `user@host:/remote/path` |
-| `PICLAW_SSH_PORT` | `22` | SSH port for startup/default remote sessions |
-
-1. **Per-chat live config** via the agent-only `ssh` tool:
-   - `ssh { action: "set", ssh_target, private_key_keychain, ... }`
-   - `ssh { action: "get" }`
-   - `ssh { action: "clear" }`
-
-The `ssh` tool stores chat-scoped profiles in SQLite and applies them immediately to live sessions when possible. The agent can switch a chat from local → remote → local again in the same turn without recreating the session runtime. Live SSH redirection is automatically cleared at the end of each agent turn; the stored profile remains available for later inspection or re-application.
-
-### Required key material
-
-Live per-chat SSH uses keychain-backed credentials:
-
-- `private_key_keychain` — required; keychain entry containing the OpenSSH private key
-- `known_hosts_keychain` — optional; keychain entry containing `known_hosts` content
-- `strict_host_key_checking` — `yes`, `accept-new`, or `no`
+`ssh set` verifies the host and remote directory before changing the profile. Supply Keychain entry names for an OpenSSH private key and trusted `known_hosts` data. Host-key checking is always strict. Set `ssh_target` to `user@host` or `user@host:/remote/path`. The username may come from the key entry if omitted from the target.
 
 Example tool payload:
 
@@ -473,22 +451,15 @@ Example tool payload:
   "ssh_port": 22,
   "private_key_keychain": "ssh/prod",
   "known_hosts_keychain": "ssh/prod.known_hosts",
-  "strict_host_key_checking": "accept-new"
+  "strict_host_key_checking": "yes"
 }
 ```
 
 ### Transport behavior
 
-The SSH backend keeps the same remote-tool semantics as the packaged SSH extension model:
+Each remote operation uses a bounded OpenSSH command. Relative paths start in the configured remote directory. `find` needs `fd` or `fdfind` on the remote host; `grep` needs `rg`. Commands do not share shell variables or inherit the local environment. A remote failure never falls back to local execution. Cancelling an operation stops the local SSH client; it cannot guarantee that a remote command already sent has stopped.
 
-- multiplexed connection reuse with `ControlMaster=auto`
-- `ControlPersist=600`
-- persistent remote shell/session reuse across tool calls
-- remote cwd/home mapping from the configured target path
-- immediate live switching when the chat already has a warm session
-- automatic live-redirection cleanup at the end of each agent turn, so the next turn starts with local core tools unless SSH is re-applied
-
-If a chat has no stored SSH profile, core tools run locally as usual.
+The next turn starts locally. `ssh get` can still describe the saved profile; use `ssh set` again to reconnect. The native runtime does not activate profiles from legacy SSH extensions or `PICLAW_SSH_TARGET`.
 
 ### Assistant name and avatar
 
