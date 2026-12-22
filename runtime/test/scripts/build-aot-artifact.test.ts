@@ -54,6 +54,12 @@ test("AOT container composition is pinned and includes only Bun beside the AOT e
   expect(dockerfile).not.toContain("COPY --from=installed-runtime /usr/local/lib/bun/install/global");
   expect(dockerfile).toContain("/usr/local/bin/imgcat");
   expect(dockerfile).toContain("/usr/local/bin/dip");
-  expect(builder).toContain('DIP_VERSION == 0.1.2');
+  const dipVersion = readFileSync(join(root, "DIP_VERSION"), "utf8").trim();
+  expect(dipVersion).toMatch(/^\d+\.\d+\.\d+$/);
+  expect(dockerfile).toContain(`ARG DIP_VERSION="${dipVersion}"`);
+  expect(builder).toContain(`[[ $DIP_VERSION == ${dipVersion} ]]`);
+  for (const arch of ["x64", "arm64"]) {
+    expect(builder).toMatch(new RegExp(`linux-${arch}\\*\\) expected=[0-9a-f]{64};;`));
+  }
   expect(builder).toContain("compiled-imgcat-build.ts");
 });
