@@ -4,6 +4,9 @@
 
 Languages: **English** · [简体中文](README.zh-CN.md) · [日本語](README.ja.md)
 
+> [!IMPORTANT]
+> **Maintenance mode:** PiClaw is now in maintenance mode (bug, security and AOT packaging fixes only) while active workspace and extension work continues on **Pi Roam** (`@earendil-works/pi-roam`), [`pi-roam-plugins`](https://github.com/rcarmo/pi-roam-plugins) and [`pi-roam-sandbox`](https://github.com/rcarmo/pi-roam-sandbox).
+
 PiClaw is a self-hosted AI workspace, single-user by default, built on the [Pi Coding Agent](https://github.com/earendil-works/pi). Work with an agent, edit files, run commands and inspect the results in the same browser window. Conversations, files and scheduled tasks persist between visits; model requests go to the provider you configure, including local OpenAI-compatible servers.
 
 The web UI supports English, Simplified Chinese and Japanese, with desktop and mobile layouts. Use a container, VM or dedicated machine to limit the files and services available to the agent.

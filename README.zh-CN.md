@@ -4,6 +4,9 @@
 
 语言：[English](README.md) · **简体中文** · [日本語](README.ja.md)
 
+> [!IMPORTANT]
+> **维护模式：** PiClaw 现已进入维护模式（仅接收错误修复、安全更新与 AOT 打包修复），后续活跃的工作区与扩展开发已转向 **Pi Roam**（`@earendil-works/pi-roam`）、[`pi-roam-plugins`](https://github.com/rcarmo/pi-roam-plugins) 和 [`pi-roam-sandbox`](https://github.com/rcarmo/pi-roam-sandbox)。
+
 PiClaw 是基于 [Pi Coding Agent](https://github.com/earendil-works/pi) 构建的自托管 AI 工作区，默认采用单用户模式。你可以在同一个浏览器窗口中与智能体协作、编辑文件、运行命令并查看结果。再次访问时，对话、文件和计划任务仍会保留；模型请求会发送到你配置的服务，包括兼容 OpenAI API 的本地服务器。
 
 Web UI 支持英语、简体中文和日语，并提供桌面和移动端布局。使用容器、虚拟机或专用机器，限制智能体能够访问的文件和服务。
